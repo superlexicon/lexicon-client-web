@@ -34,7 +34,7 @@
     "betting_exchange": "0x56a668ab705abccd66de8c4ca9142b6c2645946fdf841d294c29aa478242c2c3",
     "lexi_world_cup": "0x463134f396bf02cf74ca6f9ef148b50ae610a93dd161cf1ec67c6d28aadea523",
     "weather_oracle": "0x0ad38094b285a8910c5d9cae87a5130a81e3effc10bbf04051d0dd568edf97a6",
-    "weather_insurance": "0x72d3118a4a329e72a4f17e6d204435ace39d00a9bb319025e8bd529c98e6d539"
+    "weather_insurance": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316"
   },
   "battleship": {
     "contractAddr": "0xabb7f6c0ea97ed6f946a51b5d0a944f98226cab1",
@@ -867,14 +867,14 @@
     "label": "Lexi World Cup 2026 — Live Dixon-Coles LSM"
   },
   "weatherInsurance": {
-    "contractAddr": "0x3a50065fe5e93eb4a9b32b45aa3ffeaa0f9c17d2",
+    "contractAddr": "0x912bd4e4b6e6b72bf37c1aa387be34e454472ffd",
     "oracleAddr": "0xed3c7b6b1b8eee8eb354ff3cdce67baad37226aa",
     "qmodelWeightsHash": "0x3414277f2fe05ab40a35fd4b99f191e2cf9af031cb2d43a4cc80006a97b2fc3b",
-    "quoteLedger": "0x91bdc18a6ef4f7da5adabe046841fcd0901b4d39",
+    "quoteLedger": "0xf4b41077b20cfcbeb5f269ca4bf4999e46c75bc6",
     "quoteSymbol": "USD-INS",
     "bondLedger": "0x5b4911a9b73cc8d3e4aea6b06fd1d9dced14813c",
     "bondSymbol": "USD-WORC",
-    "label": "WeatherShield v2.0 — Weather, Natural Disaster & Seasonal Cat-Bond CLOB",
+    "label": "WeatherShield v2.1 — Weather, Natural Disaster & Live-Cat Secondary CLOB",
     "oracleSeedPrefix": "SLX_WEATHER_ORACLE_REP_V1",
     "syndicateSeedPrefix": "SLX_WEATHER_SYNDICATE_V1",
     "oracleReporters": [
@@ -965,7 +965,7 @@
     ],
     "defaultPolicies": [
       {
-        "slug": "JP_SAGAMI_MEGATHRUST_EQ_CATBOND_V20",
+        "slug": "PERIL_V21_1",
         "perilId": "0xde300108f556c0fc29cfe71d388cd5557c056eeba5e44796b3fd3ff847a3a367",
         "title": "Tokyo Sagami Megathrust Earthquake Cat Bond (Mw 6.0 → 7.5)",
         "regionCode": "JP-SAGAMI-EQ",
@@ -979,7 +979,7 @@
         "initialHazardBps": 4954
       },
       {
-        "slug": "US_MISSISSIPPI_GLOFAS_FLOOD_CATBOND_V20",
+        "slug": "PERIL_V21_2",
         "perilId": "0xac870f9c1a1cf5dd44e437965ce1c521322019a00c84fda80ae9e10bf5441846",
         "title": "Lower Mississippi New Orleans Riverine Flood Cat Bond (GloFAS v4)",
         "regionCode": "US-MISS-FLOOD",
@@ -993,7 +993,7 @@
         "initialHazardBps": 9896
       },
       {
-        "slug": "US_CALIF_SANTA_ANA_WILDFIRE_FWI_V20",
+        "slug": "PERIL_V21_3",
         "perilId": "0xf934eda89c641cea2dfd2ae000fcf5a81864897f83bd91aec7f0ca753b79692d",
         "title": "Southern California Santa Ana Wildfire Ignition FWI Cat Bond",
         "regionCode": "US-LA-WILDFIRE",
@@ -1007,7 +1007,7 @@
         "initialHazardBps": 135
       },
       {
-        "slug": "US_MIAMI_HURRICANE_SURGE_CATBOND_V20",
+        "slug": "PERIL_V21_4",
         "perilId": "0xe787d91e5eff920bcf9d5d3c77c81bac1c6c873eb2d283c66e09f1f914b5b9c5",
         "title": "Florida Straits Hurricane Coastal Wave & Surge Cat Bond",
         "regionCode": "US-MIAMI-SURGE",
@@ -1021,7 +1021,21 @@
         "initialHazardBps": 135
       },
       {
-        "slug": "VN_MEKONG_SEAS5_90D_MONSOON_CATBOND_V20",
+        "slug": "PERIL_V21_5",
+        "perilId": "0x1e17ee8268d26e07114e5c49f92bce1f8e5236ff58ec440a403bfd39f15931fa",
+        "title": "Florida Landfall Live-Cat Hurricane Bond (Secondary ΔOI ≤ 0 Window)",
+        "regionCode": "US-FL-LIVECAT",
+        "lat": 25.79,
+        "lon": -80.12,
+        "metricKind": 10,
+        "direction": 1,
+        "payoutMode": 2,
+        "attachValX100": 110,
+        "exhaustValX100": 520,
+        "initialHazardBps": 135
+      },
+      {
+        "slug": "PERIL_V21_6",
         "perilId": "0xb71225fefc1cb359747a972bdc783bba4133996ab145e82a3fa6c93e5fd03bd1",
         "title": "90-Day Mekong Seasonal Monsoon Cat Bond (ECMWF-SEAS5 Regime Prior)",
         "regionCode": "VN-SEAS5-CAT",
@@ -1032,10 +1046,10 @@
         "payoutMode": 2,
         "attachValX100": 18000,
         "exhaustValX100": 42000,
-        "initialHazardBps": 2107
+        "initialHazardBps": 2078
       },
       {
-        "slug": "SG_CHANGI_MONSOON_72H_V20",
+        "slug": "PERIL_V21_7",
         "perilId": "0x31ff9447bcde921a0db333c1608e21ffeaea6ff6ee6b3fbc718f4a9e61a6e27f",
         "title": "Singapore Changi 72h Monsoon Downpour Cover (Linear Ramp)",
         "regionCode": "SG-CHANGI",
@@ -1046,10 +1060,10 @@
         "payoutMode": 2,
         "attachValX100": 1200,
         "exhaustValX100": 6500,
-        "initialHazardBps": 6187
+        "initialHazardBps": 6128
       },
       {
-        "slug": "JP_TOKYO_GUST_72H_V20",
+        "slug": "PERIL_V21_8",
         "perilId": "0xfbe5cd37da28418643f6b5b97673d54c06f4f19a0b650f227f9555aefacb05bf",
         "title": "Tokyo Bay / Haneda 72h Gale Wind Gust Cover (Binary Cliff)",
         "regionCode": "JP-TOKYO",
@@ -1063,18 +1077,32 @@
         "initialHazardBps": 9508
       },
       {
-        "slug": "WMO_LIVE_SYNOP_WINDOW_V20_R1",
-        "perilId": "0x61b6841a20d4560b48e9bac7c6f2f1cfe807e07b0f1eccbb29b8789a3b749086",
-        "title": "Live WMO Synoptic Window #1 — Changi Gust Linear Ramp",
+        "slug": "PERIL_V21_9",
+        "perilId": "0x5fa53a1ab1d982b353226f72891985604939fdc00a0413c97171bb1fec2be842",
+        "title": "Live WMO Synoptic Window — Changi Gust Linear Ramp",
         "regionCode": "SG-LIVE-WMO",
         "lat": 1.3644,
         "lon": 103.9915,
         "metricKind": 2,
         "direction": 1,
         "payoutMode": 2,
-        "attachValX100": 718,
-        "exhaustValX100": 1718,
-        "initialHazardBps": 6978
+        "attachValX100": 1127,
+        "exhaustValX100": 2127,
+        "initialHazardBps": 138
+      },
+      {
+        "slug": "PERIL_V21_10",
+        "perilId": "0xbb2ec1dac097a748fb8e726e19fd49da4a9abb5feef15db8cc6b9671565ab92e",
+        "title": "Florida Straits Live-Cat Hurricane Bond (Secondary ΔOI ≤ 0 Window)",
+        "regionCode": "US-FL-LIVECAT",
+        "lat": 25.79,
+        "lon": -80.12,
+        "metricKind": 10,
+        "direction": 1,
+        "payoutMode": 2,
+        "attachValX100": 110,
+        "exhaustValX100": 520,
+        "initialHazardBps": 148
       }
     ]
   }

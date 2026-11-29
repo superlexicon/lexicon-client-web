@@ -1,11 +1,23 @@
 {
-  "artifact": "/home/mano/Projects/haltproof-subroutines/dist/weather_insurance.wasm",
-  "code_hash": "0x72d3118a4a329e72a4f17e6d204435ace39d00a9bb319025e8bd529c98e6d539",
+  "artifact": "dist/weather_insurance.wasm",
+  "code_hash": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316",
   "exports": [
     "memory",
     "main"
   ],
   "hps": "weather-insurance",
-  "optimized_wasm_bytes": 59684,
-  "raw_wasm_bytes": 59684
+  "imports": [
+    "env::host_state_set",
+    "env::host_get_code_hash",
+    "env::get_calldata",
+    "env::host_call_contract",
+    "env::host_emit_event",
+    "env::get_msg_sender",
+    "env::get_block_number",
+    "env::host_state_get"
+  ],
+  "initial_memory_pages": 32,
+  "max_memory_pages": 64,
+  "optimized_wasm_bytes": 63099,
+  "raw_wasm_bytes": 63187
 }

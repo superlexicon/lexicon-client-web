@@ -261,18 +261,28 @@
           </div>
         </div>
 
-        <!-- RIGHT COLUMN: Dual-Persona Protection & Underwriting Ticket -->
+        <!-- RIGHT COLUMN: Primary Issuance + Secondary & Live-Cat Reinsurance Desk -->
         <div class="ws-panel ws-ticket-panel">
           <div class="ws-panel-hdr">
             <div>
-              <div class="ws-eyebrow">100% PREFUNDED STATUTORY TICKET</div>
+              <div class="ws-eyebrow" id="lblTicketEyebrow">100% PREFUNDED STATUTORY TICKET</div>
               <h2 id="lblTicketHeading">Buy Parametric Protection</h2>
               <p class="ws-sub" id="lblTicketSub">Lock upfront Premium to hedge against weather loss with instant BFT payout.</p>
             </div>
           </div>
 
-          <!-- Persona Selector -->
-          <div class="ws-persona-switch">
+          <!-- Primary vs Secondary Market Tier Switcher -->
+          <div class="ws-tier-tabs" id="ticketMarketTier">
+            <button type="button" class="ws-tier-tab active" data-ticket-tier="primary" id="btnTierPrimary">
+              🛡️ Primary Issuance
+            </button>
+            <button type="button" class="ws-tier-tab" data-ticket-tier="secondary" id="btnTierSecondary">
+              🔄 Secondary &amp; Live-Cat
+            </button>
+          </div>
+
+          <!-- Primary Persona Selector -->
+          <div class="ws-persona-switch" id="primaryPersonaSwitch">
             <button type="button" class="ws-persona-btn active-buy" id="btnPersonaBuy">
               <span class="ws-p-icon">🛡️</span>
               <div>
@@ -289,8 +299,56 @@
             </button>
           </div>
 
+          <!-- Secondary & Live-Cat 4-Role Grid -->
+          <div class="ws-secondary-grid" id="secondaryRoleGrid" style="display:none;">
+            <button type="button" class="ws-sec-role-btn active" data-sec-action="assign_policy" id="btnSecAssign">
+              <span class="ws-p-icon">🔄</span>
+              <div>
+                <strong>Assign Policy</strong>
+                <small>Sell Cover • $0 Cash</small>
+              </div>
+            </button>
+            <button type="button" class="ws-sec-role-btn" data-sec-action="cede_reinsurance" id="btnSecCede">
+              <span class="ws-p-icon">♻️</span>
+              <div>
+                <strong>Cede Reinsurance</strong>
+                <small>Exit Risk • $0 Cash</small>
+              </div>
+            </button>
+            <button type="button" class="ws-sec-role-btn" data-sec-action="buy_secondary" id="btnSecBuyTakeover">
+              <span class="ws-p-icon">⚡</span>
+              <div>
+                <strong>Buy Assigned</strong>
+                <small>Live-Cat • ΔOI ≤ 0</small>
+              </div>
+            </button>
+            <button type="button" class="ws-sec-role-btn" data-sec-action="assume_reinsurance" id="btnSecAssumeReins">
+              <span class="ws-p-icon">🏛️</span>
+              <div>
+                <strong>Assume Reins.</strong>
+                <small>Take Cede • ΔOI ≤ 0</small>
+              </div>
+            </button>
+          </div>
+
+          <!-- Live Secondary Position & Mark-to-Market PnL Card -->
+          <div class="ws-mtm-card mono" id="secondaryMtmCard" style="display:none;">
+            <div class="ws-mtm-row">
+              <span id="mtmPosLbl">Active Position</span>
+              <strong id="mtmPosVal" class="ws-cyan">—</strong>
+            </div>
+            <div class="ws-mtm-row">
+              <span id="mtmMarkLbl">Est.Mark / Cash Released</span>
+              <strong id="mtmMarkVal" class="ws-emerald">—</strong>
+            </div>
+            <div class="ws-mtm-row">
+              <span id="mtmPnlLbl">Secondary MTM PnL</span>
+              <strong id="mtmPnlVal">—</strong>
+            </div>
+          </div>
+
           <!-- Quote Mode Toggle -->
-          <div class="ws-mode-row">
+          <div class="ws-mode-row" id="quoteModeRow">
             <span class="ws-field-lbl">QUOTE BY</span>
             <div class="ws-seg-group">
               <button type="button" class="ws-seg-btn active" id="btnModeRate">Premium Rate (%)</button>
@@ -326,7 +384,7 @@
               <input type="number" id="inpCoverageLots" step="10" min="1" max="50000" value="250" class="mono" />
               <span class="ws-input-unit mono">USD</span>
             </div>
-            <div class="ws-quick-pills">
+            <div class="ws-quick-pills" id="lotsQuickPills">
               <button type="button" data-lots-preset="50">$50</button>
               <button type="button" data-lots-preset="100">$100</button>
               <button type="button" data-lots-preset="250">$250</button>

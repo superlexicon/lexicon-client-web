@@ -77,6 +77,7 @@ const REGION_FLAGS = {
   'DE-NORTHSEA': '🇩🇪',
   'US-MIAMI': '🇺🇸',
   'US-MIAMI-SURGE': '🌀',
+  'US-FL-LIVECAT': '⚡',
   'US-MISS-FLOOD': '🌊',
   'US-LA-WILDFIRE': '🔥',
 };
@@ -85,7 +86,9 @@ const state = {
   busy: false,
   selectedPerilId: '',
   domainFilter: 'all', // 'all' | 'disaster' | 'seasonal' | 'weather'
+  ticketTier: 'primary', // 'primary' | 'secondary'
   persona: WEATHER_SIDE.BUY_COVERAGE, // 1 = Policyholder Buy, 2 = Insurer Underwrite
+  secAction: 'assign_policy', // 'assign_policy' | 'cede_reinsurance' | 'buy_secondary' | 'assume_reinsurance'
   quoteMode: 'rate', // 'rate' (% of coverage) | 'multiple' (net claim / $1)
   portfolioTab: 'positions', // 'positions' | 'orders'
   full: null,
@@ -175,19 +178,74 @@ function policyMatchesFilter(p, filt) {
   return true;
 }
 
+function getMyPositionForPeril(perilId) {
+  if (!perilId || !state.full?.portfolio?.positions) return null;
+  return state.full.portfolio.positions.find((p) => p.perilId === perilId) || null;
+}
+
+function isEffectiveBuySide() {
+  if (state.ticketTier === 'secondary') {
+    return state.secAction === 'cede_reinsurance' || state.secAction === 'buy_secondary';
+  }
+  return state.persona === WEATHER_SIDE.BUY_COVERAGE;
+}
+
 function currentEffectiveRateBps() {
   const rawVal = Number(document.getElementById('inpQuoteVal')?.value || 20);
   if (state.quoteMode === 'rate') {
     return Math.max(100, Math.min(9800, Math.round(rawVal * 100)));
   }
   const netBps = Math.max(150, Math.min(990_000, Math.round(rawVal * 10_000)));
-  return state.persona === WEATHER_SIDE.BUY_COVERAGE
+  return isEffectiveBuySide()
     ? bidPriceFromMinReturnBps(netBps)
     : askPriceFromMaxReturnBps(netBps);
 }
 
+function renderLotsQuickPills(isCloseMode, maxCloseLots) {
+  const wrap = document.getElementById('lotsQuickPills');
+  if (!wrap) return;
+  const modeKey = isCloseMode ? `close:${maxCloseLots}` : 'open';
+  if (wrap.getAttribute('data-mode-key') === modeKey) return;
+  wrap.setAttribute('data-mode-key', modeKey);
+
+  if (isCloseMode) {
+    wrap.innerHTML = [25, 50, 75, 100]
+      .map((pct) => {
+        const calc = Math.max(1, Math.round((Math.max(0, maxCloseLots) * pct) / 100));
+        const lbl = pct === 100 ? `100% ($${maxCloseLots})` : `${pct}%`;
+        return `<button type="button" data-lots-preset="${maxCloseLots > 0 ? calc : pct}">${lbl}</button>`;
+      })
+      .join('');
+  } else {
+    wrap.innerHTML = [50, 100, 250, 500, 1000]
+      .map((v) => `<button type="button" data-lots-preset="${v}">$${v.toLocaleString()}</button>`)
+      .join('');
+  }
+}
+
 function updateTicketPreview() {
   const pol = getSelectedPolicy();
+  const snap = state.full?.snapshot;
+  const myPos = getMyPositionForPeril(pol?.perilId);
+  const curBlk = state.full?.overview?.blockNumber || 0;
+  const cutoffPassed = Boolean(pol && curBlk > 0 && curBlk >= pol.tradingCutoffBlock);
+  const closed = Boolean(pol && pol.status !== WEATHER_POLICY_STATUS.ACTIVE);
+
+  const isSec = state.ticketTier === 'secondary';
+  document.getElementById('btnTierPrimary')?.classList.toggle('active', !isSec);
+  document.getElementById('btnTierSecondary')?.classList.toggle('active', isSec);
+
+  const primWrap = document.getElementById('primaryPersonaSwitch');
+  const secGrid = document.getElementById('secondaryRoleGrid');
+  const mtmCard = document.getElementById('secondaryMtmCard');
+  if (primWrap) primWrap.style.display = isSec ? 'none' : 'grid';
+  if (secGrid) secGrid.style.display = isSec ? 'grid' : 'none';
+  if (mtmCard) mtmCard.style.display = isSec ? 'flex' : 'none';
+
+  document.querySelectorAll('[data-sec-action]').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-sec-action') === state.secAction);
+  });
+
   const rateBps = currentEffectiveRateBps();
   const lots = Math.max(1, Math.floor(Number(document.getElementById('inpCoverageLots')?.value || 100)));
   const reserveBps = COVERAGE_LOT_UNITS - rateBps;
@@ -197,61 +255,157 @@ function updateTicketPreview() {
   const totalPotUnits = lots * COVERAGE_LOT_UNITS;
 
   const isBuy = state.persona === WEATHER_SIDE.BUY_COVERAGE;
-  const btnBuy = document.getElementById('btnPersonaBuy');
-  const btnUw = document.getElementById('btnPersonaUnderwrite');
-  btnBuy?.classList.toggle('active-buy', isBuy);
-  btnUw?.classList.toggle('active-uw', !isBuy);
+  document.getElementById('btnPersonaBuy')?.classList.toggle('active-buy', isBuy);
+  document.getElementById('btnPersonaUnderwrite')?.classList.toggle('active-uw', !isBuy);
 
   document.getElementById('btnModeRate')?.classList.toggle('active', state.quoteMode === 'rate');
   document.getElementById('btnModeMultiple')?.classList.toggle('active', state.quoteMode === 'multiple');
 
+  const eye = document.getElementById('lblTicketEyebrow');
   const hdg = document.getElementById('lblTicketHeading');
   const sub = document.getElementById('lblTicketSub');
   const lblInp = document.getElementById('lblQuoteInput');
   const lblUnit = document.getElementById('lblQuoteUnit');
   const lblLots = document.getElementById('lblLotsInput');
-
-  if (isBuy) {
-    if (hdg) hdg.textContent = '🛡️ Buy Parametric Protection';
-    if (sub) sub.textContent = 'Lock upfront Premium to insure against weather loss; receive automatic BFT claim payout.';
-    if (lblLots) lblLots.textContent = 'COVERAGE LIMIT ($1.00 PER LOT)';
-    if (state.quoteMode === 'rate') {
-      if (lblInp) lblInp.textContent = 'MAX PREMIUM RATE (% OF COVERAGE)';
-      if (lblUnit) lblUnit.textContent = '%';
-    } else {
-      if (lblInp) lblInp.textContent = 'MIN NET CLAIM PER $1 PREMIUM';
-      if (lblUnit) lblUnit.textContent = '$/$1';
-    }
-  } else {
-    if (hdg) hdg.textContent = '🏛️ Underwrite Weather Risk';
-    if (sub) sub.textContent = 'Earn Policyholder Premiums by backing statutory coverage reserves based on WMO hazard odds.';
-    if (lblLots) lblLots.textContent = 'UNDERWRITING CAPACITY ($1.00 PER LOT)';
-    if (state.quoteMode === 'rate') {
-      if (lblInp) lblInp.textContent = 'MIN PREMIUM RATE REQUIRED (%)';
-      if (lblUnit) lblUnit.textContent = '%';
-    } else {
-      if (lblInp) lblInp.textContent = 'MAX NET CLAIM LIABILITY PER $1';
-      if (lblUnit) lblUnit.textContent = '$/$1';
-    }
-  }
-
+  const lblAff = document.getElementById('lblMaxAffordable');
   const depLbl = document.getElementById('bdYourDepositLbl');
   const depVal = document.getElementById('bdYourDepositVal');
   const cpLbl = document.getElementById('bdCounterpartyLbl');
   const cpVal = document.getElementById('bdCounterpartyVal');
   const potVal = document.getElementById('bdTotalPotVal');
 
-  if (isBuy) {
-    if (depLbl) depLbl.textContent = `Your Upfront Premium (${(rateBps / 100).toFixed(2)}%)`;
-    if (depVal) depVal.textContent = formatUsdUnits(premiumUnits);
-    if (cpLbl) cpLbl.textContent = `Insurer Net Reserve (${(reserveBps / 100).toFixed(2)}%)`;
-    if (cpVal) cpVal.textContent = formatUsdUnits(uwReserveUnits);
+  const isCloseMode = isSec && (state.secAction === 'assign_policy' || state.secAction === 'cede_reinsurance');
+  const maxCloseLots =
+    state.secAction === 'assign_policy'
+      ? myPos?.insuredLots || 0
+      : state.secAction === 'cede_reinsurance'
+      ? myPos?.underwrittenLots || 0
+      : 0;
+  renderLotsQuickPills(isCloseMode, maxCloseLots);
+
+  if (!isSec) {
+    if (eye) eye.textContent = '100% PREFUNDED STATUTORY TICKET';
+    if (lblAff) lblAff.textContent = cutoffPassed ? '🔒 Primary Cutoff Passed' : '100% Statutory Backed';
+    if (isBuy) {
+      if (hdg) hdg.textContent = '🛡️ Buy Parametric Protection';
+      if (sub) sub.textContent = 'Lock upfront Premium to insure against loss; receive automatic BFT payout or sell later on Secondary.';
+      if (lblLots) lblLots.textContent = 'COVERAGE LIMIT ($1.00 PER LOT)';
+      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MAX PREMIUM RATE (% OF COVERAGE)' : 'MIN NET CLAIM PER $1 PREMIUM';
+      if (depLbl) depLbl.textContent = `Your Upfront Premium (${(rateBps / 100).toFixed(2)}%)`;
+      if (depVal) depVal.textContent = formatUsdUnits(premiumUnits);
+      if (cpLbl) cpLbl.textContent = `Insurer Net Reserve (${(reserveBps / 100).toFixed(2)}%)`;
+      if (cpVal) cpVal.textContent = formatUsdUnits(uwReserveUnits);
+    } else {
+      if (hdg) hdg.textContent = '🏛️ Underwrite Weather Risk';
+      if (sub) sub.textContent = 'Earn Policyholder Premiums by backing statutory coverage reserves based on on-chain hazard odds.';
+      if (lblLots) lblLots.textContent = 'UNDERWRITING CAPACITY ($1.00 PER LOT)';
+      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MIN PREMIUM RATE REQUIRED (%)' : 'MAX NET CLAIM LIABILITY PER $1';
+      if (depLbl) depLbl.textContent = `Your Net Statutory Reserve (${(reserveBps / 100).toFixed(2)}%)`;
+      if (depVal) depVal.textContent = formatUsdUnits(uwReserveUnits);
+      if (cpLbl) cpLbl.textContent = `Policyholder Premium Yield (${(rateBps / 100).toFixed(2)}%)`;
+      if (cpVal) cpVal.textContent = formatUsdUnits(premiumUnits);
+    }
   } else {
-    if (depLbl) depLbl.textContent = `Your Net Statutory Reserve (${(reserveBps / 100).toFixed(2)}%)`;
-    if (depVal) depVal.textContent = formatUsdUnits(uwReserveUnits);
-    if (cpLbl) cpLbl.textContent = `Policyholder Premium Yield (${(rateBps / 100).toFixed(2)}%)`;
-    if (cpVal) cpVal.textContent = formatUsdUnits(premiumUnits);
+    if (eye) eye.textContent = cutoffPassed ? '⚡ LIVE-CAT SECONDARY DESK (ΔOI ≤ 0)' : '🔄 SECONDARY & REINSURANCE CLOB DESK';
+    const mtmPosLbl = document.getElementById('mtmPosLbl');
+    const mtmPosVal = document.getElementById('mtmPosVal');
+    const mtmMarkLbl = document.getElementById('mtmMarkLbl');
+    const mtmMarkVal = document.getElementById('mtmMarkVal');
+    const mtmPnlLbl = document.getElementById('mtmPnlLbl');
+    const mtmPnlVal = document.getElementById('mtmPnlVal');
+
+    if (state.secAction === 'assign_policy') {
+      const held = myPos?.insuredLots || 0;
+      const entryBps = myPos?.avgEntryLongRateBps || 0;
+      const effLots = Math.min(lots, Math.max(lots, 0));
+      const saleCashUnits = effLots * rateBps;
+      const entryCostUnits = effLots * entryBps;
+      const pnlUnits = saleCashUnits - entryCostUnits;
+      if (hdg) hdg.textContent = '🔄 Assign Active Policy ($0 Cash)';
+      if (sub) sub.textContent = 'Sell/assign active Policyholder coverage on the secondary CLOB with $0.00 extra cash to lock in MTM gains.';
+      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MIN ASSIGNMENT SALE RATE (%)' : 'MAX BUYER MULTIPLE OFFERED';
+      if (lblLots) lblLots.textContent = 'LOTS TO ASSIGN ($0.00 WALLET CASH)';
+      if (lblAff) lblAff.textContent = `Held: $${held.toLocaleString()} Cover`;
+      if (mtmPosLbl) mtmPosLbl.textContent = 'Held Coverage Position';
+      if (mtmPosVal) mtmPosVal.textContent = held > 0 ? `$${held.toLocaleString()} @ ${(entryBps / 100).toFixed(2)}% avg` : '$0 Held (Buy cover first)';
+      if (mtmMarkLbl) mtmMarkLbl.textContent = `Cash Proceeds @ ${(rateBps / 100).toFixed(2)}%`;
+      if (mtmMarkVal) mtmMarkVal.textContent = `+${formatUsdUnits(saleCashUnits)} USD-INS`;
+      if (mtmPnlLbl) mtmPnlLbl.textContent = 'Est. Realized MTM PnL';
+      if (mtmPnlVal) {
+        mtmPnlVal.textContent = held > 0 ? `${pnlUnits >= 0 ? '+' : '−'}${formatUsdUnits(Math.abs(pnlUnits))}` : '—';
+        mtmPnlVal.className = pnlUnits >= 0 ? 'ws-emerald' : 'ws-rose';
+      }
+      if (depLbl) depLbl.textContent = 'Extra Wallet Cash Required';
+      if (depVal) depVal.textContent = '$0.00 (Funded by Policy)';
+      if (cpLbl) cpLbl.textContent = `Immediate Cash Proceeds (${(rateBps / 100).toFixed(2)}%)`;
+      if (cpVal) cpVal.textContent = `+${formatUsdUnits(saleCashUnits)}`;
+    } else if (state.secAction === 'cede_reinsurance') {
+      const held = myPos?.underwrittenLots || 0;
+      const entryBps = myPos?.avgEntryShortRateBps || 0;
+      const releaseCashUnits = lots * reserveBps;
+      const pnlUnits = lots * (entryBps - rateBps);
+      if (hdg) hdg.textContent = '♻️ Cede Risk via Reinsurance ($0 Cash)';
+      if (sub) sub.textContent = 'Transfer active Underwriter liability to an incoming Reinsurer using locked pot reserves ($0.00 extra cash).';
+      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MAX REINSURANCE PREMIUM RATE (%)' : 'MIN REINSURER MULTIPLE';
+      if (lblLots) lblLots.textContent = 'LIABILITY LOTS TO CEDE ($0.00 CASH)';
+      if (lblAff) lblAff.textContent = `Held: $${held.toLocaleString()} Risk`;
+      if (mtmPosLbl) mtmPosLbl.textContent = 'Underwritten Liability';
+      if (mtmPosVal) mtmPosVal.textContent = held > 0 ? `$${held.toLocaleString()} @ ${(entryBps / 100).toFixed(2)}% avg` : '$0 Held (Underwrite first)';
+      if (mtmMarkLbl) mtmMarkLbl.textContent = `Reserve Unlocked @ ${(rateBps / 100).toFixed(2)}%`;
+      if (mtmMarkVal) mtmMarkVal.textContent = `+${formatUsdUnits(releaseCashUnits)} Released`;
+      if (mtmPnlLbl) mtmPnlLbl.textContent = 'Net Underwriting PnL';
+      if (mtmPnlVal) {
+        mtmPnlVal.textContent = held > 0 ? `${pnlUnits >= 0 ? '+' : '−'}${formatUsdUnits(Math.abs(pnlUnits))}` : '—';
+        mtmPnlVal.className = pnlUnits >= 0 ? 'ws-emerald' : 'ws-rose';
+      }
+      if (depLbl) depLbl.textContent = 'Extra Wallet Cash Required';
+      if (depVal) depVal.textContent = '$0.00 (Paid from Pot)';
+      if (cpLbl) cpLbl.textContent = `Unlocked Statutory Reserve (${(reserveBps / 100).toFixed(2)}%)`;
+      if (cpVal) cpVal.textContent = `+${formatUsdUnits(releaseCashUnits)}`;
+    } else if (state.secAction === 'buy_secondary') {
+      const assignAvail = (snap?.asks || []).reduce((s, a) => s + (a.closeLots || 0), 0);
+      if (hdg) hdg.textContent = '⚡ Buy Assigned Policy (Live-Cat)';
+      if (sub) sub.textContent = 'Step into an already-issued policy offered via Assign Policy — open even post-cutoff with Δ Open Interest = 0!';
+      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MAX SECONDARY PURCHASE RATE (%)' : 'MIN NET CLAIM PER $1';
+      if (lblLots) lblLots.textContent = 'SECONDARY LOTS TO ACQUIRE (ΔOI ≤ 0)';
+      if (lblAff) lblAff.textContent = `Assign Depth: $${assignAvail.toLocaleString()}`;
+      if (mtmPosLbl) mtmPosLbl.textContent = 'Resting Policy Assignments';
+      if (mtmPosVal) mtmPosVal.textContent = `$${assignAvail.toLocaleString()} Secondary Offers`;
+      if (mtmMarkLbl) mtmMarkLbl.textContent = 'Open Interest Impact';
+      if (mtmMarkVal) mtmMarkVal.textContent = 'ΔOI = 0 (Ownership Transfer)';
+      if (mtmPnlLbl) mtmPnlLbl.textContent = 'Live-Cat Post-Cutoff Gate';
+      if (mtmPnlVal) {
+        mtmPnlVal.textContent = 'OPEN UP TO COVERAGE END';
+        mtmPnlVal.className = 'ws-emerald';
+      }
+      if (depLbl) depLbl.textContent = `Your Purchase Cost (${(rateBps / 100).toFixed(2)}%)`;
+      if (depVal) depVal.textContent = formatUsdUnits(premiumUnits);
+      if (cpLbl) cpLbl.textContent = 'Existing Reserve Backing Policy';
+      if (cpVal) cpVal.textContent = formatUsdUnits(uwReserveUnits);
+    } else {
+      const cedeAvail = (snap?.bids || []).reduce((s, b) => s + (b.closeLots || 0), 0);
+      if (hdg) hdg.textContent = '🏛️ Assume Ceded Reinsurance';
+      if (sub) sub.textContent = 'Earn secondary reinsurance premiums by assuming liability from ceding insurers (Δ Open Interest = 0).';
+      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MIN REINSURANCE RATE REQUIRED (%)' : 'MAX NET CLAIM LIABILITY / $1';
+      if (lblLots) lblLots.textContent = 'REINSURANCE CAPACITY TO ASSUME';
+      if (lblAff) lblAff.textContent = `Cede Depth: $${cedeAvail.toLocaleString()}`;
+      if (mtmPosLbl) mtmPosLbl.textContent = 'Resting Reinsurance Cedes';
+      if (mtmPosVal) mtmPosVal.textContent = `$${cedeAvail.toLocaleString()} Cede Demand`;
+      if (mtmMarkLbl) mtmMarkLbl.textContent = 'Open Interest Impact';
+      if (mtmMarkVal) mtmMarkVal.textContent = 'ΔOI = 0 (Liability Transfer)';
+      if (mtmPnlLbl) mtmPnlLbl.textContent = 'Live-Cat Post-Cutoff Gate';
+      if (mtmPnlVal) {
+        mtmPnlVal.textContent = 'OPEN UP TO COVERAGE END';
+        mtmPnlVal.className = 'ws-emerald';
+      }
+      if (depLbl) depLbl.textContent = `Your Reinsurance Reserve (${(reserveBps / 100).toFixed(2)}%)`;
+      if (depVal) depVal.textContent = formatUsdUnits(uwReserveUnits);
+      if (cpLbl) cpLbl.textContent = `Reinsurance Premium Earned (${(rateBps / 100).toFixed(2)}%)`;
+      if (cpVal) cpVal.textContent = formatUsdUnits(premiumUnits);
+    }
   }
+
+  if (lblUnit) lblUnit.textContent = state.quoteMode === 'rate' ? '%' : '$/$1';
   if (potVal) potVal.textContent = `$${(totalPotUnits / 10_000).toFixed(4)}`;
 
   const scenZero = document.getElementById('scenZero');
@@ -262,7 +416,16 @@ function updateTicketPreview() {
   const isRamp = !pol || pol.payoutMode === WEATHER_PAYOUT_MODES.LINEAR_RAMP;
   if (scenMidRow) scenMidRow.style.display = isRamp ? 'flex' : 'none';
 
-  if (isBuy) {
+  const buyerLike = (!isSec && isBuy) || (isSec && state.secAction === 'buy_secondary');
+  if (isSec && state.secAction === 'assign_policy') {
+    if (scenZero) scenZero.textContent = `Keep +${formatUsdUnits(premiumUnits)} cash regardless of weather!`;
+    if (scenHalf) scenHalf.textContent = `Assigned buyer receives ${formatUsdUnits(totalPotUnits / 2)}`;
+    if (scenFull) scenFull.textContent = `Assigned buyer receives ${formatUsdUnits(totalPotUnits)}`;
+  } else if (isSec && state.secAction === 'cede_reinsurance') {
+    if (scenZero) scenZero.textContent = `Unlock +${formatUsdUnits(uwReserveUnits)} reserve immediately!`;
+    if (scenHalf) scenHalf.textContent = 'Zero remaining storm exposure on ceded lots';
+    if (scenFull) scenFull.textContent = 'Reinsurer pays 100% of ceded claim';
+  } else if (buyerLike) {
     if (scenZero) scenZero.textContent = `$0.00 claim (Net −${formatUsdUnits(premiumUnits)})`;
     if (scenHalf) scenHalf.textContent = `${formatUsdUnits(totalPotUnits / 2)} claim`;
     if (scenFull) scenFull.textContent = `${formatUsdUnits(totalPotUnits)} full payout (+${formatUsdUnits(uwReserveUnits)} net)`;
@@ -274,19 +437,30 @@ function updateTicketPreview() {
 
   const subBtn = document.getElementById('btnSubmitOrder');
   if (subBtn) {
-    const curBlk = state.full?.overview?.blockNumber || 0;
-    const cutoffPassed = pol && curBlk > 0 && curBlk >= pol.tradingCutoffBlock;
-    const closed = pol && pol.status !== WEATHER_POLICY_STATUS.ACTIVE;
-    subBtn.disabled = state.busy || Boolean(cutoffPassed || closed);
-    subBtn.className = `ws-submit-btn ${isBuy ? 'ws-submit-buy' : 'ws-submit-uw'}`;
+    const missingHeld = isCloseMode && maxCloseLots <= 0;
+    const blockedPrimary = !isSec && cutoffPassed;
+    subBtn.disabled = state.busy || closed || blockedPrimary || missingHeld;
+    const buyStyle = (!isSec && isBuy) || (isSec && (state.secAction === 'assign_policy' || state.secAction === 'buy_secondary'));
+    subBtn.className = `ws-submit-btn ${buyStyle ? 'ws-submit-buy' : 'ws-submit-uw'}`;
+
     if (closed) {
       subBtn.textContent = 'Policy Settled';
-    } else if (cutoffPassed) {
-      subBtn.textContent = '🔒 Primary Forecast Cutoff Reached (Reinsurance Only)';
-    } else if (isBuy) {
-      subBtn.textContent = `🛡️ Buy $${lots.toLocaleString()} Coverage (${formatUsdUnits(premiumUnits)} Prem)`;
+    } else if (blockedPrimary) {
+      subBtn.textContent = '🔒 Primary Cutoff Reached — Switch to Secondary & Live-Cat Tab';
+    } else if (missingHeld) {
+      subBtn.textContent = state.secAction === 'assign_policy' ? 'No Active Policy Held on This Peril' : 'No Underwritten Liability Held on This Peril';
+    } else if (!isSec) {
+      subBtn.textContent = isBuy
+        ? `🛡️ Buy $${lots.toLocaleString()} Coverage (${formatUsdUnits(premiumUnits)} Prem)`
+        : `🏛️ Underwrite $${lots.toLocaleString()} Risk (${formatUsdUnits(uwReserveUnits)} Reserve)`;
+    } else if (state.secAction === 'assign_policy') {
+      subBtn.textContent = `🔄 Assign $${Math.min(lots, maxCloseLots).toLocaleString()} Policy ($0.00 Extra Cash)`;
+    } else if (state.secAction === 'cede_reinsurance') {
+      subBtn.textContent = `♻️ Cede $${Math.min(lots, maxCloseLots).toLocaleString()} Reinsurance ($0.00 Extra Cash)`;
+    } else if (state.secAction === 'buy_secondary') {
+      subBtn.textContent = `⚡ Buy $${lots.toLocaleString()} Assigned Policy (${formatUsdUnits(premiumUnits)})`;
     } else {
-      subBtn.textContent = `🏛️ Underwrite $${lots.toLocaleString()} Risk (${formatUsdUnits(uwReserveUnits)} Reserve)`;
+      subBtn.textContent = `🏛️ Assume $${lots.toLocaleString()} Reinsurance (${formatUsdUnits(uwReserveUnits)} Reserve)`;
     }
   }
 }
@@ -512,9 +686,12 @@ async function renderAll() {
         const modeLbl = domBadge || (p.payoutMode === WEATHER_PAYOUT_MODES.LINEAR_RAMP ? 'LINEAR RAMP' : 'BINARY CLIFF');
         const modeCls = domId >= 2 ? 'ws-badge-violet' : p.payoutMode === WEATHER_PAYOUT_MODES.LINEAR_RAMP ? 'ws-badge-cyan' : 'ws-badge-amber';
         const liveReading = pd ? formatWeatherMetricValue(pd.medianLiveMetricX100, p.metricKind) : '—';
+        const isLiveCat = p.status === WEATHER_POLICY_STATUS.ACTIVE && ov.blockNumber > 0 && ov.blockNumber >= p.tradingCutoffBlock;
         const statusBadge =
           p.status === WEATHER_POLICY_STATUS.SETTLED
             ? `<span class="ws-badge ws-badge-emerald mono">SETTLED ${(p.settledPayoutBps / 100).toFixed(0)}%</span>`
+            : isLiveCat
+            ? `<span class="ws-badge ws-badge-violet mono">⚡ LIVE-CAT 2NDARY</span>`
             : `<span class="ws-badge ${modeCls} mono">${escapeHtml(modeLbl)}</span>`;
 
         return `
@@ -540,6 +717,14 @@ async function renderAll() {
         if (!pid || pid === state.selectedPerilId) return;
         state.selectedPerilId = pid;
         await refreshState();
+        const nextPol = getSelectedPolicy();
+        const blkNow = state.full?.overview?.blockNumber || 0;
+        if (nextPol && nextPol.status === WEATHER_POLICY_STATUS.ACTIVE && blkNow >= nextPol.tradingCutoffBlock) {
+          const myP = getMyPositionForPeril(nextPol.perilId);
+          state.ticketTier = 'secondary';
+          state.secAction = myP?.insuredLots > 0 ? 'assign_policy' : myP?.underwrittenLots > 0 ? 'cede_reinsurance' : 'buy_secondary';
+          updateTicketPreview();
+        }
       });
     });
   }
@@ -731,8 +916,8 @@ async function renderAll() {
       cutoffBadge.textContent = `SETTLED ${(pol.settledPayoutBps / 100).toFixed(1)}%`;
       cutoffBadge.className = 'ws-badge ws-badge-emerald mono';
     } else if (curBlk >= pol.tradingCutoffBlock) {
-      cutoffBadge.textContent = '🔒 FORECAST CUTOFF (REINSURE ONLY)';
-      cutoffBadge.className = 'ws-badge ws-badge-rose mono';
+      cutoffBadge.textContent = '⚡ LIVE-CAT SECONDARY (ΔOI ≤ 0)';
+      cutoffBadge.className = 'ws-badge ws-badge-violet mono';
     } else {
       cutoffBadge.textContent = `OPEN (${Math.max(0, pol.tradingCutoffBlock - curBlk)} BLKS TO CUTOFF)`;
       cutoffBadge.className = 'ws-badge ws-badge-emerald mono';
@@ -749,22 +934,34 @@ async function renderAll() {
       ? asks
           .map((a) => {
             const wPct = Math.min(100, Math.round((a.lots / maxLots) * 100));
+            const secTag =
+              a.closeLots > 0
+                ? `<span class="ws-sec-pill assign" title="Secondary Policy Assignment ($0-cash seller)">🔄 $${a.closeLots}</span>`
+                : a.takeoverLots > 0
+                ? `<span class="ws-sec-pill cede" title="Secondary Reinsurer Offer">🏛️ $${a.takeoverLots}</span>`
+                : '';
             return `
-              <div class="ws-book-row ask mono" data-fill-rate="${a.rateBps}">
+              <div class="ws-book-row ask mono" data-fill-rate="${a.rateBps}" data-close-lots="${a.closeLots || 0}">
                 <div class="ws-depth-fill" style="width:${wPct}%;"></div>
                 <span class="ws-amber">${escapeHtml(a.quote.premiumRatePct)}</span>
                 <span>${escapeHtml(a.quote.underwriterReserveStr)}</span>
                 <span class="ws-emerald">${escapeHtml(a.quote.underwriterYieldIfSafeStr)}</span>
-                <span>$${a.lots.toLocaleString()}</span>
+                <span>$${a.lots.toLocaleString()}${secTag}</span>
               </div>
             `;
           })
           .join('')
-      : `<div class="mono ws-muted" style="padding:0.7rem;font-size:0.73rem;">No resting Underwriter offers yet</div>`;
+      : `<div class="mono ws-muted" style="padding:0.7rem;font-size:0.73rem;">No resting Underwriter / Assignment offers yet</div>`;
 
     asksEl.querySelectorAll('[data-fill-rate]').forEach((row) => {
       row.addEventListener('click', () => {
         const rBps = Number(row.getAttribute('data-fill-rate'));
+        const closeL = Number(row.getAttribute('data-close-lots') || 0);
+        if (curBlk >= pol.tradingCutoffBlock && closeL > 0) {
+          state.ticketTier = 'secondary';
+          const myP = getMyPositionForPeril(pol.perilId);
+          state.secAction = myP?.underwrittenLots > 0 ? 'cede_reinsurance' : 'buy_secondary';
+        }
         applyRateToTicket(rBps);
       });
     });
@@ -774,10 +971,12 @@ async function renderAll() {
   if (spreadEl) {
     const lastClr = pol.lastClearingRateBps ? `${(pol.lastClearingRateBps / 100).toFixed(2)}%` : '—';
     const pendCnt = snap?.pendingOrders?.length || pol.pendingCount || 0;
+    const secVol = snap?.secondaryMatchedLots || snap?.summary?.secondaryMatchedLots || 0;
     spreadEl.innerHTML = `
-      <span>Actuarial Fair: <strong class="ws-amber">${(pol.liveHazardBps / 100).toFixed(2)}%</strong></span>
+      <span>Actuarial: <strong class="ws-amber">${(pol.liveHazardBps / 100).toFixed(2)}%</strong></span>
       <span>Last Clear: <strong class="ws-cyan">${lastClr}</strong></span>
-      <span>Batch Queue: <strong>${pendCnt}</strong></span>
+      <span>2ndary Vol: <strong class="ws-emerald">$${secVol.toLocaleString()}</strong></span>
+      <span>Queue: <strong>${pendCnt}</strong></span>
     `;
   }
 
@@ -787,22 +986,34 @@ async function renderAll() {
       ? bids
           .map((b) => {
             const wPct = Math.min(100, Math.round((b.lots / maxLots) * 100));
+            const secTag =
+              b.closeLots > 0
+                ? `<span class="ws-sec-pill cede" title="Secondary Reinsurance Cede ($0-cash cedent)">♻️ $${b.closeLots}</span>`
+                : b.takeoverLots > 0
+                ? `<span class="ws-sec-pill assign" title="Live-Cat Secondary Policy Buyer">⚡ $${b.takeoverLots}</span>`
+                : '';
             return `
-              <div class="ws-book-row bid mono" data-fill-rate="${b.rateBps}">
+              <div class="ws-book-row bid mono" data-fill-rate="${b.rateBps}" data-close-lots="${b.closeLots || 0}">
                 <div class="ws-depth-fill" style="width:${wPct}%;"></div>
                 <span class="ws-cyan">${escapeHtml(b.quote.premiumRatePct)}</span>
                 <span>${escapeHtml(b.quote.grossMultipleStr)}</span>
                 <span class="ws-emerald">${escapeHtml(b.quote.netClaimPerDollarStr)}</span>
-                <span>$${b.lots.toLocaleString()}</span>
+                <span>$${b.lots.toLocaleString()}${secTag}</span>
               </div>
             `;
           })
           .join('')
-      : `<div class="mono ws-muted" style="padding:0.7rem;font-size:0.73rem;">No resting Policyholder bids yet</div>`;
+      : `<div class="mono ws-muted" style="padding:0.7rem;font-size:0.73rem;">No resting Policyholder / Reinsurance bids yet</div>`;
 
     bidsEl.querySelectorAll('[data-fill-rate]').forEach((row) => {
       row.addEventListener('click', () => {
         const rBps = Number(row.getAttribute('data-fill-rate'));
+        const closeL = Number(row.getAttribute('data-close-lots') || 0);
+        if (curBlk >= pol.tradingCutoffBlock && closeL > 0) {
+          state.ticketTier = 'secondary';
+          const myP = getMyPositionForPeril(pol.perilId);
+          state.secAction = myP?.insuredLots > 0 ? 'assign_policy' : 'assume_reinsurance';
+        }
         applyRateToTicket(rBps);
       });
     });
@@ -831,9 +1042,11 @@ async function renderAll() {
               let actionBtns = '';
               if (!isSettled) {
                 if (pos.underwrittenLots > 0) {
+                  actionBtns += `<button type="button" class="ws-btn ws-btn-xs ws-btn-violet" data-desk-cede-pid="${escapeHtml(pos.perilId)}" data-desk-lots="${pos.underwrittenLots}">🎛️ Custom Cede in Desk</button>`;
                   actionBtns += `<button type="button" class="ws-btn ws-btn-xs ws-btn-amber" data-reinsure-pid="${escapeHtml(pos.perilId)}" data-reinsure-lots="${pos.underwrittenLots}">🛡️ Buy Reinsurance ($0 Extra Cash)</button>`;
                 }
                 if (pos.insuredLots > 0) {
+                  actionBtns += `<button type="button" class="ws-btn ws-btn-xs ws-btn-violet" data-desk-assign-pid="${escapeHtml(pos.perilId)}" data-desk-lots="${pos.insuredLots}">🎛️ Custom Assign in Desk</button>`;
                   actionBtns += `<button type="button" class="ws-btn ws-btn-xs ws-btn-cyan" data-assign-pid="${escapeHtml(pos.perilId)}" data-assign-lots="${pos.insuredLots}">🔄 Assign Policy ($0 Extra Cash)</button>`;
                 }
               } else if (!pos.settledClaimed) {
@@ -849,8 +1062,8 @@ async function renderAll() {
                     </span>
                   </div>
                   <div class="mono ws-muted" style="display:flex;gap:12px;flex-wrap:wrap;">
-                    ${pos.insuredLots > 0 ? `<span class="ws-cyan">🛡️ Insured: $${pos.insuredLots} (Prem ${formatUsdUnits(pos.premiumPaidUnits)})</span>` : ''}
-                    ${pos.underwrittenLots > 0 ? `<span class="ws-amber">🏛️ Underwritten: $${pos.underwrittenLots} (Reserve ${formatUsdUnits(pos.reserveLockedUnits)})</span>` : ''}
+                    ${pos.insuredLots > 0 ? `<span class="ws-cyan">🛡️ Insured: $${pos.insuredLots} (Prem ${formatUsdUnits(pos.premiumPaidUnits)} • ${(pos.avgEntryLongRateBps / 100).toFixed(2)}% entry)</span>` : ''}
+                    ${pos.underwrittenLots > 0 ? `<span class="ws-amber">🏛️ Underwritten: $${pos.underwrittenLots} (Reserve ${formatUsdUnits(pos.reserveLockedUnits)} • ${(pos.avgEntryShortRateBps / 100).toFixed(2)}% entry)</span>` : ''}
                     ${pos.realizedProceedsUnits > 0 ? `<span class="ws-emerald">Paid/Realized: ${formatUsdUnits(pos.realizedProceedsUnits)}</span>` : ''}
                   </div>
                   ${actionBtns ? `<div class="ws-pos-actions">${actionBtns}</div>` : ''}
@@ -860,6 +1073,16 @@ async function renderAll() {
             .join('')
         : `<div class="mono ws-muted" style="padding:0.65rem;">No active policies or underwritten risk yet. Claim +$2,500 Demo Capital above and Buy Protection or Underwrite Risk!</div>`;
 
+      portBody.querySelectorAll('[data-desk-cede-pid]').forEach((btn) => {
+        btn.addEventListener('click', () =>
+          openSecondaryDeskForPeril(btn.getAttribute('data-desk-cede-pid'), 'cede_reinsurance', Number(btn.getAttribute('data-desk-lots')))
+        );
+      });
+      portBody.querySelectorAll('[data-desk-assign-pid]').forEach((btn) => {
+        btn.addEventListener('click', () =>
+          openSecondaryDeskForPeril(btn.getAttribute('data-desk-assign-pid'), 'assign_policy', Number(btn.getAttribute('data-desk-lots')))
+        );
+      });
       portBody.querySelectorAll('[data-reinsure-pid]').forEach((btn) => {
         btn.addEventListener('click', () => handleBuyReinsurance(btn.getAttribute('data-reinsure-pid'), Number(btn.getAttribute('data-reinsure-lots'))));
       });
@@ -879,8 +1102,12 @@ async function renderAll() {
               const roleTxt =
                 ord.remCloseLots > 0
                   ? isBuy
-                    ? '🛡️ REINSURANCE CEDE'
+                    ? '♻️ REINSURANCE CEDE'
                     : '🔄 POLICY ASSIGN'
+                  : ord.isTakeover
+                  ? isBuy
+                    ? '⚡ LIVE-CAT BUY'
+                    : '🏛️ ASSUME REINS.'
                   : isBuy
                   ? '🛡️ COVERAGE BID'
                   : '🏛️ UNDERWRITE OFFER';
@@ -908,6 +1135,34 @@ async function renderAll() {
   }
 
   updateTicketPreview();
+}
+
+async function openSecondaryDeskForPeril(perilId, secAction, heldLots) {
+  if (!perilId) return;
+  if (state.selectedPerilId !== perilId) {
+    state.selectedPerilId = perilId;
+    await refreshState();
+  }
+  state.ticketTier = 'secondary';
+  state.secAction = secAction;
+  const pol = getSelectedPolicy();
+  if (pol) {
+    const snapRate =
+      secAction === 'assign_policy'
+        ? pol.bestBidRateBps > 0
+          ? pol.bestBidRateBps
+          : Math.max(150, pol.liveHazardBps)
+        : pol.bestAskRateBps > 0
+        ? pol.bestAskRateBps
+        : Math.min(9600, pol.liveHazardBps + 120);
+    applyRateToTicket(snapRate);
+  }
+  const lotsInp = document.getElementById('inpCoverageLots');
+  if (lotsInp && heldLots > 0) {
+    lotsInp.value = String(heldLots);
+  }
+  updateTicketPreview();
+  document.querySelector('.ws-ticket-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function applyRateToTicket(rateBps) {
@@ -1220,11 +1475,44 @@ function wireEvents() {
     });
   });
 
+  document.getElementById('ticketMarketTier')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-ticket-tier]');
+    if (!btn) return;
+    state.ticketTier = btn.getAttribute('data-ticket-tier') === 'secondary' ? 'secondary' : 'primary';
+    if (state.ticketTier === 'secondary') {
+      const pol = getSelectedPolicy();
+      const myP = getMyPositionForPeril(pol?.perilId);
+      if (myP?.insuredLots > 0) state.secAction = 'assign_policy';
+      else if (myP?.underwrittenLots > 0) state.secAction = 'cede_reinsurance';
+    }
+    updateTicketPreview();
+  });
+
+  document.getElementById('secondaryRoleGrid')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-sec-action]');
+    if (!btn) return;
+    state.ticketTier = 'secondary';
+    state.secAction = btn.getAttribute('data-sec-action') || 'assign_policy';
+    const pol = getSelectedPolicy();
+    const myP = getMyPositionForPeril(pol?.perilId);
+    const lotsInp = document.getElementById('inpCoverageLots');
+    if (lotsInp) {
+      if (state.secAction === 'assign_policy' && myP?.insuredLots > 0) {
+        lotsInp.value = String(myP.insuredLots);
+      } else if (state.secAction === 'cede_reinsurance' && myP?.underwrittenLots > 0) {
+        lotsInp.value = String(myP.underwrittenLots);
+      }
+    }
+    updateTicketPreview();
+  });
+
   document.getElementById('btnPersonaBuy')?.addEventListener('click', () => {
+    state.ticketTier = 'primary';
     state.persona = WEATHER_SIDE.BUY_COVERAGE;
     updateTicketPreview();
   });
   document.getElementById('btnPersonaUnderwrite')?.addEventListener('click', () => {
+    state.ticketTier = 'primary';
     state.persona = WEATHER_SIDE.UNDERWRITE;
     updateTicketPreview();
   });
@@ -1266,11 +1554,11 @@ function wireEvents() {
     applyRateToTicket(nextBps);
   });
 
-  document.querySelectorAll('[data-lots-preset]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.getElementById('inpCoverageLots').value = btn.getAttribute('data-lots-preset');
-      updateTicketPreview();
-    });
+  document.getElementById('lotsQuickPills')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-lots-preset]');
+    if (!btn) return;
+    document.getElementById('inpCoverageLots').value = btn.getAttribute('data-lots-preset');
+    updateTicketPreview();
   });
 
   document.getElementById('inpQuoteVal')?.addEventListener('input', updateTicketPreview);
@@ -1288,8 +1576,56 @@ function wireEvents() {
   document.getElementById('btnSubmitOrder')?.addEventListener('click', () => {
     const pol = getSelectedPolicy();
     if (!pol) return;
-    const lots = Math.max(1, Math.floor(Number(document.getElementById('inpCoverageLots')?.value || 100)));
+    const myPos = getMyPositionForPeril(pol.perilId);
+    const rawLots = Math.max(1, Math.floor(Number(document.getElementById('inpCoverageLots')?.value || 100)));
     const rateBps = currentEffectiveRateBps();
+
+    if (state.ticketTier === 'secondary') {
+      const act = state.secAction;
+      const effLots =
+        act === 'assign_policy'
+          ? Math.max(1, Math.min(rawLots, myPos?.insuredLots || 0))
+          : act === 'cede_reinsurance'
+          ? Math.max(1, Math.min(rawLots, myPos?.underwrittenLots || 0))
+          : rawLots;
+
+      const actionLabel =
+        act === 'assign_policy'
+          ? `Assigning $${effLots} Policy Coverage @ min ${(rateBps / 100).toFixed(2)}% ($0.00 extra cash)`
+          : act === 'cede_reinsurance'
+          ? `Ceding $${effLots} Underwritten Liability @ max ${(rateBps / 100).toFixed(2)}% ($0.00 extra cash)`
+          : act === 'buy_secondary'
+          ? `Buying $${effLots} Assigned Policy @ max ${(rateBps / 100).toFixed(2)}% (ΔOI ≤ 0)`
+          : `Assuming $${effLots} Ceded Reinsurance @ min ${(rateBps / 100).toFixed(2)}% (ΔOI ≤ 0)`;
+
+      runTxAction(actionLabel, async () => {
+        const calldata =
+          act === 'assign_policy'
+            ? WeatherInsuranceAbi.assignPolicy(pol.perilId, rateBps, effLots)
+            : act === 'cede_reinsurance'
+            ? WeatherInsuranceAbi.buyReinsurance(pol.perilId, rateBps, effLots)
+            : act === 'buy_secondary'
+            ? WeatherInsuranceAbi.buySecondaryPolicy(pol.perilId, rateBps, effLots)
+            : WeatherInsuranceAbi.underwriteReinsurance(pol.perilId, rateBps, effLots);
+
+        await wsClient.executeViaIdentity(wallet, wsClient.exchangeAddr, calldata, {
+          extraTargets: [pol.oracleAddr],
+        });
+
+        const confirmHtml =
+          act === 'assign_policy'
+            ? `✅ Submitted Policy Assignment for <strong>$${effLots.toLocaleString()}</strong> @ min ${(rateBps / 100).toFixed(2)}% with <strong>$0.00 extra cash</strong>! Clears in next block.`
+            : act === 'cede_reinsurance'
+            ? `✅ Submitted Reinsurance Cede for <strong>$${effLots.toLocaleString()}</strong> @ max ${(rateBps / 100).toFixed(2)}% with <strong>$0.00 extra cash</strong>! Clears in next block.`
+            : act === 'buy_secondary'
+            ? `✅ Submitted Secondary Policy Buy for <strong>$${effLots.toLocaleString()}</strong> @ max ${(rateBps / 100).toFixed(2)}% (Live-Cat ΔOI ≤ 0)!`
+            : `✅ Submitted Secondary Reinsurance Takeover for <strong>$${effLots.toLocaleString()}</strong> @ min ${(rateBps / 100).toFixed(2)}% (ΔOI ≤ 0)!`;
+        showBanner(confirmHtml, 'ok');
+      });
+      return;
+    }
+
+    const lots = rawLots;
     const isBuy = state.persona === WEATHER_SIDE.BUY_COVERAGE;
 
     runTxAction(
