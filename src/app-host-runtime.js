@@ -12,6 +12,7 @@ import * as sdkWebrtc from '@superlexicon/sdk/webrtc';
 import * as rideExchange from '@superlexicon/sdk/ride-exchange';
 import * as bettingExchange from '@superlexicon/sdk/betting-exchange';
 import * as lexiWorldCup from '@superlexicon/sdk/lexi-world-cup';
+import * as weatherInsurance from '@superlexicon/sdk/weather-insurance';
 import * as instSuite from '@superlexicon/sdk/inst-suite';
 import * as hfsRegistry from '@superlexicon/sdk/hfs-deployers';
 import * as ifrsValuation from '@superlexicon/sdk/ifrs-valuation';
@@ -32,6 +33,7 @@ export const HOST_MODULE_MAP = Object.freeze({
   '@superlexicon/sdk/ride-exchange': rideExchange,
   '@superlexicon/sdk/betting-exchange': bettingExchange,
   '@superlexicon/sdk/lexi-world-cup': lexiWorldCup,
+  '@superlexicon/sdk/weather-insurance': weatherInsurance,
   '@superlexicon/sdk/inst-suite': instSuite,
   '@superlexicon/sdk/hfs-deployers': hfsRegistry,
   '@superlexicon/sdk/ifrs-valuation': ifrsValuation,

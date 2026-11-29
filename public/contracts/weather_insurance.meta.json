@@ -1,0 +1,11 @@
+{
+  "artifact": "/home/mano/Projects/haltproof-subroutines/dist/weather_insurance.wasm",
+  "code_hash": "0x72d3118a4a329e72a4f17e6d204435ace39d00a9bb319025e8bd529c98e6d539",
+  "exports": [
+    "memory",
+    "main"
+  ],
+  "hps": "weather-insurance",
+  "optimized_wasm_bytes": 59684,
+  "raw_wasm_bytes": 59684
+}

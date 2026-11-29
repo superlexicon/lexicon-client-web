@@ -44,6 +44,7 @@ const ICON_GRADIENTS = {
   'hfs-ide': 'linear-gradient(145deg, #38bdf8 0%, #0284c7 52%, #4f46e5 100%)',
   rides: 'linear-gradient(145deg, #fbbf24 0%, #059669 55%, #064e3b 100%)',
   betting: 'linear-gradient(145deg, #10b981 0%, #0284c7 52%, #312e81 100%)',
+  'weather-insurance': 'linear-gradient(145deg, #0ea5e9 0%, #0284c7 48%, #0f766e 100%)',
   'lexi-world-cup': 'linear-gradient(145deg, #10b981 0%, #059669 48%, #f59e0b 100%)',
   'rf-micro-poll': 'linear-gradient(145deg, #2dd4bf 0%, #0284c7 100%)',
   'mesh-repeater-wall': 'linear-gradient(145deg, #60a5fa 0%, #4338ca 100%)',

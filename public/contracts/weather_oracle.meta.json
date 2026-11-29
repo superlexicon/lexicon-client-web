@@ -1,0 +1,22 @@
+{
+  "artifact": "dist/weather_oracle.wasm",
+  "code_hash": "0x0ad38094b285a8910c5d9cae87a5130a81e3effc10bbf04051d0dd568edf97a6",
+  "exports": [
+    "memory",
+    "main"
+  ],
+  "hps": "weather-oracle",
+  "imports": [
+    "env::host_state_set",
+    "env::get_calldata",
+    "env::host_call_contract",
+    "env::host_emit_event",
+    "env::get_msg_sender",
+    "env::get_block_number",
+    "env::host_state_get"
+  ],
+  "initial_memory_pages": 32,
+  "max_memory_pages": 64,
+  "optimized_wasm_bytes": 69594,
+  "raw_wasm_bytes": 69598
+}
