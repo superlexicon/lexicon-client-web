@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>⚽ Lexi World Cup — Live Stochastic LSM Match &amp; Tactical Pitch Visualizer (SuperLexicon HFS)</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/src/slx-wallet.css" />
+</head>
+<body>
+  <div class="lwc-shell">
+    <div id="slxUnifiedHeaderMount"></div>
+
+    <main class="lwc-main">
+      <div id="lwcBanner" class="lwc-banner" style="display:none;"></div>
+
+      <!-- Broadcast Scorebug & Match Control Bar -->
+      <section class="lwc-scorebug-card">
+        <div class="lwc-scorebug-top">
+          <div class="lwc-meta-pills">
+            <span class="lwc-pill lwc-pill-live mono" id="badgeMatchPhase">LIVE 1-BLOCK VRF</span>
+            <span class="lwc-pill mono" id="lblStageAndVenue">Loading Venue…</span>
+            <span class="lwc-pill mono" id="lblWeatherAndAlt">☀️ Crisp &amp; Dry</span>
+            <span class="lwc-pill lwc-pill-vrf mono" id="lblVrfAudit" title="Validator-Quorum Chaum-Pedersen DLEQ + Lagrange Threshold ECVRF Chain Root">
+              🔐 VRF Win #0
+            </span>
+          </div>
+
+          <div class="lwc-toolbar">
+            <label class="lwc-match-picker-lbl mono">
+              <span>Match</span>
+              <select id="selActiveMatch" class="lwc-select mono"></select>
+            </label>
+            <button type="button" id="btnOpenKickoffModal" class="lwc-btn lwc-btn-emerald">
+              ⚡ Kick Off Match
+            </button>
+            <button type="button" id="btnOpenMismatchLab" class="lwc-btn lwc-btn-amber">
+              🧪 Role-Mismatch Lab
+            </button>
+            <button type="button" id="btnOpenGroupsModal" class="lwc-btn lwc-btn-cyan">
+              🏆 Groups A–L
+            </button>
+          </div>
+        </div>
+
+        <!-- Main Broadcast Scoreboard Row -->
+        <div class="lwc-scoreboard-grid">
+          <!-- Home Side -->
+          <div class="lwc-team-hero lwc-team-home">
+            <div class="lwc-crest lwc-crest-home mono" id="crestHome">BRA</div>
+            <div class="lwc-team-info">
+              <div class="lwc-team-name-row">
+                <h1 id="lblHomeName">Brazil</h1>
+                <span class="lwc-elo-tag mono" id="lblHomeElo">ELO —</span>
+              </div>
+              <div class="lwc-coach-line">
+                <span id="lblHomeCoach">Coach: —</span>
+                <span class="lwc-dot">•</span>
+                <strong class="mono lwc-cyan" id="lblHomeFormation">4-2-3-1</strong>
+                <span class="lwc-dot">•</span>
+                <span class="lwc-muted" id="lblHomeStyle">Balanced</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Center Score & Clock -->
+          <div class="lwc-score-center">
+            <div class="lwc-score-digits mono">
+              <span id="lblScoreHome">0</span>
+              <span class="lwc-score-sep">:</span>
+              <span id="lblScoreAway">0</span>
+            </div>
+            <div id="lblPenaltySub" class="lwc-pen-sub mono" style="display:none;">PENS 0 - 0</div>
+            <div class="lwc-clock-pill mono">
+              <span class="lwc-pulse-dot" id="dotLiveClock"></span>
+              <span id="lblMatchClock">00:00</span>
+              <span class="lwc-stoppage" id="lblStoppage">+2'</span>
+            </div>
+          </div>
+
+          <!-- Away Side -->
+          <div class="lwc-team-hero lwc-team-away">
+            <div class="lwc-team-info lwc-align-right">
+              <div class="lwc-team-name-row lwc-justify-end">
+                <span class="lwc-elo-tag mono" id="lblAwayElo">ELO —</span>
+                <h1 id="lblAwayName">Morocco</h1>
+              </div>
+              <div class="lwc-coach-line lwc-justify-end">
+                <span class="lwc-muted" id="lblAwayStyle">Direct Counter</span>
+                <span class="lwc-dot">•</span>
+                <strong class="mono lwc-rose" id="lblAwayFormation">4-1-4-1</strong>
+                <span class="lwc-dot">•</span>
+                <span id="lblAwayCoach">Coach: —</span>
+              </div>
+            </div>
+            <div class="lwc-crest lwc-crest-away mono" id="crestAway">MAR</div>
+          </div>
+        </div>
+
+        <!-- Momentum Tug-of-War Bar -->
+        <div class="lwc-momentum-wrap">
+          <span class="mono lwc-cyan" id="lblMomHome">Momentum 50%</span>
+          <div class="lwc-momentum-track">
+            <div class="lwc-momentum-fill-home" id="barMomHome" style="width:50%;"></div>
+          </div>
+          <span class="mono lwc-rose" id="lblMomAway">50% Momentum</span>
+        </div>
+
+        <!-- Per-Block State-Conditioned Dixon-Coles Live Odds & Return-per-$1 Strip -->
+        <div class="lwc-live-odds-strip mono" id="liveOddsStrip"></div>
+      </section>
+
+      <!-- Main 3-Column Tactical Broadcast Grid -->
+      <section class="lwc-arena-grid">
+        <!-- LEFT COLUMN: Coach AI Tactical Chalkboard + Dual Box Score -->
+        <aside class="lwc-panel lwc-left-col">
+          <div class="lwc-panel-hdr">
+            <h2>🧠 Coach AI &amp; Tactical Telemetry</h2>
+            <span class="lwc-badge mono" id="lblSubSummary">Subs 0/5 • 0/5</span>
+          </div>
+
+          <div class="lwc-tactics-compare" id="tacticsCompareBox"></div>
+
+          <div class="lwc-env-strip mono" id="envRefereeStrip"></div>
+
+          <div class="lwc-panel-hdr" style="margin-top:12px;">
+            <h2>📊 Live FIFA Match Stats</h2>
+            <span class="lwc-badge mono" id="lblXgSummary">xG 0.00 - 0.00</span>
+          </div>
+
+          <div class="lwc-stats-bars" id="boxStatsBars"></div>
+        </aside>
+
+        <!-- CENTER COLUMN: Interactive 2D Floodlit Tactical Pitch Radar + Player Telemetry Inspector -->
+        <section class="lwc-panel lwc-pitch-col">
+          <div class="lwc-pitch-toolbar">
+            <div class="lwc-pitch-title">
+              <h2>🏟️ Live 2D Spatiotemporal LSM Pitch Radar (105m × 68m)</h2>
+              <span class="lwc-sub" id="lblPossessionBanner">Click any of the 22 players on the pitch to inspect live 3-pool stamina &amp; role fit</span>
+            </div>
+            <div class="lwc-pitch-toggles">
+              <label class="lwc-chk mono">
+                <input type="checkbox" id="chkDefLines" checked />
+                <span>Def Lines</span>
+              </label>
+              <label class="lwc-chk mono">
+                <input type="checkbox" id="chkFormationLinks" checked />
+                <span>Shape Mesh</span>
+              </label>
+              <label class="lwc-chk mono">
+                <input type="checkbox" id="chkPlayerNames" checked />
+                <span>Names</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Interactive 1050x680 SVG Pitch -->
+          <div class="lwc-pitch-frame">
+            <svg id="tacticalPitchSvg" viewBox="-30 -26 1110 732" role="img" aria-label="Interactive 2D Soccer Tactical Pitch">
+              <defs>
+                <radialGradient id="ballGlowGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#fde047" stop-opacity="0.95" />
+                  <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="pitchTurfBg" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#0f5132" />
+                  <stop offset="50%" stop-color="#146c43" />
+                  <stop offset="100%" stop-color="#0f5132" />
+                </linearGradient>
+              </defs>
+
+              <!-- Outer Stadium Apron -->
+              <rect x="-30" y="-26" width="1110" height="732" rx="14" fill="#092c1c" />
+              <rect x="0" y="0" width="1050" height="680" fill="url(#pitchTurfBg)" />
+
+              <!-- Mowed Grass Stripes (10 vertical bands of 10.5m) -->
+              <g opacity="0.16" fill="#34d399">
+                <rect x="0" y="0" width="105" height="680" />
+                <rect x="210" y="0" width="105" height="680" />
+                <rect x="420" y="0" width="105" height="680" />
+                <rect x="630" y="0" width="105" height="680" />
+                <rect x="840" y="0" width="105" height="680" />
+              </g>
+
+              <!-- Official FIFA Pitch Markings (in decimeters: 1050 x 680) -->
+              <g stroke="rgba(255,255,255,0.68)" stroke-width="2.5" fill="none">
+                <!-- Touchlines & Goal Lines -->
+                <rect x="0" y="0" width="1050" height="680" />
+                <!-- Halfway Line & Center Circle (r=91.5dm) -->
+                <line x1="525" y1="0" x2="525" y2="680" />
+                <circle cx="525" cy="340" r="91.5" />
+                <circle cx="525" cy="340" r="4" fill="#ffffff" />
+
+                <!-- Home Penalty Area (165dm x 403dm) & 6-Yard Box (55dm x 183dm) -->
+                <rect x="0" y="138.5" width="165" height="403" />
+                <rect x="0" y="248.5" width="55" height="183" />
+                <circle cx="110" cy="340" r="3.5" fill="#ffffff" />
+                <path d="M 165 267 A 91.5 91.5 0 0 1 165 413" />
+                <!-- Home Goal Net (73.2dm wide: y=303.4..376.6) -->
+                <rect x="-18" y="303" width="18" height="74" stroke="rgba(255,255,255,0.85)" fill="rgba(255,255,255,0.12)" />
+
+                <!-- Away Penalty Area & 6-Yard Box -->
+                <rect x="885" y="138.5" width="165" height="403" />
+                <rect x="995" y="248.5" width="55" height="183" />
+                <circle cx="940" cy="340" r="3.5" fill="#ffffff" />
+                <path d="M 885 267 A 91.5 91.5 0 0 0 885 413" />
+                <!-- Away Goal Net -->
+                <rect x="1050" y="303" width="18" height="74" stroke="rgba(255,255,255,0.85)" fill="rgba(255,255,255,0.12)" />
+
+                <!-- Corner Arcs -->
+                <path d="M 0 12 A 12 12 0 0 0 12 0" />
+                <path d="M 0 668 A 12 12 0 0 1 12 680" />
+                <path d="M 1038 0 A 12 12 0 0 0 1050 12" />
+                <path d="M 1038 680 A 12 12 0 0 1 1050 668" />
+              </g>
+
+              <!-- Direction Indicators -->
+              <text x="26" y="-8" fill="#38bdf8" font-size="13" font-weight="700" font-family="monospace" id="svgHomeDirLbl">HOME ATTACKS ▶</text>
+              <text x="1024" y="-8" fill="#fb7185" font-size="13" font-weight="700" font-family="monospace" text-anchor="end" id="svgAwayDirLbl">◀ AWAY ATTACKS</text>
+
+              <!-- Dynamic Overlay Layers -->
+              <g id="layerDefLines"></g>
+              <g id="layerFormationMesh"></g>
+              <g id="layerHighlightTrail"></g>
+              <g id="layerPlayers"></g>
+              <g id="layerBall"></g>
+            </svg>
+          </div>
+
+          <!-- Selected Player Live Biometric & Role-Fit Inspector -->
+          <div class="lwc-inspector-card" id="selectedPlayerCard"></div>
+        </section>
+
+        <!-- RIGHT COLUMN: Tabbed Live Odds & Bet, Event Ticker, XI + Bench, & 48-Squad Explorer -->
+        <aside class="lwc-panel lwc-right-col">
+          <div class="lwc-tabs-bar lwc-tabs-4">
+            <button type="button" class="lwc-tab active" data-tab="odds">📈 Odds &amp; Bet</button>
+            <button type="button" class="lwc-tab" data-tab="feed">🎙️ Ticker</button>
+            <button type="button" class="lwc-tab" data-tab="lineups">👕 XI</button>
+            <button type="button" class="lwc-tab" data-tab="squads">🌍 48</button>
+          </div>
+
+          <!-- NEW TAB: Per-Block Odds Trajectory SVG + Live In-Play EventCLOB USD-BET Ticket -->
+          <div id="tabPaneOdds" class="lwc-tab-pane">
+            <div class="lwc-odds-chart-card">
+              <div class="lwc-odds-chart-hdr mono">
+                <span>📈 1-Block Dixon-Coles Win &amp; O2.5 Trajectory</span>
+                <span id="lblOddsEpochBadge">Epoch #1</span>
+              </div>
+              <svg id="liveOddsHistorySvg" viewBox="0 0 340 132" preserveAspectRatio="none"></svg>
+              <div class="lwc-odds-legend mono">
+                <span class="lwc-cyan">● Home Win</span>
+                <span class="lwc-amber">● Draw</span>
+                <span class="lwc-rose">● Away Win</span>
+                <span class="lwc-emerald">┅ Over 2.5</span>
+              </div>
+            </div>
+
+            <!-- Live In-Play EventCLOB USD-BET Integration Panel -->
+            <div class="lwc-bet-box" id="inPlayBettingBox"></div>
+          </div>
+
+          <div id="tabPaneFeed" class="lwc-tab-pane" style="display:none;">
+            <div class="lwc-vrf-box mono" id="vrfSecurityBox"></div>
+            <div class="lwc-events-list" id="matchEventsList"></div>
+          </div>
+
+          <div id="tabPaneLineups" class="lwc-tab-pane" style="display:none;">
+            <div class="lwc-lineup-side-switch">
+              <button type="button" class="lwc-mini-tab active" data-side="0" id="btnLineupHome">Home XI</button>
+              <button type="button" class="lwc-mini-tab" data-side="1" id="btnLineupAway">Away XI</button>
+            </div>
+            <div class="lwc-lineup-list" id="liveLineupSheet"></div>
+          </div>
+
+          <div id="tabPaneSquads" class="lwc-tab-pane" style="display:none;">
+            <div class="lwc-squad-picker-bar">
+              <select id="selExplorerNation" class="lwc-select" style="width:100%;"></select>
+            </div>
+            <div id="squadExplorerBody" class="lwc-lineup-list"></div>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <!-- MODAL 1: Kick Off New Exhibition / Knockout Match -->
+    <div id="modalKickoff" class="lwc-modal-backdrop" style="display:none;">
+      <div class="lwc-modal">
+        <div class="lwc-modal-hdr">
+          <h3>⚡ Kick Off Live On-Chain World Cup Match</h3>
+          <button type="button" class="lwc-close-btn" data-close="modalKickoff">✕</button>
+        </div>
+        <p class="lwc-sub">
+          Starts a new stochastic match on <code>lexi_world_cup.wasm</code>; Subnet 1's 4 consensus validators automatically step <strong>60 match-seconds per block</strong> via Threshold ECVRF.
+        </p>
+
+        <div class="lwc-preset-row">
+          <button type="button" class="lwc-preset-btn" data-preset="bra-mar">
+            🇧🇷 Brazil vs 🇲🇦 Morocco (Low-Block Counter)
+          </button>
+          <button type="button" class="lwc-preset-btn" data-preset="fra-arg">
+            🇫🇷 France vs 🇦🇷 Argentina (Knockout ET/Pens)
+          </button>
+          <button type="button" class="lwc-preset-btn" data-preset="esp-ger">
+            🇪🇸 Spain vs 🇩🇪 Germany (Miami 33°C Heat)
+          </button>
+        </div>
+
+        <div class="lwc-form-grid">
+          <label>
+            <span>Home Nation (48 Qualified)</span>
+            <select id="inpKoHome" class="lwc-select"></select>
+          </label>
+          <label>
+            <span>Away Nation (48 Qualified)</span>
+            <select id="inpKoAway" class="lwc-select"></select>
+          </label>
+          <label>
+            <span>2026 Host Stadium (Altitude &amp; Weather)</span>
+            <select id="inpKoVenue" class="lwc-select"></select>
+          </label>
+          <label>
+            <span>Competition Rules</span>
+            <select id="inpKoMode" class="lwc-select">
+              <option value="group">Group Stage Rules (90m + Stoppage, Draws Allowed)</option>
+              <option value="knockout">Knockout Tie (90m → 30m Extra Time → ABAB Penalties)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="lwc-modal-ftr">
+          <button type="button" class="lwc-btn" data-close="modalKickoff">Cancel</button>
+          <button type="button" id="btnSubmitKickoff" class="lwc-btn lwc-btn-emerald">
+            🚀 Kick Off Match On Subnet 1
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 2: Interactive Role-Mismatch Lineup Lab -->
+    <div id="modalMismatchLab" class="lwc-modal-backdrop" style="display:none;">
+      <div class="lwc-modal lwc-modal-wide">
+        <div class="lwc-modal-hdr">
+          <h3>🧪 Tactical Role-Mismatch Sandbox (4-Channel Physics Lab)</h3>
+          <button type="button" class="lwc-close-btn" data-close="modalMismatchLab">✕</button>
+        </div>
+        <p class="lwc-sub">
+          Click any two tactical slots below (or click the <strong>Kristiano Ronaldu @ Stopper CB</strong> preset) to swap players across roles and inspect real-time familiarity, hesitation delay, spatial drift, and clumsy-foul risk before launching on-chain!
+        </p>
+
+        <div class="lwc-preset-row">
+          <button type="button" id="btnPresetRonalduCb" class="lwc-preset-btn lwc-preset-warn">
+            🔥 Demo Preset: Swap Kristiano Ronaldu (#11 Poacher ST) ↔ Gonkalo Inasiu (#4 Stopper CB) vs Spain
+          </button>
+          <button type="button" id="btnResetLabNatural" class="lwc-preset-btn">
+            ↺ Reset Natural Starting XI
+          </button>
+        </div>
+
+        <div class="lwc-form-grid" style="margin-bottom:10px;">
+          <label>
+            <span>Experimental Home Squad</span>
+            <select id="selLabHomeTeam" class="lwc-select"></select>
+          </label>
+          <label>
+            <span>Opponent Away Squad</span>
+            <select id="selLabAwayTeam" class="lwc-select"></select>
+          </label>
+          <label>
+            <span>Host Stadium</span>
+            <select id="selLabVenue" class="lwc-select"></select>
+          </label>
+        </div>
+
+        <div id="labSlotsGrid" class="lwc-lab-grid"></div>
+
+        <div class="lwc-modal-ftr">
+          <button type="button" class="lwc-btn" data-close="modalMismatchLab">Close</button>
+          <button type="button" id="btnLaunchCustomMatch" class="lwc-btn lwc-btn-amber">
+            ⚽ Launch Custom Lineup Match On-Chain
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 3: World Cup Groups A-L Standings & Season Launcher -->
+    <div id="modalGroups" class="lwc-modal-backdrop" style="display:none;">
+      <div class="lwc-modal lwc-modal-wide">
+        <div class="lwc-modal-hdr">
+          <h3>🏆 2026 Lexi World Cup — 48 Nations (Groups A – L)</h3>
+          <button type="button" class="lwc-close-btn" data-close="modalGroups">✕</button>
+        </div>
+        <div id="groupsTablesGrid" class="lwc-groups-grid"></div>
+        <div class="lwc-modal-ftr">
+          <button type="button" class="lwc-btn" data-close="modalGroups">Close</button>
+          <button type="button" id="btnStartWcSeason" class="lwc-btn lwc-btn-cyan">
+            🌍 Initialize New Season &amp; Kick Off Group A Opener (Mexico vs South Africa)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/app-sources/lexi-world-cup/app.js"></script>
+</body>
+</html>

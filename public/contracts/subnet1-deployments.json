@@ -29,7 +29,10 @@
     "app_store": "0xeb4814dda67ae256ea63bf3d7b2154d24352368f8538faa250e7fbc380c2a07a",
     "ride_exchange": "0xd92f9b0e1577d5fbe1d79970de65850d8e09911c0f0830d54c3786ad949f0ebc",
     "jones_blockchain": "0x00cdcbfe6f094d77487ec418907918ba069145269780574b531bf2811c3c11e8",
-    "haltfree_ecosystem": "0x72fd4e0042e42792037251cdfb96ba931c4009640932487f2d00110b41d51d91"
+    "haltfree_ecosystem": "0x72fd4e0042e42792037251cdfb96ba931c4009640932487f2d00110b41d51d91",
+    "event_oracle": "0x26ba0e487f9de99e4fac87b7ecf37a3decada296e973e14bd8e8ad04057ca453",
+    "betting_exchange": "0x56a668ab705abccd66de8c4ca9142b6c2645946fdf841d294c29aa478242c2c3",
+    "lexi_world_cup": "0x463134f396bf02cf74ca6f9ef148b50ae610a93dd161cf1ec67c6d28aadea523"
   },
   "battleship": {
     "contractAddr": "0xabb7f6c0ea97ed6f946a51b5d0a944f98226cab1",
@@ -742,5 +745,123 @@
   "haltfreeEcosystem": {
     "contractAddr": "0xd3ffd73c53f139cebb80b6a524be280955b3f4db",
     "label": "Pearl River & Biosphere Sanctuary v2"
+  },
+  "bettingExchange": {
+    "contractAddr": "0x24d41dbc3d60d0784f8a937c59fbde51440d5140",
+    "oracleAddr": "0x4daf17c8142a483b2e2348f56ae0f2cfdae22cee",
+    "quoteLedger": "0x1d13ff25b10c9a6741dfdce229073bed652197c7",
+    "quoteSymbol": "USD-BET",
+    "bondLedger": "0xfd6d23ee2b6b136e34572fc80cbcd33e9787705e",
+    "bondSymbol": "USD-ORCL",
+    "label": "EventCLOB — Return-per-$1 Prefunded Betting Exchange",
+    "oracleSeedPrefix": "SLX_EVENT_ORACLE_REP_V1",
+    "deskSeedPrefix": "SLX_BETTING_DESK_V1",
+    "oracleReporters": [
+      {
+        "slot": 0,
+        "salt": 0,
+        "shardRank": 0,
+        "nickname": "Reuterss Feed [SIM-BOT]",
+        "eoa": "0xae2ed8217bdfcbd79bf9b0a434c9f43cf65b01e4",
+        "identityAddr": "0x7b2f6fb686bc586c888d6cf8d805c1385d2a58ee"
+      },
+      {
+        "slot": 1,
+        "salt": 3,
+        "shardRank": 1,
+        "nickname": "Bloombergg Quant [SIM-BOT]",
+        "eoa": "0x596ebdd796c92506f50def5bb08c71c9c6edc1c9",
+        "identityAddr": "0x4c30900386ed4d9c9339712cc84ecbff0e68e8d0"
+      },
+      {
+        "slot": 2,
+        "salt": 5,
+        "shardRank": 2,
+        "nickname": "MAS-SG Telemetry [SIM-BOT]",
+        "eoa": "0xbe6900c23dd95e3be2b1cfdff20f6427d9ad3486",
+        "identityAddr": "0x4f7b8e917fd9f400f718a0c5778538b75037b625"
+      },
+      {
+        "slot": 3,
+        "salt": 4,
+        "shardRank": 3,
+        "nickname": "SubseaAudit Node [SIM-BOT]",
+        "eoa": "0x22471a787cf497c5ae9c0c326c94aa1daf6507b3",
+        "identityAddr": "0x1bcf04c4062d1bd3cf0b52203674f91ae415794c"
+      },
+      {
+        "slot": 4,
+        "salt": 3,
+        "shardRank": 0,
+        "nickname": "MeteoSwiss BFT [SIM-BOT]",
+        "eoa": "0x0ce8bacec65c718ca6241043da302bb60dfa27fc",
+        "identityAddr": "0x4180cdb3829fc8e4a5bf151592213f572d0e54dd"
+      }
+    ],
+    "bettingDesks": [
+      {
+        "slot": 0,
+        "salt": 0,
+        "shardRank": 0,
+        "nickname": "Pinnacll Sharp [SIM-BOT]",
+        "eoa": "0xc8f1e34a5a33821fdf77ac66c660f30452030b84",
+        "identityAddr": "0x2aa633bcd507b252ff4979db4ee15980943679c2"
+      },
+      {
+        "slot": 1,
+        "salt": 2,
+        "shardRank": 1,
+        "nickname": "JaneSt EventMM [SIM-BOT]",
+        "eoa": "0xac6a6fb738b70a1807c380e6687b48b5cae1b2d1",
+        "identityAddr": "0x1f5054916bdb4ee2d7fdd47192ee28b4aeaededb"
+      },
+      {
+        "slot": 2,
+        "salt": 5,
+        "shardRank": 2,
+        "nickname": "Susquehana Desk [SIM-BOT]",
+        "eoa": "0x910d57e2d6ced9e74e2c42f249e9adaecf9904ae",
+        "identityAddr": "0xf8bf7570865201c1964f7d58502ab9ecc2ac15e5"
+      },
+      {
+        "slot": 3,
+        "salt": 6,
+        "shardRank": 3,
+        "nickname": "Betfairr Arb [SIM-BOT]",
+        "eoa": "0x01f5cacc6429bae64f526b106684d4ea120480df",
+        "identityAddr": "0x060029270681351d72f5305dc12273ed513ece69"
+      }
+    ],
+    "defaultEvents": [
+      {
+        "slug": "MAS_FED_SYNC_25BPS_V2",
+        "eventId": "0xe7755b7c3974bf76a18a98ae221a2339254646942bb7d13d79384450fa56f7d4",
+        "title": "MAS / Fed Synchronized 25bps Policy Easing Window",
+        "category": "MACRO",
+        "initialProbBps": 4600
+      },
+      {
+        "slug": "SEAMEWE6_RTT_SLA_V2",
+        "eventId": "0xbf7b92a10a5790dbb56e4ad8556a6e1609e63facfc644dab985d3c00d4568e69",
+        "title": "SEA-ME-WE-6 Subsea Cable RTT < 38.0ms Quarterly SLA Audit",
+        "category": "NETWORK",
+        "initialProbBps": 7400
+      },
+      {
+        "slug": "ASEAN_H200_CLUSTER_88PCT_V2",
+        "eventId": "0xd5ba7575f5c8652466d88213ab7004759883d90a23e3f1a6b28867647829044b",
+        "title": "ASEAN Sovereign H200 GPU Cluster Utilization >= 88.0%",
+        "category": "COMPUTE",
+        "initialProbBps": 5600
+      }
+    ],
+    "maxMarkets": 384
+  },
+  "lexiWorldCup": {
+    "contractAddr": "0x4eab29997d332a666c3c366217ab177cf9a7c436",
+    "vrfBeacon": "0xc98072285235f4ba4669ea786484cbe1461cf432",
+    "minValidators": 4,
+    "lsmWeightsHash": "0x0673a538bf0b8b83c6b08e10134086b2c70d84848c3e6cdf5a2890d31f907312",
+    "label": "Lexi World Cup 2026 — Live Dixon-Coles LSM"
   }
 }
