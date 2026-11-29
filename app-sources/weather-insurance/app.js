@@ -837,7 +837,7 @@ async function renderAll() {
         hookBdg.textContent = ap.regimeSourceSpec.short.toUpperCase();
         hookBdg.className = 'ws-badge ws-badge-emerald mono';
       } else {
-        hookTxt.textContent = '🔌 Forward Regime Prior Hook: Open ECMWF-SEAS5 Active • Plug-In Ready for Licensed AbsoluteClimo G๏TCHA™ / Clim๏Cats™';
+        hookTxt.textContent = '🔌 Forward Regime Prior Hook: Open ECMWF-SEAS5 Active • Plug-In Ready for External Institutional Cat-Feeds';
         hookBdg.textContent = 'PLUG-IN READY';
         hookBdg.className = 'ws-badge ws-badge-violet mono';
       }
