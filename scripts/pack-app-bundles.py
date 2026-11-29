@@ -180,12 +180,13 @@ CORE_APPS = [
         "title": "WeatherShield v2.0 - Weather & Cat-Bond CLOB",
         "icon": "⛈️",
         "category": 1,
-        "version": "2.0.0",
+        "version": "2.0.1",
         "summary": "Weather, Natural Disaster & Seasonal Cat-Bond CLOB powered by 40yr USGS/GloFAS + ERA5 WeatherQModel v2.0, 5-agency FDSNWS/GloFAS/WMO BFT oracle, ECMWF-SEAS5 ensembles, and AbsoluteClimo regime hooks.",
         "wasmKey": "weather_insurance",
         "wasmFile": "weather_insurance.wasm",
         "instKey": "",
         "defaultHfsPath": ("weatherInsurance", "contractAddr"),
+        "inlineSdkModule": ("packages/sdk/src/weather-insurance.js", "__SLX_BUNDLE_SDK_WEATHER_INSURANCE__"),
         "hasCss": True,
     },
     {
@@ -737,6 +738,44 @@ def collect_app_onchain_assets(raw_sources: str) -> tuple[dict, list[dict]]:
     return inline_map, manifest_list
 
 
+def inline_sdk_module_to_global(sdk_rel_path: str, global_key: str) -> str:
+    src = (ROOT / sdk_rel_path).read_text()
+    # Rewrite relative SDK sibling imports (`from './crypto.js'`) to canonical `@superlexicon/sdk`
+    src = re.sub(r"from\s+['\"]\./[^'\"]+\.js['\"]", "from '@superlexicon/sdk'", src)
+
+    export_bindings: list[str] = []
+
+    def _strip_decl_export(m: re.Match) -> str:
+        kw = m.group(1)
+        ident = m.group(2)
+        export_bindings.append(ident)
+        return f"{kw} {ident}"
+
+    src = re.sub(
+        r"^export\s+(const|let|var|async\s+function|function|class)\s+([A-Za-z_$][\w$]*)",
+        _strip_decl_export,
+        src,
+        flags=re.M,
+    )
+
+    def _strip_block_export(m: re.Match) -> str:
+        inner = m.group(1)
+        for raw_part in inner.split(","):
+            part = raw_part.strip()
+            if not part:
+                continue
+            as_m = re.match(r"^([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)$", part)
+            if as_m:
+                export_bindings.append(f"{as_m.group(2)}: {as_m.group(1)}")
+            else:
+                export_bindings.append(part)
+        return ""
+
+    src = re.sub(r"^export\s*\{([\s\S]*?)\}\s*;?", _strip_block_export, src, flags=re.M)
+    footer = f"\nglobalThis[{json.dumps(global_key)}] = Object.freeze({{\n  " + ",\n  ".join(export_bindings) + "\n});\n"
+    return src + footer
+
+
 def build_self_contained_core_html(spec: dict) -> tuple[str, list[dict]]:
     slug = spec["slug"]
     sdir = APP_SOURCES_DIR / slug
@@ -774,9 +813,16 @@ def build_self_contained_core_html(spec: dict) -> tuple[str, list[dict]]:
         style_block = f'\n  <style data-slx-bundle-css="{slug}">\n{raw_css}\n  </style>\n'
         cleaned = re.sub(r"</head>", lambda _: style_block + "</head>", cleaned, count=1, flags=re.I)
 
+    sdk_script_block = ""
+    if spec.get("inlineSdkModule"):
+        sdk_rel, global_key = spec["inlineSdkModule"]
+        sdk_js = inline_sdk_module_to_global(sdk_rel, global_key)
+        safe_sdk_js = re.sub(r"</script>", r"<\/script>", sdk_js, flags=re.I)
+        sdk_script_block = f'\n  <script type="module" data-slx-bundle-sdk="{slug}">\n{safe_sdk_js}\n  </script>'
+
     # Note: In JS, escape literal `</script>` inside string literals if any exist (`<\/script>`)
     safe_js = re.sub(r"</script>", r"<\/script>", raw_js, flags=re.I)
-    script_block = f'\n  <script type="module" data-slx-bundle-entry="{slug}">\n{safe_js}\n  </script>\n'
+    script_block = f'{sdk_script_block}\n  <script type="module" data-slx-bundle-entry="{slug}">\n{safe_js}\n  </script>\n'
     cleaned = re.sub(r"</body>", lambda _: script_block + "</body>", cleaned, count=1, flags=re.I)
     return cleaned, manifest_assets
 

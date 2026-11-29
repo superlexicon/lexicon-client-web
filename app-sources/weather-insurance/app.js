@@ -23,6 +23,11 @@ import {
   slxNodeRpc,
   readOnChainIdentityNickname,
   slxWatchChainApp,
+} from '@superlexicon/sdk';
+import { mountSlxUnifiedHeader } from '@superlexicon/sdk/ui';
+import { mountHfsRegistryDropdown } from '@superlexicon/sdk/hfs-deployers';
+
+const {
   COVERAGE_LOT_UNITS,
   WEATHER_METRICS,
   WEATHER_PERIL_DOMAINS,
@@ -44,9 +49,11 @@ import {
   askPriceFromMaxReturnBps,
   netReturnBpsFromPrice,
   formatUsdUnits,
-} from '@superlexicon/sdk';
-import { mountSlxUnifiedHeader } from '@superlexicon/sdk/ui';
-import { mountHfsRegistryDropdown } from '@superlexicon/sdk/hfs-deployers';
+} =
+  globalThis.__SLX_BUNDLE_SDK_WEATHER_INSURANCE__ ||
+  globalThis.__SLX_HOST_MODULES__?.['@superlexicon/sdk/weather-insurance'] ||
+  globalThis.__SLX_HOST_MODULES__?.['@superlexicon/sdk'] ||
+  {};
 
 let rpcUrl = getDefaultNodeWsUrl();
 const wallet = new SlxWalletManager();
