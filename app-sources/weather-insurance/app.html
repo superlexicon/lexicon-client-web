@@ -56,6 +56,26 @@
         </div>
       </section>
 
+      <!-- Top-Level Workspace Switcher: Live Trading Desk vs Technical Architecture & Live Feeds Documentation -->
+      <nav class="ws-view-switcher" id="wsViewSwitcher" aria-label="WeatherShield Workspace Mode">
+        <div class="ws-view-tabs">
+          <button type="button" class="ws-view-tab active" id="btnViewDesk">
+            ⚡ Live Cat-Bond &amp; Weather Trading Desk
+          </button>
+          <button type="button" class="ws-view-tab" id="btnViewDocs">
+            📖 Architecture, Live Feeds &amp; Quantitative Spec
+            <span class="ws-badge ws-badge-emerald mono" style="margin-left:6px;">LIVE ON-CHAIN PROOF</span>
+          </button>
+        </div>
+        <div class="ws-view-meta mono" id="wsDocsJumpPills">
+          <button type="button" class="ws-doc-jump" data-doc-jump="docsSecFeeds">🛰️ Live Feeds</button>
+          <button type="button" class="ws-doc-jump" data-doc-jump="docsSecQModel">🧮 WeatherQModel</button>
+          <button type="button" class="ws-doc-jump" data-doc-jump="docsSecBft">🏛️ 3-of-5 BFT Oracle</button>
+          <button type="button" class="ws-doc-jump" data-doc-jump="docsSecSecondary">🔄 Secondary ΔOI ≤ 0</button>
+        </div>
+      </nav>
+
+      <div id="wsTradingDeskView" class="ws-desk-view">
       <!-- Peril Domain Filter Bar + Active Global Parametric Perils Strip -->
       <section class="ws-filter-bar" id="perilDomainFilters">
         <button type="button" class="ws-filter-pill active" data-domain-filter="all">🌍 All Perils</button>
@@ -435,6 +455,276 @@
             in the center book with <strong>$0.00 extra cash</strong> from wallet!
           </div>
         </div>
+      </section>
+      </div>
+
+      <!-- =========================================================================
+           DOCUMENTATION & LIVE ON-CHAIN TELEMETRY PROOF PAGE (`#wsDocsView`)
+           ========================================================================= -->
+      <section id="wsDocsView" class="ws-docs-view" style="display:none;">
+        <!-- Hero Banner + End-to-End Architecture Diagram -->
+        <div class="ws-doc-hero">
+          <div class="ws-doc-hero-top">
+            <div>
+              <div class="ws-eyebrow">TECHNICAL SPECIFICATION &amp; LIVE ATTESTATION VERIFIER • WEATHERSHIELD v2.2</div>
+              <h2>How Parametric Weather, Natural Disaster &amp; Cat-Bond Markets Work on SuperLexicon</h2>
+              <p class="ws-doc-lead">
+                WeatherShield is <strong>not</strong> a wrapper around third-party weather derivative prices. It is a fully sovereign,
+                zero-float Rust/WASM catastrophe insurance, reinsurance, and secondary risk-transfer exchange powered by
+                <strong>live multi-agency geophysical/meteorological HTTPS feeds</strong>, an embedded <strong>3,387-byte multi-decade quantitative pricing engine (<code>WeatherQModel</code> v2.0)</strong>,
+                <strong>3-of-5 BFT median settlement with outlier slashing</strong>, and <strong>100% statutory reserve escrow with post-cutoff Live-Cat (<code>ΔOI ≤ 0</code>) secondary trading</strong>.
+              </p>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;flex-shrink:0;">
+              <button type="button" class="ws-btn ws-btn-cyan" id="btnBackToDeskTop">← Return to Live Trading Desk</button>
+              <span class="ws-badge ws-badge-violet mono" id="docsChainHeightBadge">Subnet 1 Block #—</span>
+            </div>
+          </div>
+
+          <!-- Architecture Pipeline Diagram -->
+          <div class="ws-arch-flow">
+            <div class="ws-arch-step">
+              <div class="ws-arch-num mono">STAGE 01 • LIVE PUBLIC FEEDS</div>
+              <strong>20+ Real Agency Endpoints</strong>
+              <p>USGS / EMSC / GFZ / INGV / NRCan FDSNWS seismic catalogs, Copernicus GloFAS v4 flood, ECMWF/GFS/ICON/JMA/GEM NWP, Marine waves, &amp; 51-member SEAS5.</p>
+            </div>
+            <div class="ws-arch-arrow">→</div>
+            <div class="ws-arch-step">
+              <div class="ws-arch-num mono">STAGE 02 • SHARDED REPORTERS</div>
+              <strong>4-Validator Sharded Engine 12</strong>
+              <p>5 bonded Unified Identities (<code>SLX_WEATHER_ORACLE_REP_V1:0..4</code>) map via <code>tail_u64(eoa) % 4</code> across Subnet 1 validators &amp; sign <code>keccak256(body)</code> digests.</p>
+            </div>
+            <div class="ws-arch-arrow">→</div>
+            <div class="ws-arch-step">
+              <div class="ws-arch-num mono">STAGE 03 • ORACLE + QMODEL</div>
+              <strong><code>weather_oracle.wasm</code> v2.0</strong>
+              <p>Computes 3-of-5 BFT median + MAD spread, runs zero-float <code>WeatherQModel</code> (Pure Loss <code>Eᴾ</code> + Wang Cat Rate <code>Eℚ</code>), &amp; slashes outliers at expiry.</p>
+            </div>
+            <div class="ws-arch-arrow">→</div>
+            <div class="ws-arch-step">
+              <div class="ws-arch-num mono">STAGE 04 • STATUTORY CLOB</div>
+              <strong><code>weather_insurance.wasm</code> v2.1</strong>
+              <p>Locks <code>R + ($1 − R) = $1.00</code> statutory escrow, clears uniform prior-block batches, &amp; enables <code>$0</code>-cash secondary exits + post-cutoff <code>ΔOI ≤ 0</code> transfers.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- SECTION 1: LIVE DATA FEEDS & REAL-TIME ON-CHAIN PROOF -->
+        <article class="ws-doc-card" id="docsSecFeeds">
+          <div class="ws-doc-hdr">
+            <div>
+              <div class="ws-eyebrow">01 • REAL-TIME MULTI-AGENCY TELEMETRY ARCHITECTURE</div>
+              <h3>Are the Weather, Seismic, Flood &amp; Ocean Feeds Really Live? — Yes, Verifiably On-Chain</h3>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="ws-btn ws-btn-xs ws-btn-cyan" id="btnRefreshFeedProof">🔄 Refresh On-Chain Proof</button>
+              <button type="button" class="ws-btn ws-btn-xs ws-btn-emerald" id="btnDirectBrowserCheck">🌐 Run Live Browser API Check</button>
+            </div>
+          </div>
+
+          <p class="ws-doc-p">
+            Every validator node runs <strong>Engine 12</strong> (<code>src/sim/weather_ai.rs</code>) with asynchronous, non-blocking background HTTPS caches (<code>120s–180s</code> TTL per <code>(lat, lon)</code> coordinate).
+            Zero synthetic random-walk generators exist anywhere in the codebase. Each of the 5 reporter identities hashes the raw HTTP response body via <code>obs_hash = keccak256(raw_http_body)</code> and submits signed physical telemetry transactions onto <code>WeatherOracle</code>:
+          </p>
+
+          <div class="ws-doc-table-wrap">
+            <table class="ws-doc-table">
+              <thead>
+                <tr>
+                  <th>Peril Domain &amp; Metrics</th>
+                  <th>Live External HTTPS Endpoint(s) Polled</th>
+                  <th>5 Independent Agency Models / Networks</th>
+                  <th>Failover &amp; Sampling Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>⛈️ Synoptic Weather &amp; 🔥 Wildfire FWI</strong><br /><span class="ws-muted mono">Metrics 1–6, 9 (mm, km/h, °C, hPa, FWI)</span></td>
+                  <td class="mono">https://api.open-meteo.com/v1/forecast<br />https://air-quality-api.open-meteo.com/v1/air-quality</td>
+                  <td><code>ecmwf_ifs025</code> (ECMWF), <code>gfs_seamless</code> (NOAA), <code>icon_seamless</code> (DWD), <code>jma_seamless</code> (JMA), <code>gem_seamless</code> (ECCC) + CAMS PM<sub>2.5</sub></td>
+                  <td><code>180s</code> cache TTL. Automatic WMO failover to <strong>Norwegian Meteorological Institute</strong> (<code>api.met.no/weatherapi/locationforecast/2.0/complete</code>, ECMWF HRES) if Open-Meteo's free multi-model endpoint HTTP-429 rate-limits.</td>
+                </tr>
+                <tr>
+                  <td><strong>🌋 Earthquake Fault &amp; ETAS</strong><br /><span class="ws-muted mono">Metric 7 (Moment Magnitude Mw)</span></td>
+                  <td class="mono">earthquake.usgs.gov/fdsnws/event/1/query<br />seismicportal.eu/fdsnws/event/1/query<br />geofon.gfz-potsdam.de • webservices.ingv.it • earthquakescanada.nrcan.gc.ca</td>
+                  <td><strong>USGS ComCat NEIC</strong> (USA), <strong>EMSC</strong> (Europe), <strong>GFZ GEOFON</strong> (Germany), <strong>INGV</strong> (Italy), <strong>NRCan</strong> (Canada)</td>
+                  <td><code>120s</code> cache TTL. Queries real 30-day FDSNWS earthquake catalogs within <code>480 km</code> Haversine radius; extracts 24h/7d peak Mw, <code>M ≥ 3.5</code> foreshock swarm count, &amp; hypocenter depth for Omori-Utsu ETAS amplification.</td>
+                </tr>
+                <tr>
+                  <td><strong>🌊 Riverine Flood Discharge</strong><br /><span class="ws-muted mono">Metric 8 (m³/s Discharge)</span></td>
+                  <td class="mono">https://flood-api.open-meteo.com/v1/flood</td>
+                  <td>Copernicus <strong>ECMWF GloFAS v4</strong>: Control, Ensemble Mean, Median, P25, &amp; P75</td>
+                  <td><code>120s</code> cache TTL. Evaluates a 5-point <code>±0.025°</code> thalweg search cross around <code>(lat, lon)</code> to snap onto the mainstem river channel pixel (7d past + 30d forecast).</td>
+                </tr>
+                <tr>
+                  <td><strong>🌀 Coastal Cyclone Wave &amp; Surge</strong><br /><span class="ws-muted mono">Metric 10 (Significant Wave Surge m)</span></td>
+                  <td class="mono">https://marine-api.open-meteo.com/v1/marine</td>
+                  <td><code>ecmwf_wam025</code>, <code>ncep_gfswave025</code> (NOAA), <code>dwd_gwam</code>, <code>meteofrance_currents</code>, <code>ERA5-Ocean</code></td>
+                  <td><code>120s</code> cache TTL. Streams hourly significant wave height (<code>m</code>) plus Sea Surface Temperature (<code>°C</code>) cyclone convective fuel covariate.</td>
+                </tr>
+                <tr>
+                  <td><strong>🛰️ 90-Day Seasonal Cat Bonds</strong><br /><span class="ws-muted mono">Regime Prior (<code>submitRegimePrior</code>)</span></td>
+                  <td class="mono">https://seasonal-api.open-meteo.com/v1/seasonal</td>
+                  <td>Copernicus <strong>ECMWF-SEAS5</strong> 51-Member Daily Ensemble (<code>member01..50</code>)</td>
+                  <td><code>600</code>-block cadence. Computes 90-day ensemble mean shift <code>Δμ</code>, dispersion ratio <code>σ×</code>, &amp; tail stress <code>+Δλ</code> strictly separated from post-event BFT settlement.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Live On-Chain Attestation Inspector -->
+          <div class="ws-live-proof-box">
+            <div class="ws-live-proof-hdr">
+              <span class="mono"><strong>⛓️ LIVE SUBNET 1 ON-CHAIN ORACLE ATTESTATIONS</strong> (Read directly from <code id="docsOracleAddrLbl">0xed3c…26aa</code>)</span>
+              <span class="mono ws-cyan" id="docsProofUpdatedLbl">Syncing live blocks…</span>
+            </div>
+            <div id="docsBrowserCheckResult" class="ws-browser-check-callout" style="display:none;"></div>
+            <div class="ws-doc-table-wrap">
+              <table class="ws-doc-table ws-proof-table">
+                <thead>
+                  <tr>
+                    <th>Market &amp; Coordinates</th>
+                    <th>Domain</th>
+                    <th>BFT Median Forecast</th>
+                    <th>On-Chain QModel (Eᴾ → Eℚ)</th>
+                    <th>5 Sharded Reporter Last Sealed Block &amp; <code>keccak256</code> Payload Digest</th>
+                  </tr>
+                </thead>
+                <tbody id="docsLiveFeedsBody">
+                  <tr><td colspan="5" class="mono ws-muted">Reading live reporter attestations from Subnet 1…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </article>
+
+        <!-- SECTION 2: CUSTOM ON-CHAIN QUANTITATIVE ENGINE (WeatherQModel v2.0) -->
+        <article class="ws-doc-card" id="docsSecQModel">
+          <div class="ws-doc-hdr">
+            <div>
+              <div class="ws-eyebrow">02 • ZERO-FLOAT ON-CHAIN QUANTITATIVE ENGINE (<code>qmodel.rs</code> • 3,387 BYTES)</div>
+              <h3>Custom Actuarial Pricing Engine: Multi-Decade Archive Distillation + Bayesian Shrinkage + Wang Distortion</h3>
+            </div>
+            <span class="ws-badge ws-badge-violet mono">QModel Hash 0x341427…fc3b</span>
+          </div>
+
+          <div class="ws-doc-grid2">
+            <div class="ws-doc-subcard">
+              <h4>1. Offline Multi-Decade Scientific Calibration → 3,387-Byte Tensor</h4>
+              <p>
+                Storing gigabytes of raw climate reanalysis tables on-chain is unnecessary when parametric pricing depends on sufficient statistical moments and tail shape parameters.
+                An offline calibration pipeline distilled four authoritative global archives into a compact <strong>3,387-byte integer constant tensor</strong> compiled directly into <code>weather_oracle.wasm</code>:
+              </p>
+              <ul class="ws-doc-list">
+                <li><strong>ECMWF ERA5 Reanalysis (2015–2024, 29,224 station-days):</strong> 2-harmonic seasonal Fourier coefficients <code>[a₀, a₁cos, b₁sin, a₂cos, b₂sin]</code> for mean &amp; volatility across 8 Köppen-Synoptic regimes.</li>
+                <li><strong>USGS ComCat 40-Year Earthquake Catalog (1985–2024):</strong> Truncated Aki-Utsu Gutenberg-Richter parameters <code>(a, b, M_max)</code> across 8 global tectonic megathrust/transform provinces.</li>
+                <li><strong>Copernicus GloFAS v4 40-Year River Archive (1985–2024):</strong> Log-Gumbel extreme discharge baselines (<code>m³/s</code>) across major hydrological basins.</li>
+                <li><strong>ERA5-Ocean 10-Year Wave Archive (2015–2024):</strong> Subtropical &amp; typhoon coastal significant wave surge distributions.</li>
+              </ul>
+            </div>
+
+            <div class="ws-doc-subcard">
+              <h4>2. Deterministic Six-Stage Integer WASM Pricing (<code>#![deny(clippy::float_arithmetic)]</code>)</h4>
+              <p>
+                Every consensus validator must produce bit-identical state roots across x86_64 and RISC-V hardware, so <code>qmodel.rs</code> uses strictly zero IEEE-754 floats:
+              </p>
+              <ol class="ws-doc-list">
+                <li><strong>Seasonal / Tectonic Prior:</strong> Evaluates exact day-of-year Fourier harmonics or fault-province annual Poisson exceedance rate.</li>
+                <li><strong>Horizon-Aware Bayesian Shrinkage:</strong> Blends <code>86%</code> live 5-agency NWP at short horizons (<code>≤ 72h</code>), decaying smoothly to <code>12%</code> NWP + <code>88%</code> Climatology &amp; <code>ECMWF-SEAS5</code> regime priors on 30–180 day Cat Bonds.</li>
+                <li><strong>Epistemic Model-Disagreement Penalty:</strong> Inflates uncertainty by <code>2.20 × MAD</code> when the 5 agencies diverge on storm track or intensity.</li>
+                <li><strong>Physical Covariate &amp; ETAS Amplification:</strong> Scales tail sigma via barometric pressure drop, Omori-Utsu 7-day foreshock swarm density, antecedent river saturation, or warm SSTs.</li>
+                <li><strong>17-Point Stratified Quantile Integration:</strong> Integrates exact Binary Cliff or Linear Ramp payoff over heavy-tailed Gamma/Gumbel/Normal Z-knots to obtain <strong>Pure Actuarial Loss <code>Eᴾ[Payout]</code></strong>.</li>
+                <li><strong>Wang Proportional-Hazards Transform:</strong> Applies <code>S*(x) = Φ(Φ⁻¹(S(x)) + λ)</code> via rational Acklam inverse-normal &amp; Abramowitz-Stegun approximations to price catastrophe capital risk load (<strong>Technical Rate <code>Eℚ[Payout]</code></strong>).</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+        <!-- SECTION 3: 3-OF-5 BFT ORACLE & VALIDATOR SHARDING -->
+        <article class="ws-doc-card" id="docsSecBft">
+          <div class="ws-doc-hdr">
+            <div>
+              <div class="ws-eyebrow">03 • BYZANTINE FAULT-TOLERANT SETTLEMENT &amp; OUTLIER SLASHING</div>
+              <h3>5 Sovereign Agency Identities, Deterministic Validator Sharding &amp; Automatic Bond Slashing</h3>
+            </div>
+            <span class="ws-badge ws-badge-emerald mono">3-of-5 BFT QUORUM</span>
+          </div>
+
+          <div class="ws-doc-grid3">
+            <div class="ws-doc-subcard">
+              <h4>Collision-Free 4-Validator Sharding</h4>
+              <p>
+                Each of the 5 agency reporters (<code>SLX_WEATHER_ORACLE_REP_V1:0..4</code>) and 4 underwriting syndicates (<code>SLX_WEATHER_SYNDICATE_V1:0..3</code>) is derived such that
+                <code>tail_u64(eoa_addr) % 4 == validator_rank</code>. Every validator signs exclusively for its own shard's identities — guaranteeing <strong>zero mempool nonce conflicts</strong> across the cluster.
+              </p>
+            </div>
+            <div class="ws-doc-subcard">
+              <h4>Bonded Quorum &amp; Challenge Window</h4>
+              <p>
+                Every reporter locks a <code>$20.00 USD-INS</code> stake via <code>stakeReporterBond</code>. Once <code>block ≥ coverage_end_block</code>, each reporter submits its observed station/catalog reading via <code>submitFinalMeasurement</code>.
+                Reaching <code>quorum_m = 3</code> computes the sorted BFT median and opens a dispute/challenge window (<code>challenge_blocks</code>).
+              </p>
+            </div>
+            <div class="ws-doc-subcard">
+              <h4>Deterministic Outlier Slashing</h4>
+              <p>
+                When <code>finalizePeril</code> executes after the challenge window, any reporter whose submitted reading deviates from the BFT median by more than <code>max_deviation_x100</code> has <strong>50% of its staked bond automatically slashed</strong>,
+                protecting policyholders and underwriters against faulty or manipulated sensor feeds.
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <!-- SECTION 4: STATUTORY CLOB, SECONDARY DESK & LIVE-CAT ΔOI <= 0 -->
+        <article class="ws-doc-card" id="docsSecSecondary">
+          <div class="ws-doc-hdr">
+            <div>
+              <div class="ws-eyebrow">04 • 100% STATUTORY ESCROW, MEV-PROOF BATCH AUCTION &amp; LIVE-CAT SECONDARY DEX</div>
+              <h3>Primary Issuance, <code>$0</code>-Extra-Cash Reinsurance Cedes &amp; Post-Cutoff Live-Cat Transfers (<code>ΔOI ≤ 0</code>)</h3>
+            </div>
+            <span class="ws-badge ws-badge-amber mono">ZERO COUNTERPARTY DEFAULT</span>
+          </div>
+
+          <div class="ws-doc-grid2">
+            <div class="ws-doc-subcard">
+              <h4>100% Prefunded Statutory Pot &amp; Uniform Batch Clearing</h4>
+              <ul class="ws-doc-list">
+                <li><strong>Exact <code>$1.000000</code> Statutory Conservation:</strong> For every <code>$1</code> coverage lot matched at clearing rate <code>R</code>, the Policyholder locks <code>R</code> and the Underwriter locks <code>$1 − R</code> in the contract's sovereign <code>escrowIdentity</code> (excess limit deposits refund atomically on match).</li>
+                <li><strong>Binary Cliff &amp; Proportional Linear Ramp:</strong> At settlement, <code>claim = lot × payout_bps / 10,000</code> goes to the Policyholder and the exact remainder <code>$1 − claim</code> returns to the Underwriter.</li>
+                <li><strong>MEV-Proof Prior-Block Batching:</strong> Orders placed in block <code>N</code> rest until block <code>≥ N + 1</code> and clear at a single uniform surplus-maximizing rate — eliminating latency sniping around NWP model releases.</li>
+              </ul>
+            </div>
+
+            <div class="ws-doc-subcard">
+              <h4>Secondary Risk Transfer &amp; Post-Cutoff Live-Cat Gate (<code>ΔOI ≤ 0</code>)</h4>
+              <ul class="ws-doc-list">
+                <li><strong><code>$0.00</code> Extra Cash Exits:</strong> Active Policyholders sell protection via <code>assignPolicy</code> (backed by locked long lots); Underwriters offload tail risk via <code>buyReinsurance</code> (collateralized by their already-locked statutory reserve via atomic reserve novation).</li>
+                <li><strong>Why Primary Stops at Cutoff, Yet Secondary Continues:</strong> At <code>trading_cutoff_block</code>, stale primary quotes are auto-pruned &amp; refunded so informed traders cannot dilute the pool as a cyclone makes landfall.</li>
+                <li><strong>Live-Cat Secondary Clearing (<code>ΔOI ≤ 0</code>):</strong> Between <code>trading_cutoff_block</code> and <code>coverage_end_block</code>, <code>assignPolicy</code>, <code>buyReinsurance</code>, <code>buySecondaryPolicy</code>, and <code>underwriteReinsurance</code> remain open under two-cohort clearing
+                  (<code>eff_demand = b_close + min(b_takeover, a_close)</code>, <code>eff_supply = a_close + min(a_takeover, b_close)</code>), ensuring aggregate Open Interest never increases (<code>ΔOI ≤ 0</code>) while providing continuous live-event liquidity!</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- SECTION 5: DEPLOYED ON-CHAIN MANIFEST & ZERO-REDEPLOY BUNDLE -->
+        <article class="ws-doc-card" id="docsSecManifest">
+          <div class="ws-doc-hdr">
+            <div>
+              <div class="ws-eyebrow">05 • LIVE SUBNET 1 CONTRACT &amp; BUNDLE MANIFEST</div>
+              <h3>Deployed Sovereign Addresses, Code Hashes &amp; Zero-Redeploy <code>0x0101</code> Verification</h3>
+            </div>
+            <button type="button" class="ws-btn ws-btn-xs ws-btn-violet" id="btnBackToDeskBottom">⚡ Open Live Trading Desk</button>
+          </div>
+          <div class="ws-doc-manifest-grid mono" id="docsManifestGrid">
+            <div><span>WeatherInsurance v2.1 (CLOB)</span><strong id="docAddrIns">0x912bd4e4b6e6b72bf37c1aa387be34e454472ffd</strong></div>
+            <div><span>WeatherOracle v2.0 (BFT + QModel)</span><strong id="docAddrOra">0xed3c7b6b1b8eee8eb354ff3cdce67baad37226aa</strong></div>
+            <div><span>Statutory Quote Ledger (USD-INS)</span><strong id="docAddrLed">0xf4b41077b20cfcbeb5f269ca4bf4999e46c75bc6</strong></div>
+            <div><span>weather_insurance.wasm codeHash</span><strong>0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316</strong></div>
+            <div><span>weather_oracle.wasm codeHash</span><strong>0x8965f17c6d392784819518bc576a838343154224a782f9d5131441dc2f1b434b</strong></div>
+            <div><span>QModel Weights Digest (keccak256)</span><strong>0x3414277f2fe05ab40a35fd4b99f191e2cf9af031cb2d43a4cc80006a97b2fc3b</strong></div>
+          </div>
+        </article>
       </section>
     </main>
 

@@ -177,10 +177,10 @@ CORE_APPS = [
     },
     {
         "slug": "weather-insurance",
-        "title": "WeatherShield v2.1 - Weather & Cat-Bond CLOB",
+        "title": "WeatherShield v2.2 - Weather & Cat-Bond CLOB",
         "icon": "⛈️",
         "category": 1,
-        "version": "2.1.1",
+        "version": "2.2.1",
         "summary": "Weather, Natural Disaster & Seasonal Cat-Bond CLOB powered by 40yr USGS/GloFAS + ERA5 WeatherQModel v2.0, 5-agency FDSNWS/GloFAS/WMO BFT oracle, ECMWF-SEAS5 seasonal ensembles, and Live-Cat secondary trading.",
         "wasmKey": "weather_insurance",
         "wasmFile": "weather_insurance.wasm",
