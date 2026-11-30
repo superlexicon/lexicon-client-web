@@ -368,15 +368,24 @@ CORE_APPS = [
     },
     {
         "slug": "hfs-ide",
-        "title": "HFS Studio IDE — Rust Smart Contracts & Live UI",
+        "title": "HFS Studio IDE — Rust Smart Contracts, Live UI & AI Copilot",
         "icon": "🛠️",
         "category": 6,
-        "version": "1.0.0",
-        "summary": "Full-stack #![no_std] Rust (hps-sdk) IDE with sub-second WASM compilation, in-browser WebAssembly HFS VM, auto-wired window.HFS frontend bridge, live preview, and 1-click Subnet 1 publisher.",
+        "version": "1.1.0",
+        "summary": "Full-stack #![no_std] Rust (hps-sdk) IDE with BYOK AI Copilot (Gemini, Z.ai, ChatGPT, Anthropic, Offline LLM) pre-loaded with hps-sdk/README.md, in-browser WASM VM, auto-wired window.HFS bridge, and 1-click Subnet 1 publisher.",
         "wasmKey": "app_store",
         "wasmFile": "app_store.wasm",
         "instKey": "",
         "topLevelAddrKey": "appStore",
+        "inlineTextGlobals": [
+            (
+                [
+                    "../haltproof-subroutines/crates/hps-sdk/README.md",
+                    "app-sources/hfs-ide/hps-sdk-readme.md",
+                ],
+                "__SLX_HPS_SDK_README__",
+            ),
+        ],
         "hasCss": True,
     },
 ]
@@ -818,6 +827,29 @@ def build_self_contained_core_html(spec: dict) -> tuple[str, list[dict]]:
         cleaned = re.sub(r"</head>", lambda _: style_block + "</head>", cleaned, count=1, flags=re.I)
 
     sdk_script_block = ""
+    for candidate_paths, global_key in spec.get("inlineTextGlobals") or []:
+        paths = [candidate_paths] if isinstance(candidate_paths, str) else list(candidate_paths)
+        resolved_txt = None
+        for rel_p in paths:
+            full_p = (ROOT / rel_p).resolve()
+            if full_p.is_file():
+                resolved_txt = full_p.read_text(encoding="utf-8")
+                break
+        if resolved_txt is None:
+            raise FileNotFoundError(f"Missing inlineTextGlobals file for {slug}: {paths}")
+        # Keep local repo fallback copy in sync if multiple candidate paths were provided
+        if len(paths) >= 2:
+            fallback_p = ROOT / paths[-1]
+            if not fallback_p.exists() or fallback_p.read_text(encoding="utf-8") != resolved_txt:
+                fallback_p.parent.mkdir(parents=True, exist_ok=True)
+                fallback_p.write_text(resolved_txt, encoding="utf-8")
+        safe_json_txt = re.sub(r"</script>", r"<\/script>", json.dumps(resolved_txt), flags=re.I)
+        sdk_script_block += (
+            f'\n  <script data-slx-bundle-text="{global_key}">'
+            f"globalThis[{json.dumps(global_key)}] = {safe_json_txt};"
+            f"</script>"
+        )
+
     sdk_mods = list(spec.get("inlineSdkModules") or [])
     if spec.get("inlineSdkModule"):
         sdk_mods.append(spec["inlineSdkModule"])

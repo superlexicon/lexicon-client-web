@@ -56,6 +56,16 @@
         <button type="button" id="btnRunTests" class="ide-btn mono" title="Run #[cfg(test)] Rust unit tests against hps_sdk::mock">
           🧪 Unit Tests
         </button>
+
+        <div class="ide-btn-group">
+          <button type="button" id="btnTopAiCopilot" class="ide-btn ide-btn-ai mono" title="Open BYOK AI Copilot (Gemini, Z.ai, ChatGPT, Anthropic, Offline LLM) pre-loaded with hps-sdk/README.md">
+            <span class="ide-dot" id="aiStatusDot"></span>
+            <span id="aiTopLabel">🤖 AI Copilot</span>
+          </button>
+          <button type="button" id="btnOpenAiSettings" class="ide-btn mono" title="Configure LLM Provider, API Key &amp; Embedded hps-sdk Context">
+            ⚙️
+          </button>
+        </div>
       </div>
 
       <div class="ide-topbar-right">
@@ -126,7 +136,12 @@
               <span class="ide-sep">•</span>
               <span id="lblCodeHash" title="keccak256(optimized_wasm)">codeHash: —</span>
             </div>
-            <button type="button" id="btnToggleDiagBody" class="ide-mini-btn mono">▾ Console</button>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" id="btnFixDiagWithAi" class="ide-mini-btn ide-mini-btn-ai mono" hidden title="Send current rustc errors &amp; main.rs to your connected AI Copilot for an automatic fix">
+                🔧 Fix Errors with AI
+              </button>
+              <button type="button" id="btnToggleDiagBody" class="ide-mini-btn mono">▾ Console</button>
+            </div>
           </div>
           <div class="ide-diag-body mono" id="diagBody"></div>
         </div>
@@ -195,7 +210,11 @@
             <button type="button" class="ide-insp-tab" data-insp="logs">
               📡 Events &amp; Logs <span id="cntLogs" class="ide-count">0</span>
             </button>
+            <button type="button" class="ide-insp-tab ide-insp-tab-ai" data-insp="ai" id="tabBtnInspAi">
+              🤖 AI Copilot <span id="badgeAiProviderShort" class="ide-count">BYOK</span>
+            </button>
             <div style="margin-left:auto;display:flex;gap:6px;align-items:center;">
+              <button type="button" id="btnToggleTallInspector" class="ide-mini-btn" title="Expand lower workbench / AI Copilot height">⤢ Expand</button>
               <button type="button" id="btnClearLogs" class="ide-mini-btn" title="Clear event &amp; console trace">🧹 Clear Logs</button>
             </div>
           </div>
@@ -204,6 +223,64 @@
             <div id="inspAbi" class="ide-insp-pane active"></div>
             <div id="inspState" class="ide-insp-pane"></div>
             <div id="inspLogs" class="ide-insp-pane mono"></div>
+
+            <!-- AI Copilot Full-Stack Code Generator Pane -->
+            <div id="inspAi" class="ide-insp-pane">
+              <div class="ai-pane-wrap">
+                <div class="ai-toolbar mono">
+                  <div class="ai-toolbar-left">
+                    <button type="button" id="btnAiPaneOpenProvider" class="ide-mini-btn ide-mini-btn-ai" title="Switch LLM provider or enter your API key">
+                      🔑 <span id="lblAiActiveSummary">Connect LLM Provider</span>
+                    </button>
+                    <button type="button" id="btnAiPaneOpenContext" class="ide-mini-btn" title="Inspect pre-loaded crates/hps-sdk/README.md system instructions">
+                      📖 hps-sdk Context
+                    </button>
+                  </div>
+                  <div class="ai-toolbar-right">
+                    <button type="button" id="btnUndoAiApply" class="ide-mini-btn" disabled title="Revert the most recent AI file changes">
+                      ↺ Undo AI
+                    </button>
+                    <button type="button" id="btnClearAiChat" class="ide-mini-btn" title="Start a fresh AI conversation">
+                      🧹 New Chat
+                    </button>
+                  </div>
+                </div>
+
+                <div class="ai-prompt-chips mono" id="aiStarterChips">
+                  <button type="button" class="ide-chip ide-chip-violet" data-ai-preset="fullstack">✨ Scaffold Full-Stack App…</button>
+                  <button type="button" class="ide-chip" data-ai-preset="endpoint">🦀 Add Rust Endpoint + UI</button>
+                  <button type="button" class="ide-chip" data-ai-preset="tests">🧪 Write #[test] Unit Suite</button>
+                  <button type="button" class="ide-chip" data-ai-preset="ui">🎨 Polish Dark Glass UI</button>
+                  <button type="button" class="ide-chip" data-ai-preset="audit">🔍 Halt-Free &amp; Overflow Audit</button>
+                </div>
+
+                <div class="ai-chat-list" id="aiChatList"></div>
+
+                <div class="ai-composer">
+                  <div class="ai-composer-opts mono">
+                    <label class="ai-chk-lbl" title="Attach current main.rs, index.html, styles.css, app.js, app.json &amp; compiler errors">
+                      <input type="checkbox" id="chkAiIncludeFiles" checked />
+                      <span>Include workspace files &amp; errors</span>
+                    </label>
+                    <label class="ai-chk-lbl" title="Automatically write generated files into the editor, reload UI preview, and compile Rust when rustc is connected">
+                      <input type="checkbox" id="chkAiAutoApply" checked />
+                      <span>Auto-apply files &amp; compile</span>
+                    </label>
+                  </div>
+                  <div class="ai-composer-row">
+                    <textarea
+                      id="inAiPrompt"
+                      class="ai-prompt-input"
+                      rows="2"
+                      placeholder="Ask Gemini, Z.ai, ChatGPT, Anthropic, or a local LLM to build or edit main.rs + HTML/CSS/JS… (Enter to send, Shift+Enter newline)"
+                    ></textarea>
+                    <button type="button" id="btnSendAiPrompt" class="ide-btn ide-btn-ai mono">
+                      ✨ Generate
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -295,6 +372,110 @@ cargo run --release -p cargo-hps -- studio --sandbox --bind 0.0.0.0:4770</pre>
       </div>
 
       <div id="deployProgressBox" class="ide-deploy-log mono">Ready to deploy.</div>
+    </div>
+  </div>
+
+  <!-- BYOK AI Copilot Provider & Embedded hps-sdk Context Modal -->
+  <div class="ide-modal-backdrop" id="modalAiConfig" hidden>
+    <div class="ide-modal ide-modal-wide">
+      <div class="ide-modal-head">
+        <strong>🤖 Connect Your Own LLM Provider &amp; `hps-sdk` Context</strong>
+        <button type="button" data-close-modal="modalAiConfig" class="ide-mini-btn">✕</button>
+      </div>
+
+      <div class="ide-seg mono" role="tablist" aria-label="AI Copilot Configuration Tabs" style="align-self:flex-start;">
+        <button type="button" class="ide-seg-btn active" data-ai-modal-tab="provider">🔑 LLM Provider &amp; Key</button>
+        <button type="button" class="ide-seg-btn" data-ai-modal-tab="context">📖 Initial LLM Context (`hps-sdk/README.md`)</button>
+      </div>
+
+      <!-- Modal Tab 1: Provider, API Key, Base URL & Model -->
+      <div id="aiModalPaneProvider" class="ai-modal-pane">
+        <p class="ide-modal-p">
+          Connect your own API key for <strong>Google Gemini</strong>, <strong>Z.ai (GLM)</strong>, <strong>ChatGPT (OpenAI)</strong>, <strong>Anthropic (Claude)</strong>, or a <strong>Local / Offline</strong> OpenAI-compatible server (<code>Ollama</code> / <code>LM Studio</code> / <code>vLLM</code>). Keys stay <strong>100% in your browser</strong> (<code>localStorage</code>) and are never sent to SuperLexicon nodes.
+        </p>
+
+        <div class="ai-provider-grid mono" id="aiProviderGrid">
+          <button type="button" class="ai-prov-btn active" data-ai-prov="gemini">
+            <span>✨ Google Gemini</span>
+            <small>Gemini 2.5 Pro / Flash</small>
+          </button>
+          <button type="button" class="ai-prov-btn" data-ai-prov="zai">
+            <span>⚡ Z.ai (GLM)</span>
+            <small>GLM-5 / GLM-4.7 Coding</small>
+          </button>
+          <button type="button" class="ai-prov-btn" data-ai-prov="openai">
+            <span>🟢 ChatGPT (OpenAI)</span>
+            <small>GPT-4.1 / GPT-4o / o4-mini</small>
+          </button>
+          <button type="button" class="ai-prov-btn" data-ai-prov="anthropic">
+            <span>🟠 Anthropic</span>
+            <small>Claude Sonnet / Opus</small>
+          </button>
+          <button type="button" class="ai-prov-btn" data-ai-prov="offline">
+            <span>💻 Local / Offline</span>
+            <small>Ollama · LM Studio · vLLM</small>
+          </button>
+        </div>
+
+        <div id="zaiEndpointPresets" class="mono" style="display:none;gap:6px;align-items:center;flex-wrap:wrap;font-size:0.68rem;">
+          <span style="color:#94a3b8;">Z.ai Endpoint Preset:</span>
+          <button type="button" class="ide-chip" data-zai-url="https://api.z.ai/api/paas/v4">Standard API (`/api/paas/v4`)</button>
+          <button type="button" class="ide-chip ide-chip-violet" data-zai-url="https://api.z.ai/api/coding/paas/v4">GLM Coding Plan (`/api/coding/paas/v4`)</button>
+        </div>
+
+        <div class="ide-form-grid">
+          <label class="ide-field">
+            <span id="lblAiKeyField">API Key (stored locally in browser)</span>
+            <div style="display:flex;gap:6px;">
+              <input type="password" id="inAiApiKey" class="ide-input mono" placeholder="Paste API key…" autocomplete="off" />
+              <button type="button" id="btnToggleAiKeyVis" class="ide-mini-btn mono" title="Show / Hide API Key">👁️</button>
+              <button type="button" id="btnClearAiKey" class="ide-mini-btn mono" title="Remove saved key for this provider">🗑️</button>
+            </div>
+          </label>
+
+          <label class="ide-field">
+            <span>Model ID (select preset or type any model)</span>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="inAiModel" list="dlAiModels" class="ide-input mono" placeholder="e.g. gemini-2.5-pro" />
+              <datalist id="dlAiModels"></datalist>
+              <button type="button" id="btnFetchAiModels" class="ide-mini-btn mono" title="Query live available models from provider API">↻ Models</button>
+            </div>
+          </label>
+        </div>
+
+        <label class="ide-field">
+          <span>API Base URL (custom gateway / local offline endpoint)</span>
+          <input type="text" id="inAiBaseUrl" class="ide-input mono" placeholder="https://…" />
+        </label>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div id="aiConfigStatus" class="mono ide-modal-note">Select a provider and paste your API key.</div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="btnTestAiConnection" class="ide-btn mono">🔌 Test Connection</button>
+            <button type="button" id="btnSaveAiConfig" class="ide-btn ide-btn-emerald mono">✓ Save &amp; Open Copilot</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Tab 2: Pre-loaded crates/hps-sdk/README.md Context & Extra Instructions -->
+      <div id="aiModalPaneContext" class="ai-modal-pane" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span id="lblSdkContextMeta" class="ide-pill ide-pill-cyan mono">crates/hps-sdk/README.md</span>
+          <button type="button" id="btnCopySdkContext" class="ide-mini-btn mono">📋 Copy Full `hps-sdk` Context</button>
+        </div>
+        <p class="ide-modal-p">
+          HFS Studio automatically injects <code>crates/hps-sdk/README.md</code> (also served offline by <code>cargo hps studio</code> at <code>GET /api/sdk-context</code>) as the LLM system reference so any model knows <code>#![no_std]</code> rules, <code>hps_entry!</code>, <code>CalldataReader</code>, <code>storage</code>, and <code>window.HFS</code> without scraping repositories.
+        </p>
+        <textarea id="txtSdkContextPreview" class="ide-input mono" rows="9" readonly style="resize:vertical;line-height:1.42;font-size:0.68rem;"></textarea>
+
+        <label class="ide-field">
+          <span>Optional Custom Instructions (appended to system prompt)</span>
+          <textarea id="inAiCustomNotes" class="ide-input mono" rows="2" placeholder="e.g. Prefer compact dark cyberpunk styling and include #[cfg(test)] unit tests for every endpoint."></textarea>
+        </label>
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="button" id="btnSaveAiNotes" class="ide-btn ide-btn-sky mono">✓ Save Custom Instructions</button>
+        </div>
+      </div>
     </div>
   </div>
 

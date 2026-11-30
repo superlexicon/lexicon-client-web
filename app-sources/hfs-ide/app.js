@@ -1161,15 +1161,24 @@ const state = {
   compilerUrl: '',
   compilerOnline: false,
   compilerSandbox: false,
+  compilerHasLocalLlmProxy: false,
   rustcVersion: '',
   workspaceExamples: [],
   execMode: 'local-vm', // 'local-vm' | 'subnet1'
   liveHfsAddr: '',
   activeInspTab: 'abi',
+  tallInspector: false,
   logs: [],
   packedBundle: null,
   liveBridgeHandle: null,
   sandboxKv: {},
+  // BYOK AI Copilot & hps-sdk/README.md Context State
+  sdkContextMarkdown: String(globalThis.__SLX_HPS_SDK_README__ || '').trim(),
+  sdkContextSource: 'crates/hps-sdk/README.md (bundled)',
+  aiMessages: [],
+  aiBusy: false,
+  aiAbortCtrl: null,
+  aiUndoStack: [],
 };
 
 // ---------------------------------------------------------------------------
@@ -1183,25 +1192,42 @@ function escapeHtml(s) {
     .replace(/>/g, '&gt;');
 }
 
+const RUST_TOK_RE =
+  /("(?:\\.|[^"\\])*")|(#!?\[[^\]]*\])|(\b[a-z_][a-z0-9_]*!)|\b(fn|pub|let|mut|const|static|use|mod|struct|enum|impl|trait|match|if|else|for|in|while|loop|return|true|false|as|ref|super|crate|where|unsafe|extern)\b|\b(u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|bool|str|Result|Option|Ok|Err|Some|None|Vec|CalldataReader|KeyBuilder)\b|\b(0x[0-9a-fA-F_]+|\d[0-9_]*(?:u64|u32|usize|i32)?)\b/g;
+
+const JS_TOK_RE =
+  /(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)|\b(const|let|var|async|await|function|return|if|else|for|of|in|try|catch|new|import|from|export|true|false|null)\b|\b(HFS|window|document|BigInt|Number|String|Promise)\b/g;
+
+function tokenizeSinglePass(text, regex, classifyMatch) {
+  let out = '';
+  let last = 0;
+  regex.lastIndex = 0;
+  let m;
+  while ((m = regex.exec(text)) !== null) {
+    if (m.index > last) out += escapeHtml(text.slice(last, m.index));
+    const cls = classifyMatch(m);
+    out += cls ? `<span class="${cls}">${escapeHtml(m[0])}</span>` : escapeHtml(m[0]);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out += escapeHtml(text.slice(last));
+  return out;
+}
+
 function highlightCodeLine(line, lang) {
   if (!line) return ' ';
   if (lang === 'rust') {
     const cmtIdx = line.indexOf('//');
     const codePart = cmtIdx >= 0 ? line.slice(0, cmtIdx) : line;
     const cmtPart = cmtIdx >= 0 ? line.slice(cmtIdx) : '';
-    let h = escapeHtml(codePart);
-    h = h.replace(/"(?:\\.|[^"\\])*"/g, '<span class="tok-str">$&</span>');
-    h = h.replace(/#!?\[[^\]]*\]/g, '<span class="tok-attr">$&</span>');
-    h = h.replace(/\b([a-z_][a-z0-9_]*!)/g, '<span class="tok-mac">$1</span>');
-    h = h.replace(
-      /\b(fn|pub|let|mut|const|static|use|mod|struct|enum|impl|trait|match|if|else|for|in|while|loop|return|true|false|as|ref|super|crate|where|unsafe|extern)\b/g,
-      '<span class="tok-kw">$1</span>'
-    );
-    h = h.replace(
-      /\b(u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|bool|str|Result|Option|Ok|Err|Some|None|Vec|CalldataReader|KeyBuilder)\b/g,
-      '<span class="tok-ty">$1</span>'
-    );
-    h = h.replace(/\b(0x[0-9a-fA-F_]+|\d[0-9_]*(?:u64|u32|usize|i32)?)\b/g, '<span class="tok-num">$1</span>');
+    let h = tokenizeSinglePass(codePart, RUST_TOK_RE, (m) => {
+      if (m[1]) return 'tok-str';
+      if (m[2]) return 'tok-attr';
+      if (m[3]) return 'tok-mac';
+      if (m[4]) return 'tok-kw';
+      if (m[5]) return 'tok-ty';
+      if (m[6]) return 'tok-num';
+      return '';
+    });
     if (cmtPart) h += '<span class="tok-cmt">' + escapeHtml(cmtPart) + '</span>';
     return h;
   }
@@ -1209,13 +1235,11 @@ function highlightCodeLine(line, lang) {
     const cmtIdx = line.indexOf('//');
     const codePart = cmtIdx >= 0 ? line.slice(0, cmtIdx) : line;
     const cmtPart = cmtIdx >= 0 ? line.slice(cmtIdx) : '';
-    let h = escapeHtml(codePart);
-    h = h.replace(/(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)/g, '<span class="tok-str">$&</span>');
-    h = h.replace(
-      /\b(const|let|var|async|await|function|return|if|else|for|of|in|try|catch|new|import|from|export|true|false|null)\b/g,
-      '<span class="tok-kw">$1</span>'
-    );
-    h = h.replace(/\b(HFS|window|document|BigInt|Number|String|Promise)\b/g, '<span class="tok-ty">$1</span>');
+    let h = tokenizeSinglePass(codePart, JS_TOK_RE, (m) => {
+      if (m[1]) return 'tok-kw';
+      if (m[2]) return 'tok-ty';
+      return 'tok-str';
+    });
     if (cmtPart) h += '<span class="tok-cmt">' + escapeHtml(cmtPart) + '</span>';
     return h;
   }
@@ -1940,6 +1964,10 @@ function updateWasmHud({ elapsedMs = null, ok = true, note = '' } = {}) {
     ? `codeHash: ${shortHex(state.codeHash, 8, 6)}`
     : 'codeHash: —';
 
+  const hasErrors = state.diagnostics.some((d) => d.level === 'error');
+  const fixBtn = document.getElementById('btnFixDiagWithAi');
+  if (fixBtn) fixBtn.hidden = !hasErrors;
+
   const body = document.getElementById('diagBody');
   if (!state.diagnostics.length) {
     body.innerHTML = `<div style="color:#6ee7b7;">${escapeHtml(
@@ -2004,10 +2032,11 @@ async function probeCompilerDaemon(preferredUrl = '') {
         state.compilerUrl = base;
         state.compilerOnline = true;
         state.compilerSandbox = Boolean(j.sandbox);
+        state.compilerHasLocalLlmProxy = Boolean(j.hasLocalLlmProxy);
         state.rustcVersion = j.rustcVersion || 'rustc';
         localStorage.setItem(STORAGE_COMPILER_URL_KEY, base);
         updateCompilerPillUi();
-        await fetchWorkspaceExamplesList();
+        await Promise.all([fetchWorkspaceExamplesList(), fetchSdkContextFromDaemon()]);
         return true;
       }
     } catch (_) {}
@@ -2539,12 +2568,7 @@ function bindUiEvents() {
 
   document.querySelectorAll('.ide-insp-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const tab = btn.dataset.insp;
-      state.activeInspTab = tab;
-      document.querySelectorAll('.ide-insp-tab').forEach((b) => b.classList.toggle('active', b === btn));
-      document.getElementById('inspAbi').classList.toggle('active', tab === 'abi');
-      document.getElementById('inspState').classList.toggle('active', tab === 'state');
-      document.getElementById('inspLogs').classList.toggle('active', tab === 'logs');
+      switchInspectorTab(btn.dataset.insp);
     });
   });
 
@@ -2673,10 +2697,976 @@ function bindUiEvents() {
   document.getElementById('btnDeployHfsOnly').addEventListener('click', deployWasmInstanceOnly);
   document.getElementById('btnPublishFullApp').addEventListener('click', publishFullAppToStore);
 
+  bindAiCopilotEvents();
+
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.getElementById(btn.getAttribute('data-close-modal')).hidden = true;
     });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 13. BYOK Multi-Provider AI Copilot (`Gemini`, `Z.ai`, `ChatGPT`, `Anthropic`, `Offline`)
+// ---------------------------------------------------------------------------
+
+const STORAGE_AI_CFG_KEY = 'slx_hfs_ide_ai_cfg_v1';
+
+const AI_PROVIDERS = {
+  gemini: {
+    id: 'gemini',
+    label: 'Google Gemini',
+    short: 'Gemini',
+    requiresKey: true,
+    defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    defaultModel: 'gemini-2.5-pro',
+    models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'],
+    keyLabel: 'Google Gemini API Key (browser localStorage only)',
+    keyPlaceholder: 'AIzaSy…',
+  },
+  zai: {
+    id: 'zai',
+    label: 'Z.ai (GLM)',
+    short: 'Z.ai',
+    requiresKey: true,
+    defaultBaseUrl: 'https://api.z.ai/api/paas/v4',
+    defaultModel: 'glm-5',
+    models: ['glm-5', 'glm-4.7', 'glm-4.5', 'glm-4.5-air'],
+    keyLabel: 'Z.ai API Key (browser localStorage only)',
+    keyPlaceholder: 'Paste Z.ai Bearer API key…',
+  },
+  openai: {
+    id: 'openai',
+    label: 'ChatGPT (OpenAI)',
+    short: 'ChatGPT',
+    requiresKey: true,
+    defaultBaseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4.1',
+    models: ['gpt-4.1', 'gpt-4o', 'o4-mini', 'o3-mini'],
+    keyLabel: 'OpenAI API Key (browser localStorage only)',
+    keyPlaceholder: 'sk-…',
+  },
+  anthropic: {
+    id: 'anthropic',
+    label: 'Anthropic (Claude)',
+    short: 'Anthropic',
+    requiresKey: true,
+    defaultBaseUrl: 'https://api.anthropic.com/v1',
+    defaultModel: 'claude-sonnet-4-5',
+    models: ['claude-sonnet-4-5', 'claude-opus-4-5', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'],
+    keyLabel: 'Anthropic API Key (browser localStorage only)',
+    keyPlaceholder: 'sk-ant-…',
+  },
+  offline: {
+    id: 'offline',
+    label: 'Local / Offline OpenAI-Compatible',
+    short: 'Offline',
+    requiresKey: false,
+    defaultBaseUrl: 'http://127.0.0.1:11434/v1',
+    defaultModel: 'qwen2.5-coder:14b',
+    models: ['qwen2.5-coder:32b', 'qwen2.5-coder:14b', 'deepseek-coder-v2', 'llama3.1:8b'],
+    keyLabel: 'Optional Local Token (leave blank for Ollama / LM Studio)',
+    keyPlaceholder: 'Optional…',
+  },
+};
+
+const FALLBACK_MINIMAL_SDK_CONTEXT = `# hps-sdk Minimal Reference
+#![cfg_attr(target_arch = "wasm32", no_std)]
+#![cfg_attr(target_arch = "wasm32", no_main)]
+Use hps_sdk::{abi::CalldataReader, storage::{self, KeyBuilder}, context, events, event_topic, hps_entry, ret};
+No std/Vec/String/f32/f64 on wasm32. Frontend ui/app.js uses global window.HFS (HFS.getContext(), HFS.views.*, HFS.tx.*).`;
+
+function loadAiConfig() {
+  let parsed = {};
+  try {
+    parsed = JSON.parse(localStorage.getItem(STORAGE_AI_CFG_KEY) || '{}') || {};
+  } catch (_) {}
+  const activeProvider = AI_PROVIDERS[parsed.activeProvider] ? parsed.activeProvider : 'gemini';
+  return {
+    activeProvider,
+    keys: typeof parsed.keys === 'object' && parsed.keys ? parsed.keys : {},
+    models: typeof parsed.models === 'object' && parsed.models ? parsed.models : {},
+    baseUrls: typeof parsed.baseUrls === 'object' && parsed.baseUrls ? parsed.baseUrls : {},
+    customNotes: String(parsed.customNotes || ''),
+    includeWorkspace: parsed.includeWorkspace !== false,
+    autoApply: parsed.autoApply !== false,
+  };
+}
+
+let aiCfg = loadAiConfig();
+
+function saveAiConfig() {
+  try {
+    localStorage.setItem(STORAGE_AI_CFG_KEY, JSON.stringify(aiCfg));
+  } catch (_) {}
+  updateAiStatusUi();
+}
+
+function getActiveProviderProfile(provId = aiCfg.activeProvider) {
+  const spec = AI_PROVIDERS[provId] || AI_PROVIDERS.gemini;
+  const apiKey = String(aiCfg.keys[spec.id] || '').trim();
+  const model = String(aiCfg.models[spec.id] || spec.defaultModel).trim() || spec.defaultModel;
+  const baseUrl = String(aiCfg.baseUrls[spec.id] || spec.defaultBaseUrl).trim().replace(/\/+$/, '');
+  const configured = spec.requiresKey ? apiKey.length > 0 : baseUrl.length > 0;
+  return { spec, apiKey, model, baseUrl, configured };
+}
+
+function switchInspectorTab(tab) {
+  state.activeInspTab = tab;
+  document.querySelectorAll('.ide-insp-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.insp === tab);
+  });
+  document.getElementById('inspAbi').classList.toggle('active', tab === 'abi');
+  document.getElementById('inspState').classList.toggle('active', tab === 'state');
+  document.getElementById('inspLogs').classList.toggle('active', tab === 'logs');
+  document.getElementById('inspAi').classList.toggle('active', tab === 'ai');
+  if (tab === 'ai') {
+    renderAiChatList();
+  }
+}
+
+async function fetchSdkContextFromDaemon() {
+  if (!state.compilerOnline || !state.compilerUrl) return;
+  try {
+    const r = await fetch(`${state.compilerUrl}/api/sdk-context`);
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j?.ok && typeof j.markdown === 'string' && j.markdown.trim().length > 200) {
+      state.sdkContextMarkdown = j.markdown.trim();
+      state.sdkContextSource = `${j.source || 'crates/hps-sdk/README.md'} (cargo hps studio)`;
+      refreshSdkContextModalView();
+    }
+  } catch (_) {}
+}
+
+function refreshSdkContextModalView() {
+  const md = state.sdkContextMarkdown || FALLBACK_MINIMAL_SDK_CONTEXT;
+  const kb = (new TextEncoder().encode(md).length / 1024).toFixed(1);
+  const metaEl = document.getElementById('lblSdkContextMeta');
+  if (metaEl) {
+    metaEl.textContent = `${state.sdkContextSource} • ${kb} KiB (~${Math.round(md.length / 4)} tok)`;
+  }
+  const previewEl = document.getElementById('txtSdkContextPreview');
+  if (previewEl) {
+    previewEl.value = md;
+  }
+}
+
+function updateAiStatusUi() {
+  const prof = getActiveProviderProfile();
+  const dot = document.getElementById('aiStatusDot');
+  const topLbl = document.getElementById('aiTopLabel');
+  const badgeShort = document.getElementById('badgeAiProviderShort');
+  const paneSummary = document.getElementById('lblAiActiveSummary');
+  const undoBtn = document.getElementById('btnUndoAiApply');
+
+  if (dot) dot.classList.toggle('online', prof.configured);
+  if (topLbl) {
+    topLbl.textContent = prof.configured
+      ? `🤖 ${prof.spec.short} · ${prof.model.slice(0, 18)}`
+      : '🤖 AI Copilot';
+  }
+  if (badgeShort) {
+    badgeShort.textContent = prof.configured ? prof.spec.short : 'BYOK';
+  }
+  if (paneSummary) {
+    paneSummary.textContent = prof.configured
+      ? `${prof.spec.short} • ${prof.model}`
+      : `Connect LLM (${prof.spec.short})`;
+  }
+  if (undoBtn) {
+    undoBtn.disabled = state.aiUndoStack.length === 0;
+  }
+}
+
+function populateAiModalForProvider(provId) {
+  const prof = getActiveProviderProfile(provId);
+  aiCfg.activeProvider = prof.spec.id;
+
+  document.querySelectorAll('#aiProviderGrid [data-ai-prov]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.aiProv === prof.spec.id);
+  });
+
+  const zaiPresets = document.getElementById('zaiEndpointPresets');
+  if (zaiPresets) {
+    zaiPresets.style.display = prof.spec.id === 'zai' ? 'flex' : 'none';
+  }
+
+  document.getElementById('lblAiKeyField').textContent = prof.spec.keyLabel;
+  const keyIn = document.getElementById('inAiApiKey');
+  keyIn.placeholder = prof.spec.keyPlaceholder;
+  keyIn.value = prof.apiKey;
+
+  document.getElementById('inAiBaseUrl').value = prof.baseUrl;
+  document.getElementById('inAiModel').value = prof.model;
+
+  const dl = document.getElementById('dlAiModels');
+  dl.innerHTML = prof.spec.models.map((m) => `<option value="${escapeHtml(m)}"></option>`).join('');
+
+  document.getElementById('inAiCustomNotes').value = aiCfg.customNotes || '';
+  refreshSdkContextModalView();
+}
+
+function openAiConfigModal(tab = 'provider') {
+  populateAiModalForProvider(aiCfg.activeProvider);
+  switchAiModalTab(tab);
+  document.getElementById('aiConfigStatus').textContent = getActiveProviderProfile().configured
+    ? '✓ Provider key configured locally in browser.'
+    : 'Select Gemini, Z.ai, ChatGPT, Anthropic, or Local/Offline and enter your API key.';
+  document.getElementById('modalAiConfig').hidden = false;
+}
+
+function switchAiModalTab(tab) {
+  document.querySelectorAll('[data-ai-modal-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.aiModalTab === tab);
+  });
+  document.getElementById('aiModalPaneProvider').hidden = tab !== 'provider';
+  document.getElementById('aiModalPaneContext').hidden = tab !== 'context';
+  if (tab === 'context') refreshSdkContextModalView();
+}
+
+function readModalInputsIntoConfig() {
+  const prov = aiCfg.activeProvider;
+  const spec = AI_PROVIDERS[prov] || AI_PROVIDERS.gemini;
+  aiCfg.keys[prov] = document.getElementById('inAiApiKey').value.trim();
+  aiCfg.models[prov] = document.getElementById('inAiModel').value.trim() || spec.defaultModel;
+  aiCfg.baseUrls[prov] =
+    document.getElementById('inAiBaseUrl').value.trim().replace(/\/+$/, '') || spec.defaultBaseUrl;
+  aiCfg.customNotes = document.getElementById('inAiCustomNotes').value.trim();
+  saveAiConfig();
+}
+
+async function aiHttpRequest({ url, method = 'POST', headers = {}, body = undefined, signal = undefined }) {
+  try {
+    const resp = await fetch(url, {
+      method,
+      headers,
+      body,
+      signal,
+    });
+    const text = await resp.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch (_) {}
+    if (!resp.ok) {
+      const errDetail =
+        json?.error?.message ||
+        (typeof json?.error === 'string' ? json.error : '') ||
+        json?.message ||
+        text.slice(0, 260) ||
+        `HTTP ${resp.status}`;
+      throw new Error(`${errDetail} (HTTP ${resp.status})`);
+    }
+    return json ?? { raw: text };
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    // If direct browser fetch failed due to CORS / network TypeError and local `cargo hps studio`
+    // is running in non-sandbox desktop mode, seamlessly fall back to `/api/llm-proxy`!
+    const isCorsOrNet = err instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(String(err));
+    if (isCorsOrNet && state.compilerOnline && state.compilerHasLocalLlmProxy && state.compilerUrl) {
+      const proxyResp = await fetch(`${state.compilerUrl}/api/llm-proxy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, method, headers, body: body ?? null }),
+        signal,
+      });
+      const proxyJson = await proxyResp.json();
+      let inner = null;
+      try {
+        inner = JSON.parse(proxyJson.body || '{}');
+      } catch (_) {}
+      if (!proxyResp.ok || !proxyJson.ok) {
+        const msg =
+          inner?.error?.message ||
+          proxyJson?.error ||
+          (proxyJson.body || '').slice(0, 240) ||
+          `Upstream HTTP ${proxyJson.upstreamStatus || proxyResp.status}`;
+        throw new Error(msg);
+      }
+      return inner ?? { raw: proxyJson.body };
+    }
+    throw err;
+  }
+}
+
+async function callConnectedLlm({ systemPrompt, messages, maxTokens = 8192, signal = undefined }) {
+  const { spec, apiKey, model, baseUrl, configured } = getActiveProviderProfile();
+  if (!configured) {
+    throw new Error(`Please configure your ${spec.label} API key first.`);
+  }
+
+  if (spec.id === 'gemini') {
+    const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const payload = {
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: messages.map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      })),
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: Math.max(256, maxTokens),
+      },
+    };
+    const res = await aiHttpRequest({
+      url,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    const parts = res?.candidates?.[0]?.content?.parts || [];
+    const nonThought = parts.filter((p) => !p.thought && typeof p.text === 'string');
+    const chosen = nonThought.length ? nonThought : parts;
+    const text = chosen.map((p) => p.text || '').join('\n').trim();
+    if (!text) {
+      throw new Error(res?.promptFeedback?.blockReason || 'Gemini returned an empty response.');
+    }
+    return text;
+  }
+
+  if (spec.id === 'anthropic') {
+    const url = `${baseUrl}/messages`;
+    const payload = {
+      model,
+      max_tokens: Math.max(256, Math.min(maxTokens, 8192)),
+      system: systemPrompt,
+      messages: messages.map((m) => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: m.content,
+      })),
+    };
+    const res = await aiHttpRequest({
+      url,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    const text = (res?.content || [])
+      .filter((c) => c.type === 'text')
+      .map((c) => c.text || '')
+      .join('\n')
+      .trim();
+    if (!text) throw new Error('Anthropic returned an empty response.');
+    return text;
+  }
+
+  // OpenAI Chat Completions wire protocol (`openai`, `zai`, `offline`)
+  const url = `${baseUrl}/chat/completions`;
+  const headers = { 'Content-Type': 'application/json' };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+  const isReasoningModel = spec.id === 'openai' && /^(o1|o3|o4|gpt-5)/i.test(model);
+  const payload = {
+    model,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      ...messages.map((m) => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: m.content,
+      })),
+    ],
+    stream: false,
+  };
+  if (isReasoningModel) {
+    payload.max_completion_tokens = Math.max(512, maxTokens);
+  } else {
+    payload.temperature = 0.2;
+    payload.max_tokens = Math.max(256, maxTokens);
+  }
+
+  const res = await aiHttpRequest({
+    url,
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const rawContent = res?.choices?.[0]?.message?.content;
+  const text = Array.isArray(rawContent)
+    ? rawContent.map((p) => p?.text || '').join('\n').trim()
+    : String(rawContent || '').trim();
+  if (!text) throw new Error(`${spec.label} returned an empty response.`);
+  return text;
+}
+
+async function fetchLiveProviderModels() {
+  readModalInputsIntoConfig();
+  const { spec, apiKey, baseUrl, configured } = getActiveProviderProfile();
+  const statusEl = document.getElementById('aiConfigStatus');
+  if (!configured) {
+    statusEl.textContent = `⚠ Enter your ${spec.short} API key first.`;
+    return;
+  }
+  statusEl.textContent = `⏳ Querying models from ${spec.short}…`;
+  try {
+    let models = [];
+    if (spec.id === 'gemini') {
+      const res = await aiHttpRequest({
+        url: `${baseUrl}/models?key=${encodeURIComponent(apiKey)}`,
+        method: 'GET',
+      });
+      models = (res?.models || [])
+        .filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
+        .map((m) => String(m.name || '').replace(/^models\//, ''))
+        .filter(Boolean);
+    } else if (spec.id === 'anthropic') {
+      const res = await aiHttpRequest({
+        url: `${baseUrl}/models`,
+        method: 'GET',
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+      });
+      models = (res?.data || []).map((m) => m.id).filter(Boolean);
+    } else {
+      const headers = {};
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      const res = await aiHttpRequest({
+        url: `${baseUrl}/models`,
+        method: 'GET',
+        headers,
+      });
+      const arr = res?.data || res?.models || [];
+      models = arr.map((m) => m.id || m.name).filter(Boolean);
+    }
+
+    if (!models.length) {
+      statusEl.textContent = '⚠ Endpoint returned 0 models; using preset suggestions.';
+      return;
+    }
+    const merged = Array.from(new Set([...models, ...spec.models]));
+    document.getElementById('dlAiModels').innerHTML = merged
+      .map((m) => `<option value="${escapeHtml(m)}"></option>`)
+      .join('');
+    if (!document.getElementById('inAiModel').value.trim()) {
+      document.getElementById('inAiModel').value = merged[0];
+    }
+    statusEl.textContent = `✓ Loaded ${models.length} live models from ${spec.short}!`;
+  } catch (err) {
+    statusEl.textContent = `⚠ Model list query failed: ${err.message || err}`;
+  }
+}
+
+function buildIdeSystemPrompt(includeWorkspace = true) {
+  const sdkRef = state.sdkContextMarkdown || FALLBACK_MINIMAL_SDK_CONTEXT;
+  const parts = [
+    `You are the built-in AI Copilot inside SuperLexicon HFS Studio IDE.`,
+    `Your job is to help the developer design, write, debug, and polish full-stack SuperLexicon Haltproof Subroutines (` +
+      `#![no_std] Rust \`src/main.rs\` using \`hps-sdk\` + zero-server \`ui/index.html\`, \`ui/styles.css\`, \`ui/app.js\`, and \`app.json\`).`,
+    ``,
+    `### OUTPUT PROTOCOL FOR CREATING OR MODIFYING WORKSPACE FILES`,
+    `Whenever you write or modify any project file, output the COMPLETE file contents inside exact markers:`,
+    `===FILE: main.rs===`,
+    `...complete file source (never use partial "// ... rest unchanged" placeholders)...`,
+    `===END_FILE===`,
+    ``,
+    `Valid file names are ONLY: \`main.rs\`, \`index.html\`, \`styles.css\`, \`app.js\`, \`app.json\`.`,
+    `Do NOT emit \`bridge.js\` (HFS Studio regenerates \`window.HFS\` automatically from \`hps_entry!\` and \`event_topic(...)\` in \`main.rs\`).`,
+    `Before the file blocks, provide a concise explanation of your architecture or fix.`,
+    ``,
+    `### AUTHORITATIVE HPS-SDK & WINDOW.HFS REFERENCE (\`crates/hps-sdk/README.md\`)`,
+    sdkRef,
+  ];
+
+  if (aiCfg.customNotes) {
+    parts.push(``, `### DEVELOPER CUSTOM INSTRUCTIONS`, aiCfg.customNotes);
+  }
+
+  if (includeWorkspace) {
+    const diagLines = state.diagnostics.length
+      ? state.diagnostics
+          .map((d) => `- [${d.level.toUpperCase()}] Line ${d.line}:${d.column}: ${d.message}`)
+          .join('\n')
+      : 'None (last build clean).';
+    parts.push(
+      ``,
+      `### CURRENT HFS STUDIO WORKSPACE SNAPSHOT`,
+      `Compiler Diagnostics:\n${diagLines}`,
+      `\nCurrent \`app.json\`:\n\`\`\`json\n${state.files['app.json'] || ''}\n\`\`\``,
+      `\nCurrent \`main.rs\`:\n\`\`\`rust\n${state.files['main.rs'] || ''}\n\`\`\``,
+      `\nCurrent \`index.html\`:\n\`\`\`html\n${state.files['index.html'] || ''}\n\`\`\``,
+      `\nCurrent \`styles.css\`:\n\`\`\`css\n${state.files['styles.css'] || ''}\n\`\`\``,
+      `\nCurrent \`app.js\`:\n\`\`\`js\n${state.files['app.js'] || ''}\n\`\`\``
+    );
+  }
+
+  return parts.join('\n');
+}
+
+function normalizeIdeFileName(rawName) {
+  const clean = String(rawName || '')
+    .trim()
+    .replace(/^['"`]+|['"`]+$/g, '')
+    .replace(/^\.?\//, '')
+    .toLowerCase();
+  if (clean === 'main.rs' || clean === 'src/main.rs') return 'main.rs';
+  if (clean === 'index.html' || clean === 'ui/index.html') return 'index.html';
+  if (clean === 'styles.css' || clean === 'ui/styles.css' || clean === 'style.css') return 'styles.css';
+  if (clean === 'app.js' || clean === 'ui/app.js') return 'app.js';
+  if (clean === 'app.json') return 'app.json';
+  return null;
+}
+
+function stripOuterFenceIfPresent(content) {
+  const trimmed = String(content || '').trim();
+  const m = trimmed.match(/^```[a-zA-Z0-9_-]*[^\n]*\n([\s\S]*?)\n```$/);
+  return m ? m[1] : String(content || '').replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+}
+
+function extractGeneratedFilesFromReply(replyText) {
+  const files = {};
+  const text = String(replyText || '');
+
+  // 1. Primary `===FILE: name=== ... ===END_FILE===` blocks
+  const markerRe = /===FILE:\s*([^\n=]+?)===\r?\n([\s\S]*?)===END_FILE===/gi;
+  let m;
+  while ((m = markerRe.exec(text)) !== null) {
+    const fname = normalizeIdeFileName(m[1]);
+    if (fname) {
+      files[fname] = stripOuterFenceIfPresent(m[2]) + '\n';
+    }
+  }
+
+  // 2. Fallback: fenced markdown blocks explicitly naming a target file (` ```rust main.rs `)
+  if (Object.keys(files).length === 0) {
+    const fenceRe = /```([^\n`]+)\r?\n([\s\S]*?)```/g;
+    while ((m = fenceRe.exec(text)) !== null) {
+      const header = m[1];
+      const tokens = header.split(/[\s=:,"']+/).filter(Boolean);
+      for (const tok of tokens) {
+        const fname = normalizeIdeFileName(tok);
+        if (fname && !files[fname]) {
+          files[fname] = m[2].replace(/\r?\n$/, '') + '\n';
+          break;
+        }
+      }
+    }
+  }
+
+  // Collapse raw `===FILE:...===` blocks in chat display so the chat stays concise and readable
+  const displayText = text
+    .replace(/===FILE:\s*([^\n=]+?)===\r?\n([\s\S]*?)===END_FILE===/gi, (_full, rawName, body) => {
+      const fname = normalizeIdeFileName(rawName) || rawName.trim();
+      const lineCnt = String(body || '').trim().split('\n').length;
+      return `📦 [Generated ${fname} • ${lineCnt} lines]`;
+    })
+    .trim();
+
+  return { files, displayText };
+}
+
+async function applyAiGeneratedFiles(filesMap, { autoCompile = true } = {}) {
+  const keys = Object.keys(filesMap || {}).filter((k) => k in state.files && k !== 'bridge.js');
+  if (!keys.length) return;
+
+  // Save undo snapshot (keep up to 15)
+  state.aiUndoStack.push({ ...state.files });
+  if (state.aiUndoStack.length > 15) state.aiUndoStack.shift();
+
+  for (const k of keys) {
+    state.files[k] = filesMap[k];
+  }
+
+  state.abi = parseRustHpsAbiClient(state.files['main.rs']);
+  state.files['bridge.js'] = generateAutoBridgeJs(state.abi);
+
+  const preferredTab = keys.includes('main.rs')
+    ? 'main.rs'
+    : keys.includes('app.js')
+    ? 'app.js'
+    : keys[0];
+  switchEditorTab(preferredTab);
+  renderAbiWorkbench();
+  reloadPreviewIframe();
+  updateAiStatusUi();
+
+  pushLogEntry('tx', `🤖 Applied AI changes to ${keys.join(', ')}`);
+
+  if (keys.includes('main.rs') && autoCompile && state.compilerOnline) {
+    await compileCurrentRust();
+  } else {
+    showToast(`✓ Applied ${keys.join(', ')} into workspace!`);
+  }
+}
+
+function undoLastAiApply() {
+  if (!state.aiUndoStack.length) return;
+  const snap = state.aiUndoStack.pop();
+  Object.assign(state.files, snap);
+  state.abi = parseRustHpsAbiClient(state.files['main.rs']);
+  state.files['bridge.js'] = generateAutoBridgeJs(state.abi);
+  switchEditorTab(state.activeFile);
+  renderAbiWorkbench();
+  reloadPreviewIframe();
+  updateAiStatusUi();
+  showToast('↺ Reverted last AI file edit.');
+}
+
+function formatChatBodyHtml(rawText) {
+  let safe = escapeHtml(rawText);
+  safe = safe.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  return safe;
+}
+
+function renderAiChatList() {
+  const listEl = document.getElementById('aiChatList');
+  if (!listEl) return;
+  const prof = getActiveProviderProfile();
+
+  if (!state.aiMessages.length) {
+    listEl.innerHTML = `
+      <div class="ai-msg assistant">
+        <div class="ai-msg-hdr mono">
+          <strong>🤖 HFS Studio AI Copilot</strong>
+          <span>Context: <code>crates/hps-sdk/README.md</code></span>
+        </div>
+        <div class="ai-msg-body">Connect <strong>Google Gemini</strong>, <strong>Z.ai (GLM)</strong>, <strong>ChatGPT (OpenAI)</strong>, <strong>Anthropic (Claude)</strong>, or a <strong>Local / Offline LLM</strong> to generate compiling <code>#![no_std]</code> Rust contracts + <code>window.HFS</code> UIs in one shot.\n\n${
+          prof.configured
+            ? `✅ Ready on <code>${escapeHtml(prof.spec.label)}</code> (<code>${escapeHtml(prof.model)}</code>) — pick a starter chip above or describe what to build!`
+            : `🔑 Click <strong>Connect LLM (${escapeHtml(prof.spec.short)})</strong> above to paste your API key.`
+        }</div>
+      </div>
+    `;
+    return;
+  }
+
+  const fileIcon = {
+    'main.rs': '🦀',
+    'index.html': '🌐',
+    'styles.css': '🎨',
+    'app.js': '⚡',
+    'app.json': '📦',
+  };
+
+  listEl.innerHTML = state.aiMessages
+    .map((m, idx) => {
+      const fkeys = Object.keys(m.files || {});
+      const filesBarHtml = fkeys.length
+        ? `
+          <div class="ai-file-bar mono">
+            <div class="ai-file-pills">
+              ${fkeys
+                .map(
+                  (fk) =>
+                    `<button type="button" class="ide-chip" data-ai-apply-one="${idx}:${fk}" title="Apply ${fk} &amp; view in editor">${
+                      fileIcon[fk] || '📄'
+                    } ${fk}</button>`
+                )
+                .join('')}
+            </div>
+            <button type="button" class="ide-mini-btn ide-mini-btn-ai" data-ai-apply-msg="${idx}">
+              ✨ Apply ${fkeys.length} File${fkeys.length > 1 ? 's' : ''}${
+            fkeys.includes('main.rs') && state.compilerOnline ? ' &amp; Compile' : ''
+          }
+            </button>
+          </div>`
+        : '';
+
+      return `
+        <div class="ai-msg ${m.role === 'user' ? 'user' : m.isError ? 'err' : 'assistant'}">
+          <div class="ai-msg-hdr mono">
+            <strong>${m.role === 'user' ? '👤 You' : m.isError ? '⚠ AI Error' : `🤖 ${escapeHtml(m.modelTag || 'AI Copilot')}`}</strong>
+            <span>${escapeHtml(m.ts || '')}</span>
+          </div>
+          <div class="ai-msg-body">${formatChatBodyHtml(m.displayText ?? m.content)}</div>
+          ${filesBarHtml}
+        </div>
+      `;
+    })
+    .join('');
+
+  listEl.scrollTop = listEl.scrollHeight;
+
+  listEl.querySelectorAll('[data-ai-apply-msg]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const msg = state.aiMessages[Number(btn.dataset.aiApplyMsg)];
+      if (msg?.files) await applyAiGeneratedFiles(msg.files, { autoCompile: true });
+    });
+  });
+
+  listEl.querySelectorAll('[data-ai-apply-one]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const [mIdx, fk] = btn.dataset.aiApplyOne.split(':');
+      const msg = state.aiMessages[Number(mIdx)];
+      if (msg?.files?.[fk]) {
+        await applyAiGeneratedFiles({ [fk]: msg.files[fk] }, { autoCompile: fk === 'main.rs' });
+        switchEditorTab(fk);
+      }
+    });
+  });
+}
+
+async function sendAiPromptText(rawPrompt) {
+  const prompt = String(rawPrompt || '').trim();
+  if (!prompt) return;
+
+  const prof = getActiveProviderProfile();
+  if (!prof.configured) {
+    openAiConfigModal('provider');
+    showToast(`Connect your ${prof.spec.short} API key first.`, 'warn');
+    return;
+  }
+
+  switchInspectorTab('ai');
+  const includeWorkspace = Boolean(document.getElementById('chkAiIncludeFiles')?.checked);
+  const autoApply = Boolean(document.getElementById('chkAiAutoApply')?.checked);
+  aiCfg.includeWorkspace = includeWorkspace;
+  aiCfg.autoApply = autoApply;
+  saveAiConfig();
+
+  const tsNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  state.aiMessages.push({
+    role: 'user',
+    content: prompt,
+    displayText: prompt,
+    ts: tsNow,
+  });
+
+  const pendingIdx = state.aiMessages.length;
+  state.aiMessages.push({
+    role: 'assistant',
+    content: `⏳ Generating with ${prof.spec.short} (${prof.model})…`,
+    displayText: `⏳ Generating with ${prof.spec.short} (${prof.model})…`,
+    modelTag: `${prof.spec.short} · ${prof.model}`,
+    ts: tsNow,
+  });
+  renderAiChatList();
+
+  const sendBtn = document.getElementById('btnSendAiPrompt');
+  state.aiBusy = true;
+  state.aiAbortCtrl = new AbortController();
+  sendBtn.textContent = '⏹ Stop';
+
+  try {
+    const historyForApi = state.aiMessages
+      .slice(0, pendingIdx)
+      .filter((m) => !m.isError)
+      .slice(-10)
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    const systemPrompt = buildIdeSystemPrompt(includeWorkspace);
+    const reply = await callConnectedLlm({
+      systemPrompt,
+      messages: historyForApi,
+      maxTokens: 12288,
+      signal: state.aiAbortCtrl.signal,
+    });
+
+    const { files, displayText } = extractGeneratedFilesFromReply(reply);
+    state.aiMessages[pendingIdx] = {
+      role: 'assistant',
+      content: reply,
+      displayText: displayText || reply,
+      files,
+      modelTag: `${prof.spec.short} · ${prof.model}`,
+      ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    renderAiChatList();
+
+    if (autoApply && Object.keys(files).length > 0) {
+      await applyAiGeneratedFiles(files, { autoCompile: true });
+    }
+  } catch (err) {
+    const aborted = err?.name === 'AbortError';
+    state.aiMessages[pendingIdx] = {
+      role: 'assistant',
+      isError: !aborted,
+      content: aborted ? '⏹ Generation cancelled.' : `Error: ${err.message || err}`,
+      displayText: aborted ? '⏹ Generation cancelled.' : `${err.message || err}`,
+      modelTag: `${prof.spec.short} · ${prof.model}`,
+      ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    renderAiChatList();
+    if (!aborted) showToast('AI error: ' + (err.message || err), 'err');
+  } finally {
+    state.aiBusy = false;
+    state.aiAbortCtrl = null;
+    sendBtn.textContent = '✨ Generate';
+  }
+}
+
+const AI_PRESET_PROMPTS = {
+  fullstack:
+    'Build a complete full-stack On-Chain Poll & Proposal Board HFS app (update main.rs, index.html, styles.css, app.js, and app.json) where users can create 3-option polls, cast 1 vote per Identity, and see live percentage bars.',
+  endpoint:
+    'Add a new state-changing endpoint and matching read view to main.rs, then wire an interactive control for it in index.html and app.js using window.HFS.',
+  tests:
+    'Add comprehensive #[cfg(test)] unit tests in main.rs using hps_sdk::mock covering happy paths, edge cases, and negative revert error codes.',
+  ui:
+    'Upgrade index.html, styles.css, and app.js with a sleek responsive dark-glass dashboard layout, clear empty/loading states, and live event feedback while keeping all existing HFS contract calls working.',
+  audit:
+    'Audit main.rs for #![no_std] wasm32 compliance, checked/saturating arithmetic, bounded loops, storage key collisions, and access control, and apply any improvements needed.',
+};
+
+function bindAiCopilotEvents() {
+  document.getElementById('chkAiIncludeFiles').checked = aiCfg.includeWorkspace;
+  document.getElementById('chkAiAutoApply').checked = aiCfg.autoApply;
+  updateAiStatusUi();
+  refreshSdkContextModalView();
+
+  document.getElementById('btnTopAiCopilot').addEventListener('click', () => {
+    switchInspectorTab('ai');
+    if (!getActiveProviderProfile().configured) {
+      openAiConfigModal('provider');
+    } else {
+      document.getElementById('inAiPrompt')?.focus();
+    }
+  });
+
+  document.getElementById('btnOpenAiSettings').addEventListener('click', () => {
+    openAiConfigModal('provider');
+  });
+
+  document.getElementById('btnAiPaneOpenProvider').addEventListener('click', () => {
+    openAiConfigModal('provider');
+  });
+
+  document.getElementById('btnAiPaneOpenContext').addEventListener('click', () => {
+    openAiConfigModal('context');
+  });
+
+  document.getElementById('btnToggleTallInspector').addEventListener('click', (ev) => {
+    state.tallInspector = !state.tallInspector;
+    document.querySelector('.ide-runtime-pane')?.classList.toggle('tall-insp', state.tallInspector);
+    ev.currentTarget.textContent = state.tallInspector ? '⤡ Split' : '⤢ Expand';
+  });
+
+  document.getElementById('btnUndoAiApply').addEventListener('click', undoLastAiApply);
+
+  document.getElementById('btnClearAiChat').addEventListener('click', () => {
+    state.aiMessages = [];
+    renderAiChatList();
+  });
+
+  document.querySelectorAll('#aiStarterChips [data-ai-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = AI_PRESET_PROMPTS[btn.dataset.aiPreset] || '';
+      const inp = document.getElementById('inAiPrompt');
+      inp.value = p;
+      inp.focus();
+    });
+  });
+
+  document.getElementById('btnFixDiagWithAi').addEventListener('click', async () => {
+    const errs = state.diagnostics
+      .filter((d) => d.level === 'error')
+      .map((d) => `Line ${d.line}:${d.column} — ${d.message}`)
+      .join('\n');
+    if (!errs) return;
+    await sendAiPromptText(
+      `Fix the following rustc wasm32-unknown-unknown compiler errors in main.rs and return the complete corrected main.rs (and app.js if any signature changed):\n\n${errs}`
+    );
+  });
+
+  const promptIn = document.getElementById('inAiPrompt');
+  promptIn.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !ev.shiftKey) {
+      ev.preventDefault();
+      if (!state.aiBusy) {
+        const txt = promptIn.value;
+        promptIn.value = '';
+        sendAiPromptText(txt);
+      }
+    }
+  });
+
+  document.getElementById('btnSendAiPrompt').addEventListener('click', () => {
+    if (state.aiBusy && state.aiAbortCtrl) {
+      state.aiAbortCtrl.abort();
+      return;
+    }
+    const txt = promptIn.value;
+    promptIn.value = '';
+    sendAiPromptText(txt);
+  });
+
+  // Modal events
+  document.querySelectorAll('[data-ai-modal-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchAiModalTab(btn.dataset.aiModalTab));
+  });
+
+  document.querySelectorAll('#aiProviderGrid [data-ai-prov]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      readModalInputsIntoConfig();
+      populateAiModalForProvider(btn.dataset.aiProv);
+      saveAiConfig();
+    });
+  });
+
+  document.querySelectorAll('#zaiEndpointPresets [data-zai-url]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('inAiBaseUrl').value = btn.dataset.zaiUrl;
+      readModalInputsIntoConfig();
+      document.getElementById('aiConfigStatus').textContent = `✓ Set Z.ai base URL to ${btn.dataset.zaiUrl}`;
+    });
+  });
+
+  document.getElementById('btnToggleAiKeyVis').addEventListener('click', () => {
+    const el = document.getElementById('inAiApiKey');
+    el.type = el.type === 'password' ? 'text' : 'password';
+  });
+
+  document.getElementById('btnClearAiKey').addEventListener('click', () => {
+    document.getElementById('inAiApiKey').value = '';
+    readModalInputsIntoConfig();
+    document.getElementById('aiConfigStatus').textContent = 'Cleared saved API key for this provider.';
+  });
+
+  document.getElementById('btnFetchAiModels').addEventListener('click', fetchLiveProviderModels);
+
+  document.getElementById('btnTestAiConnection').addEventListener('click', async (ev) => {
+    readModalInputsIntoConfig();
+    const statusEl = document.getElementById('aiConfigStatus');
+    const prof = getActiveProviderProfile();
+    if (!prof.configured) {
+      statusEl.textContent = `⚠ Paste your ${prof.spec.short} API key first.`;
+      return;
+    }
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    statusEl.textContent = `⏳ Testing ${prof.spec.short} (${prof.model})…`;
+    try {
+      const reply = await callConnectedLlm({
+        systemPrompt: 'Reply with the single word READY.',
+        messages: [{ role: 'user', content: 'Ping' }],
+        maxTokens: 256,
+      });
+      statusEl.textContent = `✓ Connected to ${prof.spec.short} (${prof.model}): "${reply.slice(0, 48)}"`;
+    } catch (err) {
+      statusEl.textContent = `✗ Connection failed: ${err.message || err}`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById('btnSaveAiConfig').addEventListener('click', () => {
+    readModalInputsIntoConfig();
+    document.getElementById('modalAiConfig').hidden = true;
+    switchInspectorTab('ai');
+    renderAiChatList();
+    showToast(`✓ Saved ${getActiveProviderProfile().spec.label} settings!`);
+  });
+
+  document.getElementById('btnSaveAiNotes').addEventListener('click', () => {
+    readModalInputsIntoConfig();
+    document.getElementById('modalAiConfig').hidden = true;
+    showToast('✓ Saved custom AI system instructions.');
+  });
+
+  document.getElementById('btnCopySdkContext').addEventListener('click', async () => {
+    const md = state.sdkContextMarkdown || FALLBACK_MINIMAL_SDK_CONTEXT;
+    await navigator.clipboard?.writeText(md);
+    showToast('Copied crates/hps-sdk/README.md LLM context to clipboard!');
   });
 }
 
