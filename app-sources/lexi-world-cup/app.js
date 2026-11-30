@@ -124,7 +124,32 @@ function lookupTeamBrief(teamId) {
   const b = state.bundle;
   if (b?.homeRoster?.id === teamId) return b.homeRoster;
   if (b?.awayRoster?.id === teamId) return b.awayRoster;
-  return { id: teamId, code: `T${teamId}`, name: `Nation #${teamId}`, fifaElo: 1700 };
+  const dyn = b?.nationDynamics?.[teamId];
+  return {
+    id: teamId,
+    code: `T${teamId}`,
+    name: `Nation #${teamId}`,
+    fifaElo: dyn?.liveElo || 1700,
+    liveElo: dyn?.liveElo || 1700,
+    baseElo: dyn?.baseElo || 1700,
+    eloDelta: dyn?.eloDelta || 0,
+    formPct: dyn?.formPct || 100.0,
+  };
+}
+
+function formatEloDeltaHtml(delta) {
+  const d = Number(delta || 0);
+  if (d > 0) return `<span class="lwc-dyn-up">(+${d})</span>`;
+  if (d < 0) return `<span class="lwc-dyn-down">(${d})</span>`;
+  return `<span class="lwc-muted">(±0)</span>`;
+}
+
+function formatFormHtml(formPct) {
+  const f = Number(formPct || 100);
+  const str = `${f.toFixed(1)}%`;
+  if (f >= 101.5) return `<span class="lwc-dyn-up">${str}</span>`;
+  if (f <= 98.5) return `<span class="lwc-dyn-down">${str}</span>`;
+  return `<span>${str}</span>`;
 }
 
 function getSortedSeasonGroup(tourn, groupIdx) {
@@ -222,6 +247,14 @@ function renderTournamentRibbon() {
     champBadge = `<span class="lwc-champ-pill mono">👑 Season #${tourn.completedSeasons} Champ: ${escapeHtml(cInfo.code)} ${escapeHtml(cInfo.name)}${rInfo ? ` (def. ${escapeHtml(rInfo.code)})` : ''}</span>`;
   }
 
+  let favBadge = '';
+  const topFav = tourn.outrightLeaderboard?.[0];
+  if (topFav && topFav.outrightWinBps > 0) {
+    const fInfo = lookupTeamBrief(topFav.teamId);
+    const dStr = topFav.eloDelta > 0 ? `+${topFav.eloDelta}` : String(topFav.eloDelta || 0);
+    favBadge = `<span class="lwc-fav-pill mono" title="Live Cross-Match Bayesian Outright Cup Favourite">🎯 Cup Fav: ${escapeHtml(fInfo.code)} ${topFav.outrightWinQuote.probPct} (${topFav.outrightWinQuote.netReturnStr} • ELO ${topFav.liveElo} ${dStr})</span>`;
+  }
+
   const stepCls = (code) => {
     if (stageCode === code) return 'active';
     const order = { 1: 1, 4: 2, 5: 3, 7: 4 };
@@ -244,6 +277,7 @@ function renderTournamentRibbon() {
             ? `<span class="lwc-queued-pill">📥 1 Sandbox Match Queued Next (Runs at FT)</span>`
             : ''
         }
+        ${favBadge}
         ${champBadge}
       </div>
 
@@ -328,17 +362,42 @@ function renderScorebug() {
   }
   sel.value = String(ms.matchId);
 
-  // Home & Away Hero Headers
+  // Home & Away Hero Headers (with v2.1 Live Cross-Match ELO Δ, Form % & Carryover Badges)
+  const buildScorebugDynTag = (ros, matchLiveElo, matchFormPct, matchFatPct, matchSuspCnt) => {
+    const liveElo = matchLiveElo || ros?.liveElo || ros?.fifaElo || 0;
+    const baseElo = ros?.baseElo || liveElo;
+    const delta = liveElo - baseElo;
+    const formPct = matchFormPct || ros?.formPct || 100.0;
+    const fatPct = matchFatPct ?? ros?.fatiguePct ?? 0;
+    const suspCnt = matchSuspCnt ?? ros?.suspendedCount ?? 0;
+    const parts = [`ELO ${liveElo || '—'} ${formatEloDeltaHtml(delta)}`, `Form ${formatFormHtml(formPct)}`];
+    if (suspCnt > 0) parts.push(`<span class="lwc-ban-pill">🟥${suspCnt} Ban</span>`);
+    if (fatPct >= 3) parts.push(`<span class="lwc-amber">🥵${fatPct}% Fat</span>`);
+    return parts.join(' • ');
+  };
+
   document.getElementById('crestHome').textContent = hRos?.code || `T${ms.homeTeam}`;
   document.getElementById('lblHomeName').textContent = hRos?.name || `Nation #${ms.homeTeam}`;
-  document.getElementById('lblHomeElo').textContent = `ELO ${hRos?.fifaElo || '—'}`;
+  document.getElementById('lblHomeElo').innerHTML = buildScorebugDynTag(
+    hRos,
+    ms.liveEloHome,
+    ms.formHomePct,
+    ms.fatigueHomePct,
+    ms.suspHomeCount
+  );
   document.getElementById('lblHomeCoach').textContent = `Coach ${hRos?.coachName || '—'}`;
   document.getElementById('lblHomeFormation').textContent = ms.tacticsHome.formationName;
   document.getElementById('lblHomeStyle').textContent = ms.tacticsHome.styleName;
 
   document.getElementById('crestAway').textContent = aRos?.code || `T${ms.awayTeam}`;
   document.getElementById('lblAwayName').textContent = aRos?.name || `Nation #${ms.awayTeam}`;
-  document.getElementById('lblAwayElo').textContent = `ELO ${aRos?.fifaElo || '—'}`;
+  document.getElementById('lblAwayElo').innerHTML = buildScorebugDynTag(
+    aRos,
+    ms.liveEloAway,
+    ms.formAwayPct,
+    ms.fatigueAwayPct,
+    ms.suspAwayCount
+  );
   document.getElementById('lblAwayCoach').textContent = `Coach ${aRos?.coachName || '—'}`;
   document.getElementById('lblAwayFormation').textContent = ms.tacticsAway.formationName;
   document.getElementById('lblAwayStyle').textContent = ms.tacticsAway.styleName;
@@ -821,11 +880,16 @@ function renderRightTabs() {
       .filter((p) => !onPitchSet.has(p.squadIdx))
       .map((p) => {
         const used = (benchMask & (1 << p.squadIdx)) !== 0;
+        const statusStr = p.isSuspended
+          ? '<span class="lwc-ban-pill">🟥 SUSPENDED (1-Match Ban)</span>'
+          : used
+          ? '• Subbed Off'
+          : '• Bench';
         return `
-          <div class="lwc-p-row" style="opacity:0.78;cursor:default;">
+          <div class="lwc-p-row" style="opacity:${p.isSuspended ? '0.68' : '0.82'};cursor:default;">
             <div>
               <span class="mono">#${p.squadIdx + 1}</span> ${escapeHtml(p.name)}
-              <div class="lwc-sub mono">${escapeHtml(p.posLabel)} • ${escapeHtml(p.prefRoleCode)} ${used ? '• Subbed Off' : '• Bench'}</div>
+              <div class="lwc-sub mono">${escapeHtml(p.posLabel)} • ${escapeHtml(p.prefRoleCode)} ${statusStr}</div>
             </div>
             <span class="lwc-badge mono">OVR ${p.baseOvr}</span>
           </div>
@@ -917,16 +981,20 @@ async function renderSquadExplorer() {
     <div class="lwc-ev-item tone-cyan">
       <div class="lwc-ev-top">
         <span>${escapeHtml(ros.name)} (${escapeHtml(ros.code)}) • Group ${ros.groupLetter}</span>
-        <span class="mono">ELO ${ros.fifaElo}</span>
+        <span class="mono">ELO ${ros.liveElo || ros.fifaElo} ${formatEloDeltaHtml(ros.eloDelta)}</span>
       </div>
-      <div class="lwc-ev-desc">Head Coach: <strong>${escapeHtml(ros.coachName)}</strong> (Phonetic 2026 Roster)</div>
+      <div class="lwc-ev-desc">
+        Head Coach: <strong>${escapeHtml(ros.coachName)}</strong> • Live Form: <strong>${formatFormHtml(ros.formPct)}</strong>
+        ${ros.suspendedCount > 0 ? ` • <span class="lwc-ban-pill">🟥 ${ros.suspendedCount} Ban</span>` : ''}
+        ${ros.fatiguePct >= 2 ? ` • <span class="lwc-amber">🥵 ${ros.fatiguePct}% Fatigue</span>` : ''}
+      </div>
     </div>
     ${ros.players
       .map(
         (p) => `
       <div class="lwc-p-row" style="cursor:default;">
         <div>
-          <strong class="mono">#${p.squadIdx + 1}</strong> ${escapeHtml(p.name)}
+          <strong class="mono">#${p.squadIdx + 1}</strong> ${escapeHtml(p.name)} ${p.isSuspended ? '<span class="lwc-ban-pill">🟥 1-MATCH BAN</span>' : ''}
           <div class="lwc-sub mono">${escapeHtml(p.posLabel)} • ${escapeHtml(p.prefRoleName)} • ${p.age}y ${p.heightCm}cm ${p.footLabel}</div>
         </div>
         <span class="lwc-badge mono">OVR ${p.baseOvr}</span>
@@ -1061,6 +1129,65 @@ function buildBracketGridHtml(tourn) {
   `;
 }
 
+function buildOutrightLeaderboardHtml(tourn, maxRows = 16, compact = false) {
+  const board = tourn?.outrightLeaderboard || [];
+  if (!board.length) return '';
+  const shown = board.slice(0, maxRows);
+  const topBps = Math.max(1, board[0]?.outrightWinBps || 2500);
+  return `
+    <div class="lwc-outright-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+        <h4 style="margin:0;font-size:12.5px;">🎯 Live "To Win World Cup #${tourn.seasonId}" Outright Probabilities &amp; Dynamic Form</h4>
+        <span class="lwc-sub mono">65% Scoreboard + 35% xG Bayesian ELO Updating After Every Match</span>
+      </div>
+      <table class="lwc-group-tbl mono">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Nation</th>
+            ${compact ? '' : '<th>Grp</th>'}
+            <th>Live ELO (Δ)</th>
+            <th>Form</th>
+            ${compact ? '' : '<th>Carryover</th>'}
+            <th>Win Cup %</th>
+            ${compact ? '' : '<th>Fair Return</th>'}
+          </tr>
+        </thead>
+        <tbody>
+          ${shown
+            .map((t, idx) => {
+              const info = lookupTeamBrief(t.teamId);
+              const barPct = Math.min(100, Math.round(((t.outrightWinBps || 0) * 100) / topBps));
+              const carryTags = [];
+              if (t.suspendedCount > 0) carryTags.push(`<span class="lwc-ban-pill">🟥${t.suspendedCount} Ban</span>`);
+              if (t.fatiguePct >= 2) carryTags.push(`<span class="lwc-amber">🥵${t.fatiguePct}% Fat</span>`);
+              const carryHtml = carryTags.length ? carryTags.join(' ') : '<span class="lwc-muted">Fresh</span>';
+              return `
+                <tr class="${idx === 0 && !t.isEliminated ? 'lwc-row-qual' : ''}" style="${t.isEliminated ? 'opacity:0.55;' : ''}">
+                  <td>${idx + 1}</td>
+                  <td><strong>${escapeHtml(info?.code || `T${t.teamId}`)}</strong> ${compact ? '' : escapeHtml(info?.name || '')}</td>
+                  ${compact ? '' : `<td>Grp ${t.groupLetter} (P${t.played})</td>`}
+                  <td>${t.liveElo || info?.fifaElo || '—'} ${formatEloDeltaHtml(t.eloDelta)}</td>
+                  <td>${formatFormHtml(t.formPct)}</td>
+                  ${compact ? '' : `<td>${carryHtml}</td>`}
+                  <td>
+                    ${
+                      t.isEliminated
+                        ? `<span class="lwc-elim-tag">ELIMINATED</span>`
+                        : `${compact ? '' : `<span class="lwc-outright-bar-wrap"><span class="lwc-outright-bar-fill" style="width:${barPct}%;"></span></span>`}<strong class="lwc-emerald">${t.outrightWinQuote.probPct}</strong>`
+                    }
+                  </td>
+                  ${compact ? '' : `<td>${t.isEliminated ? '—' : `<strong>${t.outrightWinQuote.netReturnStr}</strong>`}</td>`}
+                </tr>
+              `;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
 function buildSeasonGroupsGridHtml(tourn, compact = false) {
   if (!tourn || !tourn.teams?.length) return '';
   const cards = [];
@@ -1077,7 +1204,7 @@ function buildSeasonGroupsGridHtml(tourn, compact = false) {
           <thead>
             <tr>
               <th>Nation</th>
-              ${compact ? '' : '<th>Pot</th>'}
+              ${compact ? '' : '<th>ELO (Δ)</th><th>Form</th>'}
               <th>P</th>
               ${compact ? '' : '<th>W-D-L</th>'}
               <th>GD</th>
@@ -1089,14 +1216,16 @@ function buildSeasonGroupsGridHtml(tourn, compact = false) {
               .map((t, idx) => {
                 const info = lookupTeamBrief(t.teamId);
                 const inTop2 = idx < 2;
+                const liveElo = t.liveElo || info?.liveElo || info?.fifaElo || '—';
                 return `
                   <tr class="${inTop2 ? 'lwc-row-qual' : ''}">
                     <td>
                       <strong>${escapeHtml(info?.code || `T${t.teamId}`)}</strong>
                       ${compact ? '' : escapeHtml(info?.name || '')}
                       ${t.qualified ? `<span class="lwc-qual-tag">Q</span>` : inTop2 ? `<span class="lwc-qual-tag" style="opacity:0.7;">Top2</span>` : ''}
+                      ${t.suspendedCount > 0 ? `<span class="lwc-ban-pill">🟥${t.suspendedCount}</span>` : ''}
                     </td>
-                    ${compact ? '' : `<td>P${t.pot}</td>`}
+                    ${compact ? '' : `<td>${liveElo} ${formatEloDeltaHtml(t.eloDelta)}</td><td>${formatFormHtml(t.formPct)}</td>`}
                     <td>${t.played}</td>
                     ${compact ? '' : `<td>${t.won}-${t.drawn}-${t.lost}</td>`}
                     <td>${t.gd >= 0 ? `+${t.gd}` : t.gd}</td>
@@ -1140,9 +1269,10 @@ function renderCupSidebarTab() {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
         <strong class="mono" style="font-size:12px;">🏆 Season #${tourn.seasonId} • M${tourn.currentMatchNumber}/31</strong>
         <button type="button" id="btnSidebarOpenFullHub" class="lwc-btn lwc-btn-cyan" style="padding:3px 8px;font-size:11px;">
-          Full Bracket &amp; 31-Match Schedule ↗
+          Full Bracket &amp; Outright Odds ↗
         </button>
       </div>
+      ${buildOutrightLeaderboardHtml(tourn, 6, true)}
       <div class="lwc-sub mono">KNOCKOUT TREE (CLICK LIVE/FT TO WATCH)</div>
       ${buildTieCardHtml(tourn, fin, '🏆 World Cup Final (M31)', true)}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
@@ -1190,15 +1320,34 @@ async function renderGroupsModal() {
   if (state.hubModalTab === 'overview') {
     gridEl.innerHTML = `
       <div>
+        ${buildOutrightLeaderboardHtml(tourn, 8, false)}
+      </div>
+      <div>
         <div class="lwc-sub mono" style="margin-bottom:6px;">KNOCKOUT STAGE BRACKET (QUARTER-FINALS → SEMI-FINALS → WORLD CUP FINAL)</div>
         ${buildBracketGridHtml(tourn)}
       </div>
       <div>
-        <div class="lwc-sub mono" style="margin-bottom:6px;">SEASON #${tourn.seasonId} GROUP STAGE STANDINGS (16 NATIONS DRAWN VIA VRF FROM 48-NATION POOL • TOP 2 ADVANCE TO QF)</div>
+        <div class="lwc-sub mono" style="margin-bottom:6px;">SEASON #${tourn.seasonId} GROUP STAGE STANDINGS &amp; LIVE CROSS-MATCH ELO / FORM (TOP 2 ADVANCE TO QF)</div>
         ${buildSeasonGroupsGridHtml(tourn, false)}
       </div>
     `;
     wireInspectMatchClicks(gridEl);
+    return;
+  }
+
+  if (state.hubModalTab === 'outright') {
+    gridEl.innerHTML = `
+      <div class="lwc-ev-item tone-cyan mono" style="margin-bottom:8px;">
+        <div class="lwc-ev-top">
+          <span>📈 Cross-Match Bayesian FIFA ELO + xG Form + Carryover Engine (v2.1)</span>
+          <span>Updated After Every Match</span>
+        </div>
+        <div class="lwc-ev-desc">
+          If a tournament favourite loses or draws early matches (or underperforms on xG), its <strong>Live ELO</strong> and <strong>Tournament Form%</strong> drop immediately on-chain—reducing both its subsequent match win probabilities and its <strong>To Win World Cup</strong> outright odds! Straight red / 2nd-yellow send-offs also enforce a <strong>1-match suspension</strong>, and 120' Extra Time / 33°C heat carries fatigue into the next round.
+        </div>
+      </div>
+      ${buildOutrightLeaderboardHtml(tourn, 16, false)}
+    `;
     return;
   }
 
@@ -1297,17 +1446,19 @@ async function renderGroupsModal() {
     return;
   }
 
-  // `pool48`: Show all 48 FIFA Pool Nations sorted by ELO into Pots 1–4
+  // `pool48`: Show all 48 FIFA Pool Nations sorted by Live ELO into Pots 1–4
   const activeSet = new Set(tourn.teams.map((t) => t.teamId));
-  const sortedByElo = state.allRosters.slice().sort((a, b) => b.fifaElo - a.fifaElo);
+  const sortedByElo = state.allRosters
+    .slice()
+    .sort((a, b) => (b.liveElo || b.fifaElo) - (a.liveElo || a.fifaElo) || a.id - b.id);
   const potCards = [0, 1, 2, 3].map((potIdx) => {
     const slice = sortedByElo.slice(potIdx * 12, (potIdx + 1) * 12);
     return `
       <div class="lwc-group-card">
-        <h4>ELO Seeding Pot ${potIdx + 1} (4 Drawn / Season)</h4>
+        <h4>Live ELO Seeding Pot ${potIdx + 1} (4 Drawn / Season)</h4>
         <table class="lwc-group-tbl mono">
           <thead>
-            <tr><th>Nation</th><th>ELO</th><th>Season #${tourn.seasonId}</th></tr>
+            <tr><th>Nation</th><th>Live ELO (Δ)</th><th>Form</th><th>Season #${tourn.seasonId}</th></tr>
           </thead>
           <tbody>
             ${slice
@@ -1316,7 +1467,8 @@ async function renderGroupsModal() {
                 return `
                   <tr class="${inCup ? 'lwc-row-qual' : ''}">
                     <td><strong>${escapeHtml(r.code)}</strong> ${escapeHtml(r.name)}</td>
-                    <td>${r.fifaElo}</td>
+                    <td>${r.liveElo || r.fifaElo} ${formatEloDeltaHtml(r.eloDelta)}</td>
+                    <td>${formatFormHtml(r.formPct)}</td>
                     <td>${inCup ? '<span class="lwc-qual-tag">DRAWN</span>' : '<span class="lwc-muted">Pool</span>'}</td>
                   </tr>
                 `;
@@ -1923,7 +2075,7 @@ async function boot() {
   mountSlxUnifiedHeader({
     mountId: 'slxUnifiedHeaderMount',
     appSlug: 'lexi-world-cup',
-    appTitle: '⚽ Lexi World Cup v2.0 — Continuous 31-Match Tournament & Live Betting',
+    appTitle: '⚽ Lexi World Cup v2.1 — Dynamic ELO, Form & Live Betting',
     wallet,
     onRpcChange: (nextUrl) => {
       rpcUrl = nextUrl;
