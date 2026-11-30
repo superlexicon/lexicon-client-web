@@ -23,6 +23,8 @@ import {
   slxNodeRpc,
   readOnChainIdentityNickname,
   slxWatchChainApp,
+  fetchWeatherLifecycleHistory,
+  renderDomainLifecycleBlotterHtml,
 } from '@superlexicon/sdk';
 import { mountSlxUnifiedHeader } from '@superlexicon/sdk/ui';
 import { mountHfsRegistryDropdown } from '@superlexicon/sdk/hfs-deployers';
@@ -96,8 +98,12 @@ const state = {
   persona: WEATHER_SIDE.BUY_COVERAGE, // 1 = Policyholder Buy, 2 = Insurer Underwrite
   secAction: 'assign_policy', // 'assign_policy' | 'cede_reinsurance' | 'buy_secondary' | 'assume_reinsurance'
   quoteMode: 'rate', // 'rate' (% of coverage) | 'multiple' (net claim / $1)
-  portfolioTab: 'positions', // 'positions' | 'orders'
+  portfolioTab: typeof window !== 'undefined' && window.location.hash === '#blotter' ? 'blotter' : 'positions',
   full: null,
+  blotter: { items: [], counts: { all: 0, order: 0, fulfilment: 0, subscription: 0, redemption: 0 }, scopes: [] },
+  blotterScope: 'all',
+  blotterStage: 'all',
+  blotterLoading: false,
 };
 
 function escapeHtml(s) {
@@ -1029,8 +1035,13 @@ async function renderAll() {
   const activePositions = port.positions.filter(
     (p) => p.insuredLots > 0 || p.underwrittenLots > 0 || p.reservedInsuredLots > 0 || p.reservedUnderwrittenLots > 0 || p.realizedProceedsUnits > 0
   );
+  const blotterCnt = state.blotter?.counts?.all || 0;
   document.getElementById('tabPositions').textContent = `🛡️ My Policies & Underwriting Book (${activePositions.length})`;
   document.getElementById('tabOrders').textContent = `📋 Open Quotes & Cedes (${port.openOrders.length})`;
+  if (document.getElementById('tabBlotter')) {
+    document.getElementById('tabBlotter').textContent = `📜 All-Peril History (${blotterCnt})`;
+    document.getElementById('tabBlotter').classList.toggle('active', state.portfolioTab === 'blotter');
+  }
   document.getElementById('tabPositions').classList.toggle('active', state.portfolioTab === 'positions');
   document.getElementById('tabOrders').classList.toggle('active', state.portfolioTab === 'orders');
 
@@ -1097,6 +1108,26 @@ async function renderAll() {
       });
       portBody.querySelectorAll('[data-claim-pid]').forEach((btn) => {
         btn.addEventListener('click', () => handleClaimIndemnity(btn.getAttribute('data-claim-pid')));
+      });
+    } else if (state.portfolioTab === 'blotter') {
+      const selPol = getSelectedPolicy();
+      portBody.innerHTML = renderDomainLifecycleBlotterHtml({
+        blotter: state.blotter,
+        title: '⛈️ All-Peril Lifecycle History — Quotes • Subscriptions • Secondary Fills • Claims',
+        subtitle:
+          'Complete audit trail across all global meteorological, seismic, flood, wildfire & seasonal cat-bond perils.',
+        allScopesLabel: '🌍 All Global Perils',
+        currentScopeKey: state.selectedPerilId || '',
+        currentScopeLabel: selPol?.perilDetails?.regionCode || '',
+        selectedScope: state.blotterScope,
+        selectedStage: state.blotterStage,
+        myIdentityAddr: wallet.getIdentityRecord()?.identityAddr || '',
+        emptyText: 'No policy quotes, subscriptions, secondary cedes, or statutory claims recorded yet.',
+        loading: state.blotterLoading,
+        busy: state.busy,
+      });
+      portBody.querySelectorAll('[data-cancel-oid]').forEach((btn) => {
+        btn.addEventListener('click', () => handleCancelOrder(Number(btn.getAttribute('data-cancel-oid'))));
       });
     } else {
       portBody.innerHTML = port.openOrders.length
@@ -1357,7 +1388,7 @@ function applyRateToTicket(rateBps) {
   updateTicketPreview();
 }
 
-async function refreshState() {
+async function refreshState(opts = {}) {
   try {
     const myId = wallet.getIdentityRecord()?.identityAddr || '';
     const full = await wsClient.fetchFullState(state.selectedPerilId, myId);
@@ -1365,6 +1396,21 @@ async function refreshState() {
     state.full = full;
     if (!state.selectedPerilId || !full.policies.some((p) => p.perilId === state.selectedPerilId)) {
       state.selectedPerilId = full.selectedPerilId;
+    }
+    if (myId && typeof fetchWeatherLifecycleHistory === 'function') {
+      state.blotterLoading = true;
+      try {
+        state.blotter = await fetchWeatherLifecycleHistory({
+          rpcUrl,
+          myId,
+          insuranceAddr: wsClient.exchangeAddr || '',
+          policies: full.policies,
+          portfolio: full.portfolio,
+          scanOlderBlocks: Number(opts?.scanOlderBlocks || 0),
+        });
+      } catch (_) {} finally {
+        state.blotterLoading = false;
+      }
     }
     await renderAll();
   } catch (err) {
@@ -1768,6 +1814,32 @@ function wireEvents() {
   document.getElementById('tabOrders')?.addEventListener('click', () => {
     state.portfolioTab = 'orders';
     renderAll();
+  });
+  document.getElementById('tabBlotter')?.addEventListener('click', () => {
+    state.portfolioTab = 'blotter';
+    renderAll();
+  });
+
+  document.getElementById('portfolioBody')?.addEventListener('click', async (ev) => {
+    const sc = ev.target.closest('[data-blotter-scope]');
+    if (sc) {
+      state.blotterScope = sc.getAttribute('data-blotter-scope') || 'all';
+      renderAll();
+      return;
+    }
+    const st = ev.target.closest('[data-blotter-stage]');
+    if (st) {
+      state.blotterStage = st.getAttribute('data-blotter-stage') || 'all';
+      renderAll();
+      return;
+    }
+    if (ev.target.closest('[data-blotter-refresh]')) {
+      await refreshState();
+      return;
+    }
+    if (ev.target.closest('[data-blotter-scan-older]')) {
+      await refreshState({ scanOlderBlocks: 5600 });
+    }
   });
 
   document.getElementById('btnSubmitOrder')?.addEventListener('click', () => {

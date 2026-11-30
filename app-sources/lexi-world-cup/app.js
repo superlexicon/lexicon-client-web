@@ -17,6 +17,9 @@ const {
   SlxWalletManager,
   getDefaultNodeWsUrl,
   slxWatchChainApp,
+  DOMAIN_LIFECYCLE_TOPICS = {},
+  fetchWorldCupCrossMatchHistory,
+  renderDomainLifecycleBlotterHtml,
 } = SlxSdkNamespace;
 const _lwcSdk = globalThis.__SLX_BUNDLE_SDK_LEXI_WORLD_CUP__ || SlxSdkNamespace;
 const _bxSdk = globalThis.__SLX_BUNDLE_SDK_BETTING_EXCHANGE__ || SlxSdkNamespace;
@@ -114,6 +117,11 @@ const state = {
   labVenue: 5, // MetLyfe
   labXi: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
   labSwapSlot: null,
+  // Cross-Match Tournament Lifecycle Blotter (`Orders • Fulfilments • Subscriptions • Redemptions`)
+  blotter: { items: [], counts: { all: 0, order: 0, fulfilment: 0, subscription: 0, redemption: 0 }, scopes: [] },
+  blotterScope: 'all',
+  blotterStage: 'all',
+  blotterLoading: false,
 };
 
 function escapeHtml(s) {
@@ -2410,7 +2418,42 @@ async function refreshExchangeSliceOnly() {
 
 // ─── Refresh & Event Wiring ──────────────────────────────────────────────────
 
-async function refreshAll() {
+function renderCrossMatchBlotter() {
+  const mountEl = document.getElementById('blotter');
+  if (!mountEl || typeof renderDomainLifecycleBlotterHtml !== 'function') return;
+  const myIdAddr = wallet.getIdentityRecord()?.identityAddr || '';
+  const ms = state.bundle?.match;
+  const curScopeKey = ms?.matchId ? `match:${ms.matchId}` : '';
+  const hCode = state.bundle?.homeRoster?.code || 'HOM';
+  const aCode = state.bundle?.awayRoster?.code || 'AWY';
+  const curScopeLabel = ms?.matchId ? `Match #${ms.matchId} (${hCode} vs ${aCode})` : '';
+  const totalCnt = state.blotter?.counts?.all || 0;
+
+  const jumpBtn = document.getElementById('btnJumpLwcBlotter');
+  if (jumpBtn) {
+    jumpBtn.textContent =
+      totalCnt > 0 ? `📜 All-Match Blotter (${totalCnt}) ↓` : '📜 All-Match Blotter ↓';
+  }
+
+  mountEl.innerHTML = renderDomainLifecycleBlotterHtml({
+    blotter: state.blotter,
+    title: '⚽ My Cross-Match World Cup History — Orders • Fulfilments • Pool Subscriptions • Redemptions',
+    subtitle:
+      'Complete lifecycle blotter across all 31 sequential World Cup fixtures & Exhibitions — combining 2-sided P2P [WC] Event Exchange CLOB orders/fills AND 7-outcome WorldCupPaperPool ticket subscriptions & cash-outs.',
+    allScopesLabel: '🌍 All Soccer Matches',
+    currentScopeKey: curScopeKey,
+    currentScopeLabel: curScopeLabel,
+    selectedScope: state.blotterScope,
+    selectedStage: state.blotterStage,
+    myIdentityAddr: myIdAddr,
+    emptyText:
+      'No World Cup match orders, fulfilments, pool subscriptions, or redemptions recorded yet across tournament matches.',
+    loading: state.blotterLoading,
+    busy: state.busy,
+  });
+}
+
+async function refreshAll(opts = {}) {
   try {
     const reqId = state.autoFollowLatest ? 0 : state.selectedMatchId;
     const myEoa = wallet.keypair?.address || '';
@@ -2437,12 +2480,38 @@ async function refreshAll() {
           .catch(() => state.exSlice);
       }
     }
+
+    if (myIdAddr && typeof fetchWorldCupCrossMatchHistory === 'function') {
+      state.blotterLoading = true;
+      try {
+        state.blotter = await fetchWorldCupCrossMatchHistory({
+          rpcUrl,
+          myId: myIdAddr,
+          lwcAddr: lwcClient.contractAddr,
+          pusdPoolAddr: lwcClient.pusdPoolAddr,
+          bettingAddr: bxClient?.exchangeAddr || '',
+          tournament: bundle.tournament,
+          activeMatch: bundle.match,
+          latestMatchId: bundle.latestMatchId,
+          paperAccount: bundle.paperAccount,
+          traderPortfolio: state.exSlice?.portfolio || null,
+          lookupTeamBrief,
+          scanOlderBlocks: Number(opts?.scanOlderBlocks || 0),
+        });
+      } catch (err) {
+        console.warn('[LexiWorldCup] blotter warning:', err);
+      } finally {
+        state.blotterLoading = false;
+      }
+    }
+
     renderTournamentRibbon();
     renderScorebug();
     renderLeftTelemetry();
     renderPitchSvg();
     renderSelectedPlayerInspector();
     renderRightTabs();
+    renderCrossMatchBlotter();
     if (document.getElementById('modalGroups')?.style.display === 'flex') {
       renderGroupsModal();
     }
@@ -2768,6 +2837,7 @@ function wireEvents() {
     } finally {
       state.busy = false;
       renderForecastTab();
+      renderCrossMatchBlotter();
     }
   });
 
@@ -2794,6 +2864,7 @@ function wireEvents() {
       const targetPx = Math.max(100, mkt?.bestBidBps || mkt?.oracleProbBps || 5000);
       state.busy = true;
       renderForecastTab();
+      renderCrossMatchBlotter();
       try {
         await bxClient.ensureStaticConfig();
         showBanner(`⏳ Closing ${units} YES (Support) units early (0.00 PUSD extra cash)…`);
@@ -2810,6 +2881,7 @@ function wireEvents() {
       } finally {
         state.busy = false;
         renderForecastTab();
+        renderCrossMatchBlotter();
       }
       return;
     }
@@ -2822,6 +2894,7 @@ function wireEvents() {
       const targetPx = Math.min(9900, mkt?.bestAskBps || mkt?.oracleProbBps || 5000);
       state.busy = true;
       renderForecastTab();
+      renderCrossMatchBlotter();
       try {
         await bxClient.ensureStaticConfig();
         showBanner(`⏳ Closing ${units} NO (Counter) units early (0.00 PUSD extra cash)…`);
@@ -2838,6 +2911,7 @@ function wireEvents() {
       } finally {
         state.busy = false;
         renderForecastTab();
+        renderCrossMatchBlotter();
       }
       return;
     }
@@ -2848,6 +2922,7 @@ function wireEvents() {
       if (!oid) return;
       state.busy = true;
       renderForecastTab();
+      renderCrossMatchBlotter();
       try {
         await bxClient.ensureStaticConfig();
         showBanner(`⏳ Cancelling Order #${oid} &amp; returning escrowed PUSD…`);
@@ -2863,6 +2938,7 @@ function wireEvents() {
       } finally {
         state.busy = false;
         renderForecastTab();
+        renderCrossMatchBlotter();
       }
     }
   });
@@ -2893,6 +2969,7 @@ function wireEvents() {
 
     state.busy = true;
     renderForecastTab();
+    renderCrossMatchBlotter();
     clearBanner();
     try {
       const curBal = state.bundle?.paperAccount?.walletBalanceUnits || 0;
@@ -2917,11 +2994,171 @@ function wireEvents() {
     } finally {
       state.busy = false;
       renderForecastTab();
+      renderCrossMatchBlotter();
     }
   });
 
   window.addEventListener('slx:pusd-updated', () => {
     refreshAll();
+  });
+
+  document.getElementById('btnJumpLwcBlotter')?.addEventListener('click', () => {
+    document.getElementById('blotter')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  document.getElementById('blotter')?.addEventListener('click', async (ev) => {
+    const scopeBtn = ev.target.closest('[data-blotter-scope]');
+    if (scopeBtn) {
+      state.blotterScope = scopeBtn.getAttribute('data-blotter-scope') || 'all';
+      renderCrossMatchBlotter();
+      return;
+    }
+
+    const stageBtn = ev.target.closest('[data-blotter-stage]');
+    if (stageBtn) {
+      state.blotterStage = stageBtn.getAttribute('data-blotter-stage') || 'all';
+      renderCrossMatchBlotter();
+      return;
+    }
+
+    if (ev.target.closest('[data-blotter-refresh]')) {
+      await refreshAll();
+      return;
+    }
+
+    if (ev.target.closest('[data-blotter-scan-older]')) {
+      await refreshAll({ scanOlderBlocks: 5600 });
+      return;
+    }
+
+    const pickMatchBtn = ev.target.closest('[data-blotter-pick-match]');
+    if (pickMatchBtn) {
+      const mid = Number(pickMatchBtn.getAttribute('data-blotter-pick-match') || 0);
+      if (mid > 0) {
+        state.selectedMatchId = mid;
+        state.autoFollowLatest = mid === (state.bundle?.latestMatchId || mid);
+        await refreshAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    const closeTicketBtn = ev.target.closest('[data-close-ticket]');
+    if (closeTicketBtn && !state.busy) {
+      const tid = Number(closeTicketBtn.getAttribute('data-close-ticket') || 0);
+      if (!tid) return;
+      state.busy = true;
+      renderCrossMatchBlotter();
+      try {
+        showBanner(`⏳ Closing Ticket #${tid} early at live Dixon-Coles probability in <code>PUSD</code>…`);
+        await lwcClient.closePaperPositionEarly(wallet, tid);
+        await refreshAll();
+        showBanner(`✅ Closed Ticket #${tid} and redeemed <code>PUSD</code> back to your Identity HFS!`, 'ok');
+      } catch (err) {
+        showBanner(`❌ Early close error: ${escapeHtml(err.message || err)}`, 'err');
+      } finally {
+        state.busy = false;
+        renderCrossMatchBlotter();
+      }
+      return;
+    }
+
+    if (ev.target.closest('[data-blotter-settle-pool]') && !state.busy) {
+      state.busy = true;
+      renderCrossMatchBlotter();
+      try {
+        showBanner('⏳ Crediting matured World Cup PaperUSD (<code>PUSD</code>) entries to your Identity HFS…');
+        await lwcClient.settleMyPaperTickets(wallet);
+        await refreshAll();
+        showBanner('✅ Redeemed winning PaperUSD (<code>PUSD</code>) returns into your Identity HFS!', 'ok');
+      } catch (err) {
+        showBanner(`❌ Claim error: ${escapeHtml(err.message || err)}`, 'err');
+      } finally {
+        state.busy = false;
+        renderCrossMatchBlotter();
+      }
+      return;
+    }
+
+    const cancelBxBtn = ev.target.closest('[data-lwc-cancel-order]');
+    if (cancelBxBtn && !state.busy && bxClient) {
+      const oid = Number(cancelBxBtn.getAttribute('data-lwc-cancel-order') || 0);
+      if (!oid) return;
+      state.busy = true;
+      renderCrossMatchBlotter();
+      try {
+        await bxClient.ensureStaticConfig();
+        showBanner(`⏳ Cancelling CLOB Order #${oid} &amp; redeeming escrowed PUSD…`);
+        await bxClient.executeViaIdentity(
+          wallet,
+          bxClient.exchangeAddr,
+          BettingExchangeAbi.cancelOrder(oid)
+        );
+        await refreshAll();
+        showBanner(`✅ Cancelled Order #${oid} and redeemed escrowed PUSD!`, 'ok');
+      } catch (err) {
+        showBanner(`❌ Cancel error: ${escapeHtml(err.message || err)}`, 'err');
+      } finally {
+        state.busy = false;
+        renderCrossMatchBlotter();
+      }
+      return;
+    }
+
+    const exitYesBtn = ev.target.closest('[data-lwc-exit-yes]');
+    if (exitYesBtn && !state.busy && bxClient) {
+      const eid = exitYesBtn.getAttribute('data-lwc-exit-yes');
+      const units = Number(exitYesBtn.getAttribute('data-lwc-exit-units') || 1);
+      const mkt = state.exSlice?.marketsByEventId?.get(eid);
+      const targetPx = Math.max(100, mkt?.bestBidBps || mkt?.oracleProbBps || 5000);
+      state.busy = true;
+      renderCrossMatchBlotter();
+      try {
+        await bxClient.ensureStaticConfig();
+        showBanner(`⏳ Closing ${units} YES units early (0.00 PUSD extra cash)…`);
+        await bxClient.executeViaIdentity(
+          wallet,
+          bxClient.exchangeAddr,
+          BettingExchangeAbi.sellBoughtWager(eid, targetPx, units),
+          { extraTargets: mkt?.oracleAddr ? [mkt.oracleAddr] : [] }
+        );
+        await refreshAll();
+        showBanner(`✅ Listed ${units} YES units for early closeout!`, 'ok');
+      } catch (err) {
+        showBanner(`❌ Early YES close error: ${escapeHtml(err.message || err)}`, 'err');
+      } finally {
+        state.busy = false;
+        renderCrossMatchBlotter();
+      }
+      return;
+    }
+
+    const exitNoBtn = ev.target.closest('[data-lwc-exit-no]');
+    if (exitNoBtn && !state.busy && bxClient) {
+      const eid = exitNoBtn.getAttribute('data-lwc-exit-no');
+      const units = Number(exitNoBtn.getAttribute('data-lwc-exit-units') || 1);
+      const mkt = state.exSlice?.marketsByEventId?.get(eid);
+      const targetPx = Math.min(9900, mkt?.bestAskBps || mkt?.oracleProbBps || 5000);
+      state.busy = true;
+      renderCrossMatchBlotter();
+      try {
+        await bxClient.ensureStaticConfig();
+        showBanner(`⏳ Closing ${units} NO units early (0.00 PUSD extra cash)…`);
+        await bxClient.executeViaIdentity(
+          wallet,
+          bxClient.exchangeAddr,
+          BettingExchangeAbi.closeShortLiability(eid, targetPx, units),
+          { extraTargets: mkt?.oracleAddr ? [mkt.oracleAddr] : [] }
+        );
+        await refreshAll();
+        showBanner(`✅ Listed ${units} NO units for early closeout!`, 'ok');
+      } catch (err) {
+        showBanner(`❌ Early NO close error: ${escapeHtml(err.message || err)}`, 'err');
+      } finally {
+        state.busy = false;
+        renderCrossMatchBlotter();
+      }
+    }
   });
 
   document.getElementById('btnStepIdleTournament')?.addEventListener('click', async (e) => {
@@ -2969,20 +3206,26 @@ async function boot() {
     bxClient ? bxClient.ensureStaticConfig().catch(() => null) : Promise.resolve(null),
   ]);
   await refreshAll();
+  if (window.location.hash === '#blotter') {
+    setTimeout(() => document.getElementById('blotter')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+  }
   // Warm 48 rosters in background for instant dropdowns & explorer
   ensureAllRostersLoaded().catch(() => {});
 
-  // Real-time event-driven subscription on both LexiWorldCup and Peer-to-Peer Event Exchange
-  const watchAddrs = [lwcClient.contractAddr, bxClient?.exchangeAddr].filter(Boolean);
+  // Real-time event-driven subscription on LexiWorldCup, WorldCupPaperPool & P2P Event Exchange
+  const watchAddrs = [lwcClient.contractAddr, lwcClient.pusdPoolAddr, bxClient?.exchangeAddr].filter(Boolean);
   const watchTopics = [
     LEXI_WORLD_CUP_TOPICS.MatchStarted,
     LEXI_WORLD_CUP_TOPICS.MatchWindowStepped,
     LEXI_WORLD_CUP_TOPICS.MatchFinalized,
     LEXI_WORLD_CUP_TOPICS.WorldCupCompleted,
+    DOMAIN_LIFECYCLE_TOPICS.WC_POOL_ALLOC_PLACED,
+    DOMAIN_LIFECYCLE_TOPICS.WC_POOL_ALLOC_SETTLED,
     BETTING_EXCHANGE_TOPICS.MARKET_LISTED,
     BETTING_EXCHANGE_TOPICS.ORDER_PLACED,
     BETTING_EXCHANGE_TOPICS.ORDER_CANCELLED,
     BETTING_EXCHANGE_TOPICS.MARKET_MATCHED,
+    BETTING_EXCHANGE_TOPICS.PAYOUT_CLAIMED,
     BETTING_EXCHANGE_TOPICS.ORACLE_PROB_UPDATED,
   ].filter(Boolean);
 

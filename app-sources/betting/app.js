@@ -22,6 +22,8 @@ const {
   slxNodeRpc,
   readOnChainIdentityNickname,
   slxWatchChainApp,
+  fetchEventExchangeLifecycleHistory,
+  renderDomainLifecycleBlotterHtml,
 } = SlxSdkNamespace;
 const _bxSdk = globalThis.__SLX_BUNDLE_SDK_BETTING_EXCHANGE__ || SlxSdkNamespace;
 const {
@@ -65,8 +67,12 @@ const state = {
   showAllSettled: false,
   ticketSide: BET_SIDE.BID, // 1 = Support YES (Bid), 2 = Counter NO (Ask)
   quoteMode: 'return', // 'return' | 'prob'
-  portfolioTab: 'positions', // 'positions' | 'orders'
+  portfolioTab: typeof window !== 'undefined' && window.location.hash === '#blotter' ? 'blotter' : 'positions',
   full: null,
+  blotter: { items: [], counts: { all: 0, order: 0, fulfilment: 0, subscription: 0, redemption: 0 }, scopes: [] },
+  blotterScope: 'all',
+  blotterStage: 'all',
+  blotterLoading: false,
 };
 
 function escapeHtml(s) {
@@ -818,9 +824,47 @@ function renderPortfolio() {
       })
       .join('');
   }
+  const blotterBtn = document.getElementById('tabPortBlotter');
+  const blotterWrap = document.getElementById('portBlotterWrap');
+  const blotterCnt = state.blotter?.counts?.all || 0;
+  if (blotterBtn) {
+    blotterBtn.textContent =
+      blotterCnt > 0 ? `📜 Cross-Event Blotter (${blotterCnt})` : '📜 Cross-Event Blotter';
+  }
+  document.getElementById('tabPortPositions')?.classList.toggle('active', state.portfolioTab === 'positions');
+  document.getElementById('tabPortOrders')?.classList.toggle('active', state.portfolioTab === 'orders');
+  blotterBtn?.classList.toggle('active', state.portfolioTab === 'blotter');
+  if (document.getElementById('portPositionsWrap')) {
+    document.getElementById('portPositionsWrap').style.display = state.portfolioTab === 'positions' ? 'block' : 'none';
+  }
+  if (document.getElementById('portOrdersWrap')) {
+    document.getElementById('portOrdersWrap').style.display = state.portfolioTab === 'orders' ? 'block' : 'none';
+  }
+  if (blotterWrap) {
+    blotterWrap.style.display = state.portfolioTab === 'blotter' ? 'block' : 'none';
+    if (typeof renderDomainLifecycleBlotterHtml === 'function') {
+      const curMkt = byEvent.get(state.selectedEventId);
+      const curTitle = cleanProtocolLabel(curMkt?.oracleDetails?.title || '');
+      blotterWrap.innerHTML = renderDomainLifecycleBlotterHtml({
+        blotter: state.blotter,
+        title: '🎯 My Cross-Event Lifecycle History — Orders • Fulfilments • Subscriptions • Redemptions',
+        subtitle:
+          'Unified history across all listed Macro, Compute, Network, Climate, Sports & World Cup EventOracle markets.',
+        allScopesLabel: '🌐 All Listed Events',
+        currentScopeKey: state.selectedEventId || '',
+        currentScopeLabel: curTitle ? (curTitle.length > 28 ? curTitle.slice(0, 26) + '…' : curTitle) : '',
+        selectedScope: state.blotterScope,
+        selectedStage: state.blotterStage,
+        myIdentityAddr: getActiveMyIdentity(),
+        emptyText: 'No orders, fulfilments, or redemptions recorded yet across Event Exchange markets.',
+        loading: state.blotterLoading,
+        busy: state.busy,
+      });
+    }
+  }
 }
 
-async function refreshAll() {
+async function refreshAll(opts = {}) {
   try {
     const myId = getActiveMyIdentity();
     const full = await bxClient.fetchFullState(state.selectedEventId, myId);
@@ -828,6 +872,22 @@ async function refreshAll() {
     state.full = full;
     if (!state.selectedEventId || !full.markets.some((m) => m.eventId === state.selectedEventId)) {
       state.selectedEventId = full.activeEventId;
+    }
+
+    if (myId && typeof fetchEventExchangeLifecycleHistory === 'function') {
+      state.blotterLoading = true;
+      try {
+        state.blotter = await fetchEventExchangeLifecycleHistory({
+          rpcUrl,
+          myId,
+          exchangeAddr: full.exchangeAddr,
+          markets: full.markets,
+          traderPortfolio: full.portfolio,
+          scanOlderBlocks: Number(opts?.scanOlderBlocks || 0),
+        });
+      } catch (_) {} finally {
+        state.blotterLoading = false;
+      }
     }
 
     renderKpis();
@@ -884,16 +944,38 @@ function bindEvents() {
   document.getElementById('inpOrderLots')?.addEventListener('input', renderOrderPreview);
 
   document.getElementById('tabPortPositions')?.addEventListener('click', () => {
-    document.getElementById('tabPortPositions').classList.add('active');
-    document.getElementById('tabPortOrders').classList.remove('active');
-    document.getElementById('portPositionsWrap').style.display = 'block';
-    document.getElementById('portOrdersWrap').style.display = 'none';
+    state.portfolioTab = 'positions';
+    renderPortfolio();
   });
   document.getElementById('tabPortOrders')?.addEventListener('click', () => {
-    document.getElementById('tabPortOrders').classList.add('active');
-    document.getElementById('tabPortPositions').classList.remove('active');
-    document.getElementById('portOrdersWrap').style.display = 'block';
-    document.getElementById('portPositionsWrap').style.display = 'none';
+    state.portfolioTab = 'orders';
+    renderPortfolio();
+  });
+  document.getElementById('tabPortBlotter')?.addEventListener('click', () => {
+    state.portfolioTab = 'blotter';
+    renderPortfolio();
+  });
+
+  document.getElementById('portBlotterWrap')?.addEventListener('click', async (ev) => {
+    const sc = ev.target.closest('[data-blotter-scope]');
+    if (sc) {
+      state.blotterScope = sc.getAttribute('data-blotter-scope') || 'all';
+      renderPortfolio();
+      return;
+    }
+    const st = ev.target.closest('[data-blotter-stage]');
+    if (st) {
+      state.blotterStage = st.getAttribute('data-blotter-stage') || 'all';
+      renderPortfolio();
+      return;
+    }
+    if (ev.target.closest('[data-blotter-refresh]')) {
+      await refreshAll();
+      return;
+    }
+    if (ev.target.closest('[data-blotter-scan-older]')) {
+      await refreshAll({ scanOlderBlocks: 5600 });
+    }
   });
 
   // Claim +500 PUSD Demo Faucet

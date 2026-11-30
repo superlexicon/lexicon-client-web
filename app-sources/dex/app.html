@@ -35,6 +35,9 @@
           </div>
         </div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="inst-btn" id="btnJumpDexBlotter">
+            📜 My Cross-DEX Blotter
+          </button>
           <button type="button" class="inst-btn primary" id="btnOpenListMarketModal">
             ➕ List New CLOB Market
           </button>
@@ -125,6 +128,9 @@
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
           <button type="button" class="inst-btn" id="btnBackToMarkets">
             ← All Markets
+          </button>
+          <button type="button" class="inst-btn sm" id="btnJumpDexBlotterTerm">
+            📜 Cross-DEX Blotter ↓
           </button>
           <div class="dex-pair-cell">
             <span class="dex-pair-icon" id="activeMarketIcon">📈</span>
@@ -366,6 +372,11 @@
         </aside>
       </div>
     </div>
+
+    <!-- ===================================================================
+         CROSS-DEX FULL DOMAIN LIFECYCLE BLOTTER (All 16+ CLOBs + ShareCapital)
+         =================================================================== -->
+    <section id="blotter" style="margin-top:18px;"></section>
   </main>
 
   <script type="module" src="/src/dex.js"></script>

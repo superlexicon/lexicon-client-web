@@ -43,6 +43,9 @@ import {
   slxWatchChainApp,
   createSingleFlightRefresh,
   normalizePaperFiatSymbol,
+  DOMAIN_LIFECYCLE_TOPICS,
+  fetchCrossDexLifecycleHistory,
+  renderDomainLifecycleBlotterHtml,
 } from '@superlexicon/sdk';
 
 const initialHfs = getUrlHfsParam();
@@ -94,6 +97,14 @@ const state = {
   ifrsByDex: new Map(), // dexAddr -> { accountingLedger, corporateCharter, totalShares, sharesBlk, stmt }
   charterByShareLedger: new Map(), // shareLedger -> corporateCharter
   charterToAccountingMap: new Map(), // corporateCharter -> accountingLedger
+
+  // Cross-DEX Full Lifecycle Blotter (`Orders • Fulfilments • Subscriptions • Redemptions`)
+  blotter: { items: [], counts: { all: 0, order: 0, fulfilment: 0, subscription: 0, redemption: 0 }, scopes: [] },
+  blotterScope: 'all',
+  blotterStage: 'all',
+  blotterLoading: false,
+  lastBlotterIdentity: '',
+  lastBlotterBlock: 0,
 };
 
 const el = {
@@ -187,6 +198,9 @@ const el = {
   orderEscrowLabel: document.getElementById('orderEscrowLabel'),
   orderEscrowVal: document.getElementById('orderEscrowVal'),
   btnSubmitOrder: document.getElementById('btnSubmitOrder'),
+  blotterMount: document.getElementById('blotter'),
+  btnJumpDexBlotter: document.getElementById('btnJumpDexBlotter'),
+  btnJumpDexBlotterTerm: document.getElementById('btnJumpDexBlotterTerm'),
 };
 
 function showBanner(html, kind = 'info') {
@@ -889,6 +903,34 @@ async function _runRefreshDexStateInner(meta = null) {
       state.bids = rawBids.filter(Boolean);
       state.asks = rawAsks.filter(Boolean);
       state.recentOrders = recentFetched.filter(Boolean);
+    }
+
+    // 5. Refresh Cross-DEX Lifecycle Blotter across all 16+ CLOB markets + ShareCapital
+    if (session.myIdentityAddr) {
+      const myIdLow = session.myIdentityAddr.toLowerCase();
+      if (
+        myIdLow !== state.lastBlotterIdentity ||
+        curBlk > state.lastBlotterBlock ||
+        meta?.forceBlotter ||
+        meta?.scanOlderBlocks
+      ) {
+        state.blotterLoading = true;
+        try {
+          state.blotter = await fetchCrossDexLifecycleHistory({
+            rpcUrl: session.rpcUrl,
+            myId: myIdLow,
+            listings: state.listings,
+            manifest: session.manifest,
+            scanOlderBlocks: Number(meta?.scanOlderBlocks || 0),
+          });
+          state.lastBlotterIdentity = myIdLow;
+          state.lastBlotterBlock = curBlk;
+        } catch (err) {
+          console.warn('Cross-DEX blotter scan warning:', err);
+        } finally {
+          state.blotterLoading = false;
+        }
+      }
     }
 
     syncViewVisibility();
@@ -2002,12 +2044,49 @@ function renderDexIfrsValuationStrip(activeDex, meta, latestTrade) {
   `;
 }
 
+function renderCrossDexBlotter() {
+  if (!el.blotterMount) return;
+  const myId = session.myIdentityAddr ? session.myIdentityAddr.toLowerCase() : '';
+  const activeDex = state.viewMode === 'trading' && session.inst?.dexClob
+    ? session.inst.dexClob.toLowerCase()
+    : '';
+  const activeMeta = activeDex ? getActiveMarketMeta() : null;
+  const totalCnt = state.blotter?.counts?.all || 0;
+
+  if (el.btnJumpDexBlotter) {
+    el.btnJumpDexBlotter.textContent =
+      totalCnt > 0 ? `📜 My Cross-DEX Blotter (${totalCnt})` : '📜 My Cross-DEX Blotter';
+  }
+  if (el.btnJumpDexBlotterTerm) {
+    el.btnJumpDexBlotterTerm.textContent =
+      totalCnt > 0 ? `📜 Cross-DEX Blotter (${totalCnt}) ↓` : '📜 Cross-DEX Blotter ↓';
+  }
+
+  el.blotterMount.innerHTML = renderDomainLifecycleBlotterHtml({
+    blotter: state.blotter,
+    title: '📜 My Cross-DEX Lifecycle History — Orders • Fulfilments • Subscriptions • Redemptions',
+    subtitle:
+      'Unified audit trail across all 16+ listed DEX CLOB markets (including non-fiat Ask orders & base-asset fills @ uniform P*) plus Corporate ShareCapital IPO/ROFR subscriptions & buyback redemptions.',
+    allScopesLabel: `🌐 All ${state.listings.length || 16} DEX Markets`,
+    currentScopeKey: activeDex,
+    currentScopeLabel: activeMeta ? activeMeta.pair : '',
+    selectedScope: state.blotterScope,
+    selectedStage: state.blotterStage,
+    myIdentityAddr: myId,
+    emptyText:
+      'No DEX orders, fills, subscriptions, or redemptions recorded yet for your Identity across the 16 CLOB markets.',
+    loading: state.blotterLoading,
+    busy: state.busy,
+  });
+}
+
 function renderAll() {
   if (state.viewMode === 'listings') {
     renderMarketsDirectory();
   } else {
     renderTradingTerminal();
   }
+  renderCrossDexBlotter();
 }
 
 function updateOrderFormPreview() {
@@ -2058,7 +2137,87 @@ el.btnJoinBest.addEventListener('click', () => {
   updateOrderFormPreview();
 });
 
+el.btnJumpDexBlotter?.addEventListener('click', () => {
+  el.blotterMount?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+el.btnJumpDexBlotterTerm?.addEventListener('click', () => {
+  el.blotterMount?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
 document.addEventListener('click', async (e) => {
+  const scopeBtn = e.target.closest('[data-blotter-scope]');
+  if (scopeBtn) {
+    state.blotterScope = scopeBtn.getAttribute('data-blotter-scope') || 'all';
+    renderCrossDexBlotter();
+    return;
+  }
+
+  const stageBtn = e.target.closest('[data-blotter-stage]');
+  if (stageBtn) {
+    state.blotterStage = stageBtn.getAttribute('data-blotter-stage') || 'all';
+    renderCrossDexBlotter();
+    return;
+  }
+
+  const refreshBlotterBtn = e.target.closest('[data-blotter-refresh]');
+  if (refreshBlotterBtn) {
+    await refreshDexState({ forceBlotter: true });
+    return;
+  }
+
+  const olderBlotterBtn = e.target.closest('[data-blotter-scan-older]');
+  if (olderBlotterBtn) {
+    await refreshDexState({ forceBlotter: true, scanOlderBlocks: 5600 });
+    return;
+  }
+
+  const crossCancelBtn = e.target.closest('[data-blotter-cancel-dex]');
+  if (crossCancelBtn && !state.busy) {
+    const targetDex = String(crossCancelBtn.getAttribute('data-blotter-cancel-dex') || '').toLowerCase();
+    const oid = Number(crossCancelBtn.getAttribute('data-blotter-cancel-oid') || 0);
+    if (targetDex && oid > 0) {
+      state.busy = true;
+      renderCrossDexBlotter();
+      try {
+        showBanner(`⏳ Cancelling Order #${oid} on <code>${shortAddr(targetDex)}</code> and redeeming escrowed balance…`, 'info');
+        const entry = state.listings.find((it) => it.primaryAddr.toLowerCase() === targetDex);
+        const [alHex, qlHex, escHex] = await Promise.all([
+          session.ethCall(targetDex, encodeAbi('assetLedger()')).catch(() => '0x'),
+          session.ethCall(targetDex, encodeAbi('quoteLedger()')).catch(() => '0x'),
+          session.ethCall(targetDex, encodeAbi('escrowIdentity()')).catch(() => '0x'),
+        ]);
+        const extraTargets = [
+          targetDex,
+          decodeAddrWord(alHex),
+          decodeAddrWord(qlHex),
+          decodeAddrWord(escHex),
+          entry?.meta?.shareLedger,
+          entry?.meta?.fiatLedger,
+          entry?.meta?.dexEscrowIdentity,
+          session.inst?.registry,
+        ].filter((a) => a && a !== ZERO_ADDR);
+
+        await session.sendAsMyIdentity(
+          encodeAbi('dexCancelOrder(address,uint64)', [
+            ['address', targetDex],
+            ['uint64', oid],
+          ]),
+          `dexCancelOrder(#${oid})`,
+          'DexClob',
+          extraTargets
+        );
+        await refreshDexState({ forceBlotter: true });
+        showBanner(`✅ Order #${oid} cancelled in O(1) — escrowed funds redeemed back to your Identity HFS!`, 'ok');
+      } catch (err) {
+        showBanner(`🚫 Cancel failed: ${escapeHtml(err.message)}`, 'err');
+      } finally {
+        state.busy = false;
+        renderCrossDexBlotter();
+      }
+    }
+    return;
+  }
+
   const permBtn = e.target.closest('[data-mev-perm]');
   if (permBtn) {
     state.mevPermIdx = Number(permBtn.getAttribute('data-mev-perm') || 0);
@@ -2104,12 +2263,13 @@ document.addEventListener('click', async (e) => {
         `dexCancelOrder(#${oid})`,
         'DexClob'
       );
-      await refreshDexState();
+      await refreshDexState({ forceBlotter: true });
       showBanner(`✅ Order #${oid} cancelled in O(1) — escrowed AssetLedger funds refunded!`, 'ok');
     } catch (err) {
       showBanner(`🚫 Cancel failed: ${escapeHtml(err.message)}`, 'err');
     } finally {
       state.busy = false;
+      renderCrossDexBlotter();
     }
   }
 });
@@ -2203,7 +2363,7 @@ el.dexOrderForm.addEventListener('submit', async (e) => {
         `DexClob(${meta.baseSymbol})`
       );
       const ordBlk = Number(BigInt(rcpt.blockNumber));
-      await refreshDexState();
+      await refreshDexState({ forceBlotter: true });
       const willCross = state.bestAsk > 0 && px >= state.bestAsk;
       showBanner(
         willCross
@@ -2238,7 +2398,7 @@ el.dexOrderForm.addEventListener('submit', async (e) => {
         `DexClob(${meta.baseSymbol})`
       );
       const ordBlk = Number(BigInt(rcpt.blockNumber));
-      await refreshDexState();
+      await refreshDexState({ forceBlotter: true });
       const willCross = state.bestBid > 0 && px <= state.bestBid;
       showBanner(
         willCross
@@ -2252,6 +2412,7 @@ el.dexOrderForm.addEventListener('submit', async (e) => {
   } finally {
     state.busy = false;
     el.btnSubmitOrder.disabled = false;
+    renderCrossDexBlotter();
   }
 });
 
@@ -2261,12 +2422,16 @@ window.addEventListener('slx:pusd-updated', () => {
 
 syncViewVisibility();
 await session.boot();
+if (window.location.hash === '#blotter') {
+  setTimeout(() => el.blotterMount?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+}
 slxWatchChainApp({
   rpcUrl: () => session.rpcUrl,
   filter: {
     topics: [
       [
         GOV_CONSTANTS.TOPIC_ORDER_PLACED,
+        DOMAIN_LIFECYCLE_TOPICS.DEX_ORDER_FILLED,
         GOV_CONSTANTS.TOPIC_BLOCK_MATCHED,
         GOV_CONSTANTS.TOPIC_ORDER_CANCELLED,
         IFRS_VALUATION_TOPICS.JOURNAL_POSTED,

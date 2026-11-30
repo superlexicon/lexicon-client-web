@@ -237,10 +237,10 @@
       </section>
 
       <!-- Bottom Portfolio & Secondary Exit Desk -->
-      <section class="bx-panel bx-portfolio-panel">
+      <section class="bx-panel bx-portfolio-panel" id="blotter">
         <div class="bx-panel-hdr">
           <div>
-            <h2>💼 My Open YES / NO Positions &amp; Early Secondary Exit Desk</h2>
+            <h2>💼 My Open YES / NO Positions, Early Secondary Exit &amp; Cross-Event Blotter</h2>
             <p class="bx-sub">
               Open YES (<code>SUPPORT</code>) and NO (<code>COUNTER</code>) positions can be closed early at any time before event resolution with <code>0.00 PUSD</code> extra cash!
             </p>
@@ -248,6 +248,7 @@
           <div class="bx-seg">
             <button type="button" id="tabPortPositions" class="bx-seg-btn active">Positions &amp; Early Exit</button>
             <button type="button" id="tabPortOrders" class="bx-seg-btn">Resting &amp; Pending Orders</button>
+            <button type="button" id="tabPortBlotter" class="bx-seg-btn">📜 Cross-Event Blotter</button>
           </div>
         </div>
 
@@ -284,6 +285,8 @@
             <tbody id="tbodyOpenOrders"></tbody>
           </table>
         </div>
+
+        <div id="portBlotterWrap" style="display:none;margin-top:8px;"></div>
       </section>
     </main>
 
