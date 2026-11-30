@@ -26,7 +26,28 @@ const {
   FORMATION_SPECS,
   VENUES_2026,
   LEXI_WORLD_CUP_TOPICS,
-  FORECAST_OUTCOMES,
+  PUSD_UNIT_SCALE = 10_000,
+  PUSD_MARKETS = {
+    HOME_WIN_90: 1,
+    DRAW_90: 2,
+    AWAY_WIN_90: 3,
+    OVER_25_90: 4,
+    UNDER_25_90: 5,
+    HOME_ADVANCE: 6,
+    AWAY_ADVANCE: 7,
+  },
+  PUSD_TICKET_STATUS = {
+    NONE: 0,
+    LIVE: 1,
+    WON_PAID: 2,
+    LOST: 3,
+    CASHED_OUT: 4,
+    REFUNDED: 5,
+    WON_CLAIMABLE: 6,
+    LOST_SETTLEABLE: 7,
+  },
+  formatPusdUnits = (u) =>
+    `${(Number(u || 0) / 10_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PUSD`,
   LexiWorldCupClient,
   estimateRoleCompatibility,
 } = _lwcSdk;
@@ -45,6 +66,7 @@ const state = {
   hubModalTab: 'overview', // 'overview' | 'forecast' | 'schedule' | 'champions' | 'pool48'
   lineupSide: 0, // 0 = Home, 1 = Away
   selectedPlayer: { side: 0, slotIdx: 10 }, // Default inspect Home #11 Striker
+  selectedPusdMarket: 1, // Default: Home 90m Win
   bundle: null,
   allRosters: [],
   // Role-Mismatch Lab state
@@ -1490,7 +1512,7 @@ function renderForecastTab() {
           },
         ];
     const W = 340;
-    const H = 132;
+    const H = 112;
     const padX = 8;
     const padY = 8;
     const innerW = W - padX * 2;
@@ -1525,158 +1547,336 @@ function renderForecastTab() {
     `;
   }
 
-  // 2. Render State-Conditioned Telemetry + Free Non-Monetary Community Forecast Scorecard
-  const box = document.getElementById('inPlayForecastBox');
-  if (!box) return;
+  // 2. Render Live PaperUSD (PUSD) Balance, Placement Slip, Active Entries & Dixon-Coles Telemetry
+  const balHdrEl = document.getElementById('pusdBalanceHeader');
+  const mktGridEl = document.getElementById('pusdMarketSelector');
+  const previewEl = document.getElementById('pusdReturnPreview');
+  const submitBtnEl = document.getElementById('btnPlacePusdAllocation');
+  const ticketsEl = document.getElementById('pusdOpenTicketsList');
+  const telemEl = document.getElementById('pusdTelemetrySummaryCard');
+  const inpAmtEl = document.getElementById('inpPusdAmount');
+  if (!balHdrEl || !mktGridEl) return;
 
   const hName = b.homeRoster?.name || 'Home';
   const aName = b.awayRoster?.name || 'Away';
   const hCode = b.homeRoster?.code || 'HOM';
   const aCode = b.awayRoster?.code || 'AWY';
-  const tally = b.forecastTally || {
-    homePicks: 0,
-    drawPicks: 0,
-    awayPicks: 0,
-    totalPicks: 0,
-    homeConsensusPct: 0,
-    drawConsensusPct: 0,
-    awayConsensusPct: 0,
-    myPick: 0,
-    myEvalState: 0,
-    mySnapProbPct: '—',
-    evaluatedCount: 0,
-    correctCalls: 0,
-    accuracyRatePct: '—',
-    meanBrierSkill: '—',
+
+  const clampProbBps = (bps) => Math.max(200, Math.min(9700, Math.round(Number(bps || 3333))));
+  const multStr = (bps) => `${(10_000 / clampProbBps(bps)).toFixed(2)}x`;
+  const under25Bps = Math.max(0, 10_000 - (fc.pOver25Bps || 0));
+
+  const marketOptions = [
+    {
+      code: PUSD_MARKETS.HOME_WIN_90,
+      shortTitle: `${hCode} 90m`,
+      fullTitle: `${hName} 90m Win`,
+      probBps: clampProbBps(fc.pHomeWin90Bps),
+      probStr: fc.homeWinPct,
+      toneClass: 'lwc-cyan',
+    },
+    {
+      code: PUSD_MARKETS.DRAW_90,
+      shortTitle: '90m Draw',
+      fullTitle: '90m Regulation Draw',
+      probBps: clampProbBps(fc.pDraw90Bps),
+      probStr: fc.drawPct,
+      toneClass: 'lwc-amber',
+    },
+    {
+      code: PUSD_MARKETS.AWAY_WIN_90,
+      shortTitle: `${aCode} 90m`,
+      fullTitle: `${aName} 90m Win`,
+      probBps: clampProbBps(fc.pAwayWin90Bps),
+      probStr: fc.awayWinPct,
+      toneClass: 'lwc-rose',
+    },
+    {
+      code: PUSD_MARKETS.OVER_25_90,
+      shortTitle: '3+ Goals',
+      fullTitle: '3+ Total Goals (90m)',
+      probBps: clampProbBps(fc.pOver25Bps),
+      probStr: fc.over25Pct,
+      toneClass: 'lwc-emerald',
+    },
+    {
+      code: PUSD_MARKETS.UNDER_25_90,
+      shortTitle: '0–2 Goals',
+      fullTitle: '0–2 Total Goals (90m)',
+      probBps: clampProbBps(under25Bps),
+      probStr: `${(under25Bps / 100).toFixed(1)}%`,
+      toneClass: '',
+    },
+  ];
+  if (ms.isKnockout) {
+    marketOptions.push(
+      {
+        code: PUSD_MARKETS.HOME_ADVANCE,
+        shortTitle: `🏆 ${hCode} Adv`,
+        fullTitle: `${hName} To Advance`,
+        probBps: clampProbBps(fc.pHomeAdvanceBps),
+        probStr: fc.homeAdvancePct,
+        toneClass: 'lwc-cyan',
+      },
+      {
+        code: PUSD_MARKETS.AWAY_ADVANCE,
+        shortTitle: `🏆 ${aCode} Adv`,
+        fullTitle: `${aName} To Advance`,
+        probBps: clampProbBps(fc.pAwayAdvanceBps),
+        probStr: fc.awayAdvancePct,
+        toneClass: 'lwc-rose',
+      }
+    );
+  } else if (state.selectedPusdMarket >= PUSD_MARKETS.HOME_ADVANCE) {
+    state.selectedPusdMarket = PUSD_MARKETS.HOME_WIN_90;
+  }
+
+  const selOpt = marketOptions.find((m) => m.code === state.selectedPusdMarket) || marketOptions[0];
+  const acct = b.paperAccount || {
+    walletBalanceUnits: 0,
+    activeEscrowedUnits: 0,
+    claimableUnits: 0,
+    liveMarkValueUnits: 0,
+    openTicketCount: 0,
+    tickets: [],
   };
+  const idRec = wallet.getIdentityRecord();
 
-  const windowOpen = !ms.reg90Recorded && ms.phase !== MATCH_PHASE.FINISHED && ms.clockSec < 4500;
-  const canPick = windowOpen && tally.myPick === 0;
-  const pickLabelMap = {
-    [FORECAST_OUTCOMES.HOME_WIN_90]: `${hCode} 90m Win`,
-    [FORECAST_OUTCOMES.DRAW_90]: '90m Draw',
-    [FORECAST_OUTCOMES.AWAY_WIN_90]: `${aCode} 90m Win`,
-  };
-  const myPickStatus =
-    tally.myPick > 0
-      ? tally.myEvalState === 2
-        ? `✅ Accurate Call (${pickLabelMap[tally.myPick]} @ ${tally.mySnapProbPct})`
-        : tally.myEvalState === 3
-        ? `📊 Evaluated (${pickLabelMap[tally.myPick]} @ ${tally.mySnapProbPct})`
-        : `🔒 Recorded: ${pickLabelMap[tally.myPick]} (Model ${tally.mySnapProbPct} at pick)`
-      : windowOpen
-      ? '🟢 Open before 75:00 — record your free non-monetary 90m forecast'
-      : '⏱️ Forecast window closed at 75:00';
-
-  const nextGoalHomePct = (fc.pNextGoalHomeBps / 100).toFixed(1);
-  const nextGoalAwayPct = (fc.pNextGoalAwayBps / 100).toFixed(1);
-
-  box.innerHTML = `
-    <div class="lwc-forecast-card mono">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <strong>📡 State-Conditioned Dixon-Coles Telemetry</strong>
-        <span class="lwc-badge">Rem xG ${fc.remXgHome.toFixed(2)} - ${fc.remXgAway.toFixed(2)}</span>
-      </div>
-      <div class="lwc-forecast-grid">
-        <div class="lwc-forecast-metric">
-          <span class="lwc-cyan">${escapeHtml(hCode)} 90m Win</span>
-          <strong>${fc.homeWinPct}</strong>
-        </div>
-        <div class="lwc-forecast-metric">
-          <span class="lwc-rose">${escapeHtml(aCode)} 90m Win</span>
-          <strong>${fc.awayWinPct}</strong>
-        </div>
-        <div class="lwc-forecast-metric">
-          <span class="lwc-amber">90m Draw</span>
-          <strong>${fc.drawPct}</strong>
-        </div>
-        <div class="lwc-forecast-metric">
-          <span class="lwc-emerald">3+ Total Goals</span>
-          <strong>${fc.over25Pct}</strong>
-        </div>
-        <div class="lwc-forecast-metric">
-          <span>Both Teams Score</span>
-          <strong>${fc.bttsYesPct}</strong>
-        </div>
-        <div class="lwc-forecast-metric">
-          <span>${ms.isKnockout ? `🏆 ${escapeHtml(hCode)} Advance` : 'Next Goal H/A'}</span>
-          <strong>${ms.isKnockout ? fc.homeAdvancePct : `${nextGoalHomePct}% / ${nextGoalAwayPct}%`}</strong>
-        </div>
-      </div>
-      <div class="lwc-sub" style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-        <span>Live Power: <strong>${escapeHtml(hCode)} ${fc.effStrengthHomePct}%</strong> vs <strong>${escapeHtml(aCode)} ${fc.effStrengthAwayPct}%</strong></span>
-        <span>Stochastic Band: <strong>±6.6% Team/XI</strong></span>
-      </div>
+  balHdrEl.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+      <strong>💵 PaperUSD (<code>PUSD</code>) Live Match Desk</strong>
+      <span class="lwc-badge" title="On-chain PaperUSD AssetLedger smart contract for frictionless demo allocations">Demo Paper Ledger</span>
     </div>
-
-    <div class="lwc-forecast-card mono">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <strong>🎯 Community Forecast &amp; Brier Benchmark</strong>
-        <span class="lwc-badge">Free • Non-Monetary</span>
-      </div>
-      <div class="lwc-sub">${escapeHtml(myPickStatus)}</div>
-
-      <div class="lwc-pick-grid">
-        <button type="button" class="lwc-pick-btn mono ${tally.myPick === FORECAST_OUTCOMES.HOME_WIN_90 ? 'picked' : ''}"
-          data-forecast-pick="${FORECAST_OUTCOMES.HOME_WIN_90}" ${canPick ? '' : 'disabled'}>
-          <div class="lwc-cyan">${escapeHtml(hCode)} Win</div>
-          <div>${fc.homeWinPct}</div>
-        </button>
-        <button type="button" class="lwc-pick-btn mono ${tally.myPick === FORECAST_OUTCOMES.DRAW_90 ? 'picked' : ''}"
-          data-forecast-pick="${FORECAST_OUTCOMES.DRAW_90}" ${canPick ? '' : 'disabled'}>
-          <div class="lwc-amber">90m Draw</div>
-          <div>${fc.drawPct}</div>
-        </button>
-        <button type="button" class="lwc-pick-btn mono ${tally.myPick === FORECAST_OUTCOMES.AWAY_WIN_90 ? 'picked' : ''}"
-          data-forecast-pick="${FORECAST_OUTCOMES.AWAY_WIN_90}" ${canPick ? '' : 'disabled'}>
-          <div class="lwc-rose">${escapeHtml(aCode)} Win</div>
-          <div>${fc.awayWinPct}</div>
-        </button>
-      </div>
-
+    <div class="lwc-pusd-bal-bar">
       <div>
-        <div class="lwc-sub" style="display:flex;justify-content:space-between;margin-bottom:3px;">
-          <span>Community Consensus (${tally.totalPicks} ${tally.totalPicks === 1 ? 'entry' : 'entries'})</span>
-          <span>${tally.homeConsensusPct}% / ${tally.drawConsensusPct}% / ${tally.awayConsensusPct}%</span>
+        <div style="font-size:10px;color:var(--lwc-muted);">
+          ${idRec?.identityAddr ? `Identity <code>${shortAddr(idRec.identityAddr)}</code> Balance` : 'PaperUSD Balance (1-Click Faucet)'}
         </div>
-        <div class="lwc-consensus-bar">
-          <div style="width:${tally.totalPicks > 0 ? tally.homeConsensusPct : 34}%;background:#38bdf8;"></div>
-          <div style="width:${tally.totalPicks > 0 ? tally.drawConsensusPct : 32}%;background:#f59e0b;"></div>
-          <div style="width:${tally.totalPicks > 0 ? tally.awayConsensusPct : 34}%;background:#fb7185;"></div>
-        </div>
+        <div class="lwc-pusd-bal-val" id="lblLivePusdBalance">${escapeHtml(formatPusdUnits(acct.walletBalanceUnits))}</div>
+        ${
+          acct.openTicketCount > 0
+            ? `<div style="font-size:10px;color:var(--lwc-muted);">In-Play Mark: <strong>${escapeHtml(formatPusdUnits(acct.liveMarkValueUnits))}</strong> (${acct.openTicketCount} open)</div>`
+            : ''
+        }
       </div>
-
-      <div class="lwc-sub" style="padding-top:4px;border-top:1px dashed var(--lwc-border);display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
-        <span>Evaluated: <strong>${tally.evaluatedCount}</strong> • Accurate: <strong>${tally.correctCalls} (${tally.accuracyRatePct})</strong></span>
-        <span>Brier Skill: <strong class="lwc-emerald">${tally.meanBrierSkill}</strong></span>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+        ${
+          acct.claimableUnits > 0
+            ? `<button type="button" id="btnSettlePusdTickets" class="lwc-btn lwc-btn-emerald mono" style="padding:4px 8px;font-size:10.6px;" ${state.busy ? 'disabled' : ''}>
+                 💰 Claim +${escapeHtml(formatPusdUnits(acct.claimableUnits))}
+               </button>`
+            : ''
+        }
+        <button type="button" id="btnClaimPusdFaucet" class="lwc-pusd-faucet-btn mono" ${state.busy ? 'disabled' : ''}>
+          💧 +1,000 PUSD
+        </button>
       </div>
     </div>
   `;
 
-  box.querySelectorAll('[data-forecast-pick]').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      const pick = Number(e.currentTarget.dataset.forecastPick || 0);
-      if (!pick) return;
-      e.currentTarget.disabled = true;
-      try {
-        const label =
-          pick === FORECAST_OUTCOMES.HOME_WIN_90
-            ? `${hName} 90m Win`
-            : pick === FORECAST_OUTCOMES.DRAW_90
-            ? '90m Draw'
-            : `${aName} 90m Win`;
-        showBanner(`⏳ Recording free non-monetary community forecast (<strong>${escapeHtml(label)}</strong>) on Match #${ms.matchId}…`);
-        await lwcClient.submitMatchForecast(wallet, {
-          matchId: ms.matchId,
-          outcomePick: pick,
-        });
-        await refreshAll();
-        showBanner(`✅ Community forecast recorded on Match #${ms.matchId} (${escapeHtml(label)}) — Brier skill updates automatically at 90m!`, 'ok');
-      } catch (err) {
-        showBanner(`❌ Forecast submission error: ${escapeHtml(err.message || err)}`, 'err');
-      }
+  balHdrEl.querySelector('#btnClaimPusdFaucet')?.addEventListener('click', async () => {
+    if (state.busy) return;
+    state.busy = true;
+    renderForecastTab();
+    try {
+      showBanner('⏳ Minting <strong>+1,000.00 PUSD</strong> (Demo PaperUSD AssetLedger) to your Identity HFS…');
+      await lwcClient.claimPaperUsd(wallet);
+      await refreshAll();
+      showBanner('✅ Credited <strong>+1,000.00 PUSD</strong> to your Identity HFS! Also visible in your Identity Pop-Up (Holdings &amp; Contracts).', 'ok');
+    } catch (err) {
+      showBanner(`❌ PaperUSD faucet error: ${escapeHtml(err.message || err)}`, 'err');
+    } finally {
+      state.busy = false;
+      renderForecastTab();
+    }
+  });
+
+  balHdrEl.querySelector('#btnSettlePusdTickets')?.addEventListener('click', async () => {
+    if (state.busy) return;
+    state.busy = true;
+    renderForecastTab();
+    try {
+      showBanner('⏳ Crediting matured World Cup PaperUSD (<code>PUSD</code>) entries to your Identity HFS…');
+      await lwcClient.settleMyPaperTickets(wallet);
+      await refreshAll();
+      showBanner('✅ Credited winning PaperUSD (<code>PUSD</code>) returns directly into your Identity AssetLedger!', 'ok');
+    } catch (err) {
+      showBanner(`❌ Claim error: ${escapeHtml(err.message || err)}`, 'err');
+    } finally {
+      state.busy = false;
+      renderForecastTab();
+    }
+  });
+
+  mktGridEl.innerHTML = marketOptions
+    .map(
+      (opt) => `
+      <button
+        type="button"
+        class="lwc-pusd-mkt-btn mono ${opt.code === selOpt.code ? 'selected' : ''}"
+        data-pusd-mkt="${opt.code}"
+      >
+        <span class="${opt.toneClass}">${escapeHtml(opt.shortTitle)}</span>
+        <span>${escapeHtml(opt.probStr)} • <strong>${multStr(opt.probBps)}</strong></span>
+      </button>
+    `
+    )
+    .join('');
+
+  mktGridEl.querySelectorAll('[data-pusd-mkt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.selectedPusdMarket = Number(btn.dataset.pusdMkt || 1);
+      renderForecastTab();
     });
   });
+
+  const rawPusdVal = Math.max(1, Math.min(50000, Number(inpAmtEl?.value || 100) || 100));
+  const amountUnits = Math.round(rawPusdVal * PUSD_UNIT_SCALE);
+  const projPayoutUnits = Math.floor((amountUnits * 10_000) / selOpt.probBps);
+  const netGainUnits = Math.max(0, projPayoutUnits - amountUnits);
+
+  const is90mMkt = selOpt.code <= PUSD_MARKETS.UNDER_25_90;
+  const marketOpen =
+    ms.phase !== MATCH_PHASE.UNINITIALIZED &&
+    ms.phase !== MATCH_PHASE.FINISHED &&
+    !fc.isDangerState &&
+    (is90mMkt ? !ms.reg90Recorded && ms.clockSec < 5280 : ms.isKnockout && ms.clockSec < 7080);
+
+  if (previewEl) {
+    previewEl.innerHTML = `
+      <span>Selected: <strong class="lwc-cyan">${escapeHtml(selOpt.fullTitle)}</strong> (${multStr(selOpt.probBps)})</span>
+      <span>Return: <strong class="lwc-emerald">${escapeHtml(formatPusdUnits(projPayoutUnits))}</strong> (+${escapeHtml(formatPusdUnits(netGainUnits, { withTicker: false }))})</span>
+    `;
+  }
+
+  if (submitBtnEl) {
+    submitBtnEl.disabled = state.busy || !marketOpen;
+    if (state.busy) {
+      submitBtnEl.textContent = '⏳ Confirming PUSD Transaction on Subnet 1…';
+    } else if (fc.isDangerState) {
+      submitBtnEl.textContent = '⚠️ Paused During Penalty Kick (~1 Block)';
+    } else if (!marketOpen) {
+      submitBtnEl.textContent = '⏳ Final Whistle — Next Sequential Match Opens in ~2s';
+    } else {
+      submitBtnEl.textContent = `🎯 Place ${rawPusdVal.toLocaleString('en-US')} PUSD on ${selOpt.shortTitle} (${multStr(selOpt.probBps)})`;
+    }
+  }
+
+  if (ticketsEl) {
+    const mktLabelFor = (tk) => {
+      const th = lookupTeamBrief(tk.homeTeam)?.code || `T${tk.homeTeam}`;
+      const ta = lookupTeamBrief(tk.awayTeam)?.code || `T${tk.awayTeam}`;
+      if (tk.marketCode === PUSD_MARKETS.HOME_WIN_90) return `${th} 90m Win`;
+      if (tk.marketCode === PUSD_MARKETS.DRAW_90) return `${th}-${ta} Draw`;
+      if (tk.marketCode === PUSD_MARKETS.AWAY_WIN_90) return `${ta} 90m Win`;
+      if (tk.marketCode === PUSD_MARKETS.OVER_25_90) return `${th}-${ta} 3+ Goals`;
+      if (tk.marketCode === PUSD_MARKETS.UNDER_25_90) return `${th}-${ta} 0–2 Goals`;
+      if (tk.marketCode === PUSD_MARKETS.HOME_ADVANCE) return `🏆 ${th} Adv`;
+      if (tk.marketCode === PUSD_MARKETS.AWAY_ADVANCE) return `🏆 ${ta} Adv`;
+      return `M#${tk.matchId}`;
+    };
+
+    if (!acct.tickets.length) {
+      ticketsEl.innerHTML = `
+        <div class="lwc-sub" style="padding-top:4px;border-top:1px dashed var(--lwc-border);">
+          No PUSD entries yet — claim <strong>+1,000 PUSD</strong> or click <strong>Place PUSD</strong> above (auto-mints starter PUSD if needed!).
+        </div>
+      `;
+    } else {
+      ticketsEl.innerHTML = `
+        <div class="lwc-sub" style="padding-top:4px;border-top:1px dashed var(--lwc-border);display:flex;justify-content:space-between;">
+          <span>MY PAPERUSD (PUSD) ENTRIES (${acct.tickets.length})</span>
+          <span>Live Mark / Final</span>
+        </div>
+        ${acct.tickets
+          .slice(0, 8)
+          .map((tk) => {
+            const lbl = mktLabelFor(tk);
+            let rightCol = '';
+            if (tk.status === PUSD_TICKET_STATUS.LIVE) {
+              rightCol = `
+                <button type="button" class="lwc-chip-btn mono" data-close-ticket="${tk.ticketId}" ${state.busy ? 'disabled' : ''} title="Exit position early at live probability (${tk.liveProbPct})">
+                  ⚡ Close ${escapeHtml(formatPusdUnits(tk.liveOrSettledUnits))}
+                </button>
+              `;
+            } else if (tk.status === PUSD_TICKET_STATUS.WON_CLAIMABLE) {
+              rightCol = `<strong class="lwc-emerald">🏆 +${escapeHtml(formatPusdUnits(tk.projectedPayoutUnits))} Ready</strong>`;
+            } else if (tk.status === PUSD_TICKET_STATUS.WON_PAID) {
+              rightCol = `<strong class="lwc-emerald">✅ +${escapeHtml(formatPusdUnits(tk.liveOrSettledUnits))}</strong>`;
+            } else if (tk.status === PUSD_TICKET_STATUS.CASHED_OUT) {
+              rightCol = `<span class="lwc-cyan">⚡ Closed ${escapeHtml(formatPusdUnits(tk.liveOrSettledUnits))}</span>`;
+            } else {
+              rightCol = `<span class="lwc-muted">Finalized 0.00 PUSD</span>`;
+            }
+
+            return `
+              <div class="lwc-pusd-ticket-row">
+                <div>
+                  <strong>#${tk.ticketId} ${escapeHtml(lbl)}</strong>
+                  <span class="lwc-muted">(${tk.scoreHome}-${tk.scoreAway})</span>
+                  <div class="lwc-sub">${escapeHtml(formatPusdUnits(tk.amountUnits))} @ ${tk.entryMultStr} → ${escapeHtml(formatPusdUnits(tk.projectedPayoutUnits))}</div>
+                </div>
+                <div>${rightCol}</div>
+              </div>
+            `;
+          })
+          .join('')}
+      `;
+
+      ticketsEl.querySelectorAll('[data-close-ticket]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (state.busy) return;
+          const tid = Number(btn.dataset.closeTicket || 0);
+          if (!tid) return;
+          state.busy = true;
+          renderForecastTab();
+          try {
+            showBanner(`⏳ Closing Ticket #${tid} early at live Dixon-Coles probability in <code>PUSD</code>…`);
+            await lwcClient.closePaperPositionEarly(wallet, tid);
+            await refreshAll();
+            showBanner(`✅ Closed Ticket #${tid} and credited <code>PUSD</code> back to your Identity HFS!`, 'ok');
+          } catch (err) {
+            showBanner(`❌ Early close error: ${escapeHtml(err.message || err)}`, 'err');
+          } finally {
+            state.busy = false;
+            renderForecastTab();
+          }
+        });
+      });
+    }
+  }
+
+  if (telemEl) {
+    const nextGoalHomePct = (fc.pNextGoalHomeBps / 100).toFixed(1);
+    const nextGoalAwayPct = (fc.pNextGoalAwayBps / 100).toFixed(1);
+    const poolVol = b.paperPoolSummary?.totalVolumeUnits || 0;
+    telemEl.innerHTML = `
+      <div class="lwc-forecast-card mono">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <strong>📡 State-Conditioned Dixon-Coles Telemetry</strong>
+          <span class="lwc-badge">Rem xG ${fc.remXgHome.toFixed(2)} - ${fc.remXgAway.toFixed(2)}</span>
+        </div>
+        <div class="lwc-forecast-grid">
+          <div class="lwc-forecast-metric">
+            <span>Both Teams Score</span>
+            <strong>${fc.bttsYesPct}</strong>
+          </div>
+          <div class="lwc-forecast-metric">
+            <span>${ms.isKnockout ? `🏆 ${escapeHtml(hCode)} Advance` : 'Next Goal H/A'}</span>
+            <strong>${ms.isKnockout ? fc.homeAdvancePct : `${nextGoalHomePct}% / ${nextGoalAwayPct}%`}</strong>
+          </div>
+          <div class="lwc-forecast-metric">
+            <span>Live XI Power</span>
+            <strong>${fc.effStrengthHomePct}% / ${fc.effStrengthAwayPct}%</strong>
+          </div>
+          <div class="lwc-forecast-metric">
+            <span>Match PUSD Pool</span>
+            <strong class="lwc-emerald">${escapeHtml(formatPusdUnits(poolVol))}</strong>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 }
 
 // ─── Refresh & Event Wiring ──────────────────────────────────────────────────
@@ -1685,7 +1885,8 @@ async function refreshAll() {
   try {
     const reqId = state.autoFollowLatest ? 0 : state.selectedMatchId;
     const myEoa = wallet.keypair?.address || '';
-    const bundle = await lwcClient.fetchLiveBundle(reqId, myEoa);
+    const myIdAddr = wallet.getIdentityRecord()?.identityAddr || '';
+    const bundle = await lwcClient.fetchLiveBundle(reqId, myEoa, myIdAddr);
     if (!bundle) return;
     state.bundle = bundle;
     if (state.autoFollowLatest && bundle.latestMatchId > 0) {
@@ -1892,6 +2093,63 @@ function wireEvents() {
     }
   });
 
+  // PaperUSD (PUSD) slip input, quick-pick presets & placement button
+  document.getElementById('inpPusdAmount')?.addEventListener('input', () => {
+    renderForecastTab();
+  });
+
+  document.querySelectorAll('[data-pusd-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const inp = document.getElementById('inpPusdAmount');
+      if (inp) {
+        inp.value = String(btn.dataset.pusdPreset || '100');
+        renderForecastTab();
+      }
+    });
+  });
+
+  document.getElementById('btnPlacePusdAllocation')?.addEventListener('click', async () => {
+    if (state.busy) return;
+    const ms = state.bundle?.match;
+    if (!ms || ms.matchId <= 0) return;
+    const inp = document.getElementById('inpPusdAmount');
+    const rawVal = Math.max(1, Math.min(50000, Number(inp?.value || 100) || 100));
+    const amountUnits = Math.round(rawVal * PUSD_UNIT_SCALE);
+    const marketCode = state.selectedPusdMarket || PUSD_MARKETS.HOME_WIN_90;
+
+    state.busy = true;
+    renderForecastTab();
+    clearBanner();
+    try {
+      const curBal = state.bundle?.paperAccount?.walletBalanceUnits || 0;
+      if (curBal < amountUnits && amountUnits <= 10_000_000) {
+        showBanner('⏳ Minting starter <strong>+1,000.00 PUSD</strong> (Demo PaperUSD Ledger) &amp; placing your live match entry…');
+        await lwcClient.claimPaperUsd(wallet);
+      } else {
+        showBanner(`⏳ Placing <strong>${rawVal.toLocaleString('en-US')} PUSD</strong> on Match #${ms.matchId}…`);
+      }
+      await lwcClient.placePaperAllocation(wallet, {
+        matchId: ms.matchId,
+        marketCode,
+        amountUnits,
+      });
+      await refreshAll();
+      showBanner(
+        `✅ Placed <strong>${rawVal.toLocaleString('en-US')} PUSD</strong> on Match #${ms.matchId}! Track live mark-to-probability value below or inside your Identity Pop-Up.`,
+        'ok'
+      );
+    } catch (err) {
+      showBanner(`❌ PaperUSD placement error: ${escapeHtml(err.message || err)}`, 'err');
+    } finally {
+      state.busy = false;
+      renderForecastTab();
+    }
+  });
+
+  window.addEventListener('slx:pusd-updated', () => {
+    refreshAll();
+  });
+
   document.getElementById('btnStepIdleTournament')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -1922,10 +2180,13 @@ async function boot() {
   mountSlxUnifiedHeader({
     mountId: 'slxUnifiedHeaderMount',
     appSlug: 'lexi-world-cup',
-    appTitle: '⚽ Lexi World Cup v2.2 — Sequential Simulation & Match Forecast Lab',
+    appTitle: '⚽ Lexi World Cup v2.3 — Sequential Simulation & PaperUSD (PUSD) Forecast Desk',
     wallet,
     onRpcChange: (nextUrl) => {
       rpcUrl = nextUrl;
+      refreshAll();
+    },
+    onWalletSwitch: () => {
       refreshAll();
     },
   });

@@ -247,14 +247,14 @@
             <button type="button" class="lwc-tab" data-tab="squads">🌍 48</button>
           </div>
 
-          <!-- TAB 1: Per-Block Probability Trajectory SVG + Non-Monetary Brier Skill Forecast Lab -->
+          <!-- TAB 1: Per-Block Probability Trajectory SVG + PaperUSD (PUSD) Live Forecast Desk -->
           <div id="tabPaneForecast" class="lwc-tab-pane">
             <div class="lwc-prob-chart-card">
               <div class="lwc-prob-chart-hdr mono">
                 <span>📈 1-Block Dixon-Coles Win &amp; 3+ Goals Trajectory</span>
                 <span id="lblForecastEpochBadge">Epoch #1</span>
               </div>
-              <svg id="liveForecastHistorySvg" viewBox="0 0 340 132" preserveAspectRatio="none"></svg>
+              <svg id="liveForecastHistorySvg" viewBox="0 0 340 112" preserveAspectRatio="none"></svg>
               <div class="lwc-prob-legend mono">
                 <span class="lwc-cyan">● Home Win</span>
                 <span class="lwc-amber">● Draw</span>
@@ -263,8 +263,40 @@
               </div>
             </div>
 
-            <!-- Live Probabilistic Telemetry & Free Non-Monetary Community Forecast Scorecard -->
-            <div class="lwc-forecast-box" id="inPlayForecastBox"></div>
+            <!-- Live PaperUSD (PUSD) Demo AssetLedger Balance, Placement Slip, Active Entries & Telemetry -->
+            <div class="lwc-forecast-box" id="inPlayForecastBox">
+              <div class="lwc-forecast-card lwc-pusd-desk mono" id="pusdDeskCard">
+                <div id="pusdBalanceHeader"></div>
+                <div id="pusdMarketSelector" class="lwc-pusd-mkt-grid"></div>
+                <div class="lwc-pusd-slip-row">
+                  <div class="lwc-pusd-input-wrap">
+                    <span class="lwc-pusd-prefix">PUSD</span>
+                    <input
+                      type="number"
+                      id="inpPusdAmount"
+                      min="1"
+                      max="50000"
+                      step="25"
+                      value="100"
+                      class="lwc-pusd-input mono"
+                      aria-label="PaperUSD Allocation Amount"
+                    />
+                  </div>
+                  <div class="lwc-pusd-presets">
+                    <button type="button" class="lwc-chip-btn mono" data-pusd-preset="25">25</button>
+                    <button type="button" class="lwc-chip-btn mono" data-pusd-preset="100">100</button>
+                    <button type="button" class="lwc-chip-btn mono" data-pusd-preset="250">250</button>
+                    <button type="button" class="lwc-chip-btn mono" data-pusd-preset="500">500</button>
+                  </div>
+                </div>
+                <div id="pusdReturnPreview" class="lwc-pusd-preview"></div>
+                <button type="button" id="btnPlacePusdAllocation" class="lwc-btn lwc-btn-emerald lwc-pusd-submit mono">
+                  🎯 Place 100 PUSD Entry
+                </button>
+                <div id="pusdOpenTicketsList" class="lwc-pusd-tickets"></div>
+              </div>
+              <div id="pusdTelemetrySummaryCard"></div>
+            </div>
           </div>
 
           <!-- TAB 2: Live World Cup Knockout Bracket & Groups A–D Sidebar -->

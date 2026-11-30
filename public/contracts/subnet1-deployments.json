@@ -34,7 +34,8 @@
     "betting_exchange": "0x6152ae4f67529df38b5884c3699f540b42603540639a3165b4f242c931662442",
     "lexi_world_cup": "0x7042eb50b7941e9f8af2fcce32244ee8a6e7a262e675bb9c27c40d10a98984bf",
     "weather_oracle": "0x0ad38094b285a8910c5d9cae87a5130a81e3effc10bbf04051d0dd568edf97a6",
-    "weather_insurance": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316"
+    "weather_insurance": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316",
+    "world_cup_pusd_pool": "0x8f7fe95188c1b5ed2e07219086f426ba66d883dc356260c83b071d49becc64fe"
   },
   "battleship": {
     "contractAddr": "0xabb7f6c0ea97ed6f946a51b5d0a944f98226cab1",
@@ -864,7 +865,11 @@
     "vrfBeacon": "0xc98072285235f4ba4669ea786484cbe1461cf432",
     "minValidators": 4,
     "lsmWeightsHash": "0x0673a538bf0b8b83c6b08e10134086b2c70d84848c3e6cdf5a2890d31f907312",
-    "label": "Lexi World Cup v2.2 — Sequential Simulation"
+    "label": "Lexi World Cup v2.2 — Sequential Simulation",
+    "pusdLedger": "0xa31f4c0ef2935af25370d9ae275169ccd9793da3",
+    "pusdSymbol": "PUSD",
+    "pusdDecimals": 4,
+    "pusdPoolAddr": "0xf9c0bf1cfaab883adb95fed4cfd60133bffab18a"
   },
   "weatherInsurance": {
     "contractAddr": "0x912bd4e4b6e6b72bf37c1aa387be34e454472ffd",
