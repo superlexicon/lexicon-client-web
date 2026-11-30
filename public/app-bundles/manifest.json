@@ -21,7 +21,7 @@
       "bundleUrl": "/app-bundles/accounting.html.gz",
       "route": "/accounting.html",
       "wasmCodeHash": "0xa75e1e4f572d65287b8a05367f653e085bbfb55f7c932708de39482121f5aa28",
-      "defaultHfsAddr": "0xee05fa0cbd1260bbc66d4d20a63040910e0abfe0",
+      "defaultHfsAddr": "0x37a7b7d75b531f76c51adcbbf192e77e82041639",
       "assets": [],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
@@ -43,7 +43,7 @@
       "bundleUrl": "/app-bundles/charter.html.gz",
       "route": "/charter.html",
       "wasmCodeHash": "0x033c48f881aa37b01c496b9f6b0e1ded3cb9b65989796acb33bbe5c6d8d4ec2b",
-      "defaultHfsAddr": "0xdd4001926e0ce9e2c185e46d901d18a8a58d54c3",
+      "defaultHfsAddr": "0x9fc83383fa24b68fe3e8e4318f94b57bb89d29bd",
       "assets": [],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
@@ -65,7 +65,7 @@
       "bundleUrl": "/app-bundles/dex.html.gz",
       "route": "/dex.html",
       "wasmCodeHash": "0x5846abe358de4d20aa0a79387c7482921e0ecb34e4fbf1c52143a47ea7e58649",
-      "defaultHfsAddr": "0xab7c1199fde17b7e5b95216f74ca50a62975d34a",
+      "defaultHfsAddr": "0xf2256eb76fc84190441666e0d9b170a95d9443cf",
       "assets": [],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
@@ -87,7 +87,7 @@
       "bundleUrl": "/app-bundles/rides.html.gz",
       "route": "/rides.html",
       "wasmCodeHash": "0x519d51ac2a0fdbfa7a42140b1c4e7441dae9105d16ca99001f21f8206d7c3999",
-      "defaultHfsAddr": "0x293b9cd7d2804407944978d0148ee07e3022596e",
+      "defaultHfsAddr": "0x5c7a7a1d1a52e876390b949c3f703c13fb0b9228",
       "assets": [],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
@@ -109,7 +109,7 @@
       "bundleUrl": "/app-bundles/betting.html.gz",
       "route": "/betting.html",
       "wasmCodeHash": "0x6152ae4f67529df38b5884c3699f540b42603540639a3165b4f242c931662442",
-      "defaultHfsAddr": "0xa805219f4745eff113c8b82fb6816a672e00e8dd",
+      "defaultHfsAddr": "0x0b4098e9196b7d4be4b5b32b14f837939e22ccc2",
       "assets": [],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
@@ -131,7 +131,7 @@
       "bundleUrl": "/app-bundles/weather-insurance.html.gz",
       "route": "/weather-insurance.html",
       "wasmCodeHash": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316",
-      "defaultHfsAddr": "0x445f5bed4dd164396636a9a669b00c28506de7dc",
+      "defaultHfsAddr": "0xcc2451a502658b218ee33c1afb71fb22594800cb",
       "assets": [],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
@@ -153,7 +153,7 @@
       "bundleUrl": "/app-bundles/commerce.html.gz",
       "route": "/commerce.html",
       "wasmCodeHash": "0x97129c7c642943fbe575c402583e490eddfe21a5569d72d2d4d5bc3a95448621",
-      "defaultHfsAddr": "0x01d28bf06288b8b3ba0dc3124ea5d6fc11958da4",
+      "defaultHfsAddr": "0x176c1cb44ff2c9a3ce5f377d1d8c51313a52bedf",
       "assets": [],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
@@ -263,7 +263,7 @@
       "bundleUrl": "/app-bundles/telephony.html.gz",
       "route": "/telephony.html",
       "wasmCodeHash": "0x6883e5a1c75848f8d08717076d90fcf812ac280b6a2fd8d909aed95a2463100b",
-      "defaultHfsAddr": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+      "defaultHfsAddr": "0x67bc5fd9e094ff50c85579f9172506ea25ba64e6",
       "assets": [],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
@@ -495,7 +495,7 @@
       "bundleUrl": "/app-bundles/volatile-voles.html.gz",
       "route": "/volatile-voles.html",
       "wasmCodeHash": "0x89110333caf31c9b2aa5f41d2d54b8b855cf7f4950887ba9a92ad68b96546bcb",
-      "defaultHfsAddr": "0xfbc22278a96299d91d41c453234d97b4f5eb9b2d",
+      "defaultHfsAddr": "0x5ae6d13f1523e8427491af8cae57f3ec8799227d",
       "assets": [
         {
           "path": "/assets/volatile-voles/card_00.jpg",
@@ -674,7 +674,7 @@
       "bundleUrl": "/app-bundles/jones.html.gz",
       "route": "/jones.html",
       "wasmCodeHash": "0x00cdcbfe6f094d77487ec418907918ba069145269780574b531bf2811c3c11e8",
-      "defaultHfsAddr": "0x1c85638e118b37167e9298c2268758e058ddfda0",
+      "defaultHfsAddr": "0x6de8979e0221a55d71272a3479ab192a1e3497ad",
       "assets": [
         {
           "path": "/assets/jones/bandit_sam.jpg",
@@ -757,7 +757,7 @@
       "bundleUrl": "/app-bundles/haltfree-ecosystem.html.gz",
       "route": "/haltfree-ecosystem.html",
       "wasmCodeHash": "0x72fd4e0042e42792037251cdfb96ba931c4009640932487f2d00110b41d51d91",
-      "defaultHfsAddr": "0xd3ffd73c53f139cebb80b6a524be280955b3f4db",
+      "defaultHfsAddr": "0xc142b2cbada70e64296fc4a03d81c7d091d845e1",
       "assets": [
         {
           "path": "/assets/haltfree-ecosystem/arena_0.jpg",
@@ -797,14 +797,14 @@
       "category": 5,
       "version": "2.4.0",
       "execMode": 1,
-      "uiHash": "0xd3fc7c8cd142d92e724a9206fe59a433167649ffd09a5ded3b7e8f5e8ac06518",
+      "uiHash": "0xe9f95e4dd16f2c989f2b881afa42b7081c9a246d7403aa861d8c6d71efa1790c",
       "uncompressedLen": 282358,
       "compressedLen": 64507,
       "chunkCount": 2,
       "bundleUrl": "/app-bundles/lexi-world-cup.html.gz",
       "route": "/lexi-world-cup.html",
       "wasmCodeHash": "0x764e7e8cfbf7021193daf53016499585adcfc20d72693287294c1e2abb50ea01",
-      "defaultHfsAddr": "0x1e67e10f1397e8cafb026cc72f96662e69dcbb27",
+      "defaultHfsAddr": "0x16def07bcfe2d67805cd050ebf4c7147629ed2e5",
       "assets": [],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
@@ -826,7 +826,7 @@
       "bundleUrl": "/app-bundles/hfs-ide.html.gz",
       "route": "/hfs-ide.html",
       "wasmCodeHash": "0xeb4814dda67ae256ea63bf3d7b2154d24352368f8538faa250e7fbc380c2a07a",
-      "defaultHfsAddr": "0x610178da211fef7d417bc0e6fed39f05609ad788",
+      "defaultHfsAddr": "0xd64156efc916f4544ac4bc571f4a2563661619ce",
       "assets": [],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
