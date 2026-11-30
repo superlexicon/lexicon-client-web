@@ -1,5 +1,5 @@
 {
-  "deployedAt": "2026-11-30T10:44:56.875Z",
+  "deployedAt": "2026-11-30T12:07:19.234Z",
   "wsPort": 8545,
   "codeHashes": {
     "battleship": "0x6a5e510168af50485deb952def622bccbd768ad065d3e08e7c5f781aafa0db1d",
@@ -32,7 +32,7 @@
     "haltfree_ecosystem": "0x72fd4e0042e42792037251cdfb96ba931c4009640932487f2d00110b41d51d91",
     "event_oracle": "0x26ba0e487f9de99e4fac87b7ecf37a3decada296e973e14bd8e8ad04057ca453",
     "betting_exchange": "0x6152ae4f67529df38b5884c3699f540b42603540639a3165b4f242c931662442",
-    "lexi_world_cup": "0x7042eb50b7941e9f8af2fcce32244ee8a6e7a262e675bb9c27c40d10a98984bf",
+    "lexi_world_cup": "0x764e7e8cfbf7021193daf53016499585adcfc20d72693287294c1e2abb50ea01",
     "weather_oracle": "0x0ad38094b285a8910c5d9cae87a5130a81e3effc10bbf04051d0dd568edf97a6",
     "weather_insurance": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316",
     "world_cup_pusd_pool": "0x8f7fe95188c1b5ed2e07219086f426ba66d883dc356260c83b071d49becc64fe",
@@ -868,11 +868,11 @@
     "maxMarkets": 65000
   },
   "lexiWorldCup": {
-    "contractAddr": "0x0b27a79cb9c0b38ee06ca3d94daa68e0ed17f953",
+    "contractAddr": "0x1e67e10f1397e8cafb026cc72f96662e69dcbb27",
     "vrfBeacon": "0xc98072285235f4ba4669ea786484cbe1461cf432",
-    "minValidators": 4,
+    "minValidators": 3,
     "lsmWeightsHash": "0x0673a538bf0b8b83c6b08e10134086b2c70d84848c3e6cdf5a2890d31f907312",
-    "label": "Lexi World Cup v2.2 — Sequential Simulation",
+    "label": "Lexi World Cup v2.4 — Sequential Simulation",
     "pusdLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b",
     "pusdSymbol": "PUSD",
     "pusdDecimals": 4,

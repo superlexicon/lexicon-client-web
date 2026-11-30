@@ -2928,20 +2928,17 @@ function wireEvents() {
     const btn = e.currentTarget;
     btn.disabled = true;
     try {
+      showBanner('⏳ Checking / stepping sequential World Cup engine via <code>stepTournamentIfIdle()</code>…');
+      await lwcClient.stepTournamentIfIdle(wallet);
+      state.autoFollowLatest = true;
+      await refreshAll();
       const ms = state.bundle?.match;
-      if (ms && ms.phase !== MATCH_PHASE.FINISHED) {
-        await refreshAll();
-        showBanner(
-          `✅ Sequential Engine Healthy: Match #${ms.matchId} (${ms.phaseLabel}) is actively stepping 1 VRF window/block. Next fixture launches automatically at Full-Time!`,
-          'ok'
-        );
-      } else {
-        showBanner('⏳ Cranking <code>stepTournamentIfIdle()</code> on Subnet 1…');
-        await lwcClient.stepTournamentIfIdle(wallet);
-        state.autoFollowLatest = true;
-        await refreshAll();
-        showBanner('✅ Next sequential World Cup match kicked off on Subnet 1!', 'ok');
-      }
+      showBanner(
+        ms && ms.phase !== MATCH_PHASE.FINISHED
+          ? `✅ Sequential Engine Active: Match #${ms.matchId} (${ms.phaseLabel} • ${ms.clockFormatted}) stepping 1 VRF window/block!`
+          : '✅ Next sequential World Cup match kicked off on Subnet 1!',
+        'ok'
+      );
     } catch (err) {
       showBanner(`❌ Tournament step error: ${escapeHtml(err.message || err)}`, 'err');
     } finally {
