@@ -240,14 +240,14 @@
         <!-- RIGHT COLUMN: Tabbed Live Forecast Telemetry, World Cup Bracket, Event Ticker, XI + Bench, & 48-Squad Explorer -->
         <aside class="lwc-panel lwc-right-col">
           <div class="lwc-tabs-bar lwc-tabs-5">
-            <button type="button" class="lwc-tab active" data-tab="forecast">📊 Forecast</button>
+            <button type="button" class="lwc-tab active" data-tab="forecast">📊 Exchange</button>
             <button type="button" class="lwc-tab" data-tab="cup">🏆 Cup</button>
             <button type="button" class="lwc-tab" data-tab="feed">🎙️ Feed</button>
             <button type="button" class="lwc-tab" data-tab="lineups">👕 XI</button>
             <button type="button" class="lwc-tab" data-tab="squads">🌍 48</button>
           </div>
 
-          <!-- TAB 1: Per-Block Probability Trajectory SVG + PaperUSD (PUSD) Live Forecast Desk -->
+          <!-- TAB 1: Per-Block Probability Trajectory SVG + Peer-to-Peer PaperUSD (PUSD) Event Exchange (Bids & Asks) -->
           <div id="tabPaneForecast" class="lwc-tab-pane">
             <div class="lwc-prob-chart-card">
               <div class="lwc-prob-chart-hdr mono">
@@ -263,37 +263,141 @@
               </div>
             </div>
 
-            <!-- Live PaperUSD (PUSD) Demo AssetLedger Balance, Placement Slip, Active Entries & Telemetry -->
+            <!-- Live Peer-to-Peer PaperUSD (PUSD) Event Exchange (Bids & Asks + Support YES / Counter NO) & 7-Outcome Pool -->
             <div class="lwc-forecast-box" id="inPlayForecastBox">
               <div class="lwc-forecast-card lwc-pusd-desk mono" id="pusdDeskCard">
-                <div id="pusdBalanceHeader"></div>
-                <div id="pusdMarketSelector" class="lwc-pusd-mkt-grid"></div>
-                <div class="lwc-pusd-slip-row">
-                  <div class="lwc-pusd-input-wrap">
-                    <span class="lwc-pusd-prefix">PUSD</span>
-                    <input
-                      type="number"
-                      id="inpPusdAmount"
-                      min="1"
-                      max="50000"
-                      step="25"
-                      value="100"
-                      class="lwc-pusd-input mono"
-                      aria-label="PaperUSD Allocation Amount"
-                    />
-                  </div>
-                  <div class="lwc-pusd-presets">
-                    <button type="button" class="lwc-chip-btn mono" data-pusd-preset="25">25</button>
-                    <button type="button" class="lwc-chip-btn mono" data-pusd-preset="100">100</button>
-                    <button type="button" class="lwc-chip-btn mono" data-pusd-preset="250">250</button>
-                    <button type="button" class="lwc-chip-btn mono" data-pusd-preset="500">500</button>
-                  </div>
+                <div class="lwc-desk-mode-bar">
+                  <button type="button" id="btnDeskModeExchange" class="lwc-desk-mode-btn active">
+                    🔄 P2P Event Exchange (Bids &amp; Asks)
+                  </button>
+                  <button type="button" id="btnDeskModePool" class="lwc-desk-mode-btn">
+                    ⚡ 7-Outcome Pool
+                  </button>
                 </div>
-                <div id="pusdReturnPreview" class="lwc-pusd-preview"></div>
-                <button type="button" id="btnPlacePusdAllocation" class="lwc-btn lwc-btn-emerald lwc-pusd-submit mono">
-                  🎯 Place 100 PUSD Entry
-                </button>
-                <div id="pusdOpenTicketsList" class="lwc-pusd-tickets"></div>
+
+                <!-- MODE A (DEFAULT): Live 2-Sided P2P Event Exchange with Bids & Asks Table + Support YES / Counter NO -->
+                <div id="lwcExchangePane" class="lwc-ex-pane">
+                  <div id="lwcExBalanceHeader"></div>
+                  <div id="lwcExLegSelector" class="lwc-ex-leg-grid"></div>
+
+                  <!-- Live Event Bids & Asks Table -->
+                  <div id="lwcEventBookTable" class="lwc-ex-book">
+                    <div class="lwc-ex-book-hdr">
+                      <span>📊 Live Event Bids &amp; Asks</span>
+                      <span id="lblLwcBookStatus" class="lwc-muted">Click row to prefill</span>
+                    </div>
+                    <div class="lwc-ex-book-cols">
+                      <span>RET / 1 PUSD</span>
+                      <span>PROB</span>
+                      <span>ESCROW/U</span>
+                      <span style="text-align:right;">UNITS</span>
+                    </div>
+                    <div class="lwc-ex-side-tag ask">▲ COUNTER ASKS (NO Side — Max Return Offered)</div>
+                    <div id="lwcExAskRows" class="lwc-ex-book-rows"></div>
+                    <div id="lwcExSpreadBar" class="lwc-ex-spread-bar">
+                      <span>🔮 Fair: —</span>
+                      <span>Spread: —</span>
+                    </div>
+                    <div id="lwcExBidRows" class="lwc-ex-book-rows"></div>
+                    <div class="lwc-ex-side-tag bid">▼ SUPPORT BIDS (YES Side — Min Return Wanted)</div>
+                  </div>
+
+                  <!-- 2-Sided Support YES (Bid) & Counter NO (Ask) Order Ticket -->
+                  <div id="lwcExchangeTicketBox" class="lwc-ex-ticket">
+                    <div class="lwc-ex-side-tabs">
+                      <button type="button" id="btnLwcSideBid" class="lwc-ex-side-btn active-bid">
+                        🟢 Support YES (Bid)
+                      </button>
+                      <button type="button" id="btnLwcSideAsk" class="lwc-ex-side-btn">
+                        🟠 Counter NO (Ask)
+                      </button>
+                    </div>
+
+                    <div class="lwc-ex-inputs-row">
+                      <label class="lwc-ex-inp-box">
+                        <span id="lblLwcExRetCaption">Min Return / 1 PUSD</span>
+                        <div class="lwc-ex-inp-inner">
+                          <span class="lwc-muted">+</span>
+                          <input
+                            type="number"
+                            id="inpLwcExReturn"
+                            step="0.05"
+                            min="0.02"
+                            max="90"
+                            value="1.50"
+                            class="lwc-pusd-input mono"
+                            aria-label="Return per 1 PUSD"
+                          />
+                        </div>
+                      </label>
+                      <label class="lwc-ex-inp-box">
+                        <span>Units (1.00 PUSD)</span>
+                        <div class="lwc-ex-inp-inner">
+                          <input
+                            type="number"
+                            id="inpLwcExUnits"
+                            step="5"
+                            min="1"
+                            max="50000"
+                            value="50"
+                            class="lwc-pusd-input mono"
+                            aria-label="Order Units"
+                          />
+                          <span class="lwc-muted">u</span>
+                        </div>
+                      </label>
+                    </div>
+
+                    <div class="lwc-ex-quick-row">
+                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-act="cross">⚡ Cross Best</button>
+                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-act="fair">🔮 Fair</button>
+                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="25">25u</button>
+                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="50">50u</button>
+                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="100">100u</button>
+                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="250">250u</button>
+                    </div>
+
+                    <div id="lwcExOrderPreview" class="lwc-ex-preview"></div>
+
+                    <button type="button" id="btnSubmitLwcExchangeOrder" class="lwc-btn lwc-btn-emerald lwc-pusd-submit mono">
+                      🔒 Prefund PUSD &amp; Place YES Bid
+                    </button>
+                  </div>
+
+                  <div id="lwcExMyPositions" class="lwc-pusd-tickets"></div>
+                </div>
+
+                <!-- MODE B: Secondary 7-Outcome Instant PUSD Pool (Draws & Totals Included) -->
+                <div id="lwcPoolPane" class="lwc-ex-pane" style="display:none;">
+                  <div id="pusdBalanceHeader"></div>
+                  <div id="pusdMarketSelector" class="lwc-pusd-mkt-grid"></div>
+                  <div class="lwc-pusd-slip-row">
+                    <div class="lwc-pusd-input-wrap">
+                      <span class="lwc-pusd-prefix">PUSD</span>
+                      <input
+                        type="number"
+                        id="inpPusdAmount"
+                        min="1"
+                        max="50000"
+                        step="25"
+                        value="100"
+                        class="lwc-pusd-input mono"
+                        aria-label="PaperUSD Allocation Amount"
+                      />
+                    </div>
+                    <div class="lwc-pusd-presets">
+                      <button type="button" class="lwc-chip-btn mono" data-pusd-preset="25">25</button>
+                      <button type="button" class="lwc-chip-btn mono" data-pusd-preset="100">100</button>
+                      <button type="button" class="lwc-chip-btn mono" data-pusd-preset="250">250</button>
+                      <button type="button" class="lwc-chip-btn mono" data-pusd-preset="500">500</button>
+                    </div>
+                  </div>
+                  <div id="pusdReturnPreview" class="lwc-pusd-preview"></div>
+                  <button type="button" id="btnPlacePusdAllocation" class="lwc-btn lwc-btn-emerald lwc-pusd-submit mono">
+                    🎯 Place 100 PUSD Entry
+                  </button>
+                  <div id="pusdOpenTicketsList" class="lwc-pusd-tickets"></div>
+                </div>
               </div>
               <div id="pusdTelemetrySummaryCard"></div>
             </div>

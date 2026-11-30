@@ -19,6 +19,7 @@ const {
   slxWatchChainApp,
 } = SlxSdkNamespace;
 const _lwcSdk = globalThis.__SLX_BUNDLE_SDK_LEXI_WORLD_CUP__ || SlxSdkNamespace;
+const _bxSdk = globalThis.__SLX_BUNDLE_SDK_BETTING_EXCHANGE__ || SlxSdkNamespace;
 
 const {
   MATCH_PHASE,
@@ -46,17 +47,50 @@ const {
     WON_CLAIMABLE: 6,
     LOST_SETTLEABLE: 7,
   },
+  LWC_MARKET_LEGS = {
+    HOME_WIN_90: 'HOME_WIN_90',
+    AWAY_WIN_90: 'AWAY_WIN_90',
+    OVER_25_90: 'OVER_25_90',
+    HOME_ADVANCE: 'HOME_ADVANCE',
+  },
+  computeWorldCupMarketEventId,
   formatPusdUnits = (u) =>
     `${(Number(u || 0) / 10_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PUSD`,
   LexiWorldCupClient,
   estimateRoleCompatibility,
 } = _lwcSdk;
 
+const {
+  LOT_PAYOUT_UNITS = 10_000,
+  BET_SIDE = { BID: 1, ASK: 2 },
+  BET_ORDER_STATUS = { PENDING: 1, RESTING: 2 },
+  BET_MARKET_STATUS = { ACTIVE: 1, SETTLED: 2 },
+  BETTING_EXCHANGE_TOPICS = {},
+  BettingExchangeAbi,
+  BettingExchangeClient,
+  bidPriceFromMinReturnBps,
+  askPriceFromMaxReturnBps,
+  netReturnBpsFromPrice,
+  formatEventPusdUnits = (u) =>
+    `${(Number(u || 0) / 10_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PUSD`,
+  formatReturnPerPusd = (bps) => {
+    const net = Number(bps || 0) / 10_000;
+    return {
+      netStr: `+${net.toFixed(2)} PUSD`,
+      shortStr: `+${net.toFixed(2)}`,
+      grossMultStr: `${(1 + net).toFixed(2)}x`,
+    };
+  },
+} = _bxSdk;
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let rpcUrl = getDefaultNodeWsUrl();
 const wallet = new SlxWalletManager();
 const lwcClient = new LexiWorldCupClient({ rpcUrlFn: () => rpcUrl });
+const bxClient = BettingExchangeClient
+  ? new BettingExchangeClient({ rpcUrlFn: () => rpcUrl })
+  : null;
 
 const state = {
   busy: false,
@@ -66,7 +100,12 @@ const state = {
   hubModalTab: 'overview', // 'overview' | 'forecast' | 'schedule' | 'champions' | 'pool48'
   lineupSide: 0, // 0 = Home, 1 = Away
   selectedPlayer: { side: 0, slotIdx: 10 }, // Default inspect Home #11 Striker
-  selectedPusdMarket: 1, // Default: Home 90m Win
+  pusdDeskMode: 'exchange', // 'exchange' (P2P Bids & Asks + Support YES / Counter NO) | 'pool' (7-Outcome Pool)
+  selectedExLeg: 'HOME_WIN_90',
+  exSide: 1, // 1 = Support YES (Bid), 2 = Counter NO (Ask)
+  exSlice: null,
+  exSeedKey: '',
+  selectedPusdMarket: 1, // Default: Home 90m Win (Pool mode)
   bundle: null,
   allRosters: [],
   // Role-Mismatch Lab state
@@ -1547,7 +1586,17 @@ function renderForecastTab() {
     `;
   }
 
-  // 2. Render Live PaperUSD (PUSD) Balance, Placement Slip, Active Entries & Dixon-Coles Telemetry
+  // 2. Toggle P2P Event Exchange Mode (Default) vs 7-Outcome Pool Mode
+  document.getElementById('btnDeskModeExchange')?.classList.toggle('active', state.pusdDeskMode === 'exchange');
+  document.getElementById('btnDeskModePool')?.classList.toggle('active', state.pusdDeskMode === 'pool');
+  const exPaneEl = document.getElementById('lwcExchangePane');
+  const poolPaneEl = document.getElementById('lwcPoolPane');
+  if (exPaneEl) exPaneEl.style.display = state.pusdDeskMode === 'exchange' ? 'flex' : 'none';
+  if (poolPaneEl) poolPaneEl.style.display = state.pusdDeskMode === 'pool' ? 'flex' : 'none';
+
+  renderLwcExchangeDesk(b, ms, fc);
+
+  // 3. Render Secondary 7-Outcome Instant PUSD Pool & Dixon-Coles Telemetry
   const balHdrEl = document.getElementById('pusdBalanceHeader');
   const mktGridEl = document.getElementById('pusdMarketSelector');
   const previewEl = document.getElementById('pusdReturnPreview');
@@ -1644,15 +1693,15 @@ function renderForecastTab() {
 
   balHdrEl.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-      <strong>💵 PaperUSD (<code>PUSD</code>) Live Match Desk</strong>
-      <span class="lwc-badge" title="On-chain PaperUSD AssetLedger smart contract for frictionless demo allocations">Demo Paper Ledger</span>
+      <strong>⚡ 7-Outcome Instant PUSD Pool</strong>
+      <span class="lwc-badge" title="On-chain PaperUSD AssetLedger smart contract for instant 7-outcome match allocations">Includes 90m Draw</span>
     </div>
     <div class="lwc-pusd-bal-bar">
       <div>
         <div style="font-size:10px;color:var(--lwc-muted);">
-          ${idRec?.identityAddr ? `Identity <code>${shortAddr(idRec.identityAddr)}</code> Balance` : 'PaperUSD Balance (1-Click Faucet)'}
+          ${idRec?.identityAddr ? `Identity <code>${shortAddr(idRec.identityAddr)}</code> Pool Balance` : 'Pool PUSD Balance (1-Click Faucet)'}
         </div>
-        <div class="lwc-pusd-bal-val" id="lblLivePusdBalance">${escapeHtml(formatPusdUnits(acct.walletBalanceUnits))}</div>
+        <div class="lwc-pusd-bal-val" id="lblPoolPusdBalance">${escapeHtml(formatPusdUnits(acct.walletBalanceUnits))}</div>
         ${
           acct.openTicketCount > 0
             ? `<div style="font-size:10px;color:var(--lwc-muted);">In-Play Mark: <strong>${escapeHtml(formatPusdUnits(acct.liveMarkValueUnits))}</strong> (${acct.openTicketCount} open)</div>`
@@ -1879,6 +1928,486 @@ function renderForecastTab() {
   }
 }
 
+// ─── Peer-to-Peer PaperUSD (PUSD) Event Exchange (Live Bids & Asks + Support YES / Counter NO) ─
+
+function getMatchEventLegs(ms, b, fc) {
+  if (!ms || !lwcClient.contractAddr || typeof computeWorldCupMarketEventId !== 'function') {
+    return { legs: [], selectedLeg: null };
+  }
+  const hName = b?.homeRoster?.name || 'Home';
+  const aName = b?.awayRoster?.name || 'Away';
+  const hCode = b?.homeRoster?.code || 'HOM';
+  const aCode = b?.awayRoster?.code || 'AWY';
+  const clamp = (bps) => Math.max(200, Math.min(9700, Math.round(Number(bps || 3333))));
+
+  const legs = [
+    {
+      leg: LWC_MARKET_LEGS.HOME_WIN_90,
+      eventId: computeWorldCupMarketEventId(lwcClient.contractAddr, ms.matchId, LWC_MARKET_LEGS.HOME_WIN_90),
+      shortTitle: `${hCode} 90m`,
+      fullTitle: `${hName} 90m Win`,
+      fallbackProbBps: clamp(fc?.pHomeWin90Bps),
+      toneClass: 'lwc-cyan',
+    },
+    {
+      leg: LWC_MARKET_LEGS.AWAY_WIN_90,
+      eventId: computeWorldCupMarketEventId(lwcClient.contractAddr, ms.matchId, LWC_MARKET_LEGS.AWAY_WIN_90),
+      shortTitle: `${aCode} 90m`,
+      fullTitle: `${aName} 90m Win`,
+      fallbackProbBps: clamp(fc?.pAwayWin90Bps),
+      toneClass: 'lwc-rose',
+    },
+    {
+      leg: LWC_MARKET_LEGS.OVER_25_90,
+      eventId: computeWorldCupMarketEventId(lwcClient.contractAddr, ms.matchId, LWC_MARKET_LEGS.OVER_25_90),
+      shortTitle: '3+ Goals',
+      fullTitle: '3+ Total Goals (90m)',
+      fallbackProbBps: clamp(fc?.pOver25Bps),
+      toneClass: 'lwc-emerald',
+    },
+  ];
+  if (ms.isKnockout) {
+    legs.push({
+      leg: LWC_MARKET_LEGS.HOME_ADVANCE,
+      eventId: computeWorldCupMarketEventId(lwcClient.contractAddr, ms.matchId, LWC_MARKET_LEGS.HOME_ADVANCE),
+      shortTitle: `🏆 ${hCode} Adv`,
+      fullTitle: `${hName} To Advance`,
+      fallbackProbBps: clamp(fc?.pHomeAdvanceBps),
+      toneClass: 'lwc-cyan',
+    });
+  } else if (state.selectedExLeg === LWC_MARKET_LEGS.HOME_ADVANCE) {
+    state.selectedExLeg = LWC_MARKET_LEGS.HOME_WIN_90;
+  }
+
+  const selectedLeg = legs.find((x) => x.leg === state.selectedExLeg) || legs[0] || null;
+  return { legs, selectedLeg };
+}
+
+function getLwcTicketPriceBps() {
+  const retPusd = Math.max(0.02, Number(document.getElementById('inpLwcExReturn')?.value || 1.5));
+  const retBps = Math.round(retPusd * 10_000);
+  if (state.exSide === BET_SIDE.BID) {
+    return typeof bidPriceFromMinReturnBps === 'function'
+      ? bidPriceFromMinReturnBps(retBps)
+      : Math.max(100, Math.min(9900, Math.floor(100_000_000 / (10_000 + retBps))));
+  }
+  return typeof askPriceFromMaxReturnBps === 'function'
+    ? askPriceFromMaxReturnBps(retBps)
+    : Math.max(100, Math.min(9900, Math.ceil(100_000_000 / (10_000 + retBps))));
+}
+
+function renderLwcExchangeOrderPreview() {
+  const b = state.bundle;
+  const ms = b?.match;
+  const fc = b?.liveForecast;
+  const prevEl = document.getElementById('lwcExOrderPreview');
+  const submitEl = document.getElementById('btnSubmitLwcExchangeOrder');
+  if (!prevEl || !submitEl || !ms) return;
+
+  const { selectedLeg } = getMatchEventLegs(ms, b, fc);
+  const listedMkt = selectedLeg
+    ? state.exSlice?.marketsByEventId?.get(selectedLeg.eventId) || null
+    : null;
+  const priceBps = getLwcTicketPriceBps();
+  const units = Math.max(1, Math.min(50000, Math.floor(Number(document.getElementById('inpLwcExUnits')?.value || 50))));
+
+  if (!priceBps) {
+    prevEl.innerHTML = `<span class="lwc-rose">Enter Return / 1 PUSD between +0.02 and +90.00</span>`;
+    submitEl.disabled = true;
+    return;
+  }
+
+  const pos = (state.exSlice?.portfolio?.positions || []).find(
+    (p) => p.eventId === selectedLeg?.eventId
+  );
+  const availClose = state.exSide === BET_SIDE.BID ? pos?.shortLots || 0 : pos?.longLots || 0;
+  const closeUnits = Math.min(units, availClose);
+  const openUnits = units - closeUnits;
+
+  const isBid = state.exSide === BET_SIDE.BID;
+  const retFmt = formatReturnPerPusd(
+    typeof netReturnBpsFromPrice === 'function'
+      ? netReturnBpsFromPrice(priceBps)
+      : Math.floor(((10_000 - priceBps) * 10_000) / priceBps)
+  );
+
+  const marketOpen =
+    listedMkt &&
+    listedMkt.status === BET_MARKET_STATUS.ACTIVE &&
+    ms.phase !== MATCH_PHASE.FINISHED;
+
+  if (isBid) {
+    const escrowNow = openUnits * priceBps;
+    const yesPayout = openUnits * LOT_PAYOUT_UNITS;
+    prevEl.innerHTML = `
+      <div class="lwc-ex-prev-row">
+        <span>Event (YES): <strong class="lwc-cyan">${escapeHtml(selectedLeg?.fullTitle || '—')}</strong></span>
+        <strong class="lwc-emerald">${retFmt.shortStr}/1 PUSD (${(priceBps / 100).toFixed(1)}%)</strong>
+      </div>
+      <div class="lwc-ex-prev-row">
+        <span>Escrowed Now: <strong>${escapeHtml(formatEventPusdUnits(escrowNow))}</strong></span>
+        <span>If YES: <strong class="lwc-emerald">${escapeHtml(formatEventPusdUnits(yesPayout))}</strong></span>
+      </div>
+      ${
+        closeUnits > 0
+          ? `<div class="lwc-ex-prev-row lwc-cyan"><span>⚡ Auto-closes ${closeUnits} Counter NO units (0 extra PUSD)</span></div>`
+          : ''
+      }
+    `;
+    submitEl.className = 'lwc-btn lwc-btn-emerald lwc-pusd-submit mono';
+    if (state.busy) {
+      submitEl.disabled = true;
+      submitEl.textContent = '⏳ Confirming P2P Order on Subnet 1…';
+    } else if (!listedMkt) {
+      submitEl.disabled = true;
+      submitEl.textContent = '⏳ BFT Reporters Listing Match Event (~1–2 Blks)…';
+    } else if (!marketOpen) {
+      submitEl.disabled = true;
+      submitEl.textContent = '🏁 Event Resolved — Next Sequential Match Soon';
+    } else {
+      submitEl.disabled = false;
+      submitEl.textContent =
+        closeUnits === units
+          ? `🛡️ Close ${closeUnits} NO Units Early (0 Extra PUSD)`
+          : `🟢 Support YES • Prefund ${formatEventPusdUnits(escrowNow)}`;
+    }
+  } else {
+    const noPerUnit = LOT_PAYOUT_UNITS - priceBps;
+    const escrowNow = openUnits * noPerUnit;
+    const noPayout = openUnits * LOT_PAYOUT_UNITS;
+    prevEl.innerHTML = `
+      <div class="lwc-ex-prev-row">
+        <span>Counter NO: <strong class="lwc-amber">NOT ${escapeHtml(selectedLeg?.shortTitle || '—')}</strong></span>
+        <strong class="lwc-amber">Max ${retFmt.shortStr}/1 PUSD (${(priceBps / 100).toFixed(1)}%)</strong>
+      </div>
+      <div class="lwc-ex-prev-row">
+        <span>NO Escrow Now: <strong>${escapeHtml(formatEventPusdUnits(escrowNow))}</strong></span>
+        <span>If NO: <strong class="lwc-emerald">${escapeHtml(formatEventPusdUnits(noPayout))}</strong></span>
+      </div>
+      ${
+        closeUnits > 0
+          ? `<div class="lwc-ex-prev-row lwc-cyan"><span>⚡ Auto-closes ${closeUnits} Support YES units (0 extra PUSD)</span></div>`
+          : ''
+      }
+    `;
+    submitEl.className = 'lwc-btn lwc-btn-amber lwc-pusd-submit mono';
+    if (state.busy) {
+      submitEl.disabled = true;
+      submitEl.textContent = '⏳ Confirming P2P Order on Subnet 1…';
+    } else if (!listedMkt) {
+      submitEl.disabled = true;
+      submitEl.textContent = '⏳ BFT Reporters Listing Match Event (~1–2 Blks)…';
+    } else if (!marketOpen) {
+      submitEl.disabled = true;
+      submitEl.textContent = '🏁 Event Resolved — Next Sequential Match Soon';
+    } else {
+      submitEl.disabled = false;
+      submitEl.textContent =
+        closeUnits === units
+          ? `⚡ Close ${closeUnits} YES Units Early (0 Extra PUSD)`
+          : `🟠 Counter NO • Prefund ${formatEventPusdUnits(escrowNow)}`;
+    }
+  }
+}
+
+function renderLwcExchangeDesk(b, ms, fc) {
+  const hdrEl = document.getElementById('lwcExBalanceHeader');
+  const legGridEl = document.getElementById('lwcExLegSelector');
+  const askRowsEl = document.getElementById('lwcExAskRows');
+  const bidRowsEl = document.getElementById('lwcExBidRows');
+  const spreadEl = document.getElementById('lwcExSpreadBar');
+  const bookStatusEl = document.getElementById('lblLwcBookStatus');
+  const myPosEl = document.getElementById('lwcExMyPositions');
+  if (!hdrEl || !legGridEl || !askRowsEl || !bidRowsEl || !spreadEl) return;
+
+  const { legs, selectedLeg } = getMatchEventLegs(ms, b, fc);
+  const exBalUnits = state.exSlice?.portfolio?.walletBalanceUnits || 0;
+  const idRec = wallet.getIdentityRecord();
+  const fullExHref = selectedLeg
+    ? `/betting.html?event=${encodeURIComponent(selectedLeg.eventId)}`
+    : '/betting.html';
+
+  hdrEl.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:5px;">
+      <strong>🎯 P2P PaperUSD (<code>PUSD</code>) Event Exchange</strong>
+      <a href="${fullExHref}" class="lwc-ext-link mono" id="lnkOpenFullEventExchange">Full Exchange ↗</a>
+    </div>
+    <div class="lwc-pusd-bal-bar">
+      <div>
+        <div style="font-size:9.8px;color:var(--lwc-muted);">
+          ${idRec?.identityAddr ? `Identity <code>${shortAddr(idRec.identityAddr)}</code> PUSD` : 'Exchange PUSD Balance (Auto-Faucet)'}
+        </div>
+        <div class="lwc-pusd-bal-val" id="lblLivePusdBalance">${escapeHtml(formatEventPusdUnits(exBalUnits))}</div>
+      </div>
+      <div style="display:flex;gap:5px;align-items:center;">
+        <button type="button" id="btnLwcExFaucet" class="lwc-pusd-faucet-btn mono" ${state.busy ? 'disabled' : ''}>
+          💧 +500 PUSD
+        </button>
+      </div>
+    </div>
+  `;
+
+  hdrEl.querySelector('#btnLwcExFaucet')?.addEventListener('click', async () => {
+    if (state.busy || !bxClient) return;
+    state.busy = true;
+    renderForecastTab();
+    try {
+      showBanner('⏳ Claiming <strong>+500.00 PUSD</strong> on Peer-to-Peer Event Exchange into your Identity HFS…');
+      await bxClient.ensureStaticConfig();
+      await bxClient.executeViaIdentity(
+        wallet,
+        bxClient.exchangeAddr,
+        BettingExchangeAbi.claimDemoBankroll()
+      );
+      window.dispatchEvent(new CustomEvent('slx:pusd-updated', { detail: { source: 'lwc-exchange-faucet' } }));
+      await refreshAll();
+      showBanner('✅ Credited <strong>+500.00 PUSD</strong> to your Identity Event Exchange balance!', 'ok');
+    } catch (err) {
+      showBanner(`❌ PUSD faucet error: ${escapeHtml(err.message || err)}`, 'err');
+    } finally {
+      state.busy = false;
+      renderForecastTab();
+    }
+  });
+
+  // Render Event Leg Selector
+  const colsStyle = legs.length === 4 ? 'grid-template-columns:repeat(2,1fr);' : 'grid-template-columns:repeat(3,1fr);';
+  legGridEl.setAttribute('style', colsStyle);
+  legGridEl.innerHTML = legs
+    .map((opt) => {
+      const m = state.exSlice?.marketsByEventId?.get(opt.eventId);
+      const probBps = m?.oracleProbBps || opt.fallbackProbBps;
+      const hasDepth = m && ((m.bestBidBps || 0) > 0 || (m.bestAskBps || 0) > 0);
+      const subTxt = hasDepth
+        ? `${(m.bestBidBps / 100).toFixed(0)}%/${(m.bestAskBps / 100).toFixed(0)}%`
+        : `${(probBps / 100).toFixed(1)}%`;
+      return `
+        <button
+          type="button"
+          class="lwc-ex-leg-btn mono ${opt.leg === selectedLeg?.leg ? 'selected' : ''}"
+          data-lwc-ex-leg="${opt.leg}"
+        >
+          <span class="${opt.toneClass}">${escapeHtml(opt.shortTitle)}</span>
+          <span>${hasDepth ? '🟢 ' : ''}${escapeHtml(subTxt)}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  legGridEl.querySelectorAll('[data-lwc-ex-leg]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.selectedExLeg = btn.getAttribute('data-lwc-ex-leg') || LWC_MARKET_LEGS.HOME_WIN_90;
+      refreshExchangeSliceOnly();
+    });
+  });
+
+  // Render Live Event Bids & Asks Table
+  const listedMkt = selectedLeg
+    ? state.exSlice?.marketsByEventId?.get(selectedLeg.eventId) || null
+    : null;
+  const snap =
+    state.exSlice?.selectedMarket?.eventId === selectedLeg?.eventId ? state.exSlice?.snapshot : null;
+  const asks = snap?.asks || [];
+  const bids = snap?.bids || [];
+  const maxUnits = Math.max(
+    1,
+    ...asks.map((a) => a.totalLots),
+    ...bids.map((x) => x.totalLots)
+  );
+
+  if (bookStatusEl) {
+    bookStatusEl.textContent = listedMkt
+      ? `${listedMkt.openPairs || 0} pairs • ${asks.length}A/${bids.length}B`
+      : 'Listing…';
+  }
+
+  if (!listedMkt) {
+    askRowsEl.innerHTML = `<div class="lwc-sub" style="text-align:center;padding:6px;">⏳ BFT Reporters listing Match #${ms.matchId} Asks (~1–2 blks)…</div>`;
+    bidRowsEl.innerHTML = `<div class="lwc-sub" style="text-align:center;padding:6px;">⏳ BFT Reporters listing Match #${ms.matchId} Bids (~1–2 blks)…</div>`;
+    const fairPx = selectedLeg?.fallbackProbBps || 5000;
+    const fairRet = formatReturnPerPusd(netReturnBpsFromPrice(fairPx));
+    spreadEl.innerHTML = `<span>🔮 Model Fair: ${(fairPx / 100).toFixed(1)}% (${fairRet.shortStr})</span><span>Syncing…</span>`;
+  } else {
+    const asksDisplay = [...asks].slice(0, 4).reverse();
+    if (!asksDisplay.length) {
+      askRowsEl.innerHTML = `<div class="lwc-sub" style="text-align:center;padding:6px;">No Counter NO Asks yet — post one below</div>`;
+    } else {
+      askRowsEl.innerHTML = asksDisplay
+        .map((a) => {
+          const ret = formatReturnPerPusd(a.netReturnBps);
+          const noUnit = (LOT_PAYOUT_UNITS - a.priceBps) / 10_000;
+          const pctW = Math.min(100, Math.round((a.totalLots / maxUnits) * 100));
+          return `
+            <div class="lwc-ex-lvl-row ask" data-lwc-book-px="${a.priceBps}" data-lwc-book-side="ask" title="Click to Support YES across this Counter NO Ask">
+              <div class="lwc-ex-lvl-bar" style="width:${pctW}%;"></div>
+              <span class="lwc-amber"><strong>${ret.shortStr}</strong> <small>(${ret.grossMultStr})</small></span>
+              <span>${(a.priceBps / 100).toFixed(1)}%</span>
+              <span class="lwc-muted">${noUnit.toFixed(2)} NO</span>
+              <span style="text-align:right;font-weight:700;">${a.totalLots}</span>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    const summary = snap?.summary || listedMkt;
+    const oraRet = formatReturnPerPusd(
+      summary.oracleNetReturnBps || netReturnBpsFromPrice(summary.oracleProbBps || 5000)
+    );
+    const spreadTxt =
+      summary.bestBidBps > 0 && summary.bestAskBps > 0
+        ? `Spread ${((summary.bestAskBps - summary.bestBidBps) / 100).toFixed(1)}%`
+        : 'Open Spread';
+    spreadEl.innerHTML = `
+      <span>🔮 Fair ${(summary.oracleProbBps / 100).toFixed(1)}% (${oraRet.shortStr}/1 PUSD)</span>
+      <span>${spreadTxt}</span>
+    `;
+
+    const bidsDisplay = bids.slice(0, 4);
+    if (!bidsDisplay.length) {
+      bidRowsEl.innerHTML = `<div class="lwc-sub" style="text-align:center;padding:6px;">No Support YES Bids yet — post one below</div>`;
+    } else {
+      bidRowsEl.innerHTML = bidsDisplay
+        .map((row) => {
+          const ret = formatReturnPerPusd(row.netReturnBps);
+          const yesUnit = row.priceBps / 10_000;
+          const pctW = Math.min(100, Math.round((row.totalLots / maxUnits) * 100));
+          return `
+            <div class="lwc-ex-lvl-row bid" data-lwc-book-px="${row.priceBps}" data-lwc-book-side="bid" title="Click to Counter NO across this Support YES Bid">
+              <div class="lwc-ex-lvl-bar" style="width:${pctW}%;"></div>
+              <span class="lwc-emerald"><strong>${ret.shortStr}</strong> <small>(${ret.grossMultStr})</small></span>
+              <span>${(row.priceBps / 100).toFixed(1)}%</span>
+              <span class="lwc-muted">${yesUnit.toFixed(2)} YES</span>
+              <span style="text-align:right;font-weight:700;">${row.totalLots}</span>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  // Sync Side Tabs & Seed Default Return on Leg/Match/Side Switch
+  document.getElementById('btnLwcSideBid')?.classList.toggle('active-bid', state.exSide === BET_SIDE.BID);
+  document.getElementById('btnLwcSideAsk')?.classList.toggle('active-ask', state.exSide === BET_SIDE.ASK);
+  const retCapEl = document.getElementById('lblLwcExRetCaption');
+  if (retCapEl) {
+    retCapEl.textContent =
+      state.exSide === BET_SIDE.BID ? 'Min Return / 1 PUSD (YES)' : 'Max Return / 1 PUSD (NO)';
+  }
+
+  const nextSeedKey = `${ms.matchId}:${selectedLeg?.leg || ''}:${state.exSide}:${listedMkt ? 1 : 0}`;
+  const retInp = document.getElementById('inpLwcExReturn');
+  if (retInp && state.exSeedKey !== nextSeedKey && document.activeElement !== retInp) {
+    state.exSeedKey = nextSeedKey;
+    const summary = snap?.summary || listedMkt;
+    const refPx =
+      state.exSide === BET_SIDE.BID
+        ? summary?.bestAskBps || summary?.oracleProbBps || selectedLeg?.fallbackProbBps || 4000
+        : summary?.bestBidBps || summary?.oracleProbBps || selectedLeg?.fallbackProbBps || 4000;
+    const clampedPx = Math.max(150, Math.min(9800, refPx));
+    retInp.value = ((LOT_PAYOUT_UNITS - clampedPx) / clampedPx).toFixed(2);
+  }
+
+  renderLwcExchangeOrderPreview();
+
+  // Render My Open YES / NO Positions & Resting Orders
+  if (myPosEl) {
+    const legByEv = new Map(legs.map((l) => [l.eventId, l]));
+    const allPos = (state.exSlice?.portfolio?.positions || []).filter(
+      (p) => p.longLots + p.reservedLongLots + p.shortLots + p.reservedShortLots > 0
+    );
+    const openOrders = state.exSlice?.portfolio?.openOrders || [];
+
+    if (!allPos.length && !openOrders.length) {
+      myPosEl.innerHTML = `
+        <div class="lwc-sub" style="padding-top:3px;border-top:1px dashed var(--lwc-border);">
+          No open YES/NO positions yet — select <strong>Support YES (Bid)</strong> or <strong>Counter NO (Ask)</strong> above!
+        </div>
+      `;
+    } else {
+      const itemsHtml = [];
+      for (const p of allPos.slice(0, 6)) {
+        const legInfo = legByEv.get(p.eventId);
+        const lbl = legInfo ? legInfo.shortTitle : `Event ${p.eventId.slice(0, 8)}…`;
+        if (p.longLots > 0 || p.reservedLongLots > 0) {
+          itemsHtml.push(`
+            <div class="lwc-pusd-ticket-row">
+              <div>
+                <strong class="lwc-emerald">YES • ${escapeHtml(lbl)}</strong>
+                <div class="lwc-sub">${p.longLots}u free${p.reservedLongLots ? ` (+${p.reservedLongLots}u ask)` : ''} • ${escapeHtml(formatEventPusdUnits(p.longCostUnits))}</div>
+              </div>
+              <div>
+                ${
+                  p.marketStatus === BET_MARKET_STATUS.ACTIVE && p.longLots > 0
+                    ? `<button type="button" class="lwc-chip-btn mono" data-lwc-exit-yes="${p.eventId}" data-lwc-exit-units="${p.longLots}" ${state.busy ? 'disabled' : ''}>⚡ Close YES</button>`
+                    : `<span class="lwc-muted">Resting</span>`
+                }
+              </div>
+            </div>
+          `);
+        }
+        if (p.shortLots > 0 || p.reservedShortLots > 0) {
+          itemsHtml.push(`
+            <div class="lwc-pusd-ticket-row">
+              <div>
+                <strong class="lwc-amber">NO • ${escapeHtml(lbl)}</strong>
+                <div class="lwc-sub">${p.shortLots}u free${p.reservedShortLots ? ` (+${p.reservedShortLots}u bid)` : ''} • ${escapeHtml(formatEventPusdUnits(p.shortLiabUnits))}</div>
+              </div>
+              <div>
+                ${
+                  p.marketStatus === BET_MARKET_STATUS.ACTIVE && p.shortLots > 0
+                    ? `<button type="button" class="lwc-chip-btn mono" data-lwc-exit-no="${p.eventId}" data-lwc-exit-units="${p.shortLots}" ${state.busy ? 'disabled' : ''}>🛡️ Close NO</button>`
+                    : `<span class="lwc-muted">Resting</span>`
+                }
+              </div>
+            </div>
+          `);
+        }
+      }
+      for (const o of openOrders.slice(0, 6)) {
+        const legInfo = legByEv.get(o.eventId);
+        const lbl = legInfo ? legInfo.shortTitle : `Ev ${o.eventId.slice(0, 6)}…`;
+        const ret = formatReturnPerPusd(netReturnBpsFromPrice(o.priceBps));
+        itemsHtml.push(`
+          <div class="lwc-pusd-ticket-row">
+            <div>
+              <strong class="${o.side === BET_SIDE.BID ? 'lwc-emerald' : 'lwc-amber'}">#${o.orderId} ${o.side === BET_SIDE.BID ? 'YES BID' : 'NO ASK'} • ${escapeHtml(lbl)}</strong>
+              <div class="lwc-sub">${o.remLots}u @ ${ret.shortStr}/1 PUSD (${o.status === BET_ORDER_STATUS.PENDING ? 'Pending' : 'Resting'})</div>
+            </div>
+            <div>
+              <button type="button" class="lwc-chip-btn mono" data-lwc-cancel-order="${o.orderId}" ${state.busy ? 'disabled' : ''}>✕ Cancel</button>
+            </div>
+          </div>
+        `);
+      }
+      myPosEl.innerHTML = itemsHtml.join('');
+    }
+  }
+}
+
+async function refreshExchangeSliceOnly() {
+  if (!bxClient || !state.bundle?.match || !lwcClient.contractAddr) return;
+  try {
+    const myIdAddr = wallet.getIdentityRecord()?.identityAddr || '';
+    const { legs, selectedLeg } = getMatchEventLegs(
+      state.bundle.match,
+      state.bundle,
+      state.bundle.liveForecast
+    );
+    if (!legs.length) return;
+    state.exSlice = await bxClient.fetchMatchExchangeSlice({
+      eventIds: legs.map((l) => l.eventId),
+      selectedEventId: selectedLeg?.eventId || legs[0].eventId,
+      myIdentityAddr: myIdAddr,
+    });
+    if (state.rightTab === 'forecast') {
+      renderForecastTab();
+    }
+  } catch (err) {
+    console.warn('[LexiWorldCup] exchange slice warning:', err);
+  }
+}
+
 // ─── Refresh & Event Wiring ──────────────────────────────────────────────────
 
 async function refreshAll() {
@@ -1891,6 +2420,22 @@ async function refreshAll() {
     state.bundle = bundle;
     if (state.autoFollowLatest && bundle.latestMatchId > 0) {
       state.selectedMatchId = bundle.latestMatchId;
+    }
+    if (bxClient && bundle.match && lwcClient.contractAddr) {
+      const { legs, selectedLeg } = getMatchEventLegs(
+        bundle.match,
+        bundle,
+        bundle.liveForecast
+      );
+      if (legs.length) {
+        state.exSlice = await bxClient
+          .fetchMatchExchangeSlice({
+            eventIds: legs.map((l) => l.eventId),
+            selectedEventId: selectedLeg?.eventId || legs[0].eventId,
+            myIdentityAddr: myIdAddr,
+          })
+          .catch(() => state.exSlice);
+      }
     }
     renderTournamentRibbon();
     renderScorebug();
@@ -2093,7 +2638,236 @@ function wireEvents() {
     }
   });
 
-  // PaperUSD (PUSD) slip input, quick-pick presets & placement button
+  // v2.4 Peer-to-Peer Event Exchange (Bids & Asks + Support YES / Counter NO) Controls
+  document.getElementById('btnDeskModeExchange')?.addEventListener('click', () => {
+    state.pusdDeskMode = 'exchange';
+    renderForecastTab();
+  });
+  document.getElementById('btnDeskModePool')?.addEventListener('click', () => {
+    state.pusdDeskMode = 'pool';
+    renderForecastTab();
+  });
+
+  document.getElementById('btnLwcSideBid')?.addEventListener('click', () => {
+    state.exSide = BET_SIDE.BID;
+    renderForecastTab();
+  });
+  document.getElementById('btnLwcSideAsk')?.addEventListener('click', () => {
+    state.exSide = BET_SIDE.ASK;
+    renderForecastTab();
+  });
+
+  document.getElementById('inpLwcExReturn')?.addEventListener('input', () => {
+    renderLwcExchangeOrderPreview();
+  });
+  document.getElementById('inpLwcExUnits')?.addEventListener('input', () => {
+    renderLwcExchangeOrderPreview();
+  });
+
+  document.querySelectorAll('[data-lwc-ex-units]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const inp = document.getElementById('inpLwcExUnits');
+      if (inp) {
+        inp.value = String(btn.getAttribute('data-lwc-ex-units') || '50');
+        renderLwcExchangeOrderPreview();
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-lwc-ex-act]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const act = btn.getAttribute('data-lwc-ex-act');
+      const b = state.bundle;
+      const { selectedLeg } = getMatchEventLegs(b?.match, b, b?.liveForecast);
+      const listedMkt = selectedLeg
+        ? state.exSlice?.marketsByEventId?.get(selectedLeg.eventId)
+        : null;
+      const summary = state.exSlice?.snapshot?.summary || listedMkt;
+      let targetPx = summary?.oracleProbBps || selectedLeg?.fallbackProbBps || 4000;
+      if (act === 'cross' && summary) {
+        targetPx =
+          state.exSide === BET_SIDE.BID
+            ? summary.bestAskBps || targetPx
+            : summary.bestBidBps || targetPx;
+      }
+      const clampedPx = Math.max(150, Math.min(9800, targetPx));
+      const retInp = document.getElementById('inpLwcExReturn');
+      if (retInp) {
+        retInp.value = ((LOT_PAYOUT_UNITS - clampedPx) / clampedPx).toFixed(2);
+        renderLwcExchangeOrderPreview();
+      }
+    });
+  });
+
+  document.getElementById('btnSubmitLwcExchangeOrder')?.addEventListener('click', async () => {
+    if (state.busy || !bxClient || !state.bundle?.match) return;
+    const b = state.bundle;
+    const { selectedLeg } = getMatchEventLegs(b.match, b, b.liveForecast);
+    const listedMkt = selectedLeg
+      ? state.exSlice?.marketsByEventId?.get(selectedLeg.eventId)
+      : null;
+    if (!listedMkt) return;
+
+    const priceBps = getLwcTicketPriceBps();
+    const units = Math.max(
+      1,
+      Math.min(50000, Math.floor(Number(document.getElementById('inpLwcExUnits')?.value || 50)))
+    );
+    const retBps = Math.round(
+      Math.max(0.02, Number(document.getElementById('inpLwcExReturn')?.value || 1.5)) * 10_000
+    );
+    if (!priceBps) return;
+
+    state.busy = true;
+    renderForecastTab();
+    clearBanner();
+    try {
+      await bxClient.ensureStaticConfig();
+      const pos = (state.exSlice?.portfolio?.positions || []).find(
+        (p) => p.eventId === listedMkt.eventId
+      );
+      const availClose = state.exSide === BET_SIDE.BID ? pos?.shortLots || 0 : pos?.longLots || 0;
+      const openUnits = Math.max(0, units - Math.min(units, availClose));
+      const neededUnits =
+        openUnits * (state.exSide === BET_SIDE.BID ? priceBps : LOT_PAYOUT_UNITS - priceBps);
+      const curBal = state.exSlice?.portfolio?.walletBalanceUnits || 0;
+
+      if (neededUnits > curBal && neededUnits <= 5_000_000) {
+        showBanner('⏳ Auto-claiming <strong>+500.00 PUSD</strong> on Event Exchange before escrowing order…');
+        await bxClient.executeViaIdentity(
+          wallet,
+          bxClient.exchangeAddr,
+          BettingExchangeAbi.claimDemoBankroll()
+        );
+      }
+
+      const innerHex =
+        state.exSide === BET_SIDE.BID
+          ? BettingExchangeAbi.placeBidByReturn(listedMkt.eventId, retBps, units)
+          : BettingExchangeAbi.placeAskByReturn(listedMkt.eventId, retBps, units);
+
+      showBanner(
+        `⏳ Prefunding PUSD &amp; submitting <strong>${
+          state.exSide === BET_SIDE.BID ? 'Support YES (Bid)' : 'Counter NO (Ask)'
+        }</strong> (${units}u) on ${escapeHtml(selectedLeg.fullTitle)}…`
+      );
+      await bxClient.executeViaIdentity(wallet, bxClient.exchangeAddr, innerHex, {
+        extraTargets: [listedMkt.oracleAddr],
+      });
+      window.dispatchEvent(new CustomEvent('slx:pusd-updated', { detail: { source: 'lwc-exchange-order' } }));
+      await refreshAll();
+      const rFmt = formatReturnPerPusd(netReturnBpsFromPrice(priceBps));
+      showBanner(
+        `✅ Placed <strong>${
+          state.exSide === BET_SIDE.BID ? 'Support YES (Bid)' : 'Counter NO (Ask)'
+        }</strong> (${units}u @ ${rFmt.shortStr}/1 PUSD) on <strong>${escapeHtml(selectedLeg.fullTitle)}</strong>!`,
+        'ok'
+      );
+    } catch (err) {
+      showBanner(`❌ Event Exchange order error: ${escapeHtml(err.message || err)}`, 'err');
+    } finally {
+      state.busy = false;
+      renderForecastTab();
+    }
+  });
+
+  // Delegated clicks inside `#lwcExchangePane` (Book rows, Early YES/NO close, Cancel order)
+  document.getElementById('lwcExchangePane')?.addEventListener('click', async (ev) => {
+    const bookRow = ev.target.closest('[data-lwc-book-px]');
+    if (bookRow) {
+      const px = Math.max(150, Math.min(9800, Number(bookRow.getAttribute('data-lwc-book-px') || 5000)));
+      const side = bookRow.getAttribute('data-lwc-book-side');
+      state.exSide = side === 'ask' ? BET_SIDE.BID : BET_SIDE.ASK;
+      const retInp = document.getElementById('inpLwcExReturn');
+      if (retInp) {
+        retInp.value = ((LOT_PAYOUT_UNITS - px) / px).toFixed(2);
+      }
+      renderForecastTab();
+      return;
+    }
+
+    const exitYesBtn = ev.target.closest('[data-lwc-exit-yes]');
+    if (exitYesBtn && !state.busy && bxClient) {
+      const eid = exitYesBtn.getAttribute('data-lwc-exit-yes');
+      const units = Number(exitYesBtn.getAttribute('data-lwc-exit-units') || 1);
+      const mkt = state.exSlice?.marketsByEventId?.get(eid);
+      const targetPx = Math.max(100, mkt?.bestBidBps || mkt?.oracleProbBps || 5000);
+      state.busy = true;
+      renderForecastTab();
+      try {
+        await bxClient.ensureStaticConfig();
+        showBanner(`⏳ Closing ${units} YES (Support) units early (0.00 PUSD extra cash)…`);
+        await bxClient.executeViaIdentity(
+          wallet,
+          bxClient.exchangeAddr,
+          BettingExchangeAbi.sellBoughtWager(eid, targetPx, units),
+          { extraTargets: mkt?.oracleAddr ? [mkt.oracleAddr] : [] }
+        );
+        await refreshAll();
+        showBanner(`✅ Listed ${units} YES units for early closeout!`, 'ok');
+      } catch (err) {
+        showBanner(`❌ Early YES close error: ${escapeHtml(err.message || err)}`, 'err');
+      } finally {
+        state.busy = false;
+        renderForecastTab();
+      }
+      return;
+    }
+
+    const exitNoBtn = ev.target.closest('[data-lwc-exit-no]');
+    if (exitNoBtn && !state.busy && bxClient) {
+      const eid = exitNoBtn.getAttribute('data-lwc-exit-no');
+      const units = Number(exitNoBtn.getAttribute('data-lwc-exit-units') || 1);
+      const mkt = state.exSlice?.marketsByEventId?.get(eid);
+      const targetPx = Math.min(9900, mkt?.bestAskBps || mkt?.oracleProbBps || 5000);
+      state.busy = true;
+      renderForecastTab();
+      try {
+        await bxClient.ensureStaticConfig();
+        showBanner(`⏳ Closing ${units} NO (Counter) units early (0.00 PUSD extra cash)…`);
+        await bxClient.executeViaIdentity(
+          wallet,
+          bxClient.exchangeAddr,
+          BettingExchangeAbi.closeShortLiability(eid, targetPx, units),
+          { extraTargets: mkt?.oracleAddr ? [mkt.oracleAddr] : [] }
+        );
+        await refreshAll();
+        showBanner(`✅ Listed ${units} NO units for early closeout!`, 'ok');
+      } catch (err) {
+        showBanner(`❌ Early NO close error: ${escapeHtml(err.message || err)}`, 'err');
+      } finally {
+        state.busy = false;
+        renderForecastTab();
+      }
+      return;
+    }
+
+    const cancelBtn = ev.target.closest('[data-lwc-cancel-order]');
+    if (cancelBtn && !state.busy && bxClient) {
+      const oid = Number(cancelBtn.getAttribute('data-lwc-cancel-order') || 0);
+      if (!oid) return;
+      state.busy = true;
+      renderForecastTab();
+      try {
+        await bxClient.ensureStaticConfig();
+        showBanner(`⏳ Cancelling Order #${oid} &amp; returning escrowed PUSD…`);
+        await bxClient.executeViaIdentity(
+          wallet,
+          bxClient.exchangeAddr,
+          BettingExchangeAbi.cancelOrder(oid)
+        );
+        await refreshAll();
+        showBanner(`✅ Cancelled Order #${oid} and returned escrowed PUSD!`, 'ok');
+      } catch (err) {
+        showBanner(`❌ Cancel error: ${escapeHtml(err.message || err)}`, 'err');
+      } finally {
+        state.busy = false;
+        renderForecastTab();
+      }
+    }
+  });
+
+  // Secondary 7-Outcome Pool slip input, quick-pick presets & placement button
   document.getElementById('inpPusdAmount')?.addEventListener('input', () => {
     renderForecastTab();
   });
@@ -2180,10 +2954,11 @@ async function boot() {
   mountSlxUnifiedHeader({
     mountId: 'slxUnifiedHeaderMount',
     appSlug: 'lexi-world-cup',
-    appTitle: '⚽ Lexi World Cup v2.3 — Sequential Simulation & PaperUSD (PUSD) Forecast Desk',
+    appTitle: '⚽ Lexi World Cup v2.4 — Sequential Simulation & P2P PaperUSD (PUSD) Event Exchange',
     wallet,
     onRpcChange: (nextUrl) => {
       rpcUrl = nextUrl;
+      if (bxClient) bxClient.staticCfg = null;
       refreshAll();
     },
     onWalletSwitch: () => {
@@ -2192,24 +2967,33 @@ async function boot() {
   });
 
   wireEvents();
-  await lwcClient.ensureResolved();
+  await Promise.all([
+    lwcClient.ensureResolved(),
+    bxClient ? bxClient.ensureStaticConfig().catch(() => null) : Promise.resolve(null),
+  ]);
   await refreshAll();
   // Warm 48 rosters in background for instant dropdowns & explorer
   ensureAllRostersLoaded().catch(() => {});
 
-  // Real-time event-driven subscription on `MatchStarted`, `MatchWindowStepped`, `MatchFinalized`, `WorldCupCompleted` + newHeads
-  if (lwcClient.contractAddr) {
+  // Real-time event-driven subscription on both LexiWorldCup and Peer-to-Peer Event Exchange
+  const watchAddrs = [lwcClient.contractAddr, bxClient?.exchangeAddr].filter(Boolean);
+  const watchTopics = [
+    LEXI_WORLD_CUP_TOPICS.MatchStarted,
+    LEXI_WORLD_CUP_TOPICS.MatchWindowStepped,
+    LEXI_WORLD_CUP_TOPICS.MatchFinalized,
+    LEXI_WORLD_CUP_TOPICS.WorldCupCompleted,
+    BETTING_EXCHANGE_TOPICS.MARKET_LISTED,
+    BETTING_EXCHANGE_TOPICS.ORDER_PLACED,
+    BETTING_EXCHANGE_TOPICS.ORDER_CANCELLED,
+    BETTING_EXCHANGE_TOPICS.MARKET_MATCHED,
+    BETTING_EXCHANGE_TOPICS.ORACLE_PROB_UPDATED,
+  ].filter(Boolean);
+
+  if (watchAddrs.length) {
     slxWatchChainApp({
       rpcUrl: () => rpcUrl,
-      addresses: [lwcClient.contractAddr],
-      topics: [
-        [
-          LEXI_WORLD_CUP_TOPICS.MatchStarted,
-          LEXI_WORLD_CUP_TOPICS.MatchWindowStepped,
-          LEXI_WORLD_CUP_TOPICS.MatchFinalized,
-          LEXI_WORLD_CUP_TOPICS.WorldCupCompleted,
-        ],
-      ],
+      addresses: watchAddrs,
+      topics: [watchTopics],
       onRefresh: () => refreshAll(),
       fallbackPollMs: 3500,
     });

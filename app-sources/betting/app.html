@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🎯 EventCLOB — Return-per-$1 Betting Exchange &amp; Bonded Event Oracle (SuperLexicon HFS)</title>
+  <title>🎯 Event Exchange — Peer-to-Peer PaperUSD (PUSD) Outcomes &amp; Bonded Event Oracle (SuperLexicon HFS)</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/slx-wallet.css" />
 </head>
@@ -17,35 +17,35 @@
       <!-- 4 Institutional KPI Cards -->
       <section class="bx-kpi-row">
         <div class="bx-kpi-card">
-          <div class="bx-kpi-lbl">EXCHANGE &amp; MANDATORY ORACLE GATE</div>
-          <div class="bx-kpi-val" id="kpiExchangeLabel">EventCLOB Fiat DEX</div>
-          <div class="bx-kpi-sub mono" id="kpiExchangeAddrs">Resolving BETTING_EXCHANGE…</div>
+          <div class="bx-kpi-lbl">EVENT EXCHANGE &amp; MANDATORY ORACLE GATE</div>
+          <div class="bx-kpi-val" id="kpiExchangeLabel">P2P PaperUSD Event Exchange</div>
+          <div class="bx-kpi-sub mono" id="kpiExchangeAddrs">Resolving Event Exchange…</div>
         </div>
 
         <div class="bx-kpi-card">
-          <div class="bx-kpi-lbl">YOUR PUSD FIAT BANKROLL</div>
-          <div class="bx-kpi-val mono bx-cyan" id="kpiMyBankroll">$0.00</div>
+          <div class="bx-kpi-lbl">YOUR PAPERUSD (PUSD) BALANCE</div>
+          <div class="bx-kpi-val mono bx-cyan" id="kpiMyBankroll">0.00 PUSD</div>
           <div class="bx-kpi-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span id="kpiMyIdentity" class="mono">Verified Identity on 1st Tx</span>
+            <span id="kpiMyIdentity" class="mono">Verified Identity on 1st Action</span>
             <button type="button" id="btnClaimBankroll" class="bx-btn bx-btn-xs bx-btn-cyan">
-              💧 +$500 Demo Bankroll
+              💧 +500 PUSD Faucet
             </button>
           </div>
         </div>
 
         <div class="bx-kpi-card">
-          <div class="bx-kpi-lbl">PREFUNDED DEX ESCROW POT</div>
-          <div class="bx-kpi-val mono bx-amber" id="kpiLockedEscrow">$0.00</div>
-          <div class="bx-kpi-sub mono" id="kpiEscrowSub">0 Open Pairs • $0.00 Resting Orders</div>
+          <div class="bx-kpi-lbl">PREFUNDED PUSD ESCROW POOL</div>
+          <div class="bx-kpi-val mono bx-amber" id="kpiLockedEscrow">0.00 PUSD</div>
+          <div class="bx-kpi-sub mono" id="kpiEscrowSub">0 Open Pairs • 0.00 PUSD Resting</div>
         </div>
 
         <div class="bx-kpi-card">
-          <div class="bx-kpi-lbl">DISCRETE-TIME CLOB CLEARING</div>
-          <div class="bx-kpi-val mono bx-emerald" id="kpiMatchedVolume">0 Lots</div>
+          <div class="bx-kpi-lbl">DISCRETE-TIME BATCH MATCHING</div>
+          <div class="bx-kpi-val mono bx-emerald" id="kpiMatchedVolume">0 Units</div>
           <div class="bx-kpi-sub" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <span id="kpiSettledStats" class="mono">$0.00 Settled</span>
+            <span id="kpiSettledStats" class="mono">0.00 PUSD Settled</span>
             <div style="display:flex;gap:5px;">
-              <button type="button" id="btnMatchMarket" class="bx-btn bx-btn-xs bx-btn-amber" title="Settle sealed prior-block cohorts at a single MEV-proof clearing price">
+              <button type="button" id="btnMatchMarket" class="bx-btn bx-btn-xs bx-btn-amber" title="Match sealed prior-block cohorts at a single MEV-proof clearing price">
                 ⚡ Clear Batch
               </button>
               <button type="button" id="btnOpenCreateEvent" class="bx-btn bx-btn-xs bx-btn-violet">
@@ -59,7 +59,7 @@
       <!-- Listed Event Markets Strip -->
       <section class="bx-markets-strip" id="eventMarketsStrip"></section>
 
-      <!-- Main 3-Column Desk: Oracle Feed & Chart (Left) | Return-per-$1 CLOB Ladder (Center) | Prefunded Order Ticket (Right) -->
+      <!-- Main 3-Column Desk: Oracle Feed & Chart (Left) | Live Bids & Asks Table (Center) | 2-Sided PUSD Ticket (Right) -->
       <section class="bx-desk-grid">
         <!-- LEFT: Moving EventOracle Trajectory & Bonded M-of-N Reporter Panel -->
         <div class="bx-panel bx-oracle-panel">
@@ -79,12 +79,12 @@
               <strong id="oraLiveProb" class="mono bx-cyan">—%</strong>
             </div>
             <div class="bx-ora-stat">
-              <span>FAIR RETURN / $1</span>
-              <strong id="oraFairReturn" class="mono bx-emerald">+$—</strong>
+              <span>FAIR RETURN / 1 PUSD</span>
+              <strong id="oraFairReturn" class="mono bx-emerald">+—</strong>
             </div>
             <div class="bx-ora-stat">
-              <span>BONDED STAKE</span>
-              <strong id="oraTotalBond" class="mono bx-amber">$—</strong>
+              <span>BONDED PUSD</span>
+              <strong id="oraTotalBond" class="mono bx-amber">—</strong>
             </div>
             <div class="bx-ora-stat">
               <span>RESOLUTION</span>
@@ -106,37 +106,37 @@
             <span class="mono">🛡️ Bonded Identity Oracle Reporters (Median Aggregation)</span>
             <div style="display:flex;gap:6px;">
               <button type="button" id="btnSettleMarket" class="bx-btn bx-btn-xs bx-btn-emerald" style="display:none;">
-                🏆 Settle &amp; Pay Winners
+                🏆 Settle &amp; Distribute PUSD
               </button>
             </div>
           </div>
           <div class="bx-reporters-list" id="oracleReportersList"></div>
 
-          <!-- Optional Reporter Console (if connected Identity is in the panel or wants to submit reading) -->
+          <!-- Optional Reporter Console (if connected Identity is in the panel) -->
           <div id="reporterConsoleBox" class="bx-reporter-console" style="display:none;"></div>
         </div>
 
-        <!-- CENTER: Return-per-$1 Central Limit Orderbook Depth Ladder -->
+        <!-- CENTER: Live Event Bids & Asks Table -->
         <div class="bx-panel bx-book-panel">
           <div class="bx-panel-hdr">
             <div>
-              <h2>📊 Return-per-$1 Orderbook (100% Fiat Prefunded)</h2>
-              <p class="bx-sub">Click any Ask or Bid level to prefill a crossing order or early exit</p>
+              <h2>📊 Live Event Bids &amp; Asks (100% PUSD Prefunded)</h2>
+              <p class="bx-sub">Click any Counter Ask (NO) or Support Bid (YES) level to prefill a crossing order or early exit</p>
             </div>
             <span class="bx-badge bx-badge-cyan mono" id="lblLastCleared">Last: —</span>
           </div>
 
           <div class="bx-book-cols mono">
-            <span>RETURN / $1</span>
+            <span>RETURN / 1 PUSD</span>
             <span>IMPLIED PROB</span>
-            <span>CASH / LOT</span>
-            <span style="text-align:right;">LOTS ($1 POT)</span>
-            <span style="text-align:right;">ESCROWED FIAT</span>
+            <span>PUSD / UNIT</span>
+            <span style="text-align:right;">UNITS (1 PUSD)</span>
+            <span style="text-align:right;">ESCROWED PUSD</span>
           </div>
 
-          <!-- Seller Asks (sorted highest price / lowest return at top -> best Ask right above spread) -->
+          <!-- Counter Asks (NO Side) -->
           <div class="bx-book-side-lbl bx-ask-lbl mono">
-            <span>▲ SELLER ASKS — Max Return / $1 Willing to Pay (Full Liability Escrowed)</span>
+            <span>▲ COUNTER ASKS (NO Side) — Max Return / 1 PUSD Offered (Full Counter-PUSD Escrowed)</span>
           </div>
           <div class="bx-book-rows" id="askLadderRows"></div>
 
@@ -146,10 +146,10 @@
             <span>Spread: —</span>
           </div>
 
-          <!-- Buyer Bids (best Bid right below spread) -->
+          <!-- Support Bids (YES Side) -->
           <div class="bx-book-rows" id="bidLadderRows"></div>
           <div class="bx-book-side-lbl bx-bid-lbl mono">
-            <span>▼ BUYER BIDS — Min Return / $1 Wanted (Wagered Stake Escrowed)</span>
+            <span>▼ SUPPORT BIDS (YES Side) — Min Return / 1 PUSD Wanted (YES PUSD Escrowed)</span>
           </div>
 
           <!-- Sealed Cohort Pending Intake Strip -->
@@ -162,62 +162,62 @@
           </div>
         </div>
 
-        <!-- RIGHT: Prefunded Return-per-$1 Order & Secondary Exit Ticket -->
+        <!-- RIGHT: 2-Sided Support YES (Bid) & Counter NO (Ask) Ticket -->
         <div class="bx-panel bx-ticket-panel">
           <div class="bx-side-tabs">
             <button type="button" id="tabSideBid" class="bx-side-tab active-bid">
-              🟢 Back Event (Buyer Bid)
+              🟢 Support YES (Bid)
             </button>
             <button type="button" id="tabSideAsk" class="bx-side-tab">
-              🟠 Offer Wager (Seller Ask)
+              🟠 Counter NO (Ask)
             </button>
           </div>
 
-          <form id="formPlaceOrder" class="bx-form">
+          <form id="formPlaceOrder" class="bx-form" novalidate>
             <div class="bx-mode-row">
               <span class="bx-lbl-sm">Quote Input Mode:</span>
               <div class="bx-seg">
-                <button type="button" id="btnModeReturn" class="bx-seg-btn active">💵 Return per $1</button>
+                <button type="button" id="btnModeReturn" class="bx-seg-btn active">💵 Return per 1 PUSD</button>
                 <button type="button" id="btnModeProb" class="bx-seg-btn">📊 Probability %</button>
               </div>
             </div>
 
-            <!-- Return per $1 Input -->
+            <!-- Return per 1 PUSD Input -->
             <div class="bx-field" id="fieldReturnMode">
-              <label id="lblReturnInput">Min Net Profit Wanted per $1 Wagered ($ USD)</label>
+              <label id="lblReturnInput">Min Net Return Wanted per 1 PUSD (PUSD)</label>
               <div class="bx-input-prefix-wrap">
-                <span class="mono">+$</span>
-                <input type="number" id="inpNetReturnUsd" step="0.05" min="0.02" max="90.00" value="1.50" />
-                <span class="mono bx-suffix">per $1 staked</span>
+                <span class="mono">+</span>
+                <input type="number" id="inpNetReturnUsd" step="0.01" min="0.02" max="90.00" value="1.50" />
+                <span class="mono bx-suffix">PUSD / 1 PUSD</span>
               </div>
               <div class="bx-quick-chips" id="returnQuickChips">
                 <button type="button" class="bx-chip" data-quick-action="oracle">🔮 Oracle Fair</button>
                 <button type="button" class="bx-chip" data-quick-action="cross">⚡ Cross Best</button>
-                <button type="button" class="bx-chip" data-ret-val="0.67">+$0.67/$1 (60%)</button>
-                <button type="button" class="bx-chip" data-ret-val="1.00">+$1.00/$1 (50%)</button>
-                <button type="button" class="bx-chip" data-ret-val="1.50">+$1.50/$1 (40%)</button>
-                <button type="button" class="bx-chip" data-ret-val="3.00">+$3.00/$1 (25%)</button>
+                <button type="button" class="bx-chip" data-ret-val="0.67">+0.67 (60%)</button>
+                <button type="button" class="bx-chip" data-ret-val="1.00">+1.00 (50%)</button>
+                <button type="button" class="bx-chip" data-ret-val="1.50">+1.50 (40%)</button>
+                <button type="button" class="bx-chip" data-ret-val="3.00">+3.00 (25%)</button>
               </div>
             </div>
 
-            <!-- Probability % Input (Alternative synchronized view) -->
+            <!-- Probability % Input -->
             <div class="bx-field" id="fieldProbMode" style="display:none;">
-              <label id="lblProbInput">Max Implied Probability / Stake Cents per $1 Lot (%)</label>
+              <label id="lblProbInput">Max Implied Probability / PUSD per 1.00 Unit (%)</label>
               <div class="bx-input-prefix-wrap">
-                <input type="number" id="inpProbPct" step="0.5" min="1.0" max="99.0" value="40.0" />
-                <span class="mono bx-suffix">% ($0.40 / lot)</span>
+                <input type="number" id="inpProbPct" step="0.01" min="1.0" max="99.0" value="40.0" />
+                <span class="mono bx-suffix">% (0.40 PUSD / unit)</span>
               </div>
             </div>
 
-            <!-- Contract Quantity ($1.00 Payout Lots) -->
+            <!-- Quantity (1.00 PUSD Payout Units) -->
             <div class="bx-field">
-              <label>Order Quantity ($1.00 Payout Lots)</label>
+              <label>Order Quantity (1.00 PUSD Resolution Units)</label>
               <input type="number" id="inpOrderLots" step="1" min="1" max="50000" value="100" required />
               <div class="bx-quick-chips">
-                <button type="button" class="bx-chip" data-lot-val="25">25 Lots ($25 Pot)</button>
-                <button type="button" class="bx-chip" data-lot-val="100">100 Lots ($100 Pot)</button>
-                <button type="button" class="bx-chip" data-lot-val="250">250 Lots ($250 Pot)</button>
-                <button type="button" class="bx-chip" data-lot-val="500">500 Lots ($500 Pot)</button>
+                <button type="button" class="bx-chip" data-lot-val="25">25 Units (25 PUSD)</button>
+                <button type="button" class="bx-chip" data-lot-val="100">100 Units (100 PUSD)</button>
+                <button type="button" class="bx-chip" data-lot-val="250">250 Units (250 PUSD)</button>
+                <button type="button" class="bx-chip" data-lot-val="500">500 Units (500 PUSD)</button>
               </div>
             </div>
 
@@ -226,11 +226,11 @@
 
             <label class="bx-check-line">
               <input type="checkbox" id="chkAutoBankroll" checked />
-              <span>Auto-claim +$500 Demo Bankroll if PUSD balance is insufficient</span>
+              <span>Auto-claim +500 PUSD Demo Faucet if balance is insufficient</span>
             </label>
 
             <button type="submit" id="btnSubmitOrder" class="bx-btn bx-btn-emerald bx-btn-lg">
-              🔒 Prefund Stake &amp; Place Buyer Bid
+              🔒 Prefund PUSD &amp; Place YES Bid
             </button>
           </form>
         </div>
@@ -240,9 +240,9 @@
       <section class="bx-panel bx-portfolio-panel">
         <div class="bx-panel-hdr">
           <div>
-            <h2>💼 My Open Wagers, Offered Liabilities &amp; Early Secondary Exit Desk</h2>
+            <h2>💼 My Open YES / NO Positions &amp; Early Secondary Exit Desk</h2>
             <p class="bx-sub">
-              Bought wagers (<code>LONG</code>) and offered liabilities (<code>SHORT</code>) can be sold/closed at any time before event settlement with <code>$0.00</code> extra cash!
+              Open YES (<code>SUPPORT</code>) and NO (<code>COUNTER</code>) positions can be closed early at any time before event resolution with <code>0.00 PUSD</code> extra cash!
             </p>
           </div>
           <div class="bx-seg">
@@ -256,12 +256,12 @@
             <thead>
               <tr>
                 <th>Event Market</th>
-                <th>Position Side</th>
-                <th>Open Lots</th>
-                <th>Entry Stake / Liability</th>
+                <th>Outcome Side</th>
+                <th>Open Units</th>
+                <th>Escrowed PUSD</th>
                 <th>Oracle Mark Value</th>
-                <th>Realized Proceeds</th>
-                <th>Secondary Exit / Settlement</th>
+                <th>Realized PUSD</th>
+                <th>Early Exit / Resolution</th>
               </tr>
             </thead>
             <tbody id="tbodyPositions"></tbody>
@@ -275,9 +275,9 @@
                 <th>Order #</th>
                 <th>Event Market</th>
                 <th>Side</th>
-                <th>Return / $1 (Prob)</th>
-                <th>Rem / Orig Lots</th>
-                <th>Prefunded Escrow</th>
+                <th>Return / 1 PUSD (Prob)</th>
+                <th>Rem / Orig Units</th>
+                <th>Prefunded PUSD</th>
                 <th>Status / Action</th>
               </tr>
             </thead>
@@ -287,7 +287,7 @@
       </section>
     </main>
 
-    <!-- Modal: Register Bonded Event on EventOracle & List on BettingExchange -->
+    <!-- Modal: Register Bonded Event on EventOracle & List on EventExchange -->
     <div id="modalCreateEvent" class="bx-modal-backdrop" style="display:none;">
       <div class="bx-modal">
         <div class="bx-modal-hdr">
@@ -300,7 +300,7 @@
 
         <form id="formCreateEvent" class="bx-form">
           <div class="bx-callout">
-            <strong>Protocol Listing Gate:</strong> <code>betting_exchange.wasm</code> rejects any market unless its <code>EventOracle</code> passes <code>HfsRegistry</code> WASM code-hash verification AND has <code>&ge; 3</code> bonded <code>Identity</code> reporters with strict majority quorum (<code>2-of-3</code> or <code>3-of-5</code>).
+            <strong>Protocol Listing Gate:</strong> The Event Exchange rejects any market unless its <code>EventOracle</code> passes <code>HfsRegistry</code> WASM code-hash verification AND has <code>&ge; 3</code> bonded <code>Identity</code> reporters with strict majority quorum (<code>2-of-3</code> or <code>3-of-5</code>).
           </div>
 
           <div class="bx-field-grid2">
@@ -343,7 +343,7 @@
           <div class="bx-field">
             <label>Bonded Oracle Reporter Committee (Auto-loaded from Verified Bonded Reporters)</label>
             <input type="text" id="inpNewEventReporters" class="mono" placeholder="0x…, 0x…, 0x…" required />
-            <span class="bx-hint">Comma-separated verified Identity HFS addresses with &ge;$100 staked bond on EventOracle</span>
+            <span class="bx-hint">Comma-separated verified Identity HFS addresses with &ge;100 PUSD staked bond on EventOracle</span>
           </div>
 
           <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:6px;">
