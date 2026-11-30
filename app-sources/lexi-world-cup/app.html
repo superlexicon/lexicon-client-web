@@ -14,6 +14,9 @@
     <main class="lwc-main">
       <div id="lwcBanner" class="lwc-banner" style="display:none;"></div>
 
+      <!-- Continuous World Cup Season & Strict Sequential Stage Progression Ribbon -->
+      <section id="lwcTournamentRibbon" class="lwc-tourn-ribbon"></section>
+
       <!-- Broadcast Scorebug & Match Control Bar -->
       <section class="lwc-scorebug-card">
         <div class="lwc-scorebug-top">
@@ -27,18 +30,21 @@
           </div>
 
           <div class="lwc-toolbar">
+            <button type="button" id="btnReturnLiveMatch" class="lwc-btn lwc-btn-emerald" style="display:none;">
+              🔴 Return to Live Match
+            </button>
             <label class="lwc-match-picker-lbl mono">
               <span>Match</span>
               <select id="selActiveMatch" class="lwc-select mono"></select>
             </label>
+            <button type="button" id="btnOpenGroupsModal" class="lwc-btn lwc-btn-cyan">
+              🏆 Bracket &amp; Groups
+            </button>
             <button type="button" id="btnOpenKickoffModal" class="lwc-btn lwc-btn-emerald">
-              ⚡ Kick Off Match
+              ⚡ Queue Exhibition
             </button>
             <button type="button" id="btnOpenMismatchLab" class="lwc-btn lwc-btn-amber">
               🧪 Role-Mismatch Lab
-            </button>
-            <button type="button" id="btnOpenGroupsModal" class="lwc-btn lwc-btn-cyan">
-              🏆 Groups A–L
             </button>
           </div>
         </div>
@@ -231,16 +237,17 @@
           <div class="lwc-inspector-card" id="selectedPlayerCard"></div>
         </section>
 
-        <!-- RIGHT COLUMN: Tabbed Live Odds & Bet, Event Ticker, XI + Bench, & 48-Squad Explorer -->
+        <!-- RIGHT COLUMN: Tabbed Live Odds & Bet, World Cup Bracket, Event Ticker, XI + Bench, & 48-Squad Explorer -->
         <aside class="lwc-panel lwc-right-col">
-          <div class="lwc-tabs-bar lwc-tabs-4">
-            <button type="button" class="lwc-tab active" data-tab="odds">📈 Odds &amp; Bet</button>
-            <button type="button" class="lwc-tab" data-tab="feed">🎙️ Ticker</button>
+          <div class="lwc-tabs-bar lwc-tabs-5">
+            <button type="button" class="lwc-tab active" data-tab="odds">📈 Bet</button>
+            <button type="button" class="lwc-tab" data-tab="cup">🏆 Cup</button>
+            <button type="button" class="lwc-tab" data-tab="feed">🎙️ Feed</button>
             <button type="button" class="lwc-tab" data-tab="lineups">👕 XI</button>
             <button type="button" class="lwc-tab" data-tab="squads">🌍 48</button>
           </div>
 
-          <!-- NEW TAB: Per-Block Odds Trajectory SVG + Live In-Play EventCLOB USD-BET Ticket -->
+          <!-- TAB 1: Per-Block Odds Trajectory SVG + Live In-Play EventCLOB USD-BET Ticket -->
           <div id="tabPaneOdds" class="lwc-tab-pane">
             <div class="lwc-odds-chart-card">
               <div class="lwc-odds-chart-hdr mono">
@@ -259,6 +266,9 @@
             <!-- Live In-Play EventCLOB USD-BET Integration Panel -->
             <div class="lwc-bet-box" id="inPlayBettingBox"></div>
           </div>
+
+          <!-- TAB 2: Live World Cup Knockout Bracket & Groups A–D Sidebar -->
+          <div id="tabPaneCup" class="lwc-tab-pane" style="display:none;"></div>
 
           <div id="tabPaneFeed" class="lwc-tab-pane" style="display:none;">
             <div class="lwc-vrf-box mono" id="vrfSecurityBox"></div>
@@ -283,15 +293,15 @@
       </section>
     </main>
 
-    <!-- MODAL 1: Kick Off New Exhibition / Knockout Match -->
+    <!-- MODAL 1: Queue Sequential Exhibition / Knockout Match -->
     <div id="modalKickoff" class="lwc-modal-backdrop" style="display:none;">
       <div class="lwc-modal">
         <div class="lwc-modal-hdr">
-          <h3>⚡ Kick Off Live On-Chain World Cup Match</h3>
+          <h3>⚡ Queue Sequential Exhibition Match (0 Parallel Matches)</h3>
           <button type="button" class="lwc-close-btn" data-close="modalKickoff">✕</button>
         </div>
         <p class="lwc-sub">
-          Starts a new stochastic match on <code>lexi_world_cup.wasm</code>; Subnet 1's 4 consensus validators automatically step <strong>60 match-seconds per block</strong> via Threshold ECVRF.
+          <code>lexi_world_cup.wasm</code> enforces <strong>strict sequential execution (never 2 matches in parallel)</strong>: if a World Cup match is currently live, your exhibition queues in the 1-slot buffer and kicks off automatically at Full-Time, then the World Cup resumes immediately!
         </p>
 
         <div class="lwc-preset-row">
@@ -322,7 +332,7 @@
           <label>
             <span>Competition Rules</span>
             <select id="inpKoMode" class="lwc-select">
-              <option value="group">Group Stage Rules (90m + Stoppage, Draws Allowed)</option>
+              <option value="group">Exhibition 90m Rules (Draws Allowed)</option>
               <option value="knockout">Knockout Tie (90m → 30m Extra Time → ABAB Penalties)</option>
             </select>
           </label>
@@ -331,7 +341,7 @@
         <div class="lwc-modal-ftr">
           <button type="button" class="lwc-btn" data-close="modalKickoff">Cancel</button>
           <button type="button" id="btnSubmitKickoff" class="lwc-btn lwc-btn-emerald">
-            🚀 Kick Off Match On Subnet 1
+            🚀 Queue / Kick Off Sequential Match
           </button>
         </div>
       </div>
@@ -341,11 +351,11 @@
     <div id="modalMismatchLab" class="lwc-modal-backdrop" style="display:none;">
       <div class="lwc-modal lwc-modal-wide">
         <div class="lwc-modal-hdr">
-          <h3>🧪 Tactical Role-Mismatch Sandbox (4-Channel Physics Lab)</h3>
+          <h3>🧪 Tactical Role-Mismatch Sandbox (Sequential Queue)</h3>
           <button type="button" class="lwc-close-btn" data-close="modalMismatchLab">✕</button>
         </div>
         <p class="lwc-sub">
-          Click any two tactical slots below (or click the <strong>Kristiano Ronaldu @ Stopper CB</strong> preset) to swap players across roles and inspect real-time familiarity, hesitation delay, spatial drift, and clumsy-foul risk before launching on-chain!
+          Click any two tactical slots below (or click the <strong>Kristiano Ronaldu @ Stopper CB</strong> preset) to swap players across roles and inspect familiarity, hesitation delay, spatial drift, and clumsy-foul risk. Queues strictly after the active match so 2 matches never run in parallel!
         </p>
 
         <div class="lwc-preset-row">
@@ -377,25 +387,36 @@
         <div class="lwc-modal-ftr">
           <button type="button" class="lwc-btn" data-close="modalMismatchLab">Close</button>
           <button type="button" id="btnLaunchCustomMatch" class="lwc-btn lwc-btn-amber">
-            ⚽ Launch Custom Lineup Match On-Chain
+            ⚽ Queue / Launch Custom Lineup On-Chain
           </button>
         </div>
       </div>
     </div>
 
-    <!-- MODAL 3: World Cup Groups A-L Standings & Season Launcher -->
+    <!-- MODAL 3: Full World Cup Tournament Hub (Knockout Bracket, Groups A-D, 31-Match Schedule & Champions) -->
     <div id="modalGroups" class="lwc-modal-backdrop" style="display:none;">
-      <div class="lwc-modal lwc-modal-wide">
+      <div class="lwc-modal lwc-modal-xl">
         <div class="lwc-modal-hdr">
-          <h3>🏆 2026 Lexi World Cup — 48 Nations (Groups A – L)</h3>
+          <h3 id="lblHubModalTitle">🏆 Lexi World Cup — Groups A–D → QF → SF → Final</h3>
           <button type="button" class="lwc-close-btn" data-close="modalGroups">✕</button>
         </div>
-        <div id="groupsTablesGrid" class="lwc-groups-grid"></div>
-        <div class="lwc-modal-ftr">
-          <button type="button" class="lwc-btn" data-close="modalGroups">Close</button>
-          <button type="button" id="btnStartWcSeason" class="lwc-btn lwc-btn-cyan">
-            🌍 Initialize New Season &amp; Kick Off Group A Opener (Mexico vs South Africa)
-          </button>
+        <div class="lwc-hub-tabs mono" id="hubModalTabs">
+          <button type="button" class="lwc-mini-tab active" data-hub-tab="overview">🏆 Bracket &amp; Groups A–D</button>
+          <button type="button" class="lwc-mini-tab" data-hub-tab="schedule">📅 31-Match Sequential Schedule</button>
+          <button type="button" class="lwc-mini-tab" data-hub-tab="champions">👑 Hall of Champions</button>
+          <button type="button" class="lwc-mini-tab" data-hub-tab="pool48">🌍 48-Nation FIFA Pool</button>
+        </div>
+        <div id="groupsTablesGrid" class="lwc-hub-body"></div>
+        <div class="lwc-modal-ftr" style="justify-content:space-between;align-items:center;flex-wrap:wrap;">
+          <span class="lwc-sub mono" id="lblHubAutoRollNote">
+            🔄 Strict Sequential Loop: Groups (24) → QF (4) → SF (2) → Final (1) → Instant New World Cup Draw!
+          </span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button type="button" id="btnStepIdleTournament" class="lwc-btn lwc-btn-cyan">
+              ⚡ Step / Verify Sequential Engine
+            </button>
+            <button type="button" class="lwc-btn" data-close="modalGroups">Close</button>
+          </div>
         </div>
       </div>
     </div>

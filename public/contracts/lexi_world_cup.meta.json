@@ -1,22 +1,23 @@
 {
-  "artifact": "/home/mano/Projects/haltproof-subroutines/dist/lexi_world_cup.wasm",
-  "code_hash": "0x463134f396bf02cf74ca6f9ef148b50ae610a93dd161cf1ec67c6d28aadea523",
+  "artifact": "dist/lexi_world_cup.wasm",
+  "code_hash": "0x7eb79f1aa2f974d5a1f02c043c1a384bc0ee5a3da8cec37bc61c435a038d5f04",
   "exports": [
     "memory",
     "main"
   ],
   "hps": "lexi-world-cup",
   "imports": [
+    "env::get_block_number",
     "env::host_state_set",
-    "env::get_self_address",
     "env::host_call_contract",
     "env::get_calldata",
+    "env::get_self_address",
     "env::host_emit_event",
     "env::get_msg_sender",
     "env::host_state_get"
   ],
   "initial_memory_pages": 32,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 102944,
-  "raw_wasm_bytes": 102948
+  "optimized_wasm_bytes": 109845,
+  "raw_wasm_bytes": 109849
 }

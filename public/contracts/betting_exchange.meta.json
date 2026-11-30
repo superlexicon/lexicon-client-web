@@ -1,6 +1,6 @@
 {
-  "artifact": "/home/mano/Projects/haltproof-subroutines/dist/betting_exchange.wasm",
-  "code_hash": "0x56a668ab705abccd66de8c4ca9142b6c2645946fdf841d294c29aa478242c2c3",
+  "artifact": "dist/betting_exchange.wasm",
+  "code_hash": "0x6152ae4f67529df38b5884c3699f540b42603540639a3165b4f242c931662442",
   "exports": [
     "memory",
     "main"
@@ -18,6 +18,6 @@
   ],
   "initial_memory_pages": 32,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 58508,
-  "raw_wasm_bytes": 58599
+  "optimized_wasm_bytes": 58580,
+  "raw_wasm_bytes": 58671
 }

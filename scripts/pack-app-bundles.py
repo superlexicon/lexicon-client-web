@@ -167,12 +167,13 @@ CORE_APPS = [
         "title": "EventCLOB — Return-per-$1 Betting Exchange & Oracle",
         "icon": "🎯",
         "category": 1,
-        "version": "1.0.0",
+        "version": "1.1.0",
         "summary": "Discrete-time MEV-proof Return-per-Dollar Betting CLOB with 100% fiat prefunding on both Bids and Seller liabilities, secondary early exits, and mandatory bonded M-of-N EventOracle probability & outcome feeds.",
         "wasmKey": "betting_exchange",
         "wasmFile": "betting_exchange.wasm",
         "instKey": "",
         "defaultHfsPath": ("bettingExchange", "contractAddr"),
+        "inlineSdkModule": ("packages/sdk/src/betting-exchange.js", "__SLX_BUNDLE_SDK_BETTING_EXCHANGE__"),
         "hasCss": True,
     },
     {
@@ -351,15 +352,19 @@ CORE_APPS = [
     },
     {
         "slug": "lexi-world-cup",
-        "title": "Lexi World Cup — Live Stochastic LSM Match & Tactical Visualizer",
+        "title": "Lexi World Cup v2.0 — Continuous 31-Match Tournament & Live Betting",
         "icon": "⚽",
         "category": 5,
-        "version": "1.0.0",
-        "summary": "Pure on-chain quantized Large Soccer Model (LSM) stepping 60 match-seconds per block via 4-validator Threshold ECVRF: 48 phonetic 2026 World Cup squads, live 2D tactical pitch radar, Coach AI, and Role-Mismatch Lineup Lab.",
+        "version": "2.0.0",
+        "summary": "Full sequential World Cup simulation (Groups A–D → Quarter-Finals → Semi-Finals → World Cup Final → instant Season rollover) stepping 60s/block via Threshold ECVRF with live EventCLOB betting.",
         "wasmKey": "lexi_world_cup",
         "wasmFile": "lexi_world_cup.wasm",
         "instKey": "",
         "defaultHfsPath": ("lexiWorldCup", "contractAddr"),
+        "inlineSdkModules": [
+            ("packages/sdk/src/lexi-world-cup.js", "__SLX_BUNDLE_SDK_LEXI_WORLD_CUP__"),
+            ("packages/sdk/src/betting-exchange.js", "__SLX_BUNDLE_SDK_BETTING_EXCHANGE__"),
+        ],
         "hasCss": True,
     },
     {
@@ -814,11 +819,14 @@ def build_self_contained_core_html(spec: dict) -> tuple[str, list[dict]]:
         cleaned = re.sub(r"</head>", lambda _: style_block + "</head>", cleaned, count=1, flags=re.I)
 
     sdk_script_block = ""
+    sdk_mods = list(spec.get("inlineSdkModules") or [])
     if spec.get("inlineSdkModule"):
-        sdk_rel, global_key = spec["inlineSdkModule"]
+        sdk_mods.append(spec["inlineSdkModule"])
+    for idx, (sdk_rel, global_key) in enumerate(sdk_mods):
         sdk_js = inline_sdk_module_to_global(sdk_rel, global_key)
         safe_sdk_js = re.sub(r"</script>", r"<\/script>", sdk_js, flags=re.I)
-        sdk_script_block = f'\n  <script type="module" data-slx-bundle-sdk="{slug}">\n{safe_sdk_js}\n  </script>'
+        attr_val = slug if idx == 0 else f"{slug}-{idx}"
+        sdk_script_block += f'\n  <script type="module" data-slx-bundle-sdk="{attr_val}">\n{safe_sdk_js}\n  </script>'
 
     # Note: In JS, escape literal `</script>` inside string literals if any exist (`<\/script>`)
     safe_js = re.sub(r"</script>", r"<\/script>", raw_js, flags=re.I)

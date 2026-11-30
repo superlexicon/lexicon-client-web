@@ -11,7 +11,8 @@
  *    + M-of-N Quorum Final Settlement
  */
 
-import {
+import * as SlxSdkNamespace from '@superlexicon/sdk';
+const {
   ZERO_ADDR,
   shortAddr,
   keccak256Hex,
@@ -21,6 +22,9 @@ import {
   slxNodeRpc,
   readOnChainIdentityNickname,
   slxWatchChainApp,
+} = SlxSdkNamespace;
+const _bxSdk = globalThis.__SLX_BUNDLE_SDK_BETTING_EXCHANGE__ || SlxSdkNamespace;
+const {
   LOT_PAYOUT_UNITS,
   BET_SIDE,
   BET_ORDER_STATUS,
@@ -37,7 +41,7 @@ import {
   netReturnBpsFromPrice,
   formatUsdUnits,
   formatReturnPerDollar,
-} from '@superlexicon/sdk';
+} = _bxSdk;
 import { mountSlxUnifiedHeader } from '@superlexicon/sdk/ui';
 import { mountHfsRegistryDropdown } from '@superlexicon/sdk/hfs-deployers';
 
