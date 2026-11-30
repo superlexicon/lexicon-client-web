@@ -307,7 +307,7 @@ function updateTicketPreviews() {
     </div>
     <div class="rx-inv-total">
       <span>Upfront Futures Margin Escrow</span>
-      <span>${fmtSgd(totalEscrowCents)} SGD</span>
+      <span>${fmtSgd(totalEscrowCents)} PUSD</span>
     </div>
     <div style="font-size:10.5px;color:#93c5fd;margin-top:2px;">${makerPreviewTxt}</div>
   `;
@@ -324,7 +324,7 @@ function renderKpisAndRegimeStrip() {
     ? `HFS ${shortAddr(state.snap.exchangeAddr)} • Quote ${shortAddr(ov?.quoteLedger || '')}`
     : 'Not deployed';
 
-  document.getElementById('kpiMyBalance').textContent = `${fmtSgd(state.snap?.myBalanceCents || 0)} SGD`;
+  document.getElementById('kpiMyBalance').textContent = `${fmtSgd(state.snap?.myBalanceCents || 0)} PUSD`;
   document.getElementById('kpiMyIdentity').textContent = myId
     ? `Identity ${resolveDisplayTag(myId)}`
     : 'No Identity HFS yet';
@@ -335,11 +335,11 @@ function renderKpisAndRegimeStrip() {
     asks.filter((a) => a.status === RIDE_ORDER_STATUS.PENDING).length +
     bids.filter((b) => b.status === RIDE_ORDER_STATUS.PENDING).length;
 
-  document.getElementById('kpiLockedEscrow').textContent = `${fmtSgd(ov?.lockedEscrowCents || 0)} SGD`;
+  document.getElementById('kpiLockedEscrow').textContent = `${fmtSgd(ov?.lockedEscrowCents || 0)} PUSD`;
   document.getElementById('kpiBookCounts').textContent =
     `${bids.length} Bids • ${asks.length} Cars${pendingCnt ? ` (+${pendingCnt} intake)` : ''}`;
 
-  document.getElementById('kpiSettledVol').textContent = `${fmtSgd(ov?.settledVolumeCents || 0)} SGD`;
+  document.getElementById('kpiSettledVol').textContent = `${fmtSgd(ov?.settledVolumeCents || 0)} PUSD`;
   document.getElementById('kpiFuturesStats').textContent =
     `${ov?.settledFuturesCount || 0} Delivered / ${ov?.totalFutures || 0} Matched`;
 
@@ -560,7 +560,7 @@ function renderTablesAndActivePosition() {
           <div class="mono" style="font-size:12px;color:#e2e8f0;margin-top:5px;">
             Resting-Maker Rate: <strong>${fmtSgd(myFut.clearingRateCents)}/km</strong> (${myFut.makerSide === RIDE_MAKER_SIDE.DRIVER ? 'Driver Maker' : 'Rider Maker'})
             • Clean Fare <strong>${fmtSgd(myFut.cleanFareCents)}</strong> + Toll <strong>${fmtSgd(myFut.tollCents)}</strong>
-            = Escrowed <strong>${fmtSgd(myFut.totalCents)} SGD</strong>
+            = Escrowed <strong>${fmtSgd(myFut.totalCents)} PUSD</strong>
           </div>
           <div class="mono" style="font-size:11px;color:#94a3b8;margin-top:3px;">
             Passenger: ${escapeHtml(resolveDisplayTag(myFut.riderIdentity))} • Driver: ${escapeHtml(resolveDisplayTag(myFut.driverIdentity))}
@@ -910,10 +910,10 @@ function bindEvents() {
     if (state.busy) return;
     state.busy = true;
     try {
-      showBanner('⏳ Deploying/verifying Identity HFS & claiming +$250.00 SGD-RIDE margin…', 'info');
+      showBanner('⏳ Deploying/verifying Identity HFS & claiming +$250.00 PUSD margin…', 'info');
       await rxClient.executeViaIdentity(wallet, RideExchangeAbi.claimDemoMargin());
       await refreshAll();
-      showBanner('✅ Credited +$250.00 SGD-RIDE into your verified Identity HFS!', 'ok');
+      showBanner('✅ Credited +$250.00 PUSD into your verified Identity HFS!', 'ok');
     } catch (err) {
       showBanner(`🚫 Margin top-up failed: ${escapeHtml(err.message || err)}`, 'err');
     } finally {
@@ -962,12 +962,12 @@ function bindEvents() {
       await refreshAll();
 
       if ((state.snap?.myBalanceCents || 0) < neededCents && document.getElementById('chkAutoTopUp').checked) {
-        showBanner('💧 Auto-claiming +$250.00 SGD-RIDE Demo Margin for your Identity HFS…', 'info');
+        showBanner('💧 Auto-claiming +$250.00 PUSD Demo Margin for your Identity HFS…', 'info');
         await rxClient.executeViaIdentity(wallet, RideExchangeAbi.claimDemoMargin());
       }
 
       showBanner(
-        `⏳ Escrowing ${fmtSgd(neededCents)} SGD & posting Ride Bid (${fmtKm(tripM)} @ ${fmtSgd(bidPerKmCents)}/km)…`,
+        `⏳ Escrowing ${fmtSgd(neededCents)} PUSD & posting Ride Bid (${fmtKm(tripM)} @ ${fmtSgd(bidPerKmCents)}/km)…`,
         'info'
       );
       const { receipt } = await rxClient.executeViaIdentity(
@@ -1111,7 +1111,7 @@ function bindEvents() {
       state.busy = true;
       const oid = Number(cancelBidBtn.getAttribute('data-cancel-bid'));
       try {
-        showBanner(`⏳ Cancelling Ride Bid #${oid} & refunding escrowed SGD-RIDE…`, 'info');
+        showBanner(`⏳ Cancelling Ride Bid #${oid} & refunding escrowed PUSD…`, 'info');
         await rxClient.executeViaIdentity(wallet, RideExchangeAbi.cancelRiderBid(oid));
         await refreshAll();
         showBanner(`✅ Ride Bid #${oid} cancelled — 100% of escrowed margin refunded!`, 'ok');
@@ -1152,7 +1152,7 @@ function bindEvents() {
         });
         await refreshAll();
         showBanner(
-          `🎉 Service Futures #${fid} physically settled! Escrowed ${fut ? fmtSgd(fut.totalCents) : ''} SGD released into Driver's Identity HFS!`,
+          `🎉 Service Futures #${fid} physically settled! Escrowed ${fut ? fmtSgd(fut.totalCents) : ''} PUSD released into Driver's Identity HFS!`,
           'ok'
         );
       } catch (err) {

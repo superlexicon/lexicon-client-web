@@ -46,8 +46,8 @@
         <div id="heroQuestSteps" class="chr-quest-steps"></div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <button type="button" class="inst-btn faucet" id="btnFaucetCash" title="Get +50,000 test SGD cash to bid in funding rounds or share sales">
-          💧 +50,000 Test SGD
+        <button type="button" class="inst-btn faucet" id="btnFaucetCash" title="Get +50,000 test PUSD cash to bid in funding rounds or share sales">
+          💧 +50,000 Test PUSD
         </button>
         <button type="button" class="inst-btn emerald" id="btnOpenIncorporate" style="padding:10px 16px;font-size:12.5px;box-shadow:0 0 22px rgba(16,185,129,0.28);">
           🏛️ + Incorporate New Company
@@ -163,7 +163,7 @@
       <div class="inst-kpi">
         <span class="inst-kpi-label">Your Ownership &amp; Cash</span>
         <span class="inst-kpi-val" id="kpiMyVotes" style="color:#38bdf8;">0 votes</span>
-        <span class="inst-kpi-sub" id="kpiMySharePct">0.0% • 0 SGD</span>
+        <span class="inst-kpi-sub" id="kpiMySharePct">0.0% • 0 PUSD</span>
       </div>
       <div class="inst-kpi">
         <span class="inst-kpi-label">Treasury &amp; Futures</span>
@@ -257,7 +257,7 @@
           <div>
             <h3 class="inst-card-title">Registered Shareholder Ownership</h3>
             <div class="inst-card-meta">
-              Live shareholdings, converted voting power, ownership percentage, and available SGD balance across all stakeholders.
+              Live shareholdings, converted voting power, ownership percentage, and available PUSD balance across all stakeholders.
             </div>
           </div>
         </div>
@@ -273,7 +273,7 @@
                 <th>Holdings by Class</th>
                 <th>Voting Power</th>
                 <th style="min-width:130px;">Ownership %</th>
-                <th>Available Cash (SGD)</th>
+                <th>Available Cash (PUSD)</th>
               </tr>
             </thead>
             <tbody id="capTableTbody">
@@ -399,7 +399,7 @@
               </div>
               <div class="chr-how-item">
                 <strong>2️⃣ Investors Bid in Escrow</strong>
-                New investors lock SGD bids in escrow. At least 1 bid is required.
+                New investors lock PUSD bids in escrow. At least 1 bid is required.
               </div>
               <div class="chr-how-item">
                 <strong>3️⃣ Shareholder First Right (ROFR)</strong>
@@ -443,7 +443,7 @@
                   <input class="inst-input" id="inpArenaIssConv" type="number" min="1" max="50" step="1" value="1" />
                 </div>
                 <div class="inst-field">
-                  <label for="inpArenaIssRaise">Target Raise (SGD)</label>
+                  <label for="inpArenaIssRaise">Target Raise (PUSD)</label>
                   <input class="inst-input" id="inpArenaIssRaise" type="number" min="1000" step="50000" value="1000000" />
                 </div>
                 <div class="inst-field">
@@ -478,7 +478,7 @@
 
               <div style="padding:12px 14px;border-radius:12px;background:rgba(7,13,26,0.82);border:1px solid rgba(245,158,11,0.35);display:flex;flex-direction:column;justify-content:center;gap:3px;">
                 <span style="font-size:10px;text-transform:uppercase;color:#fcd34d;font-family:var(--mono);font-weight:800;">🏦 Protected Investor Escrow</span>
-                <span id="issEscrowBalance" style="font-size:19px;font-weight:800;font-family:var(--mono);color:#fde68a;">0 SGD</span>
+                <span id="issEscrowBalance" style="font-size:19px;font-weight:800;font-family:var(--mono);color:#fde68a;">0 PUSD</span>
                 <span id="issEscrowSub" style="font-size:10.5px;font-family:var(--mono);color:var(--txt-2);">Held safely until shares are allotted</span>
               </div>
 
@@ -513,11 +513,11 @@
                   <span class="inst-badge cyan" id="issBadgeStep2">Locked</span>
                 </div>
                 <div style="font-size:11px;color:var(--txt-2);">
-                  Investors place SGD-backed bids at or above the floor price (at least 1 bidder required).
+                  Investors place PUSD-backed bids at or above the floor price (at least 1 bidder required).
                 </div>
                 <div style="display:flex;gap:6px;">
                   <input class="inst-input" id="inpIssStep2Qty" type="number" min="1" step="100" value="5000" placeholder="Shares" />
-                  <input class="inst-input" id="inpIssStep2Price" type="number" min="1" step="1" value="45" placeholder="SGD/sh" />
+                  <input class="inst-input" id="inpIssStep2Price" type="number" min="1" step="1" value="45" placeholder="PUSD/sh" />
                   <button type="button" class="inst-btn sm primary" id="btnPlaceIssStep2Bid">Place Bid</button>
                 </div>
                 <div id="issOrdersStep2" style="display:flex;flex-direction:column;gap:6px;min-height:70px;"></div>
@@ -533,7 +533,7 @@
                 </div>
                 <div id="issStep3RofrRow" style="display:none;gap:6px;">
                   <input class="inst-input" id="inpIssStep3Qty" type="number" min="1" step="100" value="3000" placeholder="Shares" />
-                  <input class="inst-input" id="inpIssStep3Price" type="number" min="1" step="1" value="46" placeholder="SGD/sh" />
+                  <input class="inst-input" id="inpIssStep3Price" type="number" min="1" step="1" value="46" placeholder="PUSD/sh" />
                   <button type="button" class="inst-btn sm emerald" id="btnPlaceIssStep3Rofr">Exercise ROFR</button>
                 </div>
                 <div id="issStep3ReadonlyNote" style="display:none;font-size:11px;color:var(--txt-2);font-family:var(--mono);">
@@ -638,8 +638,8 @@
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <input class="inst-input" id="inpGuidedSellQty" type="number" min="1" step="100" value="5000" style="width:115px;" title="Shares you want to sell" />
                 <span style="font-size:11.5px;font-family:var(--mono);color:var(--txt-2);">shares @</span>
-                <input class="inst-input" id="inpGuidedSellPrice" type="number" min="1" step="1" value="100" style="width:90px;" title="Minimum price per share (SGD)" />
-                <span style="font-size:11.5px;font-family:var(--mono);color:var(--txt-2);">SGD</span>
+                <input class="inst-input" id="inpGuidedSellPrice" type="number" min="1" step="1" value="100" style="width:90px;" title="Minimum price per share (PUSD)" />
+                <span style="font-size:11.5px;font-family:var(--mono);color:var(--txt-2);">PUSD</span>
                 <button type="button" class="inst-btn emerald" id="btnLaunchGuidedTransfer">
                   🚀 Start Guided Share Sale
                 </button>
@@ -664,7 +664,7 @@
 
               <div style="padding:12px 14px;border-radius:12px;background:rgba(7,13,26,0.82);border:1px solid rgba(245,158,11,0.35);display:flex;flex-direction:column;justify-content:center;gap:3px;">
                 <span style="font-size:10px;text-transform:uppercase;color:#fcd34d;font-family:var(--mono);font-weight:800;">🏦 Protected Buyer Escrow</span>
-                <span id="aucEscrowBalance" style="font-size:19px;font-weight:800;font-family:var(--mono);color:#fde68a;">0 SGD</span>
+                <span id="aucEscrowBalance" style="font-size:19px;font-weight:800;font-family:var(--mono);color:#fde68a;">0 PUSD</span>
                 <span id="aucEscrowSub" style="font-size:10.5px;font-family:var(--mono);color:var(--txt-2);">Unfilled bids refund automatically</span>
               </div>
 
@@ -686,7 +686,7 @@
                 </div>
                 <div style="display:flex;gap:6px;">
                   <input class="inst-input" id="inpWin1Qty" type="number" min="1" step="100" value="4000" placeholder="Shares" />
-                  <input class="inst-input" id="inpWin1Price" type="number" min="1" step="1" value="105" placeholder="SGD/sh" />
+                  <input class="inst-input" id="inpWin1Price" type="number" min="1" step="1" value="105" placeholder="PUSD/sh" />
                   <button type="button" class="inst-btn sm primary" id="btnPlaceWin1Bid">Place Bid</button>
                 </div>
                 <div id="aucOrdersWin1" style="display:flex;flex-direction:column;gap:6px;min-height:70px;"></div>
@@ -702,7 +702,7 @@
                 </div>
                 <div id="aucWin2SellRow" style="display:none;gap:6px;">
                   <input class="inst-input" id="inpWin2Qty" type="number" min="1" step="100" value="5000" placeholder="Shares" />
-                  <input class="inst-input" id="inpWin2Price" type="number" min="1" step="1" value="100" placeholder="Min SGD" />
+                  <input class="inst-input" id="inpWin2Price" type="number" min="1" step="1" value="100" placeholder="Min PUSD" />
                   <button type="button" class="inst-btn sm faucet" id="btnPlaceWin2Sell">Offer Shares</button>
                 </div>
                 <div id="aucWin2ReadonlyNote" style="display:none;font-size:11px;color:var(--txt-2);font-family:var(--mono);">
@@ -721,7 +721,7 @@
                 </div>
                 <div id="aucWin3RofrRow" style="display:none;gap:6px;">
                   <input class="inst-input" id="inpWin3Qty" type="number" min="1" step="100" value="3000" placeholder="Shares" />
-                  <input class="inst-input" id="inpWin3Price" type="number" min="1" step="1" value="110" placeholder="SGD/sh" />
+                  <input class="inst-input" id="inpWin3Price" type="number" min="1" step="1" value="110" placeholder="PUSD/sh" />
                   <button type="button" class="inst-btn sm emerald" id="btnPlaceWin3Rofr">Exercise ROFR</button>
                 </div>
                 <div id="aucWin3ReadonlyNote" style="display:none;font-size:11px;color:var(--txt-2);font-family:var(--mono);">
@@ -805,7 +805,7 @@
                     <input class="inst-input" id="inpEsopAuthShares" type="number" min="100" step="500" value="15000" />
                   </div>
                   <div class="inst-field">
-                    <label for="inpEsopStrikePrice">Exercise Price / Share (SGD)</label>
+                    <label for="inpEsopStrikePrice">Exercise Price / Share (PUSD)</label>
                     <input class="inst-input" id="inpEsopStrikePrice" type="number" min="0" step="1" value="25" />
                   </div>
                 </div>
@@ -965,7 +965,7 @@
                     <input class="inst-input" id="inpCapBuybackQty" type="number" min="1" step="100" value="5000" />
                   </div>
                   <div class="inst-field">
-                    <label for="inpCapBuybackPx">Price / Share (SGD)</label>
+                    <label for="inpCapBuybackPx">Price / Share (PUSD)</label>
                     <input class="inst-input" id="inpCapBuybackPx" type="number" min="1" step="1" value="110" />
                   </div>
                 </div>
@@ -1235,7 +1235,7 @@
               </div>
 
               <div class="inst-field" id="fieldIssuePriceWrap" style="display:none;">
-                <label for="inpStudioIssueMinPrice">Min Price / Share (SGD)</label>
+                <label for="inpStudioIssueMinPrice">Min Price / Share (PUSD)</label>
                 <input class="inst-input" id="inpStudioIssueMinPrice" type="number" min="1" step="1" value="100" />
                 <span id="studioIssueModeHint" style="display:none;"></span>
               </div>
@@ -1246,7 +1246,7 @@
                   <input class="inst-input" id="inpBuybackShares" type="number" min="1" step="100" value="5000" />
                 </div>
                 <div class="inst-field">
-                  <label for="inpBuybackPrice">Buyback Price / Share (SGD)</label>
+                  <label for="inpBuybackPrice">Buyback Price / Share (PUSD)</label>
                   <input class="inst-input" id="inpBuybackPrice" type="number" min="1" step="1" value="110" />
                 </div>
               </div>
@@ -1276,7 +1276,7 @@
                   <input class="inst-input" id="inpIssueConversionRate" type="number" min="1" max="50" step="1" value="1" disabled />
                 </div>
                 <div class="inst-field">
-                  <label for="inpIssueMinRaise">Target Funding (SGD)</label>
+                  <label for="inpIssueMinRaise">Target Funding (PUSD)</label>
                   <input class="inst-input" id="inpIssueMinRaise" type="number" min="1000" step="50000" value="1000000" />
                 </div>
                 <div class="inst-field">
@@ -1303,11 +1303,11 @@
                 <div class="inst-field">
                   <label for="selSvcPreset">Engagement Template</label>
                   <select class="inst-select" id="selSvcPreset">
-                    <option value="DEF-MOD-FLRC-C2">🛡️ Ministry of Defence: FLRC Mesh &amp; PQC C2 (2.16M SGD)</option>
-                    <option value="ENG-ASIC-RF-NRE">🔬 Custom Dual-Band RF + RISC-V SoC NRE (1.125M SGD)</option>
-                    <option value="INF-GRID-SCADA">⚡ National Power &amp; Water SCADA Mesh (1.14M SGD)</option>
-                    <option value="MAR-PORT-DVP-NET">⚓ Maritime Port Offline DvP Mesh (680k SGD)</option>
-                    <option value="GOV-CBDC-RADIO">🏦 Central Bank Offline Radio CBDC Rail (1.35M SGD)</option>
+                    <option value="DEF-MOD-FLRC-C2">🛡️ Ministry of Defence: FLRC Mesh &amp; PQC C2 (2.16M PUSD)</option>
+                    <option value="ENG-ASIC-RF-NRE">🔬 Custom Dual-Band RF + RISC-V SoC NRE (1.125M PUSD)</option>
+                    <option value="INF-GRID-SCADA">⚡ National Power &amp; Water SCADA Mesh (1.14M PUSD)</option>
+                    <option value="MAR-PORT-DVP-NET">⚓ Maritime Port Offline DvP Mesh (680k PUSD)</option>
+                    <option value="GOV-CBDC-RADIO">🏦 Central Bank Offline Radio CBDC Rail (1.35M PUSD)</option>
                   </select>
                 </div>
                 <div class="inst-field">
@@ -1315,7 +1315,7 @@
                   <input class="inst-input" id="inpSvcCode" type="text" maxlength="24" value="DEF-MOD-FLRC-C2" />
                 </div>
                 <div class="inst-field">
-                  <label for="inpSvcMonthly">Monthly (SGD)</label>
+                  <label for="inpSvcMonthly">Monthly (PUSD)</label>
                   <input class="inst-input" id="inpSvcMonthly" type="number" min="1000" step="5000" value="180000" />
                 </div>
                 <div class="inst-field">
@@ -1469,7 +1469,7 @@
             </div>
             <h3 style="margin:0;font-size:15px;font-weight:800;color:#f8fafc;">HFS Registry &amp; Vault</h3>
             <p style="margin:0;font-size:12.5px;line-height:1.48;color:var(--txt-2);">
-              Verified smart-contract directory, Sovereign Identity Registry, and <code>SGD-FIAT</code> settlement rail.
+              Verified smart-contract directory, Sovereign Identity Registry, and <code>PUSD</code> settlement rail.
             </p>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:11.5px;color:#38bdf8;padding-top:8px;border-top:1px solid var(--line);">

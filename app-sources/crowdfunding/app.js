@@ -1638,7 +1638,7 @@ async function openPreorderAgreementFlow(skuIdx, qty, rail) {
       `Buyer Cardholder Name: <strong style="color:#fde68a;">${prof.fullName.replace(/</g, '&lt;')}</strong> (${prof.nickname.replace(/</g, '&lt;')} • Identity HFS: <code>${idDisplay}</code>)<br/>` +
       `Billing Address: <span style="color:#e2e8f0;">${prof.billingAddress.replace(/</g, '&lt;')}</span><br/>` +
       `Shipping Address: <span style="color:#e2e8f0;">${prof.shippingAddress.replace(/</g, '&lt;')}</span><br/>` +
-      `Order Item: <strong style="color:#7dd3fc;">${qty} × ${sku.name}</strong> — <strong style="color:#f8fafc;">${fmtUsd(amount)} USD</strong> (Excl. Shipping &amp; Taxes) • Est: ${estEta}<br/>` +
+      `Order Item: <strong style="color:#7dd3fc;">${qty} × ${sku.name}</strong> — <strong style="color:#f8fafc;">${fmtUsd(amount)} PUSD</strong> (Excl. Shipping &amp; Taxes) • Est: ${estEta}<br/>` +
       `Payment Terms: <strong style="color:#6ee7b7;">Airwallex Credit Authorization ONLY ($0.00 Charged Upfront)</strong> • Charged ONLY at ${fmtUsd(app.baseTarget)} Min Target`;
   }
 
@@ -1722,7 +1722,7 @@ async function submitPledge(skuIdx, qty, rail, { skipAgreementForSim = false, bu
           sku_name: sku.name,
           quantity: qty,
           amount_minor: Math.round(amount * 100),
-          currency: 'USD',
+          currency: 'PUSD',
           voucher_commitment: activeBundle.voucherCommitment,
           crowdfunding_hfs: app.crowdfundingAddr || ZERO_ADDR,
           agreement_accepted: true,
@@ -2013,7 +2013,7 @@ async function runDollarIntegrationTest() {
         sku_name: 'Superlexicon Pte. Ltd. $1.00 Oracle & AccountingLedger Test',
         quantity: 1,
         amount_minor: 100,
-        currency: 'USD',
+        currency: 'PUSD',
         voucher_commitment: activeBundle.voucherCommitment,
         crowdfunding_hfs: app.crowdfundingAddr || ZERO_ADDR,
         agreement_accepted: true,

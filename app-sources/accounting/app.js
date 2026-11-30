@@ -1334,7 +1334,7 @@ function trackCardDelta(key, cardEl, nextVal, opts = {}) {
   badge.className = `inst-hud-float ${tone}`;
   badge.style.top = `${6 + stackIdx * 21}px`;
   const arrow = tone === 'cyan' ? '◆' : delta >= 0 ? '▲' : '▼';
-  const txt = opts.formatDelta ? opts.formatDelta(delta) : fmtDeltaHud(delta, opts.suffix || 'SGD');
+  const txt = opts.formatDelta ? opts.formatDelta(delta) : fmtDeltaHud(delta, opts.suffix || 'PUSD');
   badge.textContent = `${arrow} ${txt}`;
   badge.addEventListener('animationend', () => badge.remove());
   cardEl.appendChild(badge);
@@ -1686,7 +1686,7 @@ function handleIncomingLog(log) {
           state.liveEventsCount += 1;
           pushLiveEventPill({
             badge: isCredit ? 'BANK +IN' : 'BANK −OUT',
-            summary: `Treasury Vault ${isCredit ? '+' : '−'}${fmtNum(amount)} → ${fmtNum(nextBal)} SGD`,
+            summary: `Treasury Vault ${isCredit ? '+' : '−'}${fmtNum(amount)} → ${fmtNum(nextBal)} PUSD`,
             block: store.currentBlock,
           });
           state.stmt = compileFromTotalsAndStore(store.rawTotals, store, store.currentBlock);
@@ -1718,8 +1718,8 @@ function handleIncomingLog(log) {
       if (!log.isBackfill && m.price !== prevPx) {
         state.liveEventsCount += 1;
         pushLiveEventPill({
-          badge: `DEX P* ${fmtNum(m.price)} SGD`,
-          summary: `${state.marketCtx.shareTicker} cleared ${fmtNum(m.volume)} sh @ ${fmtNum(m.price)} SGD`,
+          badge: `DEX P* ${fmtNum(m.price)} PUSD`,
+          summary: `${state.marketCtx.shareTicker} cleared ${fmtNum(m.volume)} sh @ ${fmtNum(m.price)} PUSD`,
           block: m.block,
         });
         pulseKpiCard(el.valKpiMarketCard);
@@ -1738,7 +1738,7 @@ function handleIncomingLog(log) {
         badge: t0 === TOPIC_SHIELDED_NOTE_MINTED ? '🔒 SHD +NOTE' : '🕵️ SHD SPENT',
         summary:
           t0 === TOPIC_SHIELDED_NOTE_MINTED
-            ? 'Shielded SGD-FIAT commitment minted into pool'
+            ? 'Shielded PUSD commitment minted into pool'
             : 'Nullifier consumed on Shielded Note Pool ($0-gas ZK proof)',
         block: log.blockNumberNum || store.currentBlock,
       });
@@ -1948,7 +1948,7 @@ function handleIncomingLog(log) {
             ? 'BOARD PROPOSED'
             : r.status === 2
               ? r.billedMonths === 0
-                ? `SIGNED BACKLOG (${fmtCompact(r.monthlyAmount * r.totalMonths)} SGD)`
+                ? `SIGNED BACKLOG (${fmtCompact(r.monthlyAmount * r.totalMonths)} PUSD)`
                 : `MILESTONE ${r.billedMonths}/${r.totalMonths} BILLED`
               : 'COMPLETED';
         summaryTxt = `${r.contractTag}: ${stWord}`;
@@ -2061,9 +2061,9 @@ async function verifyParityAgainstChain() {
       localAtSameBlk.totalAssets === chainStmt.totalAssets &&
       localAtSameBlk.netIncome === chainStmt.netIncome
     ) {
-      state.parityStatus = `✓ 32/32 CoA Exact Parity @ #${fmtNum(chainStmt.asOfBlock)} (Δ = 0 SGD)`;
+      state.parityStatus = `✓ 32/32 CoA Exact Parity @ #${fmtNum(chainStmt.asOfBlock)} (Δ = 0 PUSD)`;
       showBanner(
-        `✅ <strong>Zero-Drift Proof Verified @ Block #${fmtNum(chainStmt.asOfBlock)}:</strong> All 32 event-sourced CoA accounts, Balance Sheet (<code>${fmtNum(chainStmt.totalAssets)} SGD</code>), and Net Profit (<code>${fmtSigned(chainStmt.netIncome)} SGD</code>) match on-chain Wasmtime storage with <strong>Δ = 0 SGD</strong>!`,
+        `✅ <strong>Zero-Drift Proof Verified @ Block #${fmtNum(chainStmt.asOfBlock)}:</strong> All 32 event-sourced CoA accounts, Balance Sheet (<code>${fmtNum(chainStmt.totalAssets)} PUSD</code>), and Net Profit (<code>${fmtSigned(chainStmt.netIncome)} PUSD</code>) match on-chain Wasmtime storage with <strong>Δ = 0 PUSD</strong>!`,
         'ok'
       );
     } else {
@@ -2322,7 +2322,7 @@ function renderBalanceSheetGraphic(s, now = performance.now()) {
   const eqY = botY - (s.totalAssets / scaleMax) * maxH;
   const deficitNote =
     b[23] + s.netIncome < 0
-      ? `<text x="${W / 2}" y="${H - 4}" text-anchor="middle" fill="#fda4af" font-family="JetBrains Mono,monospace" font-size="9.5">Accum. Deficit: ${fmtSigned(b[23] + s.netIncome)} SGD</text>`
+      ? `<text x="${W / 2}" y="${H - 4}" text-anchor="middle" fill="#fda4af" font-family="JetBrains Mono,monospace" font-size="9.5">Accum. Deficit: ${fmtSigned(b[23] + s.netIncome)} PUSD</text>`
       : `<text x="${W / 2}" y="${H - 4}" text-anchor="middle" fill="#6ee7b7" font-family="JetBrains Mono,monospace" font-size="9.5">✓ Assets (${fmtCompact(s.totalAssets)}) ≡ Liab + Eq (${fmtCompact(s.totalLiabilities + s.totalEquity)})</text>`;
 
   el.bsGraphicMount.innerHTML = `
@@ -2579,7 +2579,7 @@ function renderTelemetryAndHeader() {
         ? 'Shareholder (Read-Only Treasury)'
         : 'External Observer';
     el.myRoleAndFiatMeta.textContent = state.myVerifiedIdentity
-      ? `${roleTag} • My Cash (${shortAddr(s.operatingBankLedger)}): ${fmtNum(state.myFiat)} SGD`
+      ? `${roleTag} • My Cash (${shortAddr(s.operatingBankLedger)}): ${fmtNum(state.myFiat)} PUSD`
       : 'External Observer • Connect / Top-Up to bind Identity';
   }
 }
@@ -2616,8 +2616,8 @@ function renderRow(idx, val, _scaleDenom, opts = {}) {
 
 function fmtSharePx(px) {
   if (px === null || px === undefined || !Number.isFinite(px)) return '—';
-  if (px >= 100) return `${px.toFixed(1)} SGD`;
-  return `${px.toFixed(2)} SGD`;
+  if (px >= 100) return `${px.toFixed(1)} PUSD`;
+  return `${px.toFixed(2)} PUSD`;
 }
 
 function renderFootballFieldSvg(val, now = performance.now()) {
@@ -2680,9 +2680,9 @@ function renderFootballFieldSvg(val, now = performance.now()) {
             : 'floor'
           : 'LIVE P*';
       const shTxt =
-        ln.sharePrice !== null ? `${fmtSharePx(ln.sharePrice)}/sh` : `${fmtCompact(ln.equity)} SGD`;
+        ln.sharePrice !== null ? `${fmtSharePx(ln.sharePrice)}/sh` : `${fmtCompact(ln.equity)} PUSD`;
       const subEqTxt =
-        ln.sharePrice !== null ? `${fmtCompact(ln.equity)} SGD` : 'Unshared Charter';
+        ln.sharePrice !== null ? `${fmtCompact(ln.equity)} PUSD` : 'Unshared Charter';
 
       return `
         <g>
@@ -2715,7 +2715,7 @@ function renderFootballFieldSvg(val, now = performance.now()) {
     const mktLabelY = Math.abs(xMkt - xComp) < 92 ? H - padB - 4 : 15;
     mktPinSvg = `
       <line x1="${xMkt.toFixed(1)}" y1="${padT - 8}" x2="${xMkt.toFixed(1)}" y2="${H - padB}" stroke="#fb7185" stroke-width="1.8" stroke-dasharray="4 3" />
-      <text x="${Math.min(W - padR - 4, Math.max(padL + 4, xMkt)).toFixed(1)}" y="${mktLabelY}" text-anchor="middle" fill="#fda4af" font-family="JetBrains Mono,monospace" font-size="9.5" font-weight="800">DEX P* ${fmtNum(val.market.dexPrice)} SGD</text>
+      <text x="${Math.min(W - padR - 4, Math.max(padL + 4, xMkt)).toFixed(1)}" y="${mktLabelY}" text-anchor="middle" fill="#fda4af" font-family="JetBrains Mono,monospace" font-size="9.5" font-weight="800">DEX P* ${fmtNum(val.market.dexPrice)} PUSD</text>
     `;
   }
 
@@ -2774,7 +2774,7 @@ function renderValuationStudio() {
   if (el.valIas24Badge) {
     if (f.relatedPartyRevStripped > 0) {
       el.valIas24Badge.className = 'ifrs-stream-chip amber';
-      el.valIas24Badge.textContent = `⚠ IAS 24 Stripped ${fmtNum(f.relatedPartyRevStripped)} SGD Wash Rev`;
+      el.valIas24Badge.textContent = `⚠ IAS 24 Stripped ${fmtNum(f.relatedPartyRevStripped)} PUSD Wash Rev`;
     } else {
       el.valIas24Badge.className = 'ifrs-stream-chip emerald';
       el.valIas24Badge.textContent = '✓ IAS 24 Clean (0 Wash Rev)';
@@ -2790,13 +2790,13 @@ function renderValuationStudio() {
     }
   }
 
-  animateNumericNode(el.valKpiIntrinsicEq, c.equityValue, (v) => `${fmtNum(Math.round(v))} SGD`);
+  animateNumericNode(el.valKpiIntrinsicEq, c.equityValue, (v) => `${fmtNum(Math.round(v))} PUSD`);
   trackCardDelta('valEq', el.valKpiIntrinsicCard, c.equityValue, {
     minDelta: 150,
     tone: 'cyan',
     suffix: 'V*',
   });
-  el.valKpiIntrinsicSub.textContent = `EV ${fmtCompact(c.enterpriseValue)} • Net Cash ${f.netCash >= 0 ? '+' : ''}${fmtCompact(f.netCash)} SGD`;
+  el.valKpiIntrinsicSub.textContent = `EV ${fmtCompact(c.enterpriseValue)} • Net Cash ${f.netCash >= 0 ? '+' : ''}${fmtCompact(f.netCash)} PUSD`;
 
   if (c.sharePrice !== null) {
     animateNumericNode(el.valKpiIntrinsicSh, c.sharePrice, (v) => `${fmtSharePx(v)} / sh`);
@@ -2814,12 +2814,12 @@ function renderValuationStudio() {
       : 'Unregistered Share Count';
 
   if (m.hasMarketPrice) {
-    animateNumericNode(el.valKpiDexPx, m.dexPrice, (v) => `${fmtNum(Math.round(v))} SGD / sh`);
+    animateNumericNode(el.valKpiDexPx, m.dexPrice, (v) => `${fmtNum(Math.round(v))} PUSD / sh`);
     trackCardDelta('dexPx', el.valKpiMarketCard, m.dexPrice, {
       minDelta: 1,
-      formatDelta: (d) => `${d >= 0 ? '+' : '−'}${fmtNum(Math.round(Math.abs(d)))} SGD/sh`,
+      formatDelta: (d) => `${d >= 0 ? '+' : '−'}${fmtNum(Math.round(Math.abs(d)))} PUSD/sh`,
     });
-    el.valKpiDexSub.textContent = `Mkt Cap ${fmtCompact(m.marketCap)} SGD • Bid ${m.dexBestBid || '—'} × Ask ${m.dexBestAsk || '—'}`;
+    el.valKpiDexSub.textContent = `Mkt Cap ${fmtCompact(m.marketCap)} PUSD • Bid ${m.dexBestBid || '—'} × Ask ${m.dexBestAsk || '—'}`;
   } else {
     el.valKpiDexPx.textContent = 'Unlisted Charter';
     el.valKpiDexSub.textContent =
@@ -2908,11 +2908,11 @@ function renderValuationStudio() {
 
   if (el.valDriversStrip) {
     el.valDriversStrip.innerHTML = `
-      <div><span>Clean ARR (4000):</span><strong>${fmtCompact(f.annualizedArmsRev)} SGD/yr</strong></div>
-      <div><span>Signed Backlog (1800):</span><strong style="color:#22d3ee;">${fmtCompact(f.futureContractBacklog || 0)} SGD (PV +${fmtCompact(f.pvSignedBacklog || 0)})</strong></div>
+      <div><span>Clean ARR (4000):</span><strong>${fmtCompact(f.annualizedArmsRev)} PUSD/yr</strong></div>
+      <div><span>Signed Backlog (1800):</span><strong style="color:#22d3ee;">${fmtCompact(f.futureContractBacklog || 0)} PUSD (PV +${fmtCompact(f.pvSignedBacklog || 0)})</strong></div>
       <div><span>Gross Margin:</span><strong>${f.grossMarginPct.toFixed(1)}%</strong></div>
-      <div><span>Clean EBITDA:</span><strong>${fmtCompact(f.annualizedCleanEbitda)} SGD/yr</strong></div>
-      <div><span>Maint. FCFF (post-17%):</span><strong>${fmtCompact(f.annualizedFcff)} SGD/yr</strong></div>
+      <div><span>Clean EBITDA:</span><strong>${fmtCompact(f.annualizedCleanEbitda)} PUSD/yr</strong></div>
+      <div><span>Maint. FCFF (post-17%):</span><strong>${fmtCompact(f.annualizedFcff)} PUSD/yr</strong></div>
       <div><span>Clean ROE (Ann.):</span><strong>${f.annualizedRoePct.toFixed(1)}%</strong></div>
     `;
   }
@@ -2947,7 +2947,7 @@ function renderStatements() {
   el.pillCustody.className = `ifrs-pill ${custOk ? 'ok' : 'bad'}`;
   el.pillCustody.textContent = custOk
     ? `✓ IAS 7: Bank (${fmtNum(s.actualBankBalance)}) ≡ 1010 + Suspense`
-    : `⚠ Custody Shortfall (${fmtNum(s.bankCustodyShortfall)} SGD)`;
+    : `⚠ Custody Shortfall (${fmtNum(s.bankCustodyShortfall)} PUSD)`;
 
   el.pillVirgin.className = `ifrs-pill ${virgOk ? 'ok' : 'warn'}`;
   el.pillVirgin.textContent = virgOk
@@ -2959,34 +2959,34 @@ function renderStatements() {
     ? '✓ HfsRegistry Module Gate Active'
     : '✓ VM code_hash Deduplicated';
 
-  animateNumericNode(el.kpiAssets, s.totalAssets, (v) => `${fmtSigned(Math.round(v))} SGD`);
+  animateNumericNode(el.kpiAssets, s.totalAssets, (v) => `${fmtSigned(Math.round(v))} PUSD`);
   trackCardDelta('kpiAssets', el.kpiCardAssets, s.totalAssets, { minDelta: 100 });
   el.kpiAssetsSub.textContent = `Current ${fmtSigned(s.totalCurrentAssets)} • Long-Term ${fmtSigned(s.totalNonCurrentAssets)}`;
 
   animateNumericNode(
     el.kpiLiabEq,
     s.totalLiabilities + s.totalEquity,
-    (v) => `${fmtSigned(Math.round(v))} SGD`
+    (v) => `${fmtSigned(Math.round(v))} PUSD`
   );
   trackCardDelta('kpiLiabEq', el.kpiCardLiabEq, s.totalLiabilities + s.totalEquity, { minDelta: 100 });
   el.kpiLiabEqSub.textContent = `Liab ${fmtSigned(s.totalLiabilities)} • Eq ${fmtSigned(s.totalEquity)}`;
 
-  animateNumericNode(el.kpiArmsRev, s.grossRevArmsLength, (v) => `${fmtSigned(Math.round(v))} SGD`);
+  animateNumericNode(el.kpiArmsRev, s.grossRevArmsLength, (v) => `${fmtSigned(Math.round(v))} PUSD`);
   trackCardDelta('kpiArmsRev', el.kpiCardRev, s.grossRevArmsLength, { minDelta: 50, suffix: 'REV' });
   el.kpiRpRevSub.textContent =
     s.grossRevRelatedParty > 0
-      ? `Related-Party (excluded): ${fmtSigned(s.grossRevRelatedParty)} SGD`
+      ? `Related-Party (excluded): ${fmtSigned(s.grossRevRelatedParty)} PUSD`
       : "Arm's-length customer sales";
 
-  animateNumericNode(el.kpiNetIncome, s.netIncome, (v) => `${fmtSigned(Math.round(v))} SGD`);
+  animateNumericNode(el.kpiNetIncome, s.netIncome, (v) => `${fmtSigned(Math.round(v))} PUSD`);
   trackCardDelta('kpiNetIncome', el.kpiCardProfit, s.netIncome, { minDelta: 50, suffix: 'P&L' });
-  el.kpiDistributable.textContent = `Distributable: ${fmtSigned(Math.max(0, s.distributableProfit))} SGD`;
+  el.kpiDistributable.textContent = `Distributable: ${fmtSigned(Math.max(0, s.distributableProfit))} PUSD`;
 
-  animateNumericNode(el.kpiBankCash, s.actualBankBalance, (v) => `${fmtNum(Math.round(v))} SGD`);
+  animateNumericNode(el.kpiBankCash, s.actualBankBalance, (v) => `${fmtNum(Math.round(v))} PUSD`);
   trackCardDelta('kpiBankCash', el.kpiCardCash, s.actualBankBalance, { minDelta: 50, suffix: 'CASH' });
   el.kpiSuspenseSub.textContent =
     s.unattributedBankInflow > 0
-      ? `Quarantined: ${fmtNum(s.unattributedBankInflow)} SGD`
+      ? `Quarantined: ${fmtNum(s.unattributedBankInflow)} PUSD`
       : 'Verified Treasury Custody';
   el.kpiPeriod.textContent = `Period #${s.fiscalPeriod}`;
   el.kpiJournalCnt.textContent = `${fmtNum(s.journalCount)} batches`;
@@ -3055,9 +3055,9 @@ function renderStatements() {
     <tr><td>Financing Cash Flow (Shares, Loans &amp; Dividends)</td><td class="num">${fmtSigned(s.cffNet)}</td></tr>
     <tr class="ifrs-stmt-total"><td>Net Cash Change</td><td class="num">${fmtSigned(netCf)}</td></tr>
     <tr><td colspan="2" class="ifrs-stmt-sec">Bank Custody Check</td></tr>
-    <tr><td>Recorded Cash in Bank (1010)</td><td class="num">${fmtNum(s.bookedCash1010)} SGD</td></tr>
-    ${s.unattributedBankInflow > 0 || state.showZeroRows ? `<tr><td>Unverified Quarantine (2900)</td><td class="num">${fmtNum(s.unattributedBankInflow)} SGD</td></tr>` : ''}
-    <tr class="ifrs-stmt-total"><td>Actual On-Chain Bank Balance</td><td class="num" style="color:#6ee7b7;">${fmtNum(s.actualBankBalance)} SGD</td></tr>
+    <tr><td>Recorded Cash in Bank (1010)</td><td class="num">${fmtNum(s.bookedCash1010)} PUSD</td></tr>
+    ${s.unattributedBankInflow > 0 || state.showZeroRows ? `<tr><td>Unverified Quarantine (2900)</td><td class="num">${fmtNum(s.unattributedBankInflow)} PUSD</td></tr>` : ''}
+    <tr class="ifrs-stmt-total"><td>Actual On-Chain Bank Balance</td><td class="num" style="color:#6ee7b7;">${fmtNum(s.actualBankBalance)} PUSD</td></tr>
   `;
 }
 
@@ -3102,15 +3102,15 @@ function renderSchedules() {
                     ${isDefense ? '<span class="inst-badge amber" style="margin-left:4px;">DEFENSE / SOVEREIGN</span>' : '<span class="inst-badge" style="margin-left:4px;">B2B R&amp;D</span>'}
                   </td>
                   <td>${escapeHtml(session.labelForIdentity(c.client))}</td>
-                  <td style="font-family:var(--mono);">${fmtNum(c.monthlyAmount)} SGD/mo × ${c.totalMonths}m <span style="color:var(--txt-2);">(${fmtCompact(totalVal)} total)</span></td>
+                  <td style="font-family:var(--mono);">${fmtNum(c.monthlyAmount)} PUSD/mo × ${c.totalMonths}m <span style="color:var(--txt-2);">(${fmtCompact(totalVal)} total)</span></td>
                   <td>${stBadge} <span style="font-size:11px;color:#94a3b8;font-family:var(--mono);">every ${fmtNum(c.monthBlocks)} blks</span></td>
-                  <td style="font-family:var(--mono);font-weight:800;color:#22d3ee;">${fmtNum(remBacklog)} SGD</td>
+                  <td style="font-family:var(--mono);font-weight:800;color:#22d3ee;">${fmtNum(remBacklog)} PUSD</td>
                   <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                     ${c.status === 1 && isClient ? `<button class="inst-btn sm emerald" data-cosign-svc="${c.contractId}">✍️ Co-Sign Contract</button>` : ''}
                     ${c.status === 1 && !isClient ? '<span style="font-size:11px;color:#fcd34d;">Pending Client Signature</span>' : ''}
-                    ${isDue && state.myIsFinanceOfficer ? `<button class="inst-btn sm emerald" data-bill-svc="${c.contractId}">🧾 Bill Month #${c.billedMonths + 1} (${fmtCompact(c.monthlyAmount)} SGD)</button>` : ''}
+                    ${isDue && state.myIsFinanceOfficer ? `<button class="inst-btn sm emerald" data-bill-svc="${c.contractId}">🧾 Bill Month #${c.billedMonths + 1} (${fmtCompact(c.monthlyAmount)} PUSD)</button>` : ''}
                     ${c.status === 2 && (!isDue || !state.myIsFinanceOfficer) && c.billedMonths < c.totalMonths ? `<span style="font-size:11px;color:#94a3b8;font-family:var(--mono);">${isDue ? '⚡ Milestone Due' : `⏳ Next @ #${fmtNum(nextDueBlk)}`}</span>` : ''}
-                    ${canPayOpenInv ? `<button class="inst-btn sm primary" data-pay-inv="${openInv.invoiceId}" data-amt="${openInv.openAmount}">🏦 Settle Inv #${openInv.invoiceId} (${fmtCompact(openInv.openAmount)} SGD)</button>` : ''}
+                    ${canPayOpenInv ? `<button class="inst-btn sm primary" data-pay-inv="${openInv.invoiceId}" data-amt="${openInv.openAmount}">🏦 Settle Inv #${openInv.invoiceId} (${fmtCompact(openInv.openAmount)} PUSD)</button>` : ''}
                   </td>
                 </tr>`;
               })
@@ -3127,11 +3127,11 @@ function renderSchedules() {
                 (a) => `<tr>
                 <td>#${a.assetId}</td>
                 <td>${escapeHtml(ASSET_CLASS_NAMES[a.assetClass] || `Class ${a.assetClass}`)} ${a.disposed ? '<span class="inst-badge red">DISPOSED</span>' : ''}</td>
-                <td>${fmtNum(a.cost)} SGD</td>
-                <td>${fmtNum(a.residual)} SGD</td>
+                <td>${fmtNum(a.cost)} PUSD</td>
+                <td>${fmtNum(a.residual)} PUSD</td>
                 <td>${fmtNum(a.usefulLifeBlocks)} blks (acq #${fmtNum(a.acquiredBlock)})</td>
-                <td>(${fmtNum(a.liveDepr)}) SGD</td>
-                <td style="font-weight:800;color:#6ee7b7;">${a.disposed ? '0' : fmtNum(Math.max(0, a.cost - a.liveDepr))} SGD</td>
+                <td>(${fmtNum(a.liveDepr)}) PUSD</td>
+                <td style="font-weight:800;color:#6ee7b7;">${a.disposed ? '0' : fmtNum(Math.max(0, a.cost - a.liveDepr))} PUSD</td>
               </tr>`
               )
               .join('')
@@ -3149,8 +3149,8 @@ function renderSchedules() {
                 return `<tr>
                   <td><strong>${escapeHtml(nm)}</strong> <span style="color:var(--txt-2);font-family:var(--mono);">${r.skuId.slice(0, 10)}…</span></td>
                   <td>${fmtNum(r.unitsOnHand)}</td>
-                  <td>${fmtNum(r.carryingCost)} SGD</td>
-                  <td>${fmtNum(wac)} SGD/unit</td>
+                  <td>${fmtNum(r.carryingCost)} PUSD</td>
+                  <td>${fmtNum(wac)} PUSD/unit</td>
                   <td>${fmtNum(r.totalUnitsSold)}</td>
                 </tr>`;
               })
@@ -3176,9 +3176,9 @@ function renderSchedules() {
                   <td>#${l.leaseId}</td>
                   <td>${escapeHtml(session.labelForIdentity(l.lessor))}</td>
                   <td>${stBadge}</td>
-                  <td>${fmtNum(l.initialPv)} SGD</td>
-                  <td>${fmtNum(l.remLiability)} SGD</td>
-                  <td>${fmtNum(l.periodicPayment)} SGD × ${l.paidPeriods}/${l.totalPeriods} @ ${(l.rateBps / 100).toFixed(2)}%</td>
+                  <td>${fmtNum(l.initialPv)} PUSD</td>
+                  <td>${fmtNum(l.remLiability)} PUSD</td>
+                  <td>${fmtNum(l.periodicPayment)} PUSD × ${l.paidPeriods}/${l.totalPeriods} @ ${(l.rateBps / 100).toFixed(2)}%</td>
                   <td>
                     ${canAccept ? `<button class="inst-btn sm emerald" data-accept-lease="${l.leaseId}">✓ Accept as Lessor</button>` : ''}
                     ${l.status === 2 && state.myIsFinanceOfficer ? `<button class="inst-btn sm primary" data-pay-lease="${l.leaseId}">Pay Installment</button>` : ''}
@@ -3199,9 +3199,9 @@ function renderSchedules() {
                 <td>#${d.contractId}</td>
                 <td>${escapeHtml(session.labelForIdentity(d.customer))} ${d.isRelated ? '<span class="inst-badge amber">IAS 24</span>' : ''}</td>
                 <td><code>${escapeHtml(d.planTag)}</code> (${fmtNum(d.durationBlocks)} blks)</td>
-                <td>${fmtNum(d.totalAmount)} SGD</td>
-                <td style="color:#6ee7b7;">${fmtNum(d.liveEarned)} SGD</td>
-                <td>${fmtNum(Math.max(0, d.totalAmount - d.liveEarned))} SGD</td>
+                <td>${fmtNum(d.totalAmount)} PUSD</td>
+                <td style="color:#6ee7b7;">${fmtNum(d.liveEarned)} PUSD</td>
+                <td>${fmtNum(Math.max(0, d.totalAmount - d.liveEarned))} PUSD</td>
               </tr>`
               )
               .join('')
@@ -3226,12 +3226,12 @@ function renderSchedules() {
                   <td>#${inv.invoiceId}</td>
                   <td>${escapeHtml(session.labelForIdentity(inv.buyer))}</td>
                   <td>${st}</td>
-                  <td>${fmtNum(inv.originalAmount)} SGD</td>
-                  <td>${fmtNum(inv.openAmount)} SGD</td>
-                  <td>(${fmtNum(inv.liveEcl)}) SGD</td>
+                  <td>${fmtNum(inv.originalAmount)} PUSD</td>
+                  <td>${fmtNum(inv.openAmount)} PUSD</td>
+                  <td>(${fmtNum(inv.liveEcl)}) PUSD</td>
                   <td>
                     ${inv.status === 1 && isBuyer ? `<button class="inst-btn sm emerald" data-accept-inv="${inv.invoiceId}">✓ Co-Accept Invoice</button>` : ''}
-                    ${inv.status === 2 && (isBuyer || state.myIsFinanceOfficer) ? `<button class="inst-btn sm primary" data-pay-inv="${inv.invoiceId}" data-amt="${inv.openAmount}">Pay ${fmtNum(inv.openAmount)} SGD</button>` : ''}
+                    ${inv.status === 2 && (isBuyer || state.myIsFinanceOfficer) ? `<button class="inst-btn sm primary" data-pay-inv="${inv.invoiceId}" data-amt="${inv.openAmount}">Pay ${fmtNum(inv.openAmount)} PUSD</button>` : ''}
                   </td>
                 </tr>`;
               })
@@ -3255,9 +3255,9 @@ function renderSchedules() {
                   <td>${modeLbl}</td>
                   <td style="font-family:var(--mono);">≥ ${c.minSlots} slots</td>
                   <td style="font-family:var(--mono);">${fmtNum(c.batchCount)}</td>
-                  <td style="font-family:var(--mono);font-weight:800;color:#6ee7b7;">${fmtNum(c.totalPosted)} SGD</td>
-                  <td style="font-family:var(--mono);color:#38bdf8;">${fmtNum(c.activeBacklog + c.openArOrAp)} SGD</td>
-                  <td style="font-family:var(--mono);">${fmtNum(c.settledCash)} SGD</td>
+                  <td style="font-family:var(--mono);font-weight:800;color:#6ee7b7;">${fmtNum(c.totalPosted)} PUSD</td>
+                  <td style="font-family:var(--mono);color:#38bdf8;">${fmtNum(c.activeBacklog + c.openArOrAp)} PUSD</td>
+                  <td style="font-family:var(--mono);">${fmtNum(c.settledCash)} PUSD</td>
                   <td><button type="button" class="inst-btn sm primary" data-jump-conf="1">Open Roll-Up Studio →</button></td>
                 </tr>`;
               })
@@ -3277,10 +3277,10 @@ function renderSchedules() {
                   <td>#${ln.loanId}</td>
                   <td>${escapeHtml(session.labelForIdentity(ln.lender))}</td>
                   <td>${ln.status === 1 ? '<span class="inst-badge amber">PROPOSED</span>' : ln.status === 2 ? '<span class="inst-badge green">ACTIVE</span>' : '<span class="inst-badge">REPAID</span>'}</td>
-                  <td>${fmtNum(ln.initialPrincipal)} SGD</td>
-                  <td>${fmtNum(ln.remPrincipal)} SGD</td>
+                  <td>${fmtNum(ln.initialPrincipal)} PUSD</td>
+                  <td>${fmtNum(ln.remPrincipal)} PUSD</td>
                   <td>${(ln.rateBps / 100).toFixed(2)}%</td>
-                  <td>${ln.status === 1 && isLender ? `<button class="inst-btn sm emerald" data-fund-loan="${ln.loanId}" data-amt="${ln.initialPrincipal}">Fund ${fmtNum(ln.initialPrincipal)} SGD</button>` : ''}</td>
+                  <td>${ln.status === 1 && isLender ? `<button class="inst-btn sm emerald" data-fund-loan="${ln.loanId}" data-amt="${ln.initialPrincipal}">Fund ${fmtNum(ln.initialPrincipal)} PUSD</button>` : ''}</td>
                 </tr>`;
               })
               .join('')
@@ -3373,7 +3373,7 @@ function renderJournal() {
               const acctName = state.humanJournal ? friendly : m.name;
               return `<div class="ifrs-jline ${ln.side === 1 ? 'cr' : ''}">
                 <span><strong style="color:${ln.side === 0 ? '#7dd3fc' : '#c4b5fd'};font-family:var(--mono);">${sideTxt}</strong> <span style="color:#64748b;font-family:var(--mono);font-size:11px;">${m.code}</span> ${escapeHtml(acctName)}${effPill}</span>
-                <span style="font-family:var(--mono);font-weight:700;">${fmtNum(ln.amount)} SGD</span>
+                <span style="font-family:var(--mono);font-weight:700;">${fmtNum(ln.amount)} PUSD</span>
               </div>`;
             })
             .join('');
@@ -3385,7 +3385,7 @@ function renderJournal() {
               </td>
               <td>${whatHtml}</td>
               <td>${linesHtml}</td>
-              <td style="text-align:right;font-family:var(--mono);font-weight:800;color:#6ee7b7;white-space:nowrap;">${fmtNum(j.totalDebit)} SGD</td>
+              <td style="text-align:right;font-family:var(--mono);font-weight:800;color:#6ee7b7;white-space:nowrap;">${fmtNum(j.totalDebit)} PUSD</td>
             </tr>
           `;
         })
@@ -3413,7 +3413,7 @@ function renderConsole(force = false) {
   if (!force && state.consoleRenderedForTab === key) {
     const lbl = document.getElementById('lblMaxDiv');
     if (lbl && state.stmt) {
-      lbl.textContent = `Dividend (Max Realized: ${fmtNum(Math.max(0, state.stmt.distributableProfit))} SGD)`;
+      lbl.textContent = `Dividend (Max Realized: ${fmtNum(Math.max(0, state.stmt.distributableProfit))} PUSD)`;
     }
     return;
   }
@@ -3440,7 +3440,7 @@ function renderConsole(force = false) {
           .map((c) => {
             const nextDue = c.startBlock + (c.billedMonths + 1) * c.monthBlocks;
             const dueTag = curBlk >= nextDue ? 'DUE NOW' : `due @ #${fmtNum(nextDue)}`;
-            return `<option value="${c.contractId}">#${c.contractId} ${escapeHtml(c.contractTag)} — ${fmtNum(c.monthlyAmount)} SGD/mo (${c.billedMonths}/${c.totalMonths} billed • ${dueTag})</option>`;
+            return `<option value="${c.contractId}">#${c.contractId} ${escapeHtml(c.contractTag)} — ${fmtNum(c.monthlyAmount)} PUSD/mo (${c.billedMonths}/${c.totalMonths} billed • ${dueTag})</option>`;
           })
           .join('')
       : '<option value="">No active unbilled contracts — ratify one in CorporateCharter</option>';
@@ -3450,7 +3450,7 @@ function renderConsole(force = false) {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:8px;background:rgba(8,47,73,0.45);border:1px solid rgba(34,211,238,0.28);font-size:11.5px;color:#cbd5e1;">
           <div>
             <strong style="color:#67e8f9;">3-Stage Defense &amp; B2B Service Lifecycle (IFRS 15 / IFRS 9 / IAS 7):</strong>
-            <span style="margin-left:6px;">① Sign in Charter → <code>1800 Future Receivables</code> (${fmtNum(totalBacklog)} SGD active)</span>
+            <span style="margin-left:6px;">① Sign in Charter → <code>1800 Future Receivables</code> (${fmtNum(totalBacklog)} PUSD active)</span>
             <span style="margin-left:8px;">② Monthly Milestone → <code>1100 Current AR + 4000 Revenue</code></span>
             <span style="margin-left:8px;">③ Bank Oracle Settlement → <code>1010 Current Cash + CFO</code></span>
           </div>
@@ -3495,7 +3495,7 @@ function renderConsole(force = false) {
             <input class="inst-input" type="number" id="inSubBlks" value="120" min="20" />
           </div>
           <div class="ifrs-field">
-            <label>Upfront Subscription (SGD)</label>
+            <label>Upfront Subscription (PUSD)</label>
             <input class="inst-input" type="number" id="inSubAmt" value="6000" min="100" />
           </div>
           <button class="inst-btn emerald" id="btnExecSub">⚡ Pay &amp; Book IFRS 15 Deferred Subscription</button>
@@ -3520,7 +3520,7 @@ function renderConsole(force = false) {
             </select>
           </div>
           <div class="ifrs-field">
-            <label>CapEx Cost (≥ 1,000 SGD)</label>
+            <label>CapEx Cost (≥ 1,000 PUSD)</label>
             <input class="inst-input" type="number" id="inCapCost" value="24000" min="100" />
           </div>
           <div class="ifrs-field">
@@ -3539,7 +3539,7 @@ function renderConsole(force = false) {
             </select>
           </div>
           <div class="ifrs-field">
-            <label>Amount (SGD)</label>
+            <label>Amount (PUSD)</label>
             <input class="inst-input" type="number" id="inOpexAmt" value="4500" min="10" />
           </div>
           <button class="inst-btn primary" id="btnExecOpex">🧾 Disburse Cash OpEx (CFO)</button>
@@ -3559,7 +3559,7 @@ function renderConsole(force = false) {
             </select>
           </div>
           <div class="ifrs-field">
-            <label>Invoice / Lease / Loan Amount (SGD)</label>
+            <label>Invoice / Lease / Loan Amount (PUSD)</label>
             <input class="inst-input" type="number" id="inBilatAmt" value="8000" min="100" />
           </div>
           <div class="ifrs-field">
@@ -3583,7 +3583,7 @@ function renderConsole(force = false) {
           </select>
         </div>
         <div class="ifrs-field">
-          <label id="lblMaxDiv">Dividend (Max Realized: ${fmtNum(dist)} SGD)</label>
+          <label id="lblMaxDiv">Dividend (Max Realized: ${fmtNum(dist)} PUSD)</label>
           <input class="inst-input" type="number" id="inDivAmt" value="${Math.min(2500, dist || 1000)}" min="1" />
         </div>
         <button class="inst-btn emerald" id="btnPayDiv">💎 Pay Realized-Profit Dividend (IAS 32)</button>
@@ -3778,7 +3778,7 @@ el.btnTopUpFiat?.addEventListener('click', async () => {
   state.busy = true;
   try {
     await session.requestFiatTopUp(25000, (m) => showBanner(escapeHtml(m), 'info'));
-    showBanner('✅ Credited +25,000 SGD to your Identity HFS (updated via AssetLedger.Credited log)!', 'ok');
+    showBanner('✅ Credited +25,000 PUSD to your Identity HFS (updated via AssetLedger.Credited log)!', 'ok');
   } catch (e) {
     showBanner(`⚠ ${escapeHtml(e.message)}`, 'err');
   } finally {
@@ -3870,14 +3870,14 @@ el.consolePane?.addEventListener('click', async (ev) => {
       if (state.myFiat < amt && bank.toLowerCase() === session.inst.fiatLedger.toLowerCase()) {
         await session.requestFiatTopUp(amt + 5000, (m) => showBanner(escapeHtml(m), 'info'));
       }
-      showBanner(`Transferring ${fmtNum(amt)} SGD to Virgin Treasury & booking IFRS 15 Contract Liability…`, 'info');
+      showBanner(`Transferring ${fmtNum(amt)} PUSD to Virgin Treasury & booking IFRS 15 Contract Liability…`, 'info');
       const r1 = await session.sendAsMyIdentity(
         encodeAbi('transferBankBalance(address,address,uint64)', [
           ['address', bank],
           ['address', treas],
           ['uint64', amt],
         ]),
-        `paySubscription(${amt} SGD)`,
+        `paySubscription(${amt} PUSD)`,
         'AssetLedger',
         targets,
         5_500_000n
@@ -3902,13 +3902,13 @@ el.consolePane?.addEventListener('click', async (ev) => {
         8_500_000n
       );
       ingestReceiptLogsImmediately(r2);
-      showBanner(`✅ Streamed IfrsJournalPosted: +${fmtNum(amt)} SGD into 2300 Contract Liabilities (recognizing linearly over ${fmtNum(blks)} blocks)!`, 'ok');
+      showBanner(`✅ Streamed IfrsJournalPosted: +${fmtNum(amt)} PUSD into 2300 Contract Liabilities (recognizing linearly over ${fmtNum(blks)} blocks)!`, 'ok');
     } else if (btn.id === 'btnExecCapex') {
       const vendor = document.getElementById('inOpsPayee').value;
       const cls = Number(document.getElementById('inCapClass').value) || 1;
       const cost = Number(document.getElementById('inCapCost').value) || 24000;
       const life = Number(document.getElementById('inCapLife').value) || 1200;
-      showBanner(`Executing atomic IAS 16/38 CapEx (${fmtNum(cost)} SGD) + Treasury disbursement…`, 'info');
+      showBanner(`Executing atomic IAS 16/38 CapEx (${fmtNum(cost)} PUSD) + Treasury disbursement…`, 'info');
       const rcpt = await session.sendAsMyIdentity(
         wrapExec(
           acc,
@@ -3932,12 +3932,12 @@ el.consolePane?.addEventListener('click', async (ev) => {
         9_000_000n
       );
       ingestReceiptLogsImmediately(rcpt);
-      showBanner(`✅ Capitalized ${fmtNum(cost)} SGD asset — Balance Sheet & CFI Waterfall updated via event logs!`, 'ok');
+      showBanner(`✅ Capitalized ${fmtNum(cost)} PUSD asset — Balance Sheet & CFI Waterfall updated via event logs!`, 'ok');
     } else if (btn.id === 'btnExecOpex') {
       const vendor = document.getElementById('inOpsPayee').value;
       const cat = Number(document.getElementById('inOpexCat').value) || 1;
       const amt = Number(document.getElementById('inOpexAmt').value) || 4500;
-      showBanner(`Disbursing ${fmtNum(amt)} SGD OpEx from Virgin Treasury…`, 'info');
+      showBanner(`Disbursing ${fmtNum(amt)} PUSD OpEx from Virgin Treasury…`, 'info');
       const rcpt = await session.sendAsMyIdentity(
         wrapExec(
           acc,
@@ -3956,11 +3956,11 @@ el.consolePane?.addEventListener('click', async (ev) => {
         9_000_000n
       );
       ingestReceiptLogsImmediately(rcpt);
-      showBanner(`✅ Disbursed ${fmtNum(amt)} SGD OpEx — P&L & CFO Waterfall updated live from event logs!`, 'ok');
+      showBanner(`✅ Disbursed ${fmtNum(amt)} PUSD OpEx — P&L & CFO Waterfall updated live from event logs!`, 'ok');
     } else if (btn.id === 'btnExecPayroll') {
       const emp = document.getElementById('inOpsPayee').value;
       const amt = Number(document.getElementById('inOpexAmt').value) || 4500;
-      showBanner(`Running IAS 19 Cash Payroll (${fmtNum(amt)} SGD)…`, 'info');
+      showBanner(`Running IAS 19 Cash Payroll (${fmtNum(amt)} PUSD)…`, 'info');
       const rcpt = await session.sendAsMyIdentity(
         wrapExec(
           acc,
@@ -3978,7 +3978,7 @@ el.consolePane?.addEventListener('click', async (ev) => {
         9_000_000n
       );
       ingestReceiptLogsImmediately(rcpt);
-      showBanner(`✅ Paid ${fmtNum(amt)} SGD IAS 19 Payroll — streamed directly into P&L & Cash Flow!`, 'ok');
+      showBanner(`✅ Paid ${fmtNum(amt)} PUSD IAS 19 Payroll — streamed directly into P&L & Cash Flow!`, 'ok');
     } else if (btn.id === 'btnIssueInv') {
       const buyer = document.getElementById('inBilatParty').value;
       const amt = Number(document.getElementById('inBilatAmt').value) || 8000;
@@ -4034,7 +4034,7 @@ el.consolePane?.addEventListener('click', async (ev) => {
     } else if (btn.id === 'btnPayDiv') {
       const to = document.getElementById('inDivTo').value;
       const amt = Number(document.getElementById('inDivAmt').value) || 1000;
-      showBanner(`Sweeping accruals & verifying IAS 32 realized profit ≥ ${fmtNum(amt)} SGD…`, 'info');
+      showBanner(`Sweeping accruals & verifying IAS 32 realized profit ≥ ${fmtNum(amt)} PUSD…`, 'info');
       const rcpt = await session.sendAsMyIdentity(
         wrapExec(
           acc,
@@ -4050,7 +4050,7 @@ el.consolePane?.addEventListener('click', async (ev) => {
         9_000_000n
       );
       ingestReceiptLogsImmediately(rcpt);
-      showBanner(`✅ Disbursed ${fmtNum(amt)} SGD realized-profit dividend — Equity & CFF updated via event stream!`, 'ok');
+      showBanner(`✅ Disbursed ${fmtNum(amt)} PUSD realized-profit dividend — Equity & CFF updated via event stream!`, 'ok');
     } else if (btn.id === 'btnClosePeriod') {
       showBanner('Sweeping accruals & closing fiscal period into 3400 Retained Earnings…', 'info');
       const rcpt = await session.sendAsMyIdentity(
@@ -4179,7 +4179,7 @@ el.schedTable?.addEventListener('click', async (ev) => {
         8_500_000n
       );
       ingestReceiptLogsImmediately(r2);
-      showBanner(`✅ Collected ${fmtNum(amt)} SGD on Invoice #${id} into Virgin Treasury!`, 'ok');
+      showBanner(`✅ Collected ${fmtNum(amt)} PUSD on Invoice #${id} into Virgin Treasury!`, 'ok');
     } else if (btn.dataset.fundLoan !== undefined) {
       const id = Number(btn.dataset.fundLoan);
       const amt = Number(btn.dataset.amt);
@@ -4203,7 +4203,7 @@ el.schedTable?.addEventListener('click', async (ev) => {
         8_500_000n
       );
       ingestReceiptLogsImmediately(r2);
-      showBanner(`✅ Funded Term Loan #${id} (${fmtNum(amt)} SGD) at Amortized Cost (IFRS 9)!`, 'ok');
+      showBanner(`✅ Funded Term Loan #${id} (${fmtNum(amt)} PUSD) at Amortized Cost (IFRS 9)!`, 'ok');
     }
   } catch (e) {
     showBanner(`⚠ ${escapeHtml(e.message)}`, 'err');
@@ -4508,7 +4508,7 @@ async function hydrateConfidentialState() {
           amt: Number(dec.amt),
           memo: dec.memo || (dec.t === 'CHANGE_NOTE_V1' ? 'Shielded Split Change Note' : 'Shielded Payout'),
           periodLabel: dec.per || 'Shielded Pool',
-          categoryLabel: dec.cat ? resolveCategoryLabel(dec.cat) : 'Shielded SGD-FIAT Note',
+          categoryLabel: dec.cat ? resolveCategoryLabel(dec.cat) : 'Shielded PUSD Note',
           rHex: dec.rHex,
           claimSkHex: dec.claimSkHex,
         });
@@ -4547,7 +4547,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
 
   // Header Badges & Preview Public View Toggle
   if (el.confShieldedPoolBadge) {
-    el.confShieldedPoolBadge.textContent = `Shielded Note Pool: ${fmtNum(cf.shieldedPoolSupply)} SGD (${cf.shieldedNotes.filter((n) => !n.spent).length} active notes)`;
+    el.confShieldedPoolBadge.textContent = `Shielded Note Pool: ${fmtNum(cf.shieldedPoolSupply)} PUSD (${cf.shieldedNotes.filter((n) => !n.spent).length} active notes)`;
   }
   if (el.btnTogglePublicPreview) {
     const canPreview = hasOfficerKey || hasAuditorKey;
@@ -4593,15 +4593,15 @@ function renderConfidentialWorkspace(forceCompose = false) {
           const isReceivable =
             c.kind === CONF_CAT_KIND.DEFENSE_B2B || c.kind === CONF_CAT_KIND.TRADE_AR;
           const subLine = isReceivable
-            ? `Unbilled Backlog (1800): ${fmtNum(c.activeBacklog)} • Open AR (1100): ${fmtNum(c.openArOrAp)} • Swept Cash: ${fmtNum(c.settledCash)} SGD`
-            : `Settled Shielded Cash: ${fmtNum(c.settledCash)} • Open Accrued Liability: ${fmtNum(c.openArOrAp)} SGD`;
+            ? `Unbilled Backlog (1800): ${fmtNum(c.activeBacklog)} • Open AR (1100): ${fmtNum(c.openArOrAp)} • Swept Cash: ${fmtNum(c.settledCash)} PUSD`
+            : `Settled Shielded Cash: ${fmtNum(c.settledCash)} • Open Accrued Liability: ${fmtNum(c.openArOrAp)} PUSD`;
           return `
             <div class="ifrs-conf-cat-card">
               <div class="ifrs-conf-cat-top">
                 <div class="ifrs-conf-cat-title">🔒 ${escapeHtml(c.label)}</div>
                 <span class="inst-badge ${isLiveMode ? 'cyan' : 'green'}">${c.batchCount} Roll-Up${c.batchCount === 1 ? '' : 's'}</span>
               </div>
-              <div class="ifrs-conf-cat-val">${fmtNum(c.totalPosted)} <span style="font-size:12px;color:#94a3b8;font-weight:600;">SGD</span></div>
+              <div class="ifrs-conf-cat-val">${fmtNum(c.totalPosted)} <span style="font-size:12px;color:#94a3b8;font-weight:600;">PUSD</span></div>
               <div class="ifrs-conf-cat-sub">${escapeHtml(modeTxt)}</div>
               <div class="ifrs-conf-cat-sub" style="color:#cbd5e1;">${escapeHtml(subLine)}</div>
             </div>
@@ -4626,7 +4626,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
             <div class="ifrs-conf-note-row">
               <div>
                 <div style="font-weight:800;color:#f8fafc;font-size:13.5px;">
-                  💵 Note #${n.noteId} • <span style="color:#6ee7b7;font-family:var(--mono);">${fmtNum(n.amt)} SGD</span>
+                  💵 Note #${n.noteId} • <span style="color:#6ee7b7;font-family:var(--mono);">${fmtNum(n.amt)} PUSD</span>
                   <span style="margin-left:6px;">${stBadge}</span>
                 </div>
                 <div style="font-size:12px;color:#94a3b8;margin-top:3px;">
@@ -4637,7 +4637,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
                 !n.spent
                   ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                       <input type="number" class="inst-input" id="inRedeemAmt_${n.noteId}" value="${n.amt}" min="1" max="${n.amt}" style="width:118px;padding:5px 8px;font-size:12px;" title="Enter full amount or smaller amount to keep shielded change note" />
-                      <button type="button" class="inst-btn sm emerald" data-redeem-note="${n.noteId}">🕵️ Withdraw SGD ($0-Gas Ephemeral EOA)</button>
+                      <button type="button" class="inst-btn sm emerald" data-redeem-note="${n.noteId}">🕵️ Withdraw PUSD ($0-Gas Ephemeral EOA)</button>
                     </div>`
                   : ''
               }
@@ -4670,14 +4670,14 @@ function renderConfidentialWorkspace(forceCompose = false) {
                   <span style="margin-left:6px;">${stBadge}</span>
                 </div>
                 <div style="font-size:12px;color:#94a3b8;margin-top:3px;">
-                  ${fmtNum(d.monthlyAmount)} SGD/mo × ${d.totalMonths} mos (${fmtNum(totalVal)} SGD total) • Blinded PK <code>${r.blindedClientPk32Hex.slice(0, 12)}…</code>
+                  ${fmtNum(d.monthlyAmount)} PUSD/mo × ${d.totalMonths} mos (${fmtNum(totalVal)} PUSD total) • Blinded PK <code>${r.blindedClientPk32Hex.slice(0, 12)}…</code>
                 </div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${
                   r.status === 1
                     ? `<button type="button" class="inst-btn sm emerald" data-stealth-cosign="${r.recId}" data-mode2="${isMode2 ? '1' : '0'}">✍️ Stealth Co-Sign + IAS 24 Proof ($0-Gas EOA)</button>`
-                    : `<button type="button" class="inst-btn sm primary" data-pay-conf-rec="${r.recId}">🔒 Deposit Shielded Milestone (${fmtNum(d.monthlyAmount)} SGD)</button>`
+                    : `<button type="button" class="inst-btn sm primary" data-pay-conf-rec="${r.recId}">🔒 Deposit Shielded Milestone (${fmtNum(d.monthlyAmount)} PUSD)</button>`
                 }
               </div>
             </div>
@@ -4759,7 +4759,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
                                 : ln.label || `Contract #${ln.recId}`;
                               return `<div class="ifrs-conf-line-item">
                                 <span><strong>${escapeHtml(who)}</strong>${ln.memo ? ` <span style="color:#94a3b8;">(${escapeHtml(ln.memo)})</span>` : ''}</span>
-                                <span style="font-family:var(--mono);font-weight:700;color:#f8fafc;">${fmtNum(ln.amount)} SGD</span>
+                                <span style="font-family:var(--mono);font-weight:700;color:#f8fafc;">${fmtNum(ln.amount)} PUSD</span>
                               </div>`;
                             })
                             .join('')}
@@ -4768,7 +4768,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
                     }
                   }
                   if (!breakdownHtml) {
-                    breakdownHtml = `<span class="ifrs-conf-redacted">🔒 ${b.slotCount} Padded ElGamal Slots Encrypted (Sum = ${fmtNum(b.totalAmount)} SGD)</span>`;
+                    breakdownHtml = `<span class="ifrs-conf-redacted">🔒 ${b.slotCount} Padded ElGamal Slots Encrypted (Sum = ${fmtNum(b.totalAmount)} PUSD)</span>`;
                   }
                   const settleBtn =
                     b.batchType === 1 && !b.isPaid && state.myIsFinanceOfficer && !cf.previewPublic
@@ -4788,7 +4788,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
                         <div>${escapeHtml(typeLbl)}</div>
                         <div style="font-size:11px;color:#94a3b8;font-family:var(--mono);">${b.slotCount} encrypted slot(s)</div>
                       </td>
-                      <td style="font-family:var(--mono);font-weight:800;color:#6ee7b7;white-space:nowrap;">${fmtNum(b.totalAmount)} SGD</td>
+                      <td style="font-family:var(--mono);font-weight:800;color:#6ee7b7;white-space:nowrap;">${fmtNum(b.totalAmount)} PUSD</td>
                       <td>${zkBadge}</td>
                       <td>${breakdownHtml}${settleBtn}</td>
                     </tr>
@@ -4839,7 +4839,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
                         <div class="ifrs-conf-decrypted-box">
                           <div style="font-weight:700;color:#f8fafc;">${escapeHtml(dec.title || 'Classified Contract')} — ${escapeHtml(clientLbl)}</div>
                           <div style="font-size:11.5px;color:#6ee7b7;font-family:var(--mono);margin-top:2px;">
-                            ${fmtNum(dec.monthlyAmount)} SGD/mo × ${dec.totalMonths} mos = ${fmtNum(dec.backlogTotal)} SGD Backlog
+                            ${fmtNum(dec.monthlyAmount)} PUSD/mo × ${dec.totalMonths} mos = ${fmtNum(dec.backlogTotal)} PUSD Backlog
                           </div>
                         </div>
                       `;
@@ -4852,7 +4852,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
                     const elgamalMo = auditSk ? decryptElGamalU24(auditSk, r.cMonthly64) : null;
                     termsHtml =
                       elgamalMo !== null
-                        ? `<div class="ifrs-conf-decrypted-box">🔓 ElGamal BSGS Decrypted: <strong>${fmtNum(elgamalMo)} SGD/mo × ${r.totalMonths} mos</strong></div>`
+                        ? `<div class="ifrs-conf-decrypted-box">🔓 ElGamal BSGS Decrypted: <strong>${fmtNum(elgamalMo)} PUSD/mo × ${r.totalMonths} mos</strong></div>`
                         : `<span class="ifrs-conf-redacted">🔒 Encrypted ElGamal Commitment <code>${bytesToHex(r.cBacklog64.slice(0, 8), true)}…</code></span>`;
                   }
                   return `
@@ -4926,7 +4926,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
           return `
             <div class="ifrs-conf-compose-row" data-prow-idx="${idx}">
               <select class="inst-input conf-prow-recip">${opts}</select>
-              <input type="number" class="inst-input conf-prow-amt" value="${Number(row.amount || 10000)}" min="1" max="16777215" placeholder="SGD Amount" />
+              <input type="number" class="inst-input conf-prow-amt" value="${Number(row.amount || 10000)}" min="1" max="16777215" placeholder="PUSD Amount" />
               <input type="text" class="inst-input conf-prow-memo" value="${escapeHtml(row.memo || '')}" placeholder="Encrypted Line Memo (e.g. Base + Bonus)" />
               ${
                 cf.payrollRows.length > 1
@@ -4954,7 +4954,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
           <div class="ifrs-field">
             <label>Settlement Mode</label>
             <select class="inst-input" id="inConfPayPaid">
-              <option value="1">Fund Shielded SGD-FIAT Pool Immediately (1010 Cash Lump Sum)</option>
+              <option value="1">Fund Shielded PUSD Pool Immediately (1010 Cash Lump Sum)</option>
               <option value="0">Accrue Liability Now (2100 / 2010) — Fund Shielded Pool Later</option>
             </select>
           </div>
@@ -4996,7 +4996,7 @@ function renderConfidentialWorkspace(forceCompose = false) {
             <input type="text" class="inst-input" id="inConfRecTitle" value="Autonomous Defense Telemetry Suite" maxlength="48" />
           </div>
           <div class="ifrs-field">
-            <label>Monthly Milestone (SGD)</label>
+            <label>Monthly Milestone (PUSD)</label>
             <input type="number" class="inst-input" id="inConfRecMonthly" value="25000" min="100" max="2000000" />
           </div>
           <div class="ifrs-field">
@@ -5075,8 +5075,8 @@ el.myConfidentialMount?.addEventListener('click', async (ev) => {
 
       showBanner(
         redeemAmt < note.amt
-          ? `Generating u24 range proof to withdraw ${fmtNum(redeemAmt)} SGD & mint ${fmtNum(note.amt - redeemAmt)} SGD shielded change note via $0-gas ephemeral EOA…`
-          : `Generating ZK nullifier & Schnorr proof to withdraw ${fmtNum(redeemAmt)} SGD via $0-gas ephemeral EOA…`,
+          ? `Generating u24 range proof to withdraw ${fmtNum(redeemAmt)} PUSD & mint ${fmtNum(note.amt - redeemAmt)} PUSD shielded change note via $0-gas ephemeral EOA…`
+          : `Generating ZK nullifier & Schnorr proof to withdraw ${fmtNum(redeemAmt)} PUSD via $0-gas ephemeral EOA…`,
         'info'
       );
 
@@ -5105,8 +5105,8 @@ el.myConfidentialMount?.addEventListener('click', async (ev) => {
       renderConfidentialWorkspace(true);
       showBanner(
         redeemAmt < note.amt
-          ? `✅ Withdrew +${fmtNum(redeemAmt)} SGD via fresh $0-gas ephemeral EOA and minted a new ${fmtNum(built.changeAmount)} SGD shielded change note!`
-          : `✅ Redeemed +${fmtNum(redeemAmt)} SGD from Shielded Pool via fresh $0-gas ephemeral EOA!`,
+          ? `✅ Withdrew +${fmtNum(redeemAmt)} PUSD via fresh $0-gas ephemeral EOA and minted a new ${fmtNum(built.changeAmount)} PUSD shielded change note!`
+          : `✅ Redeemed +${fmtNum(redeemAmt)} PUSD from Shielded Pool via fresh $0-gas ephemeral EOA!`,
         'ok'
       );
     } else if (btn.dataset.stealthCosign !== undefined) {
@@ -5181,7 +5181,7 @@ el.myConfidentialMount?.addEventListener('click', async (ev) => {
       if (!auditPk) throw new Error('Company Audit Public Key not initialized');
 
       showBanner(
-        `Minting ${fmtNum(amt)} SGD Shielded Payment Note locked to Contract #${recId}'s one-time stealth lock…`,
+        `Minting ${fmtNum(amt)} PUSD Shielded Payment Note locked to Contract #${recId}'s one-time stealth lock…`,
         'info'
       );
       const { ct64, rScalar } = heEncryptU64(auditPk, amt);
@@ -5220,7 +5220,7 @@ el.myConfidentialMount?.addEventListener('click', async (ev) => {
       );
       const rcpt = await session.sendAsMyIdentity(
         wrapExec(bank, mintCd),
-        `mintShieldedNote(${amt} SGD)`,
+        `mintShieldedNote(${amt} PUSD)`,
         'AssetLedger(ShieldedPool)',
         [bank],
         7_500_000n
@@ -5229,7 +5229,7 @@ el.myConfidentialMount?.addEventListener('click', async (ev) => {
       await hydrateConfidentialState();
       renderConfidentialWorkspace(true);
       showBanner(
-        `✅ Deposited ${fmtNum(amt)} SGD into the Shielded Note Pool for Contract #${recId} — ready for Officer lump-sum category cash sweep!`,
+        `✅ Deposited ${fmtNum(amt)} PUSD into the Shielded Note Pool for Contract #${recId} — ready for Officer lump-sum category cash sweep!`,
         'ok'
       );
     }
@@ -5250,7 +5250,7 @@ el.confFeedTable?.addEventListener('click', async (ev) => {
   const treas = state.stmt?.treasuryIdentity || session.inst.treasuryIdentity;
   state.busy = true;
   try {
-    showBanner(`Settling Accrued Confidential Batch #${batchId} into Shielded SGD-FIAT Pool…`, 'info');
+    showBanner(`Settling Accrued Confidential Batch #${batchId} into Shielded PUSD Pool…`, 'info');
     const rcpt = await session.sendAsMyIdentity(
       wrapExec(
         confAddr,
@@ -5436,7 +5436,7 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
 
       const rcpt = await session.sendAsMyIdentity(
         wrapExec(confAddr, built.calldata),
-        `postConfidentialPayableBatch(${built.slotCount} slots, ${built.totalAmount} SGD)`,
+        `postConfidentialPayableBatch(${built.slotCount} slots, ${built.totalAmount} PUSD)`,
         'ConfidentialLedger',
         [...targets, ...items.map((x) => x.recipientIdentity)],
         9_500_000n
@@ -5445,7 +5445,7 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
       await hydrateConfidentialState();
       renderAll(true);
       showBanner(
-        `✅ Posted ZK-Verified Confidential Batch #${nextBatchId} (${fmtNum(built.totalAmount)} SGD across ${built.slotCount} padded slots)! Individual payslips encrypted; public GL updated cleanly.`,
+        `✅ Posted ZK-Verified Confidential Batch #${nextBatchId} (${fmtNum(built.totalAmount)} PUSD across ${built.slotCount} padded slots)! Individual payslips encrypted; public GL updated cleanly.`,
         'ok'
       );
     } else if (btn.id === 'btnProposeConfRec') {
@@ -5641,8 +5641,8 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
       const rcpt = await session.sendAsMyIdentity(
         wrapExec(confAddr, built.calldata),
         isBilling
-          ? `billConfidentialCategoryEpoch(${built.publicTotal} SGD)`
-          : `flushConfidentialReceivableEpoch(${built.publicTotal} SGD)`,
+          ? `billConfidentialCategoryEpoch(${built.publicTotal} PUSD)`
+          : `flushConfidentialReceivableEpoch(${built.publicTotal} PUSD)`,
         'ConfidentialLedger',
         targets,
         9_500_000n
@@ -5652,8 +5652,8 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
       renderAll(true);
       showBanner(
         isBilling
-          ? `✅ Billed ${fmtNum(built.publicTotal)} SGD across ${entries.length} contract(s) (${built.slotCount} padded slots) → 1100 Trade AR & 4000 Revenue!`
-          : `✅ Flushed Epoch Roll-Up: +${fmtNum(built.publicTotal)} SGD into 1800 Unbilled Backlog (${built.slotCount} padded slots, zero counterparty leakage)!`,
+          ? `✅ Billed ${fmtNum(built.publicTotal)} PUSD across ${entries.length} contract(s) (${built.slotCount} padded slots) → 1100 Trade AR & 4000 Revenue!`
+          : `✅ Flushed Epoch Roll-Up: +${fmtNum(built.publicTotal)} PUSD into 1800 Unbilled Backlog (${built.slotCount} padded slots, zero counterparty leakage)!`,
         'ok'
       );
     } else if (btn.id === 'btnSweepConfCash') {
@@ -5729,10 +5729,10 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
           ['address', ZERO_ADDR],
         ]
       );
-      showBanner(`Sweeping ${grp.length} shielded payment note(s) (${fmtNum(totalSweep)} SGD lump sum) into Virgin Treasury…`, 'info');
+      showBanner(`Sweeping ${grp.length} shielded payment note(s) (${fmtNum(totalSweep)} PUSD lump sum) into Virgin Treasury…`, 'info');
       const rcpt = await session.sendAsMyIdentity(
         wrapExec(confAddr, sweepCd),
-        `sweepConfidentialCategoryCash(${totalSweep} SGD)`,
+        `sweepConfidentialCategoryCash(${totalSweep} PUSD)`,
         'ConfidentialLedger',
         targets,
         9_500_000n
@@ -5740,7 +5740,7 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
       ingestReceiptLogsImmediately(rcpt);
       await hydrateConfidentialState();
       renderAll(true);
-      showBanner(`✅ Swept +${fmtNum(totalSweep)} SGD from Shielded Pool into Virgin Treasury (1010 Cash / 1100 Trade AR)!`, 'ok');
+      showBanner(`✅ Swept +${fmtNum(totalSweep)} PUSD from Shielded Pool into Virgin Treasury (1010 Cash / 1100 Trade AR)!`, 'ok');
     }
   } catch (e) {
     showBanner(`⚠ ${escapeHtml(e.message)}`, 'err');

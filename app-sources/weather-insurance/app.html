@@ -23,7 +23,7 @@
         </div>
 
         <div class="ws-kpi-card">
-          <div class="ws-kpi-lbl">YOUR USD-INS CAPITAL &amp; TREASURY</div>
+          <div class="ws-kpi-lbl">YOUR PUSD CAPITAL &amp; TREASURY</div>
           <div class="ws-kpi-val mono ws-cyan" id="kpiMyBalance">$0.00</div>
           <div class="ws-kpi-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <span id="kpiMyIdentity" class="mono">Sovereign Identity on 1st Tx</span>
@@ -661,7 +661,7 @@
             <div class="ws-doc-subcard">
               <h4>Bonded Quorum &amp; Challenge Window</h4>
               <p>
-                Every reporter locks a <code>$20.00 USD-INS</code> stake via <code>stakeReporterBond</code>. Once <code>block ≥ coverage_end_block</code>, each reporter submits its observed station/catalog reading via <code>submitFinalMeasurement</code>.
+                Every reporter locks a <code>$20.00 PUSD</code> stake via <code>stakeReporterBond</code>. Once <code>block ≥ coverage_end_block</code>, each reporter submits its observed station/catalog reading via <code>submitFinalMeasurement</code>.
                 Reaching <code>quorum_m = 3</code> computes the sorted BFT median and opens a dispute/challenge window (<code>challenge_blocks</code>).
               </p>
             </div>
@@ -719,7 +719,7 @@
           <div class="ws-doc-manifest-grid mono" id="docsManifestGrid">
             <div><span>WeatherInsurance v2.1 (CLOB)</span><strong id="docAddrIns">0x912bd4e4b6e6b72bf37c1aa387be34e454472ffd</strong></div>
             <div><span>WeatherOracle v2.0 (BFT + QModel)</span><strong id="docAddrOra">0xed3c7b6b1b8eee8eb354ff3cdce67baad37226aa</strong></div>
-            <div><span>Statutory Quote Ledger (USD-INS)</span><strong id="docAddrLed">0xf4b41077b20cfcbeb5f269ca4bf4999e46c75bc6</strong></div>
+            <div><span>Statutory Quote Ledger (PUSD)</span><strong id="docAddrLed">0xf4b41077b20cfcbeb5f269ca4bf4999e46c75bc6</strong></div>
             <div><span>weather_insurance.wasm codeHash</span><strong>0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316</strong></div>
             <div><span>weather_oracle.wasm codeHash</span><strong>0x8965f17c6d392784819518bc576a838343154224a782f9d5131441dc2f1b434b</strong></div>
             <div><span>QModel Weights Digest (keccak256)</span><strong>0x3414277f2fe05ab40a35fd4b99f191e2cf9af031cb2d43a4cc80006a97b2fc3b</strong></div>

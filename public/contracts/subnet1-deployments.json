@@ -11,7 +11,7 @@
     "social_relationships": "0x095edc94ebcdebe658e82e8a11536fa4e75c0a0780fe643061009a583f89a625",
     "social_feed": "0xf2d8fb1c9a526c547ad3c7c2c20d838f90fd06344ba1add95439ecfb3e398e44",
     "social_events": "0x0ec1707ec40e134459ad196f213827bfb1ec329c08bc57c3a9f659ac80c3083f",
-    "asset_ledger": "0xd49fe9103190ffd83fa8b9db7addd160f7e87fade1301e52b77613220f2bfa0c",
+    "asset_ledger": "0x000ed7846e797de5b206c93e87f97211ecc99fdb991aff965f15f2515ebe09aa",
     "dex_clob": "0x0225c10b0447dc9ef3e7bee6c8878bbf43bc0ec4d529a6fccca48027572f9818",
     "corporate_charter": "0x033c48f881aa37b01c496b9f6b0e1ded3cb9b65989796acb33bbe5c6d8d4ec2b",
     "authorization": "0xc7ae3320a544d65a02c727455af6fb53a3b4277612003fd30165c687004105c1",
@@ -123,7 +123,7 @@
     "productLedger": "0xb0e642e03a200d6a19c4cab2eb39575a37079e57",
     "dexEscrowIdentity": "0xb69e98bba386c7c6f845a80897c518e8902129fe",
     "merchantRevenueIdentity": "0xe70b00c67c233de24a3e2463405c8b734fecda4f",
-    "faucetIdentity": "0x2ba0009bdeee8c367b904f01f89518d167ae53b1",
+    "faucetIdentity": "0x72640f73855c6393036a13562fabf8558578606e",
     "faucetPriv": "0xca59566d0a56de36fca692bf2be334ec2aa890df6701b6c64d1aba68a7805a38",
     "keeperIdentity": "0xa53ee8907808e59db0ec6b6fe1a2fe2d2646aef2",
     "keeperPriv": "0xad7f8a75dec4618762f686867f5327c11272f5fdb7f31b0dab8c9f916d86e818",
@@ -514,7 +514,9 @@
       }
     ],
     "dexSeedTag": "PHANTOM_FLEET_AI_V6",
-    "treasuryIdentity": "0x8a7fd72cc6a828f68d22cb6bf18039fbfc79c5b1"
+    "treasuryIdentity": "0x8a7fd72cc6a828f68d22cb6bf18039fbfc79c5b1",
+    "fiatSymbol": "PUSD",
+    "legacyFaucetIdentity": "0x2ba0009bdeee8c367b904f01f89518d167ae53b1"
   },
   "hfsRegistry": "0xe1dc7648205c3704eba81797325e6163a9404d64",
   "secondaryDeployments": {
@@ -736,8 +738,8 @@
   "rideExchange": {
     "contractAddr": "0xcbeaf3bde82155f56486fb5a1072cb8baaf547cc",
     "quoteLedger": "0xfd471836031dc5108809d173a067e8486b9047a3",
-    "quoteSymbol": "SGD-RIDE",
-    "label": "Singapore Metro Ride Exchange (6-Regime AON Service Futures)"
+    "quoteSymbol": "PUSD",
+    "label": "Singapore Metro Ride Exchange (PUSD Service Futures)"
   },
   "jonesBlockchain": {
     "contractAddr": "0x1c85638e118b37167e9298c2268758e058ddfda0",
@@ -753,10 +755,10 @@
     "contractAddr": "0x09120eaed8e4cd86d85a616680151daa653880f2",
     "oracleAddr": "0x4daf17c8142a483b2e2348f56ae0f2cfdae22cee",
     "quoteLedger": "0xf6a8ad553b265405526030c2102fda2bdcddc177",
-    "quoteSymbol": "USD-BET",
+    "quoteSymbol": "PUSD",
     "bondLedger": "0xfd6d23ee2b6b136e34572fc80cbcd33e9787705e",
-    "bondSymbol": "USD-ORCL",
-    "label": "EventCLOB v2.0 — Continuous Return-per-$1 Betting Exchange",
+    "bondSymbol": "PUSD",
+    "label": "EventCLOB v2.0 — Continuous PUSD Event Exchange",
     "oracleSeedPrefix": "SLX_EVENT_ORACLE_REP_V1",
     "deskSeedPrefix": "SLX_BETTING_DESK_V1",
     "oracleReporters": [
@@ -876,10 +878,10 @@
     "oracleAddr": "0xed3c7b6b1b8eee8eb354ff3cdce67baad37226aa",
     "qmodelWeightsHash": "0x3414277f2fe05ab40a35fd4b99f191e2cf9af031cb2d43a4cc80006a97b2fc3b",
     "quoteLedger": "0xf4b41077b20cfcbeb5f269ca4bf4999e46c75bc6",
-    "quoteSymbol": "USD-INS",
+    "quoteSymbol": "PUSD",
     "bondLedger": "0x5b4911a9b73cc8d3e4aea6b06fd1d9dced14813c",
-    "bondSymbol": "USD-WORC",
-    "label": "WeatherShield v2.1 — Weather, Natural Disaster & Live-Cat Secondary CLOB",
+    "bondSymbol": "PUSD",
+    "label": "WeatherShield v2.2 — PUSD Weather, Disaster & Live-Cat CLOB",
     "oracleSeedPrefix": "SLX_WEATHER_ORACLE_REP_V1",
     "syndicateSeedPrefix": "SLX_WEATHER_SYNDICATE_V1",
     "oracleReporters": [

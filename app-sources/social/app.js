@@ -949,7 +949,7 @@ function initSimSuite() {
       likedByMask: (1n << 0n) | (1n << 1n),
       endorsedByMask: 1n << 1n,
       content:
-        'Listed my Bosch Cordless Drill (SGD 0 neighbor loan) & fresh pandan bundles on my @unclelim31 ProductLedger! Meet at Blk 31 within 150m RF 🌿',
+        'Listed my Bosch Cordless Drill (PUSD 0 neighbor loan) & fresh pandan bundles on my @unclelim31 ProductLedger! Meet at Blk 31 within 150m RF 🌿',
       comments: [],
     }
   );
@@ -2300,7 +2300,7 @@ async function actionUpsertMyProduct(nameStr, units, price) {
     active: true,
   });
   logAudit(
-    `🛒 <strong>Identity.upsertProduct</strong>: ${escapeHtml(me.handle)} listed "${escapeHtml(cleanName)}" (${units} units @ SGD ${price}) on their <code>ProductLedger</code>.`
+    `🛒 <strong>Identity.upsertProduct</strong>: ${escapeHtml(me.handle)} listed "${escapeHtml(cleanName)}" (${units} units @ PUSD ${price}) on their <code>ProductLedger</code>.`
   );
   showToast(
     `🛒 Upserted <strong>${escapeHtml(cleanName)}</strong> on <code>${escapeHtml(me.handle)}</code>'s personal <code>ProductLedger</code>!`,
@@ -2856,7 +2856,7 @@ function renderCenterTab(view, me, curPersona) {
                     <div>
                       <strong style="font-size:0.84rem;">${escapeHtml(sku.name)}</strong>
                       <div class="mono" style="font-size:0.68rem;color:#94a3b8;margin-top:2px;">
-                        Price: <strong style="color:#6ee7b7;">${sku.latestPrice === 0 ? 'FREE / LOAN' : `SGD ${sku.latestPrice}`}</strong> •
+                        Price: <strong style="color:#6ee7b7;">${sku.latestPrice === 0 ? 'FREE / LOAN' : `PUSD ${sku.latestPrice}`}</strong> •
                         Available: <strong>${sku.unitsAvailable}</strong> •
                         Sold: <strong>${sku.totalUnitsSold}</strong>
                       </div>

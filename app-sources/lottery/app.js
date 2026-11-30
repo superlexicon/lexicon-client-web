@@ -3,7 +3,7 @@
  *
  * End-to-End Showcase for SuperLexicon's Wasmtime Validator-Quorum Threshold ECVRF RNG:
  * - Reads live `lottery.wasm` state + `vrf_beacon.wasm` active validator quorum (`host_active_validators`),
- * - 1-click 4D ticket slip (`0000–9999`) settled directly in Institutional `SGD-FIAT`,
+ * - 1-click 4D ticket slip (`0000–9999`) settled directly in Institutional `PUSD`,
  * - Permissionless `closeAndRequestDraw()` + 1-block validator supermajority VRF settlement,
  * - **Pure-Browser `Edwards25519` Chaum-Pedersen DLEQ + Prime-Field `ℤ_ℓ` Lagrange Verifier**
  *   that independently recomputes `H(alpha)`, verifies every validator's 64-byte DLEQ proof,
@@ -78,7 +78,7 @@ function fmt4D(n) {
 }
 
 function fmtSgd(n) {
-  return `${Number(n).toLocaleString()} SGD`;
+  return `${Number(n).toLocaleString()} PUSD`;
 }
 
 function parseLotteryState(bytes) {
@@ -493,7 +493,7 @@ async function buySlipTicketsTx() {
     const myEoa = wallet.keypair.address;
     const myPriv = wallet.keypair.privateKey;
 
-    // Check SGD-FIAT balance; if insufficient and Institutional Faucet is available on demo Subnet 1, auto-fund 500 SGD!
+    // Check PUSD balance; if insufficient and Institutional Faucet is available on demo Subnet 1, auto-fund 500 PUSD!
     const needed = slipNumbers.length * (lotteryState.ticketPrice || 10);
     const balHex = await slxNodeRpc(rpcUrl, 'eth_call', [
       { to: lotteryState.fiatLedger, data: encodeAbi('balanceOf(address)', [['address', myId]]) },
@@ -502,10 +502,10 @@ async function buySlipTicketsTx() {
     const curBal = Number(decodeUintWord(balHex));
     if (curBal < needed) {
       if (manifestCache?.institutional?.faucetPriv && manifestCache?.institutional?.faucetIdentity) {
-        setStatus(`Auto-funding 1,000 SGD-FIAT from Subnet 1 Faucet…`);
+        setStatus(`Auto-funding 1,000 PUSD from Subnet 1 Faucet…`);
         await claimTestSgdInternal(myId, 1000n);
       } else {
-        throw new Error(`Insufficient SGD-FIAT (${curBal} SGD < ${needed} SGD needed)`);
+        throw new Error(`Insufficient PUSD (${curBal} PUSD < ${needed} PUSD needed)`);
       }
     }
 
@@ -532,7 +532,7 @@ async function buySlipTicketsTx() {
     let prevHash = undefined;
 
     if (!isAuth) {
-      setStatus('Authorizing 1-click SGD ticket settlement & sealing 4D slip…');
+      setStatus('Authorizing 1-click PUSD ticket settlement & sealing 4D slip…');
       const txDel = signOrderedLexiconTx({
         privateKey: myPriv,
         nonce,
@@ -782,7 +782,7 @@ async function boot() {
     activeAppId: 'lottery',
     title: 'Quantum 4D Jackpot',
     subtitle:
-      'Validator-Quorum Threshold ECVRF • Auto BFT Supermajority • Instant SGD-FIAT Payouts',
+      'Validator-Quorum Threshold ECVRF • Auto BFT Supermajority • Instant PUSD Payouts',
     rpcUrlFn: () => rpcUrl,
     getContractAddr: () => lotteryAddr || '',
     getContractLabel: () => lotteryState?.title || 'Quantum 4D Jackpot',
@@ -833,7 +833,7 @@ async function boot() {
     const prefix = Math.floor(getReelNumber() / 10) * 10;
     slipNumbers = Array.from({ length: 10 }, (_, d) => prefix + d);
     renderSlip();
-    setStatus(`Loaded ${fmt4D(prefix)}–${fmt4D(prefix + 9)}: covers all 10 last digits (guaranteed ≥ 15 SGD 1D win)!`);
+    setStatus(`Loaded ${fmt4D(prefix)}–${fmt4D(prefix + 9)}: covers all 10 last digits (guaranteed ≥ 15 PUSD 1D win)!`);
   });
   document.getElementById('btnClearSlip').addEventListener('click', () => {
     slipNumbers = [];
@@ -847,9 +847,9 @@ async function boot() {
     busyTx = true;
     try {
       const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'Quantum 4D Jackpot' });
-      setStatus('Dispensing +1,000 SGD-FIAT from Institutional Faucet…');
+      setStatus('Dispensing +1,000 PUSD from Institutional Faucet…');
       await claimTestSgdInternal(idRec.identityAddr, 1000n);
-      setStatus('✓ Credited +1,000 SGD-FIAT!');
+      setStatus('✓ Credited +1,000 PUSD!');
       await refreshAll();
     } catch (err) {
       setStatus(err?.message || String(err), true);

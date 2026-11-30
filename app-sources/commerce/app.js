@@ -1,6 +1,6 @@
 /**
  * SuperLexicon E-Commerce Storefront (`/commerce.html`)
- * Live WebSocket client for `product_ledger.wasm` + `accounting_ledger.wasm` + `asset_ledger.wasm` (`SGD-FIAT`).
+ * Live WebSocket client for `product_ledger.wasm` + `accounting_ledger.wasm` + `asset_ledger.wasm` (`PUSD`).
  */
 
 import {
@@ -90,7 +90,7 @@ const refreshCommerceState = createSingleFlightRefresh(_runRefreshCommerceStateI
 const session = new SlxInstSession({
   activePage: 'commerce',
   title: 'SuperLexicon E-Commerce — Atomic DvP Checkout',
-  subtitle: 'product_ledger.wasm + accounting_ledger.wasm + asset_ledger.wasm (SGD-FIAT)',
+  subtitle: 'product_ledger.wasm + accounting_ledger.wasm + asset_ledger.wasm (PUSD)',
   appTitle: 'E-Commerce — ProductLedger + AccountingLedger + Fiat AssetLedger',
   onRefresh: refreshCommerceState,
   onIdentityLabelsUpdated: () => renderAll(),
@@ -192,7 +192,7 @@ function defaultQtyOf(sku, meta) {
 const shopTweenMap = new WeakMap();
 const shopPrevMetrics = new Map();
 
-function fmtShopDelta(delta, suffix = 'SGD') {
+function fmtShopDelta(delta, suffix = 'PUSD') {
   const abs = Math.abs(delta);
   const sign = delta >= 0 ? '+' : '−';
   const mag =
@@ -211,12 +211,12 @@ function animateShopNum(elNode, targetVal) {
   const ex = shopTweenMap.get(elNode);
   if (!ex || !Number.isFinite(ex.cur)) {
     shopTweenMap.set(elNode, { cur: targetVal, raf: 0 });
-    elNode.textContent = `${fmtNum(Math.round(targetVal))} SGD`;
+    elNode.textContent = `${fmtNum(Math.round(targetVal))} PUSD`;
     return;
   }
   if (Math.abs(targetVal - ex.cur) < 1) {
     ex.cur = targetVal;
-    elNode.textContent = `${fmtNum(Math.round(targetVal))} SGD`;
+    elNode.textContent = `${fmtNum(Math.round(targetVal))} PUSD`;
     return;
   }
   if (ex.raf) cancelAnimationFrame(ex.raf);
@@ -226,13 +226,13 @@ function animateShopNum(elNode, targetVal) {
     const t = Math.min(1, (now - t0) / 580);
     const w = 1 - Math.pow(1 - t, 3);
     ex.cur = from + (targetVal - from) * w;
-    elNode.textContent = `${fmtNum(Math.round(t >= 1 ? targetVal : ex.cur))} SGD`;
+    elNode.textContent = `${fmtNum(Math.round(t >= 1 ? targetVal : ex.cur))} PUSD`;
     ex.raf = t < 1 ? requestAnimationFrame(step) : 0;
   };
   ex.raf = requestAnimationFrame(step);
 }
 
-function trackShopKpiDelta(key, valEl, nextVal, suffix = 'SGD', toneOverride = null) {
+function trackShopKpiDelta(key, valEl, nextVal, suffix = 'PUSD', toneOverride = null) {
   const cardEl = valEl?.closest('.inst-kpi');
   const hasPrev = shopPrevMetrics.has(key);
   const prev = shopPrevMetrics.get(key);
@@ -280,7 +280,7 @@ function renderShopGlPreview() {
         const meta = state.skuMetaById.get(sku.productId) || {};
         const tier = skuTierOf(sku, meta) === 'b2b' ? 'B2B' : 'B2C';
         const qty = state.qtyDraft.get(sku.productId) || defaultQtyOf(sku, meta);
-        const label = `[${tier}] ${qty}× ${meta.fullName || sku.name} — ${fmtNum(qty * sku.latestPrice)} SGD`;
+        const label = `[${tier}] ${qty}× ${meta.fullName || sku.name} — ${fmtNum(qty * sku.latestPrice)} PUSD`;
         const sel = sku.productId === state.selectedGlSkuId ? 'selected' : '';
         return `<option value="${sku.productId}" ${sel}>${escapeHtml(label)}</option>`;
       })
@@ -380,7 +380,7 @@ function renderAll() {
           <div style="display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:11px;margin-top:auto;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <div>
-                <span class="sku-price">${fmtNum(sku.latestPrice)} SGD</span>
+                <span class="sku-price">${fmtNum(sku.latestPrice)} PUSD</span>
                 <span style="font-size:11.5px;color:var(--txt-2);"> / ${isB2b ? 'lot' : 'unit'}</span>
               </div>
               <button
@@ -410,7 +410,7 @@ function renderAll() {
                 style="flex:1;padding:9px 12px;"
                 ${outOfStock ? 'disabled' : ''}
               >
-                ${isB2b ? 'Procure' : 'Buy'} • ${fmtNum(totalCost)} SGD
+                ${isB2b ? 'Procure' : 'Buy'} • ${fmtNum(totalCost)} PUSD
               </button>
             </div>
           </div>
@@ -439,7 +439,7 @@ function renderAll() {
               </td>
               <td>${escapeHtml(session.labelForIdentity(s.buyer))}</td>
               <td>${fmtNum(s.quantity)}×</td>
-              <td style="text-align:right;color:${isB2b ? '#fbbf24' : '#6ee7b7'};font-weight:700;font-family:var(--mono);">${fmtNum(s.totalAmount)} SGD</td>
+              <td style="text-align:right;color:${isB2b ? '#fbbf24' : '#6ee7b7'};font-weight:700;font-family:var(--mono);">${fmtNum(s.totalAmount)} PUSD</td>
             </tr>
           `;
         })
@@ -457,7 +457,7 @@ async function handleTopUp(amount) {
     await session.requestFiatTopUp(amount, (msg) => showBanner(`⏳ ${escapeHtml(msg)}`, 'info'));
     await refreshCommerceState();
     showBanner(
-      `✅ Credited <strong>+${fmtNum(amount)} SGD-FIAT</strong> into your <code>Identity</code> HFS on <code>AssetLedger</code>!`,
+      `✅ Credited <strong>+${fmtNum(amount)} PUSD</strong> into your <code>Identity</code> HFS on <code>AssetLedger</code>!`,
       'ok'
     );
   } catch (err) {
@@ -511,7 +511,7 @@ document.addEventListener('input', (e) => {
       const totalCost = q * sku.latestPrice;
       const buyBtn = card.querySelector('[data-buy-sku]');
       if (buyBtn) {
-        buyBtn.textContent = `${isB2b ? 'Procure' : 'Buy'} • ${fmtNum(totalCost)} SGD`;
+        buyBtn.textContent = `${isB2b ? 'Procure' : 'Buy'} • ${fmtNum(totalCost)} PUSD`;
       }
       card.querySelectorAll('[data-preset-qty]').forEach((b) => {
         b.classList.toggle('primary', Number(b.getAttribute('data-preset-qty')) === q);
@@ -567,7 +567,7 @@ document.addEventListener('click', async (e) => {
     }
 
     showBanner(
-      `🛒 Signing <code>Identity.buyProduct(${escapeHtml(sku.name)}, qty=${qty})</code> (${fmtNum(totalCost)} SGD)…`,
+      `🛒 Signing <code>Identity.buyProduct(${escapeHtml(sku.name)}, qty=${qty})</code> (${fmtNum(totalCost)} PUSD)…`,
       'info'
     );
     await session.sendAsMyIdentity(
@@ -582,7 +582,7 @@ document.addEventListener('click', async (e) => {
 
     await refreshCommerceState();
     showBanner(
-      `✅ <strong>Purchased ${qty}× ${escapeHtml(sku.name)} (${fmtNum(totalCost)} SGD)!</strong> Stock decremented on <code>ProductLedger</code>, <code>SGD-FIAT</code> settled to Merchant Vault, and sale logged in <code>AccountingLedger</code>!`,
+      `✅ <strong>Purchased ${qty}× ${escapeHtml(sku.name)} (${fmtNum(totalCost)} PUSD)!</strong> Stock decremented on <code>ProductLedger</code>, <code>PUSD</code> settled to Merchant Vault, and sale logged in <code>AccountingLedger</code>!`,
       'ok'
     );
   } catch (err) {
@@ -590,7 +590,7 @@ document.addEventListener('click', async (e) => {
     const needTopUp = state.myFiat < totalCost;
     showBanner(
       needTopUp
-        ? `🚫 <strong>Insufficient SGD-FIAT Balance (${fmtNum(state.myFiat)} &lt; ${fmtNum(totalCost)} SGD)!</strong> Click <strong>💧 Request +25,000 SGD Top-Up</strong> above and try again.`
+        ? `🚫 <strong>Insufficient PUSD Balance (${fmtNum(state.myFiat)} &lt; ${fmtNum(totalCost)} PUSD)!</strong> Click <strong>💧 Request +25,000 PUSD Top-Up</strong> above and try again.`
         : `🚫 Purchase reverted on Wasmtime: ${escapeHtml(err.message)}`,
       'err'
     );
@@ -598,6 +598,10 @@ document.addEventListener('click', async (e) => {
     state.busy = false;
     buyBtn.disabled = false;
   }
+});
+
+window.addEventListener('slx:pusd-updated', () => {
+  refreshCommerceState({ source: 'pusd-faucet' }).catch(() => {});
 });
 
 renderShopGlPreview();

@@ -1205,7 +1205,7 @@ function buildResolutionTemplate(spec, mode = 'hydrated') {
       `   • AccountingLedger HFS: ${tok('ACCOUNTING_LEDGER', accAddr)}`,
       `   • Crowdfunding HFS:     ${tok('CROWDFUNDING_HFS', cfAddr)} (State: PENDING_BOARD_RESOLUTION)`,
       `   • Campaign Mode:        ${tok('CAMPAIGN_MODE', cfMode)}`,
-      `   • Base Target & Window: ${tok('BASE_TARGET', baseTgt)} SGD/USD over ${tok('DURATION_BLOCKS', durBlks)} blocks from enactment`,
+      `   • Base Target & Window: ${tok('BASE_TARGET', baseTgt)} PUSD/USD over ${tok('DURATION_BLOCKS', durBlks)} blocks from enactment`,
       ``,
       `IT IS HEREBY RESOLVED BY THE BOARD OF DIRECTORS THAT:`,
       `  (a) Crowdfunding.activateCampaign(${tok('AUTH_HFS_ADDR', authTag)}) be enacted to transition ${tok('CROWDFUNDING_HFS', cfAddr)} into STATE_LIVE (2);`,
@@ -1233,13 +1233,13 @@ function buildResolutionTemplate(spec, mode = 'hydrated') {
       ``,
       `2. ENGAGEMENT & MONTHLY MILESTONE PAYMENT SCHEDULE:`,
       `   • Contract Code: ${tok('CONTRACT_CODE', scCode)}${presetInfo ? ` — ${presetInfo.title}` : ''}`,
-      `   • Monthly Milestone Fee: ${tok('MONTHLY_FEE_SGD', fmtNum(scMo))} SGD / month × ${tok('TERM_MONTHS', fmtNum(scTerm))} months (every ${tok('MONTH_BLOCKS', fmtNum(scBlks))} blocks)`,
-      `   • Total Contract Backlog Value: ${tok('TOTAL_CONTRACT_VALUE_SGD', scTotal)} SGD`,
+      `   • Monthly Milestone Fee: ${tok('MONTHLY_FEE_SGD', fmtNum(scMo))} PUSD / month × ${tok('TERM_MONTHS', fmtNum(scTerm))} months (every ${tok('MONTH_BLOCKS', fmtNum(scBlks))} blocks)`,
+      `   • Total Contract Backlog Value: ${tok('TOTAL_CONTRACT_VALUE_SGD', scTotal)} PUSD`,
       ``,
       `IT IS HEREBY RESOLVED BY THE BOARD OF DIRECTORS THAT:`,
       `  (a) AccountingLedger.proposeServiceContract(${tok('CLIENT_IDENTITY_ADDR', targetShort)}, "${tok('CONTRACT_CODE', scCode)}", ${tok('MONTHLY_FEE_SGD', fmtNum(scMo))}, ${tok('TERM_MONTHS', fmtNum(scTerm))}, ${tok('MONTH_BLOCKS', fmtNum(scBlks))}, ${tok('AUTH_HFS_ADDR', authTag)}) be ratified;`,
-      `  (b) Upon bilateral Client Identity co-signature (coSignServiceContract), ${tok('TOTAL_CONTRACT_VALUE_SGD', scTotal)} SGD shall be recognized in Account 1800 (Future Contract Receivables — IFRS 15) matched against Account 2300 (Contract Obligations);`,
-      `  (c) Each monthly invoice shall reclassify ${tok('MONTHLY_FEE_SGD', fmtNum(scMo))} SGD to Account 1100 (Current Trade Receivables) + Account 4000 (Operating Revenue), converting to Account 1010 (Current Cash) upon Bank Oracle settlement.`,
+      `  (b) Upon bilateral Client Identity co-signature (coSignServiceContract), ${tok('TOTAL_CONTRACT_VALUE_SGD', scTotal)} PUSD shall be recognized in Account 1800 (Future Contract Receivables — IFRS 15) matched against Account 2300 (Contract Obligations);`,
+      `  (c) Each monthly invoice shall reclassify ${tok('MONTHLY_FEE_SGD', fmtNum(scMo))} PUSD to Account 1100 (Current Trade Receivables) + Account 4000 (Operating Revenue), converting to Account 1010 (Current Cash) upon Bank Oracle settlement.`,
     ].join('\n');
   }
 
@@ -1295,11 +1295,11 @@ function buildResolutionTemplate(spec, mode = 'hydrated') {
         `IT IS HEREBY RESOLVED THAT:`,
         `  1. STAGE 0 (BIDS STAGE — MANDATORY ≥1 BID GATE): Investor Subscription Bids are`,
         `     solicited up to ${tok('MAX_NEW_SHARES', fmtNum(amt))} new ${tok('SHARE_TICKER', ticker)} shares at a floor of`,
-        `     ${tok('MIN_ISSUE_PRICE', fmtNum(minPx) + ' SGD/share')} (cash escrowed in ShareCapital). If 0 active`,
+        `     ${tok('MIN_ISSUE_PRICE', fmtNum(minPx) + ' PUSD/share')} (cash escrowed in ShareCapital). If 0 active`,
         `     bids exist when Stage 0 expires, the process fails &amp; CorporateCharter rejects (-97);`,
         `  2. STAGE 1 (PRE-EMPTIVE &amp; ≥75% SUPER-MAJORITY): Existing shareholders may exercise`,
         `     Pre-Emptive Subscription Bids and ratify by ≥75% Super-Majority (${tok('SUPER_MAJORITY_VOTES', supVotes)} votes);`,
-        `  3. ENACTMENT: Clears at single price P* ≥ ${tok('MIN_ISSUE_PRICE', fmtNum(minPx) + ' SGD')}, pro-rates if`,
+        `  3. ENACTMENT: Clears at single price P* ≥ ${tok('MIN_ISSUE_PRICE', fmtNum(minPx) + ' PUSD')}, pro-rates if`,
         `     oversubscribed (up to ${tok('POST_TOTAL_SHARES', postTotal)} ${tok('SHARE_TICKER', ticker)}), and sweeps proceeds to Treasury.`,
       ].join('\n');
     }
@@ -1350,15 +1350,15 @@ function buildResolutionTemplate(spec, mode = 'hydrated') {
       ``,
       `1. OFFERING PARAMETERS &amp; DERIVED SHARE COUNT:`,
       `   • Pre-Money Converted Common Capital: ${tok('PRE_MONEY_COMMON', fmtNum(derived.preMoneyCommon) + ' Common Eq.')}`,
-      `   • Target Funding to Raise:            ${tok('TARGET_RAISE_SGD', fmtNum(minRaise) + ' SGD')}`,
+      `   • Target Funding to Raise:            ${tok('TARGET_RAISE_SGD', fmtNum(minRaise) + ' PUSD')}`,
       `   • Max Post-Money Ownership Offered:   ${tok('MAX_OWNERSHIP_PCT', maxOwnPct.toFixed(2) + '%')}`,
       `   • Exact New Shares to Issue:          ${tok('TARGET_SHARES', fmtNum(tShares) + ' shares')} (= ${tok('CONV_VOTES', fmtNum(tShares * convRate))} Common Eq. / Votes)`,
-      `   • Derived Minimum Offer Price:        ${tok('OFFER_PRICE_SGD', fmtNum(oPrice) + ' SGD/share')}`,
+      `   • Derived Minimum Offer Price:        ${tok('OFFER_PRICE_SGD', fmtNum(oPrice) + ' PUSD/share')}`,
       ``,
       `2. FIVE-STEP CONSTITUTIONAL ISSUANCE LIFECYCLE:`,
       `   • STEP 1 — SHAREHOLDER RESOLUTION (≥75% SUPER-MAJORITY): Existing shareholders (${tok('SHAREHOLDER_ROSTER', shRoster)})`,
       `     approve this offering (${tok('SUPER_MAJORITY_VOTES', supVotes)} votes) to open the timed Bidding &amp; ROFR windows.`,
-      `   • STEP 2 — PROSPECTIVE INVESTOR BIDDING: Investors place escrowed bids ≥ ${tok('OFFER_PRICE_SGD', fmtNum(oPrice) + ' SGD')}.`,
+      `   • STEP 2 — PROSPECTIVE INVESTOR BIDDING: Investors place escrowed bids ≥ ${tok('OFFER_PRICE_SGD', fmtNum(oPrice) + ' PUSD')}.`,
       `     If 0 bids are placed before Step 2 closes, the round FAILS (-97).`,
       `   • STEP 3 — EXISTING SHAREHOLDERS' RIGHT OF FIRST REFUSAL (ROFR): Existing shareholders may`,
       `     exercise pre-emptive ROFR subscriptions matching the round clearing price.`,
@@ -1383,7 +1383,7 @@ function buildResolutionTemplate(spec, mode = 'hydrated') {
       `IT IS HEREBY RESOLVED AS A SPECIAL RESOLUTION THAT:`,
       `  1. Pursuant to ShareCapital.executeShareBuyback, the Company repurchase and cancel`,
       `     -${tok('BUYBACK_SHARES', fmtNum(sh))} ${tok('SHARE_CLASS', clsSym)} shares held by ${tok('SELLER_NAME', targetName)} (${tok('SELLER_ADDR', targetShort)})`,
-      `     at ${tok('BUYBACK_PRICE', fmtNum(px) + ' SGD/share')} (Total consideration: ${tok('BUYBACK_TOTAL_SGD', fmtNum(sh * px) + ' SGD')});`,
+      `     at ${tok('BUYBACK_PRICE', fmtNum(px) + ' PUSD/share')} (Total consideration: ${tok('BUYBACK_TOTAL_SGD', fmtNum(sh * px) + ' PUSD')});`,
       `  2. Said repurchased shares shall be retired immediately on AssetLedger, increasing`,
       `     continuing shareholders' pro-rata ownership on the Capitalization Table.`,
     ].join('\n');
@@ -1438,7 +1438,7 @@ function buildResolutionTemplate(spec, mode = 'hydrated') {
       `IT IS HEREBY RESOLVED AS A SPECIAL RESOLUTION THAT:`,
       `  1. A Master ESOP Programme is established authorizing up to ${tok('AUTHORIZED_OPTIONS', fmtNum(authSh))} options`,
       `     convertible into ${tok('UNDERLYING_CLASS', spec.underlyingSymbol || ticker)} (${tok('CONV_RATE', conv + 'x Common/Votes')})`,
-      `     at an Exercise Price of ${tok('STRIKE_PRICE', fmtNum(exPx) + ' SGD/share')};`,
+      `     at an Exercise Price of ${tok('STRIKE_PRICE', fmtNum(exPx) + ' PUSD/share')};`,
       `  2. Dedicated Option AssetLedger ${tok('OPTION_LEDGER_ADDR', shortAddr(spec.optionLedger || ''))} shall track all periodic`,
       `     vesting issuances and option exercises under this Master ESOP Agreement.`,
     ].join('\n');
@@ -1540,12 +1540,12 @@ function buildShareSubscriptionAgreementHtml(r, ssaHashHex = '') {
     `========================================================================`,
     ``,
     `1. OFFERED SECURITY: ${clsLabel} (${r.eqConvRate || 1}x Common Conversion &amp; ${r.eqConvRate || 1} Vote(s)/Share)`,
-    `2. TOTAL SHARES OFFERED: ${fmtNum(r.targetShares || r.maxNewShares)} shares (Minimum Offer Price: ${fmtNum(r.offerPrice || r.minIssuePrice)} SGD/sh)`,
+    `2. TOTAL SHARES OFFERED: ${fmtNum(r.targetShares || r.maxNewShares)} shares (Minimum Offer Price: ${fmtNum(r.offerPrice || r.minIssuePrice)} PUSD/sh)`,
     `3. SUBSCRIPTION ESCROW: Subscriber's cash consideration is locked atomically in ShareCapital.`,
     `4. MINIMUM SUBSCRIPTION CONDITION (-97): If aggregate valid subscriptions at or above`,
-    `   ${fmtNum(r.offerPrice || r.minIssuePrice)} SGD/sh are less than ${fmtNum(r.targetShares || r.maxNewShares)} shares when Step 1 expires,`,
+    `   ${fmtNum(r.offerPrice || r.minIssuePrice)} PUSD/sh are less than ${fmtNum(r.targetShares || r.maxNewShares)} shares when Step 1 expires,`,
     `   this financing automatically terminates and escrowed funds are 100% refundable.`,
-    `5. OVERSUBSCRIPTION PRO-RATA: If bids strictly above ${fmtNum(r.offerPrice || r.minIssuePrice)} SGD/sh exceed`,
+    `5. OVERSUBSCRIPTION PRO-RATA: If bids strictly above ${fmtNum(r.offerPrice || r.minIssuePrice)} PUSD/sh exceed`,
     `   ${fmtNum(r.targetShares || r.maxNewShares)} shares, clearing occurs at the lowest bid price among those`,
     `   above-offer bids and pro-rates exact ${fmtNum(r.targetShares || r.maxNewShares)} shares.`,
   ].join('\n');
@@ -1579,7 +1579,7 @@ function buildEsopExerciseLetterHtml(prog, grant, amount, letterHashHex = '') {
     `  • Employee Identity:     ${escapeHtml(session.labelForIdentity(grant.employee))} (${shortAddr(grant.employee)})`,
     `  • Options Exercised:     ${fmtNum(amount)} options (burned on ${escapeHtml(prog.optionSymbol)} ${shortAddr(prog.optionLedger)})`,
     `  • Underlying Shares:     +${fmtNum(amount)} ${escapeHtml(prog.underlyingSymbol)} (${prog.conversionRate}x Common/Votes)`,
-    `  • Strike Payment:        ${fmtNum(amount)} × ${fmtNum(prog.exercisePrice)} SGD = ${fmtNum(amount * prog.exercisePrice)} SGD`,
+    `  • Strike Payment:        ${fmtNum(amount)} × ${fmtNum(prog.exercisePrice)} PUSD = ${fmtNum(amount * prog.exercisePrice)} PUSD`,
     `  • Cliff Verification:    Current Block #${fmtNum(session.blockNumber)} ≥ Cliff Block #${fmtNum(grant.cliffBlock)} ✓`,
   ].join('\n');
 }
@@ -2832,7 +2832,7 @@ async function tickGuidedAuctionOrchestrator() {
       plan.win2UserDone = true;
       if (state.myShares > 0) {
         const offerQty = Math.min(state.myShares, plan.userSellQty);
-        startInflightAnim(`Window 2 Open: Submitting your Sell Offer (${fmtNum(offerQty)} @ ${plan.userSellPrice} SGD)…`);
+        startInflightAnim(`Window 2 Open: Submitting your Sell Offer (${fmtNum(offerQty)} @ ${plan.userSellPrice} PUSD)…`);
         await session.sendAsMyIdentity(
           encodeAbi('placeSellOrderViaShareCapital(address,address,uint64,uint64)', [
             ['address', sc],
@@ -2868,7 +2868,7 @@ async function tickGuidedAuctionOrchestrator() {
       state.guidedPlan = null;
       await refreshCharterWorld();
       showBanner(
-        `🏆 <strong>3-Step Share Transfer Call Auction Settled!</strong> Cleared <strong>${fmtNum(state.lastSettlement.matchedQty)} ${escapeHtml(shareTickerStr())}</strong> @ <strong>${fmtNum(state.lastSettlement.clearingPrice)} SGD</strong> — check the reactive Capitalization Table &amp; Event Logs!`,
+        `🏆 <strong>3-Step Share Transfer Call Auction Settled!</strong> Cleared <strong>${fmtNum(state.lastSettlement.matchedQty)} ${escapeHtml(shareTickerStr())}</strong> @ <strong>${fmtNum(state.lastSettlement.clearingPrice)} PUSD</strong> — check the reactive Capitalization Table &amp; Event Logs!`,
         'ok'
       );
     }
@@ -2967,7 +2967,7 @@ function renderHeroAndKpis() {
   const myPct = totConv > 0 ? ((myConv / totConv) * 100).toFixed(1) : '0.0';
   el.kpiMyVotes.textContent = `${myPct}% Stake (${fmtNum(state.myVotes)} votes)`;
   el.kpiMySharePct.textContent = session.myIdentityAddr
-    ? `${fmtNum(state.myCash)} SGD available`
+    ? `${fmtNum(state.myCash)} PUSD available`
     : 'Connect or incorporate to participate';
 
   const treasShort =
@@ -3150,7 +3150,7 @@ function renderActionCenterAndBadges() {
           ${escapeHtml(winNames[aucStg] || 'Share Sale Active')}
         </div>
         <div style="font-size:11.5px;color:#bae6fd;margin-top:3px;line-height:1.45;">
-          Escrowed cash: ${fmtNum(state.auctionEscrowCash)} SGD • Click below to participate or settle.
+          Escrowed cash: ${fmtNum(state.auctionEscrowCash)} PUSD • Click below to participate or settle.
         </div>
       </div>
       <button type="button" class="inst-btn primary sm" data-quick-workflow="secondary" style="align-self:flex-start;">
@@ -3741,7 +3741,7 @@ function renderShareClassesDetails() {
           ${fmtNum(p.issuedOptions)} vested / ${fmtNum(p.authorizedShares)} pool
         </td>
         <td style="font-size:12px;color:#e2e8f0;">
-          Non-voting until exercised • Strike: <strong>${fmtNum(p.exercisePrice)} SGD/sh</strong> → ${escapeHtml(p.underlyingSymbol)}
+          Non-voting until exercised • Strike: <strong>${fmtNum(p.exercisePrice)} PUSD/sh</strong> → ${escapeHtml(p.underlyingSymbol)}
         </td>
         <td>
           <div style="display:flex;flex-wrap:wrap;gap:5px;">
@@ -3985,7 +3985,7 @@ function renderResolutionsGrid() {
           stepDesc = `<strong style="color:#fca5a5;">🚫 Issuance Failed (-97):</strong> Zero bids in Step 2 or total demand &lt; ${fmtNum(eqTarget)} ${clsTag} — rejected by <code>CorporateCharter</code>.`;
         } else if (ph === 1) {
           statusBadge = `<span class="inst-badge amber">STEP 1/5: ≥75% RESOLUTION (${fmtNum(r.weight)}/${fmtNum(r.reqWeight)})</span>`;
-          stepDesc = `<strong>1️⃣ Step 1 (Shareholder Resolution ≥75%):</strong> Voting to authorize <strong>${fmtNum(eqTarget)} ${clsTag}</strong> @ ≥ ${fmtNum(eqOfferPx)} SGD.`;
+          stepDesc = `<strong>1️⃣ Step 1 (Shareholder Resolution ≥75%):</strong> Voting to authorize <strong>${fmtNum(eqTarget)} ${clsTag}</strong> @ ≥ ${fmtNum(eqOfferPx)} PUSD.`;
         } else if (ph === 2) {
           const rem = Math.max(0, r.step1Dl - blk);
           statusBadge = `<span class="inst-badge cyan">STEP 2/5: INVESTOR BIDDING (${r.activeStep1Bids} Bid${r.activeStep1Bids === 1 ? '' : 's'})</span>`;
@@ -3993,7 +3993,7 @@ function renderResolutionsGrid() {
         } else if (ph === 3) {
           const rem = Math.max(0, r.step2Dl - blk);
           statusBadge = `<span class="inst-badge green">STEP 3/5: SHAREHOLDER ROFR (${rem} blk)</span>`;
-          stepDesc = `<strong>3️⃣ Step 3 (Existing Shareholder ROFR):</strong> ${rem} blk(s) left (#${fmtNum(r.step2Dl)}) • Existing shareholders prioritized 100% @ P* = ${fmtNum(r.projectedClearingPrice)} SGD!`;
+          stepDesc = `<strong>3️⃣ Step 3 (Existing Shareholder ROFR):</strong> ${rem} blk(s) left (#${fmtNum(r.step2Dl)}) • Existing shareholders prioritized 100% @ P* = ${fmtNum(r.projectedClearingPrice)} PUSD!`;
         } else if (ph === 4) {
           statusBadge = `<span class="inst-badge cyan">STEP 4/5: DETERMINING ALLOCATION…</span>`;
           stepDesc = `<strong>4️⃣ Step 4 (ROFR Priority &amp; Pro-Rata Allocation):</strong> Simulator periodic runner executing <code>determineIssuanceAllocation</code>…`;
@@ -4004,7 +4004,7 @@ function renderResolutionsGrid() {
               ? `<span class="inst-badge amber">STEP 5/5: AWAITING ${pend} SHA SIGNATURE(S)</span>`
               : `<span class="inst-badge green">✓ ALL 5 STEPS COMPLETE — CAP TABLE UPDATED!</span>`;
           stepDesc = sum
-            ? `<strong>5️⃣ Step 5 (SHA &amp; Mint):</strong> Cleared <strong>${fmtNum(sum.targetShares)} ${clsTag} @ ${fmtNum(sum.clearingPrice)} SGD</strong> (ROFR: ${fmtNum(sum.rofrAllocated)}, Bidders: ${fmtNum(sum.biddersAllocated)}) • ${pend > 0 ? `<strong>${pend} new shareholder(s) awaiting SHA signature!</strong>` : '<strong style="color:#6ee7b7;">All shares minted on Cap Table!</strong>'}`
+            ? `<strong>5️⃣ Step 5 (SHA &amp; Mint):</strong> Cleared <strong>${fmtNum(sum.targetShares)} ${clsTag} @ ${fmtNum(sum.clearingPrice)} PUSD</strong> (ROFR: ${fmtNum(sum.rofrAllocated)}, Bidders: ${fmtNum(sum.biddersAllocated)}) • ${pend > 0 ? `<strong>${pend} new shareholder(s) awaiting SHA signature!</strong>` : '<strong style="color:#6ee7b7;">All shares minted on Cap Table!</strong>'}`
             : `<strong>5️⃣ Step 5:</strong> Allocation determined on ShareCapital.`;
         }
         issuanceStrip = `
@@ -4031,7 +4031,7 @@ function renderResolutionsGrid() {
           issuanceStrip = `
             <div style="padding:8px 10px;border-radius:9px;background:rgba(127,29,29,0.42);border:1px solid rgba(248,113,113,0.55);font-size:11px;color:#fecaca;line-height:1.45;display:flex;flex-direction:column;gap:6px;">
               <div>
-                <strong>🚫 Financing Failed (-97 Shortfall):</strong> Step 1 closed at Block #${fmtNum(r.step1Dl)} with <strong>${fmtNum(eqSubQty)} / ${fmtNum(eqTarget)} ${escapeHtml(clsTag)}</strong> subscribed at ≥ ${fmtNum(eqOfferPx)} SGD. Blocked from Step 2 &amp; rejected by <code>CorporateCharter.validateCapitalProcessAuth</code>!
+                <strong>🚫 Financing Failed (-97 Shortfall):</strong> Step 1 closed at Block #${fmtNum(r.step1Dl)} with <strong>${fmtNum(eqSubQty)} / ${fmtNum(eqTarget)} ${escapeHtml(clsTag)}</strong> subscribed at ≥ ${fmtNum(eqOfferPx)} PUSD. Blocked from Step 2 &amp; rejected by <code>CorporateCharter.validateCapitalProcessAuth</code>!
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${canRefundIss ? `<button type="button" class="inst-btn sm rose" data-refund-issuance="${r.authAddr}">↩️ Refund Escrowed Cash</button>` : ''}
@@ -4044,12 +4044,12 @@ function renderResolutionsGrid() {
             <div style="padding:9px 10px;border-radius:9px;background:rgba(14,165,233,0.14);border:1px solid rgba(56,189,248,0.42);font-size:11px;color:#e0f2fe;display:flex;flex-direction:column;gap:7px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <span>
-                  <strong>1️⃣ Step 1 (Investor SSA + Buy Orders):</strong> ${rem0} blk(s) left (#${fmtNum(r.step1Dl)}) • Offer <strong>${fmtNum(eqTarget)} ${escapeHtml(clsTag)} @ ≥ ${fmtNum(eqOfferPx)} SGD</strong>
+                  <strong>1️⃣ Step 1 (Investor SSA + Buy Orders):</strong> ${rem0} blk(s) left (#${fmtNum(r.step1Dl)}) • Offer <strong>${fmtNum(eqTarget)} ${escapeHtml(clsTag)} @ ≥ ${fmtNum(eqOfferPx)} PUSD</strong>
                 </span>
                 <span style="color:${eqSubQty >= eqTarget ? '#6ee7b7' : '#fcd34d'};font-weight:800;">
                   ${
                     isOversubscribed
-                      ? `🔥 Oversubscribed (${fmtNum(strictAboveQty)} sh > ${fmtNum(eqOfferPx)} SGD → Lowest Bid P*=${fmtNum(lowestAboveBidPx)} SGD Pro-Rata!)`
+                      ? `🔥 Oversubscribed (${fmtNum(strictAboveQty)} sh > ${fmtNum(eqOfferPx)} PUSD → Lowest Bid P*=${fmtNum(lowestAboveBidPx)} PUSD Pro-Rata!)`
                       : eqSubQty >= eqTarget
                         ? `✓ Full Target Subscribed (${fmtNum(eqSubQty)}/${fmtNum(eqTarget)} sh)`
                         : `⏳ Subscribed: ${fmtNum(eqSubQty)} / ${fmtNum(eqTarget)} sh (Full target req!)`
@@ -4060,7 +4060,7 @@ function renderResolutionsGrid() {
                 <input class="inst-input" type="number" min="1" value="${Math.max(100, Math.ceil(eqTarget * 0.25))}" id="inpSubQty_${r.authAddr}" style="width:92px;padding:4px 7px;font-size:11px;" title="Subscription Shares" />
                 <span style="font-family:var(--mono);font-size:10.5px;">sh @</span>
                 <input class="inst-input" type="number" min="${eqOfferPx}" value="${eqOfferPx + 4}" id="inpSubPx_${r.authAddr}" style="width:80px;padding:4px 7px;font-size:11px;" title="Bid Price (≥ Offer Price)" />
-                <span style="font-family:var(--mono);font-size:10.5px;">SGD</span>
+                <span style="font-family:var(--mono);font-size:10.5px;">PUSD</span>
                 <button type="button" class="inst-btn sm primary" data-sub-eqf="${r.authAddr}" data-offer-px="${eqOfferPx}">
                   ✍️ Sign SSA &amp; Place Buy Order
                 </button>
@@ -4076,7 +4076,7 @@ function renderResolutionsGrid() {
                 <strong>2️⃣ Step 2 (Shareholders' Agreement Ratification):</strong> ${rem1} blk(s) left (#${fmtNum(r.step2Dl)}) •
                 ${
                   isOversubscribed
-                    ? `Oversubscribed → Clearing at lowest >offer bid <strong>${fmtNum(lowestAboveBidPx)} SGD</strong> pro-rata for exact <strong>${fmtNum(eqTarget)} ${escapeHtml(clsTag)}</strong>!`
+                    ? `Oversubscribed → Clearing at lowest >offer bid <strong>${fmtNum(lowestAboveBidPx)} PUSD</strong> pro-rata for exact <strong>${fmtNum(eqTarget)} ${escapeHtml(clsTag)}</strong>!`
                     : `Clearing <strong>${fmtNum(eqTarget)} ${escapeHtml(clsTag)}</strong> onto Cap Table!`
                 }
               </span>
@@ -4088,7 +4088,7 @@ function renderResolutionsGrid() {
         if (r.failedBidsStage) {
           issuanceStrip = `
             <div style="padding:8px 10px;border-radius:9px;background:rgba(127,29,29,0.42);border:1px solid rgba(248,113,113,0.55);font-size:11px;color:#fecaca;line-height:1.45;">
-              <strong>🚫 Process Failed (ERR_NO_BIDS_IN_STAGE = -97):</strong> Stage 0 expired at Block #${fmtNum(r.step1Dl)} with <strong>0 Subscription Bids</strong> (Floor: ${fmtNum(r.minIssuePrice)} SGD). Locked from Stage 1 voting &amp; rejected by <code>CorporateCharter.validateCapitalProcessAuth</code>!
+              <strong>🚫 Process Failed (ERR_NO_BIDS_IN_STAGE = -97):</strong> Stage 0 expired at Block #${fmtNum(r.step1Dl)} with <strong>0 Subscription Bids</strong> (Floor: ${fmtNum(r.minIssuePrice)} PUSD). Locked from Stage 1 voting &amp; rejected by <code>CorporateCharter.validateCapitalProcessAuth</code>!
             </div>
           `;
         } else if (inStage0Bids) {
@@ -4104,7 +4104,7 @@ function renderResolutionsGrid() {
                 }
               </span>
               <button type="button" class="inst-btn sm primary" data-bid-issuance="${r.authAddr}" data-min-px="${r.minIssuePrice}">
-                💵 Bid @ ${fmtNum(r.minIssuePrice + 5)} SGD
+                💵 Bid @ ${fmtNum(r.minIssuePrice + 5)} PUSD
               </button>
             </div>
           `;
@@ -4383,7 +4383,7 @@ function renderEquityDerivedEconomics() {
   el.equityDerivedEconomicsBox.innerHTML = `
     <div>📐 <strong>Derived 5-Step Offering (${escapeHtml(labelPreview)})</strong> • Pre-Money: ${fmtNum(derived.preMoneyCommon)} Common Eq.:</div>
     <div>• Exact New Shares to Issue: <strong style="color:#6ee7b7;">${fmtNum(derived.targetShares)} shares</strong> (= ${fmtNum(derived.newCommonEq)} Common Eq. &amp; Votes • ${derived.actualOwnPct}% post-money)</div>
-    <div>• Minimum Offer Price / Share: <strong style="color:#7dd3fc;">${fmtNum(derived.offerPrice)} SGD / share</strong> (Target Raise: ${fmtNum(minRaise)} SGD)</div>
+    <div>• Minimum Offer Price / Share: <strong style="color:#7dd3fc;">${fmtNum(derived.offerPrice)} PUSD / share</strong> (Target Raise: ${fmtNum(minRaise)} PUSD)</div>
   `;
 }
 
@@ -4396,9 +4396,9 @@ function renderSvcDerivedSummary() {
   const totalVal = mo * term;
   el.svcDerivedSummaryBox.innerHTML = `
     <div>🛡️ <strong>3-Stage Constitutional &amp; IFRS 15 Lifecycle (${escapeHtml(code)})</strong>:</div>
-    <div>• <strong>Stage 1 (Signing):</strong> Books <strong style="color:#22d3ee;">+${fmtNum(totalVal)} SGD</strong> in <code>1800 Future Contract Receivables</code> &amp; immediately lifts live DCF/EBO Valuation!</div>
-    <div>• <strong>Stage 2 (Every ${fmtNum(blks)} blks):</strong> Generates <strong style="color:#fbbf24;">${fmtNum(mo)} SGD/mo</strong> <code>1100 Current Receivable</code> invoice + <code>4000 Operating Revenue</code></div>
-    <div>• <strong>Stage 3 (Bank Oracle):</strong> Settles <strong style="color:#6ee7b7;">+${fmtNum(mo)} SGD/mo</strong> into <code>1010 Current Cash</code> + Operating Cash Flow (<code>CFO</code>)</div>
+    <div>• <strong>Stage 1 (Signing):</strong> Books <strong style="color:#22d3ee;">+${fmtNum(totalVal)} PUSD</strong> in <code>1800 Future Contract Receivables</code> &amp; immediately lifts live DCF/EBO Valuation!</div>
+    <div>• <strong>Stage 2 (Every ${fmtNum(blks)} blks):</strong> Generates <strong style="color:#fbbf24;">${fmtNum(mo)} PUSD/mo</strong> <code>1100 Current Receivable</code> invoice + <code>4000 Operating Revenue</code></div>
+    <div>• <strong>Stage 3 (Bank Oracle):</strong> Settles <strong style="color:#6ee7b7;">+${fmtNum(mo)} PUSD/mo</strong> into <code>1010 Current Cash</code> + Operating Cash Flow (<code>CFO</code>)</div>
   `;
 }
 
@@ -4506,7 +4506,7 @@ function renderActionStudioState() {
       reverseShareSplit:
         '<strong>Who approves:</strong> ≥75% Shareholders. <strong>Minority protection:</strong> Every shareholder\'s balance must divide evenly by N so no minority holder is wiped out.',
       shareBuyback:
-        '<strong>Who approves:</strong> ≥75% Shareholders + <strong>voluntary consent from the selling shareholder</strong>. <strong>What happens:</strong> Company Treasury pays SGD (≥ 1 SGD/sh) and retires the shares.',
+        '<strong>Who approves:</strong> ≥75% Shareholders + <strong>voluntary consent from the selling shareholder</strong>. <strong>What happens:</strong> Company Treasury pays PUSD (≥ 1 PUSD/sh) and retires the shares.',
       setTreasury:
         '<strong>Who approves:</strong> ≥75% Shareholders. <strong>What happens:</strong> Designates the official Company Treasury account for fundraising proceeds, ESOP exercises, and buybacks.',
       authorizeFutures:
@@ -4652,7 +4652,7 @@ function populateEsopDropdowns() {
       ? state.esopPrograms
           .map(
             (p) =>
-              `<option value="${p.programId}">ESOP #${p.programId}: ${escapeHtml(p.optionSymbol)} → ${escapeHtml(p.underlyingSymbol)} (${fmtNum(p.authorizedShares - p.committedShares)} avail @ ${fmtNum(p.exercisePrice)} SGD)</option>`
+              `<option value="${p.programId}">ESOP #${p.programId}: ${escapeHtml(p.optionSymbol)} → ${escapeHtml(p.underlyingSymbol)} (${fmtNum(p.authorizedShares - p.committedShares)} avail @ ${fmtNum(p.exercisePrice)} PUSD)</option>`
           )
           .join('')
       : `<option value="">Enact a Master ESOP Programme on the left first</option>`;
@@ -4765,7 +4765,7 @@ function renderEsopTab() {
             <div style="padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.86);border:1px solid var(--line);display:flex;flex-direction:column;gap:5px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <strong style="font-size:12.5px;color:#f8fafc;">🎓 ESOP #${p.programId} • ${escapeHtml(p.optionSymbol)} → ${escapeHtml(p.underlyingSymbol)} (${p.conversionRate}x)</strong>
-                <span class="inst-badge cyan">Strike: ${fmtNum(p.exercisePrice)} SGD</span>
+                <span class="inst-badge cyan">Strike: ${fmtNum(p.exercisePrice)} PUSD</span>
               </div>
               <div style="font-size:10.5px;font-family:var(--mono);color:var(--txt-2);">
                 Option AssetLedger: ${shortAddr(p.optionLedger)} • Underlying: ${shortAddr(p.underlyingLedger)}
@@ -4806,7 +4806,7 @@ function renderEsopTab() {
                 }</span>
               </div>
               <div style="font-size:11px;font-family:var(--mono);color:var(--txt-2);">
-                ESOP #${g.programId} (${escapeHtml(prog?.optionSymbol || 'OPT')} @ ${fmtNum(prog?.exercisePrice || 0)} SGD) • Awarded: <strong>${fmtNum(g.totalAwarded)}</strong> • Vested/Issued: <strong style="color:#6ee7b7;">${fmtNum(g.issuedOptions)}</strong> • Exercised: <strong>${fmtNum(g.exercisedOptions)}</strong>
+                ESOP #${g.programId} (${escapeHtml(prog?.optionSymbol || 'OPT')} @ ${fmtNum(prog?.exercisePrice || 0)} PUSD) • Awarded: <strong>${fmtNum(g.totalAwarded)}</strong> • Vested/Issued: <strong style="color:#6ee7b7;">${fmtNum(g.issuedOptions)}</strong> • Exercised: <strong>${fmtNum(g.exercisedOptions)}</strong>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:5px;">${trancheBadges}</div>
               ${
@@ -5029,7 +5029,7 @@ function renderIssuanceArenaDerived() {
     minRaiseAmount: minRaise,
     maxOwnershipBps: Math.round(maxOwnPct * 100),
   });
-  el.issArenaDerivedSummary.innerHTML = `📐 Pre-Money: <strong>${fmtNum(derived.preMoneyCommon)} Common Eq.</strong> • Issuing <strong style="color:#6ee7b7;">${fmtNum(derived.targetShares)} ${escapeHtml(clsName)}</strong> (${convRate}x = ${fmtNum(derived.newCommonEq)} Votes, <strong>${derived.actualOwnPct}%</strong> post-money) @ Floor <strong style="color:#7dd3fc;">${fmtNum(derived.offerPrice)} SGD/sh</strong>`;
+  el.issArenaDerivedSummary.innerHTML = `📐 Pre-Money: <strong>${fmtNum(derived.preMoneyCommon)} Common Eq.</strong> • Issuing <strong style="color:#6ee7b7;">${fmtNum(derived.targetShares)} ${escapeHtml(clsName)}</strong> (${convRate}x = ${fmtNum(derived.newCommonEq)} Votes, <strong>${derived.actualOwnPct}%</strong> post-money) @ Floor <strong style="color:#7dd3fc;">${fmtNum(derived.offerPrice)} PUSD/sh</strong>`;
 }
 
 function renderIssuanceArena() {
@@ -5134,7 +5134,7 @@ function renderIssuanceArena() {
       : 'No Active Share Issuance Round on This Company';
     el.issClockLabel.style.color = '#7dd3fc';
     el.issWindowProgressFill.style.width = '0%';
-    el.issEscrowBalance.textContent = '0 SGD';
+    el.issEscrowBalance.textContent = '0 PUSD';
     el.issProjectedClearing.textContent = '—';
     el.issProjectedRule.textContent = 'ROFR Prioritized → Remainder Pro-Rata';
     el.issStep1QuorumBox.innerHTML = `<div style="font-size:11px;color:var(--txt-2);">${
@@ -5156,7 +5156,7 @@ function renderIssuanceArena() {
     return;
   }
 
-  el.issEscrowBalance.textContent = `${fmtNum(rd.escrowCash || 0)} SGD`;
+  el.issEscrowBalance.textContent = `${fmtNum(rd.escrowCash || 0)} PUSD`;
   const targetSh = rd.targetShares || rd.maxNewShares || 0;
   const offerPx = rd.offerPrice || rd.minIssuePrice || 1;
   const pStar = sum ? sum.clearingPrice : rd.projectedClearingPrice || offerPx;
@@ -5171,35 +5171,35 @@ function renderIssuanceArena() {
     el.issClockLabel.textContent = `🗳️ STEP 1 LIVE — Shareholder Resolution (${fmtNum(rd.weight)} / ${fmtNum(rd.reqWeight)} votes) for ${fmtNum(targetSh)} ${clsName}`;
     el.issClockLabel.style.color = '#c4b5fd';
     el.issWindowProgressFill.style.width = '20%';
-    el.issProjectedClearing.textContent = `≥ ${fmtNum(offerPx)} SGD × ${fmtNum(targetSh)}`;
+    el.issProjectedClearing.textContent = `≥ ${fmtNum(offerPx)} PUSD × ${fmtNum(targetSh)}`;
     el.issProjectedRule.textContent = `${clsName} (${rd.eqConvRate}x Common/Votes)`;
   } else if (ph === 2) {
     const rem = Math.max(0, rd.step1Dl - blk);
     el.issClockLabel.textContent = `🟢 STEP 2 LIVE — Investor Bidding (${rd.activeStep1Bids} Bid${rd.activeStep1Bids === 1 ? '' : 's'} • ≥1 Req) • ${rem} blk(s) left (#${fmtNum(rd.step1Dl)})`;
     el.issClockLabel.style.color = '#7dd3fc';
     el.issWindowProgressFill.style.width = '42%';
-    el.issProjectedClearing.textContent = `${fmtNum(pStar)} SGD × ${fmtNum(targetSh)}`;
+    el.issProjectedClearing.textContent = `${fmtNum(pStar)} PUSD × ${fmtNum(targetSh)}`;
     el.issProjectedRule.textContent = `Subscribed so far: ${fmtNum(rd.subscribedAtOrAboveOffer)} / ${fmtNum(targetSh)} sh`;
   } else if (ph === 3) {
     const rem = Math.max(0, rd.step2Dl - blk);
     el.issClockLabel.textContent = `🛡️ STEP 3 LIVE — Existing Shareholder ROFR • ${rem} blk(s) left (closes #${fmtNum(rd.step2Dl)})`;
     el.issClockLabel.style.color = '#6ee7b7';
     el.issWindowProgressFill.style.width = '68%';
-    el.issProjectedClearing.textContent = `${fmtNum(pStar)} SGD × ${fmtNum(targetSh)}`;
-    el.issProjectedRule.textContent = `ROFR Prioritized 100% @ P* = ${fmtNum(pStar)} SGD`;
+    el.issProjectedClearing.textContent = `${fmtNum(pStar)} PUSD × ${fmtNum(targetSh)}`;
+    el.issProjectedRule.textContent = `ROFR Prioritized 100% @ P* = ${fmtNum(pStar)} PUSD`;
   } else if (ph === 4) {
     el.issClockLabel.textContent = `⚙️ STEP 4 LIVE — Simulator Determining ROFR-Priority & Pro-Rata Allocation…`;
     el.issClockLabel.style.color = '#38bdf8';
     el.issWindowProgressFill.style.width = '85%';
-    el.issProjectedClearing.textContent = `${fmtNum(pStar)} SGD × ${fmtNum(targetSh)}`;
+    el.issProjectedClearing.textContent = `${fmtNum(pStar)} PUSD × ${fmtNum(targetSh)}`;
     el.issProjectedRule.textContent = `ShareCapital.determineIssuanceAllocation()`;
   } else {
     el.issClockLabel.textContent = allComplete
-      ? `🏆 ALL 5 STEPS COMPLETE — Minted ${fmtNum(targetSh)} ${clsName} @ ${fmtNum(pStar)} SGD onto Cap Table!`
+      ? `🏆 ALL 5 STEPS COMPLETE — Minted ${fmtNum(targetSh)} ${clsName} @ ${fmtNum(pStar)} PUSD onto Cap Table!`
       : `✍️ STEP 5 LIVE — Awaiting ${pendSha} New Shareholder(s) to Sign SHA & Claim ${clsName}!`;
     el.issClockLabel.style.color = '#6ee7b7';
     el.issWindowProgressFill.style.width = allComplete ? '100%' : '92%';
-    el.issProjectedClearing.textContent = `${fmtNum(pStar)} SGD × ${fmtNum(targetSh)}`;
+    el.issProjectedClearing.textContent = `${fmtNum(pStar)} PUSD × ${fmtNum(targetSh)}`;
     el.issProjectedRule.textContent = sum
       ? `ROFR: ${fmtNum(sum.rofrAllocated)} sh • Bidders: ${fmtNum(sum.biddersAllocated)} sh`
       : 'Cleared on ShareCapital';
@@ -5271,7 +5271,7 @@ function renderIssuanceArena() {
         <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid var(--line);font-size:11px;font-family:var(--mono);">
           <div>
             <div style="color:#f8fafc;font-weight:700;">${avatarForAddr(o.trader)} ${escapeHtml(session.labelForIdentity(o.trader).split('·')[0].trim())}</div>
-            <div style="color:#6ee7b7;">${fmtNum(o.quantity)} sh @ ${fmtNum(o.price)} SGD</div>
+            <div style="color:#6ee7b7;">${fmtNum(o.quantity)} sh @ ${fmtNum(o.price)} PUSD</div>
           </div>
           ${
             canCancel && myLow && o.trader === myLow
@@ -5301,7 +5301,7 @@ function renderIssuanceArena() {
     if (ph === 5 && myAllot && !myAllot.claimed) {
       el.btnSignIssuanceShaClaim.style.display = 'inline-flex';
       el.btnSignIssuanceShaClaim.disabled = state.busy;
-      el.btnSignIssuanceShaClaim.textContent = `✍️ Sign SHA & Claim ${fmtNum(myAllot.shares)} ${clsName} (@ ${fmtNum(myAllot.clearingPrice)} SGD)`;
+      el.btnSignIssuanceShaClaim.textContent = `✍️ Sign SHA & Claim ${fmtNum(myAllot.shares)} ${clsName} (@ ${fmtNum(myAllot.clearingPrice)} PUSD)`;
     } else {
       el.btnSignIssuanceShaClaim.style.display = 'none';
     }
@@ -5317,7 +5317,7 @@ function renderIssuanceArena() {
   }
 
   if (sum && (rd.allotments || []).length > 0) {
-    el.issAllocStatusText.innerHTML = `Cleared <strong>${fmtNum(sum.targetShares)} ${escapeHtml(clsName)}</strong> @ <strong>${fmtNum(sum.clearingPrice)} SGD/sh</strong> • ROFR Priority: <strong>${fmtNum(sum.rofrAllocated)} sh</strong> • Step 2 Bidders Pro-Rata: <strong>${fmtNum(sum.biddersAllocated)} sh</strong> • ${
+    el.issAllocStatusText.innerHTML = `Cleared <strong>${fmtNum(sum.targetShares)} ${escapeHtml(clsName)}</strong> @ <strong>${fmtNum(sum.clearingPrice)} PUSD/sh</strong> • ROFR Priority: <strong>${fmtNum(sum.rofrAllocated)} sh</strong> • Step 2 Bidders Pro-Rata: <strong>${fmtNum(sum.biddersAllocated)} sh</strong> • ${
       sum.pendingShaCount > 0
         ? `<strong style="color:#fde68a;">${sum.pendingShaCount} new shareholder(s) awaiting Step 5 SHA signature!</strong>`
         : `<strong style="color:#6ee7b7;">All shares minted &amp; Cap Table updated!</strong>`
@@ -5343,8 +5343,8 @@ function renderIssuanceArena() {
                   <td style="font-weight:700;color:#f8fafc;">${avatarForAddr(a.investor)} ${escapeHtml(session.labelForIdentity(a.investor))}</td>
                   <td><span class="inst-badge ${a.isRofr ? 'green' : 'cyan'}">${a.isRofr ? '🛡️ Step 3 ROFR (100% Priority)' : '💵 Step 2 Bidder (Pro-Rata)'}</span></td>
                   <td style="font-family:var(--mono);font-weight:800;color:#6ee7b7;">+${fmtNum(a.shares)} ${escapeHtml(clsName)}</td>
-                  <td style="font-family:var(--mono);">${fmtNum(a.clearingPrice)} SGD</td>
-                  <td style="font-family:var(--mono);">${fmtNum(a.shares * a.clearingPrice)} SGD</td>
+                  <td style="font-family:var(--mono);">${fmtNum(a.clearingPrice)} PUSD</td>
+                  <td style="font-family:var(--mono);">${fmtNum(a.shares * a.clearingPrice)} PUSD</td>
                   <td>${
                     a.claimed
                       ? `<span class="inst-badge green">✓ SHA Signed &amp; Minted on Cap Table</span>`
@@ -5457,7 +5457,7 @@ function renderAuctionArena() {
     el.aucClockLabel.style.color = '#6ee7b7';
     el.aucWindowProgressFill.style.width = '96%';
   } else {
-    el.aucClockLabel.textContent = `🏆 SETTLED & CONSUMED — Last Clearing: ${fmtNum(state.lastSettlement.matchedQty)} @ ${fmtNum(state.lastSettlement.clearingPrice)} SGD`;
+    el.aucClockLabel.textContent = `🏆 SETTLED & CONSUMED — Last Clearing: ${fmtNum(state.lastSettlement.matchedQty)} @ ${fmtNum(state.lastSettlement.clearingPrice)} PUSD`;
     el.aucClockLabel.style.color = '#6ee7b7';
     el.aucWindowProgressFill.style.width = '100%';
   }
@@ -5466,16 +5466,16 @@ function renderAuctionArena() {
     el.aucDeadlinesSub.textContent = `Win 1 (≥1 Bid Req) ≤ #${fmtNum(dl.step1Dl)} • Win 2 ≤ #${fmtNum(dl.step2Dl)} • Win 3 (ROFR) ≤ #${fmtNum(dl.step3Dl)}`;
   }
 
-  el.aucEscrowBalance.textContent = `${fmtNum(state.auctionEscrowCash)} SGD`;
+  el.aucEscrowBalance.textContent = `${fmtNum(state.auctionEscrowCash)} PUSD`;
   const proj = computeProjectedClearing(state.auctionOrders);
   if (stg === -1) {
     el.aucProjectedClearing.textContent = 'FAILED (0 Bids)';
     el.aucProjectedRule.textContent = 'Rejected by CorporateCharter (-97)';
   } else if (proj) {
-    el.aucProjectedClearing.textContent = `${fmtNum(proj.pStar)} SGD × ${fmtNum(proj.matchedVol)}`;
+    el.aucProjectedClearing.textContent = `${fmtNum(proj.pStar)} PUSD × ${fmtNum(proj.matchedVol)}`;
     el.aucProjectedRule.textContent = proj.rule;
   } else if (state.lastSettlement.matchedQty > 0 && stg === 5) {
-    el.aucProjectedClearing.textContent = `${fmtNum(state.lastSettlement.clearingPrice)} SGD × ${fmtNum(state.lastSettlement.matchedQty)}`;
+    el.aucProjectedClearing.textContent = `${fmtNum(state.lastSettlement.clearingPrice)} PUSD × ${fmtNum(state.lastSettlement.matchedQty)}`;
     el.aucProjectedRule.textContent = `Cleared Demand ${fmtNum(state.lastSettlement.buyDemand)} vs Supply ${fmtNum(state.lastSettlement.sellSupply)}`;
   } else {
     el.aucProjectedClearing.textContent = 'Awaiting Crossing Orders';
@@ -5510,7 +5510,7 @@ function renderAuctionArena() {
         <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid var(--line);font-size:11px;font-family:var(--mono);">
           <div>
             <div style="color:#f8fafc;font-weight:700;">${avatarForAddr(o.trader)} ${escapeHtml(session.labelForIdentity(o.trader).split('·')[0].trim())}</div>
-            <div style="color:#6ee7b7;">${fmtNum(o.quantity)} sh @ ${fmtNum(o.price)} SGD</div>
+            <div style="color:#6ee7b7;">${fmtNum(o.quantity)} sh @ ${fmtNum(o.price)} PUSD</div>
           </div>
           ${
             canCancelNow && myLow && o.trader === myLow
@@ -5615,7 +5615,7 @@ function renderFuturesAndDex() {
         <div>
           <div style="font-size:12.5px;font-weight:800;color:#a7f3d0;">✓ DEX CLOB Attached (${shortAddr(state.attachedDex)})</div>
           <div style="font-size:11px;font-family:var(--mono);color:var(--txt-2);">
-            Top of Book: Bid ${state.futuresDexBest.bestBid || '—'} × Ask ${state.futuresDexBest.bestAsk || '—'} SGD
+            Top of Book: Bid ${state.futuresDexBest.bestBid || '—'} × Ask ${state.futuresDexBest.bestAsk || '—'} PUSD
           </div>
         </div>
         <a class="inst-btn emerald sm" href="/dex.html?hfs=${state.attachedDex}">
@@ -5629,7 +5629,7 @@ function renderFuturesAndDex() {
               <input class="inst-input" id="inpFutAskQty" type="number" min="10" value="250" style="width:105px;" />
               <span style="font-size:11px;font-family:var(--mono);color:var(--txt-2);">FUT @</span>
               <input class="inst-input" id="inpFutAskPrice" type="number" min="1" value="45" style="width:90px;" />
-              <span style="font-size:11px;font-family:var(--mono);color:var(--txt-2);">SGD</span>
+              <span style="font-size:11px;font-family:var(--mono);color:var(--txt-2);">PUSD</span>
               <button type="button" class="inst-btn primary sm" id="btnQuickListFuturesAsk">
                 🔴 List Underwritten Futures on DEX
               </button>
@@ -6142,11 +6142,11 @@ async function signAndEnactResolution(r) {
         console.warn('Service contract auto-cosign note:', csErr);
       }
       const totalVal = fmtNum(Number(r.svcMonthly || 0) * Number(r.svcMonths || 0));
-      finishInflightAnim(`🛡️ Contract ${r.svcCode} Ratified (+${totalVal} SGD Backlog)!`);
+      finishInflightAnim(`🛡️ Contract ${r.svcCode} Ratified (+${totalVal} PUSD Backlog)!`);
       triggerSparkBurst(['#22d3ee', '#10b981', '#fbbf24']);
       await refreshCharterWorld();
       showBanner(
-        `✅ <strong>${escapeHtml(r.title)} Ratified!</strong> Upon Client co-signature, <strong>+${totalVal} SGD</strong> books into <code>1800 Future Contract Receivables</code> on <code>AccountingLedger</code>! <a href="/accounting.html?hfs=${r.targetHps}" style="color:#6ee7b7;text-decoration:underline;font-weight:800;">Open Realtime Balance Sheet &amp; DCF Valuation ↗</a>`,
+        `✅ <strong>${escapeHtml(r.title)} Ratified!</strong> Upon Client co-signature, <strong>+${totalVal} PUSD</strong> books into <code>1800 Future Contract Receivables</code> on <code>AccountingLedger</code>! <a href="/accounting.html?hfs=${r.targetHps}" style="color:#6ee7b7;text-decoration:underline;font-weight:800;">Open Realtime Balance Sheet &amp; DCF Valuation ↗</a>`,
         'ok'
       );
       return;
@@ -6497,12 +6497,12 @@ async function deployActionResolution({
       category = `5-Step Issuance • ${eqClassLabel} (${eqConvRate}x)`;
       title =
         derived.offerPrice >= 500000
-          ? `0-Bid Fail Test (-97): Offer ${fmtNum(derived.targetShares)} ${eqClassLabel} @ ${fmtNum(derived.offerPrice)} SGD`
-          : `5-Step Share Issuance: ${fmtNum(derived.targetShares)} ${eqClassLabel} (${eqConvRate}x) @ ≥${fmtNum(derived.offerPrice)} SGD`;
+          ? `0-Bid Fail Test (-97): Offer ${fmtNum(derived.targetShares)} ${eqClassLabel} @ ${fmtNum(derived.offerPrice)} PUSD`
+          : `5-Step Share Issuance: ${fmtNum(derived.targetShares)} ${eqClassLabel} (${eqConvRate}x) @ ≥${fmtNum(derived.offerPrice)} PUSD`;
       summary =
         derived.offerPrice >= 500000
-          ? `Unmarketable Raise (${fmtNum(minRaiseAmount)} SGD → ${fmtNum(derived.offerPrice)} SGD/sh) so Step 2 expires with 0 bids — verifying CorporateCharter rejection (-97)!`
-          : `Target Raise ${fmtNum(minRaiseAmount)} SGD • Max ${maxOwnershipPct}% Ownership → Step 1 ≥75% Vote → Step 2 Investor Bids → Step 3 Shareholder ROFR → Step 4 ROFR-Priority & Pro-Rata → Step 5 Sign SHA!`;
+          ? `Unmarketable Raise (${fmtNum(minRaiseAmount)} PUSD → ${fmtNum(derived.offerPrice)} PUSD/sh) so Step 2 expires with 0 bids — verifying CorporateCharter rejection (-97)!`
+          : `Target Raise ${fmtNum(minRaiseAmount)} PUSD • Max ${maxOwnershipPct}% Ownership → Step 1 ≥75% Vote → Step 2 Investor Bids → Step 3 Shareholder ROFR → Step 4 ROFR-Priority & Pro-Rata → Step 5 Sign SHA!`;
     } else if (kind === 'issueShares' && state.supportsIssuanceAuction) {
       execKind = 'issueSharesAuction';
       targetHps = shareLed;
@@ -6510,11 +6510,11 @@ async function deployActionResolution({
       category = 'Bids-Gated Capital Raise';
       title =
         minIssuePrice >= 500000
-          ? `0-Bid Expiry Guard Test: Offer ${fmtNum(issueAmount)} ${shareTickerStr()} @ ${fmtNum(minIssuePrice)} SGD`
-          : `Capital Raise: Offer up to +${fmtNum(issueAmount)} ${shareTickerStr()} (Floor ${fmtNum(minIssuePrice)} SGD)`;
+          ? `0-Bid Expiry Guard Test: Offer ${fmtNum(issueAmount)} ${shareTickerStr()} @ ${fmtNum(minIssuePrice)} PUSD`
+          : `Capital Raise: Offer up to +${fmtNum(issueAmount)} ${shareTickerStr()} (Floor ${fmtNum(minIssuePrice)} PUSD)`;
       summary =
         minIssuePrice >= 500000
-          ? `Unmarketable floor (${fmtNum(minIssuePrice)} SGD) so 0 bids arrive before Stage 0 deadline — demonstrating ERR_NO_BIDS_IN_STAGE (-97) CorporateCharter rejection!`
+          ? `Unmarketable floor (${fmtNum(minIssuePrice)} PUSD) so 0 bids arrive before Stage 0 deadline — demonstrating ERR_NO_BIDS_IN_STAGE (-97) CorporateCharter rejection!`
           : `Stage 0 solicits Investor Subscription Bids (≥1 Bid Mandatory before deadline) → Stage 1 Pre-Emptive Rights + ≥75% Shareholder Super-Majority → Pro-Rata Allotment.`;
     } else if (kind === 'issueShares') {
       targetHps = shareLed;
@@ -6545,8 +6545,8 @@ async function deployActionResolution({
         ])
       );
       category = 'Share Buyback (≥75%)';
-      title = `Share Buyback: Retire -${fmtNum(buybackShares)} ${clsSym} from ${session.labelForIdentity(targetAddr).split('·')[0].trim()} @ ${fmtNum(buybackPrice)} SGD`;
-      summary = `Pays ${fmtNum(buybackShares * buybackPrice)} SGD from Treasury and cancels -${fmtNum(buybackShares)} ${clsSym} shares on the Capitalization Table.`;
+      title = `Share Buyback: Retire -${fmtNum(buybackShares)} ${clsSym} from ${session.labelForIdentity(targetAddr).split('·')[0].trim()} @ ${fmtNum(buybackPrice)} PUSD`;
+      summary = `Pays ${fmtNum(buybackShares * buybackPrice)} PUSD from Treasury and cancels -${fmtNum(buybackShares)} ${clsSym} shares on the Capitalization Table.`;
     } else if (kind === 'shareSplit') {
       if (!sc || !state.supportsV4Governance) {
         throw new Error('Incorporate a v4 Company to execute Forward Share Splits!');
@@ -6675,8 +6675,8 @@ async function deployActionResolution({
       );
       const totalVal = svcMonthly * svcMonths;
       category = 'Board Resolution • Defense / B2B Contract';
-      title = `Sign Contract ${cleanCode}: ${fmtNum(svcMonthly)} SGD/mo × ${svcMonths}m (${fmtNum(totalVal)} SGD)`;
-      summary = `Ratifies multi-month engagement with ${session.labelForIdentity(targetAddr).split('·')[0].trim()} → credits +${fmtNum(totalVal)} SGD into 1800 Future Contract Receivables upon Client co-signature.`;
+      title = `Sign Contract ${cleanCode}: ${fmtNum(svcMonthly)} PUSD/mo × ${svcMonths}m (${fmtNum(totalVal)} PUSD)`;
+      summary = `Ratifies multi-month engagement with ${session.labelForIdentity(targetAddr).split('·')[0].trim()} → credits +${fmtNum(totalVal)} PUSD into 1800 Future Contract Receivables upon Client co-signature.`;
     }
 
     startInflightAnim(`Deploying one-time Authorization HFS for "${title}"…`);
@@ -7059,12 +7059,12 @@ el.formCreateEsopProg?.addEventListener('submit', async (e) => {
       [newAuth, chr, sc, ...state.shareClasses.map((c) => c.ledger)]
     );
 
-    const title = `Master ESOP Programme (${optSym}): ${fmtNum(authShares)} Options → ${undInfo.symbol} @ ${fmtNum(strikePrice)} SGD`;
+    const title = `Master ESOP Programme (${optSym}): ${fmtNum(authShares)} Options → ${undInfo.symbol} @ ${fmtNum(strikePrice)} PUSD`;
     saveResolutionRecord(chr, {
       id: `res_${Date.now()}`,
       authAddr: newAuth,
       title,
-      summary: `Authorizes ${fmtNum(authShares)} employee options on dedicated Option AssetLedger ${shortAddr(optionLedger)} convertible into ${undInfo.symbol} (${undInfo.convRate}x) at ${fmtNum(strikePrice)} SGD strike.`,
+      summary: `Authorizes ${fmtNum(authShares)} employee options on dedicated Option AssetLedger ${shortAddr(optionLedger)} convertible into ${undInfo.symbol} (${undInfo.convRate}x) at ${fmtNum(strikePrice)} PUSD strike.`,
       category: 'Master ESOP (≥75%)',
       policyId: GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY,
       targetHps: sc,
@@ -7497,11 +7497,11 @@ el.btnFaucetCash?.addEventListener('click', async () => {
   if (state.busy) return;
   state.busy = true;
   try {
-    startInflightAnim('Crediting +50,000 SGD cash to your Identity HFS…');
+    startInflightAnim('Crediting +50,000 PUSD cash to your Identity HFS…');
     await session.requestFiatTopUp(50000);
-    finishInflightAnim('💧 +50,000 SGD Credited!');
+    finishInflightAnim('💧 +50,000 PUSD Credited!');
     await refreshCharterWorld();
-    showBanner(`✅ Credited <strong>+50,000 SGD</strong> to your verified Identity HFS!`, 'ok');
+    showBanner(`✅ Credited <strong>+50,000 PUSD</strong> to your verified Identity HFS!`, 'ok');
   } catch (err) {
     finishInflightAnim('⚠ Top-up failed');
     showBanner(`🚫 Cash faucet error: ${escapeHtml(err.message)}`, 'err');
@@ -7604,13 +7604,13 @@ async function placeIssuanceArenaOrder(isRofr) {
   try {
     await session.ensureMyIdentity((m) => startInflightAnim(m));
     if (state.myCash < totalCash) {
-      startInflightAnim(`Crediting +${fmtNum(totalCash - state.myCash + 20000)} SGD so escrow clears…`);
+      startInflightAnim(`Crediting +${fmtNum(totalCash - state.myCash + 20000)} PUSD so escrow clears…`);
       await session.requestFiatTopUp(totalCash - state.myCash + 20000);
     }
     startInflightAnim(
       isRofr
-        ? `Exercising Step 3 Shareholder ROFR (${fmtNum(qty)} sh @ ${fmtNum(px)} SGD)…`
-        : `Placing Step 2 Investor Buy Bid (${fmtNum(qty)} sh @ ${fmtNum(px)} SGD)…`
+        ? `Exercising Step 3 Shareholder ROFR (${fmtNum(qty)} sh @ ${fmtNum(px)} PUSD)…`
+        : `Placing Step 2 Investor Buy Bid (${fmtNum(qty)} sh @ ${fmtNum(px)} PUSD)…`
     );
     const targets = [
       session.inst.corporateCharter,
@@ -7637,8 +7637,8 @@ async function placeIssuanceArenaOrder(isRofr) {
     await refreshCharterWorld();
     showBanner(
       isRofr
-        ? `✅ <strong>Step 3 Shareholder ROFR Exercised!</strong> Escrowed <strong>${fmtNum(qty)} shares @ ${fmtNum(px)} SGD</strong> — ROFR orders receive 100% priority in Step 4!`
-        : `✅ <strong>Step 2 Investor Bid Placed!</strong> Escrowed <strong>${fmtNum(qty)} shares @ ${fmtNum(px)} SGD</strong> (${fmtNum(totalCash)} SGD)!`,
+        ? `✅ <strong>Step 3 Shareholder ROFR Exercised!</strong> Escrowed <strong>${fmtNum(qty)} shares @ ${fmtNum(px)} PUSD</strong> — ROFR orders receive 100% priority in Step 4!`
+        : `✅ <strong>Step 2 Investor Bid Placed!</strong> Escrowed <strong>${fmtNum(qty)} shares @ ${fmtNum(px)} PUSD</strong> (${fmtNum(totalCash)} PUSD)!`,
       'ok'
     );
   } catch (err) {
@@ -7977,7 +7977,7 @@ document.addEventListener('click', async (e) => {
     try {
       await session.ensureMyIdentity((m) => startInflightAnim(m));
       const ssaHashHex = (await session.ethCall(authAddr, encodeAbi('ssaTemplateHash()'))).slice(0, 66);
-      startInflightAnim(`Signing Share Subscription Agreement & escrowing ${fmtNum(qty)} sh @ ${fmtNum(px)} SGD…`);
+      startInflightAnim(`Signing Share Subscription Agreement & escrowing ${fmtNum(qty)} sh @ ${fmtNum(px)} PUSD…`);
       const inner = encodeAbi('placeSubscriptionOrder(address,uint64,uint64,bytes32)', [
         ['address', authAddr],
         ['uint64', px],
@@ -8003,7 +8003,7 @@ document.addEventListener('click', async (e) => {
       triggerSparkBurst(['#38bdf8', '#10b981']);
       await refreshCharterWorld();
       showBanner(
-        `✅ Signed <strong>Share Subscription Agreement</strong> &amp; escrowed <strong>${fmtNum(qty)} shares @ ${fmtNum(px)} SGD</strong> (${fmtNum(qty * px)} SGD)!`,
+        `✅ Signed <strong>Share Subscription Agreement</strong> &amp; escrowed <strong>${fmtNum(qty)} shares @ ${fmtNum(px)} PUSD</strong> (${fmtNum(qty * px)} PUSD)!`,
         'ok'
       );
     } catch (err) {
@@ -8219,7 +8219,7 @@ document.addEventListener('click', async (e) => {
     state.busy = true;
     try {
       await session.ensureMyIdentity((m) => startInflightAnim(m));
-      startInflightAnim(`Placing Subscription Bid (${fmtNum(qty)} sh @ ${fmtNum(px)} SGD) & escrowing cash…`);
+      startInflightAnim(`Placing Subscription Bid (${fmtNum(qty)} sh @ ${fmtNum(px)} PUSD) & escrowing cash…`);
       await session.sendAsMyIdentity(
         encodeAbi('placeBuyOrderViaShareCapital(address,address,uint64,uint64)', [
           ['address', session.inst.shareCapital],
@@ -8234,7 +8234,7 @@ document.addEventListener('click', async (e) => {
       finishInflightAnim('💵 Subscription Bid Escrowed on ShareCapital!');
       await refreshCharterWorld();
       showBanner(
-        `✅ Escrowed Subscription Bid for <strong>${fmtNum(qty)} ${escapeHtml(shareTickerStr())} @ ${fmtNum(px)} SGD</strong>!`,
+        `✅ Escrowed Subscription Bid for <strong>${fmtNum(qty)} ${escapeHtml(shareTickerStr())} @ ${fmtNum(px)} PUSD</strong>!`,
         'ok'
       );
     } catch (err) {
@@ -8416,7 +8416,7 @@ el.btnPlaceWin1Bid?.addEventListener('click', async () => {
     }
     const qty = Math.max(1, Math.floor(Number(el.inpWin1Qty.value) || 4000));
     const px = Math.max(1, Math.floor(Number(el.inpWin1Price.value) || 105));
-    startInflightAnim(`Placing Window 1 Buyer Bid (${fmtNum(qty)} @ ${px} SGD) & escrowing cash…`);
+    startInflightAnim(`Placing Window 1 Buyer Bid (${fmtNum(qty)} @ ${px} PUSD) & escrowing cash…`);
     await session.sendAsMyIdentity(
       encodeAbi('placeBuyOrderViaShareCapital(address,address,uint64,uint64)', [
         ['address', session.inst.shareCapital],
@@ -8448,7 +8448,7 @@ el.btnPlaceWin2Sell?.addEventListener('click', async () => {
   try {
     const qty = Math.max(1, Math.floor(Number(el.inpWin2Qty.value) || 5000));
     const px = Math.max(1, Math.floor(Number(el.inpWin2Price.value) || 100));
-    startInflightAnim(`Placing Window 2 Shareholder Sell Offer (${fmtNum(qty)} @ ${px} SGD)…`);
+    startInflightAnim(`Placing Window 2 Shareholder Sell Offer (${fmtNum(qty)} @ ${px} PUSD)…`);
     await session.sendAsMyIdentity(
       encodeAbi('placeSellOrderViaShareCapital(address,address,uint64,uint64)', [
         ['address', session.inst.shareCapital],
@@ -8480,7 +8480,7 @@ el.btnPlaceWin3Rofr?.addEventListener('click', async () => {
   try {
     const qty = Math.max(1, Math.floor(Number(el.inpWin3Qty.value) || 3000));
     const px = Math.max(1, Math.floor(Number(el.inpWin3Price.value) || 110));
-    startInflightAnim(`Exercising Window 3 ROFR Pre-Emptive Bid (${fmtNum(qty)} @ ${px} SGD)…`);
+    startInflightAnim(`Exercising Window 3 ROFR Pre-Emptive Bid (${fmtNum(qty)} @ ${px} PUSD)…`);
     await session.sendAsMyIdentity(
       encodeAbi('placeBuyOrderViaShareCapital(address,address,uint64,uint64)', [
         ['address', session.inst.shareCapital],
@@ -8717,7 +8717,7 @@ async function deployAndAttachFuturesDex() {
       await session.ethCall(quoteLedger, encodeAbi('attachedDex()')).catch(() => ZERO_ADDR)
     );
     if (existingQuoteDex !== ZERO_ADDR || (session.inst.shareCapital && session.inst.shareCapital !== ZERO_ADDR)) {
-      startInflightAnim('Deploying dedicated SGD-FIAT Settlement Ledger for Futures DEX…');
+      startInflightAnim('Deploying dedicated PUSD Settlement Ledger for Futures DEX…');
       const qRcpt = await session.sendRawSigned({
         privateKey: session.wallet.keypair.privateKey,
         to: null,
@@ -8747,7 +8747,7 @@ async function deployAndAttachFuturesDex() {
             hexToBytes(
               encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
                 ['address', session.inst.registry],
-                ['string', 'SGD-FIAT'],
+                ['string', 'PUSD'],
                 ['uint64', 0],
                 ['bytes', concatBytes(packAlloc(session.inst.faucetIdentity, 50_000_000n), packAlloc(myId, 500_000n))],
                 [
@@ -8826,12 +8826,12 @@ async function deployAndAttachFuturesDex() {
 
     // Register in HfsRegistry so `/dex.html?hfs=<newDex>` loads it seamlessly!
     if (session.manifest?.hfsRegistry) {
-      startInflightAnim(`Step 3/3: Registering ${futSym} / SGD-CASH market in Global HfsRegistry…`);
-      const label = `${futSym} / SGD-CASH Futures CLOB`;
+      startInflightAnim(`Step 3/3: Registering ${futSym} / PUSD market in Global HfsRegistry…`);
+      const label = `${futSym} / PUSD Futures CLOB`;
       const meta = {
-        pair: `${futSym} / SGD-CASH`,
+        pair: `${futSym} / PUSD`,
         baseSymbol: futSym,
-        quoteSymbol: 'SGD-CASH',
+        quoteSymbol: 'PUSD',
         shareLedger: state.futuresLedger,
         fiatLedger: quoteLedger,
         dexEscrowIdentity: session.inst.dexEscrowIdentity,
@@ -8881,7 +8881,7 @@ async function quickListFuturesOnDex() {
         [session.inst.shareCapital, state.futuresLedger]
       );
     }
-    startInflightAnim(`Placing SELL Ask (${fmtNum(qty)} FUT @ ${px} SGD) on attached DEX CLOB…`);
+    startInflightAnim(`Placing SELL Ask (${fmtNum(qty)} FUT @ ${px} PUSD) on attached DEX CLOB…`);
     await session.sendAsMyIdentity(
       encodeAbi('dexPlaceAsk(address,uint64,uint64)', [
         ['address', state.attachedDex],
@@ -8895,7 +8895,7 @@ async function quickListFuturesOnDex() {
     finishInflightAnim('✓ Futures Listed on Attached DEX!');
     await refreshCharterWorld();
     showBanner(
-      `✅ Listed <strong>${fmtNum(qty)} Futures @ ${px} SGD</strong> on attached DEX CLOB! <a href="/dex.html?hfs=${state.attachedDex}" style="text-decoration:underline;font-weight:800;">Open DEX Market ↗</a>`,
+      `✅ Listed <strong>${fmtNum(qty)} Futures @ ${px} PUSD</strong> on attached DEX CLOB! <a href="/dex.html?hfs=${state.attachedDex}" style="text-decoration:underline;font-weight:800;">Open DEX Market ↗</a>`,
       'ok'
     );
   } catch (err) {

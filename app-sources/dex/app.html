@@ -31,7 +31,7 @@
             <span class="inst-badge cyan">🛡️ 100% MEV-Proof (0 Extracted)</span>
           </h1>
           <div class="dex-markets-hero-sub">
-            Select any listed Central Limit Orderbook (<code>dex_clob.wasm</code>) below to inspect its live AVL Bid/Ask depth, multi-block clearing prices <code>P*</code>, and submit signed limit or crossing orders settled atomically across independent <code>AssetLedger</code> HFSs in <code>SGD</code>, <code>USD</code>, and <code>EUR</code>.
+            Select any listed Central Limit Orderbook (<code>dex_clob.wasm</code>) below to inspect its live AVL Bid/Ask depth, multi-block clearing prices <code>P*</code>, and submit signed limit or crossing orders settled atomically across PaperUSD (<code>PUSD</code>) &amp; asset <code>AssetLedger</code> HFSs.
           </div>
         </div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
@@ -51,7 +51,7 @@
         <div class="inst-kpi">
           <span class="inst-kpi-label">Recent Matched Notional</span>
           <span class="inst-kpi-val" id="mktKpiVol" style="color:#6ee7b7;">—</span>
-          <span class="inst-kpi-sub" id="mktKpiVolSub">SGD • USD • EUR AssetLedgers</span>
+          <span class="inst-kpi-sub" id="mktKpiVolSub">PaperUSD (PUSD) AssetLedgers</span>
         </div>
         <div class="inst-kpi">
           <span class="inst-kpi-label">Total Resting Orders</span>
@@ -130,10 +130,10 @@
             <span class="dex-pair-icon" id="activeMarketIcon">📈</span>
             <div>
               <div class="dex-pair-ticker">
-                <span id="activeMarketPairTitle">NVDAX-EQ / SGD-FIAT</span>
+                <span id="activeMarketPairTitle">NVDAX-EQ / PUSD</span>
                 <span class="inst-badge cyan" id="activeMarketCategoryBadge">SPOT CLOB</span>
               </div>
-              <div class="dex-pair-name" id="activeMarketNameSub">Nvidya NVDAX-EQ / SGD-FIAT CLOB [SIM-BOT]</div>
+              <div class="dex-pair-name" id="activeMarketNameSub">Nvidya NVDAX-EQ / PUSD CLOB [SIM-BOT]</div>
             </div>
           </div>
         </div>
@@ -144,12 +144,12 @@
       <section class="inst-kpi-grid">
         <div class="inst-kpi">
           <span class="inst-kpi-label">Pair (AssetLedgers)</span>
-          <span class="inst-kpi-val" id="kpiPairVal">NVDAX-EQ / SGD-FIAT</span>
+          <span class="inst-kpi-val" id="kpiPairVal">NVDAX-EQ / PUSD</span>
           <span class="inst-kpi-sub" id="kpiDexAddr">dex_clob.wasm • 34.4 KB</span>
         </div>
         <div class="inst-kpi" id="kpiLastPriceCard">
           <span class="inst-kpi-label">Last Clearing Price (P*)</span>
-          <span class="inst-kpi-val" id="kpiLastPrice" style="color:#6ee7b7;">— SGD</span>
+          <span class="inst-kpi-val" id="kpiLastPrice" style="color:#6ee7b7;">— PUSD</span>
           <span class="inst-kpi-sub" id="kpiLastBlock">Cleared Block —</span>
         </div>
         <div class="inst-kpi">
@@ -164,7 +164,7 @@
         </div>
         <div class="inst-kpi">
           <span class="inst-kpi-label">Your Wallet Balances</span>
-          <span class="inst-kpi-val" id="kpiMyFiat">0 SGD</span>
+          <span class="inst-kpi-val" id="kpiMyFiat">0 PUSD</span>
           <span class="inst-kpi-sub" id="kpiMyShare">0 • Identity unbound</span>
         </div>
       </section>
@@ -218,12 +218,12 @@
           </div>
           <div class="mev-kpi-box">
             <span class="inst-kpi-label">Counterfactual Sequential Loss Saved</span>
-            <span class="inst-kpi-val" id="mevKpiSaved" style="font-size:17px;color:#fcd34d;">0 SGD</span>
+            <span class="inst-kpi-val" id="mevKpiSaved" style="font-size:17px;color:#fcd34d;">0 PUSD</span>
             <span class="inst-kpi-sub" id="mevKpiSavedSub">Would be extracted on sequential DEX</span>
           </div>
           <div class="mev-kpi-box">
             <span class="inst-kpi-label">Actual MEV Extracted on SuperLexicon</span>
-            <span class="inst-kpi-val" id="mevKpiExtracted" style="font-size:17px;color:#6ee7b7;">0 SGD</span>
+            <span class="inst-kpi-val" id="mevKpiExtracted" style="font-size:17px;color:#6ee7b7;">0 PUSD</span>
             <span class="inst-kpi-sub">Uniform P* + Prior-Block Cutoff</span>
           </div>
           <div class="mev-kpi-box">
@@ -250,9 +250,9 @@
               <table class="inst-table">
                 <thead>
                   <tr>
-                    <th id="bidsPriceTh">Price (SGD)</th>
+                    <th id="bidsPriceTh">Price (PUSD)</th>
                     <th id="bidsQtyTh">Qty</th>
-                    <th id="bidsTotalTh">Total (SGD)</th>
+                    <th id="bidsTotalTh">Total (PUSD)</th>
                     <th>Queue</th>
                   </tr>
                 </thead>
@@ -268,9 +268,9 @@
               <table class="inst-table">
                 <thead>
                   <tr>
-                    <th id="asksPriceTh">Price (SGD)</th>
+                    <th id="asksPriceTh">Price (PUSD)</th>
                     <th id="asksQtyTh">Qty</th>
-                    <th id="asksTotalTh">Total (SGD)</th>
+                    <th id="asksTotalTh">Total (PUSD)</th>
                     <th>Queue</th>
                   </tr>
                 </thead>
@@ -309,13 +309,13 @@
         <aside class="inst-card" style="position:sticky;top:72px;">
           <div class="inst-card-head">
             <h3 class="inst-card-title">💧 Test Asset Faucet</h3>
-            <span class="inst-badge amber" id="faucetSymbolsBadge">SGD-FIAT &amp; NVDAX-EQ</span>
+            <span class="inst-badge amber" id="faucetSymbolsBadge">PUSD &amp; NVDAX-EQ</span>
           </div>
           <div style="font-size:12px;color:var(--txt-2);line-height:1.45;">
             Orders escrow real balances in <code>AssetLedger</code> HFSs. Top up anytime or leave auto-top-up enabled:
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <button class="inst-btn faucet" id="btnFaucetFiat">+25,000 SGD</button>
+            <button class="inst-btn faucet" id="btnFaucetFiat">+25,000 PUSD</button>
             <button class="inst-btn faucet" id="btnFaucetShare">+500 NVDAX-EQ</button>
           </div>
           <div id="faucetFuturesNote" style="display:none;font-size:11.5px;color:#fcd34d;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:8px;padding:7px 9px;line-height:1.4;">
@@ -345,7 +345,7 @@
 
           <form id="dexOrderForm" style="display:flex;flex-direction:column;gap:10px;">
             <div class="inst-field">
-              <label for="inpOrderPrice" id="lblOrderPrice">Limit Price (SGD per Unit)</label>
+              <label for="inpOrderPrice" id="lblOrderPrice">Limit Price (PUSD per Unit)</label>
               <input class="inst-input" id="inpOrderPrice" type="number" min="1" step="1" value="103" required />
             </div>
             <div class="inst-field">
@@ -354,7 +354,7 @@
             </div>
             <div style="display:flex;justify-content:space-between;font-size:12px;font-family:var(--mono);padding:8px 10px;border-radius:8px;background:rgba(7,13,26,0.75);border:1px solid var(--line);">
               <span style="color:var(--txt-2);" id="orderEscrowLabel">Escrow Required:</span>
-              <strong id="orderEscrowVal" style="color:var(--txt-0);">5,150 SGD</strong>
+              <strong id="orderEscrowVal" style="color:var(--txt-0);">5,150 PUSD</strong>
             </div>
             <div style="font-size:11.5px;color:var(--txt-2);line-height:1.4;">
               🤖 Crossing cohorts &amp; prior-block intake are matched automatically by the backend Rust simulator (<code>matchBlock()</code>, once-per-block guarded).

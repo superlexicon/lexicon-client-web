@@ -335,7 +335,7 @@ function updateTicketPreview() {
       if (mtmPosLbl) mtmPosLbl.textContent = 'Held Coverage Position';
       if (mtmPosVal) mtmPosVal.textContent = held > 0 ? `$${held.toLocaleString()} @ ${(entryBps / 100).toFixed(2)}% avg` : '$0 Held (Buy cover first)';
       if (mtmMarkLbl) mtmMarkLbl.textContent = `Cash Proceeds @ ${(rateBps / 100).toFixed(2)}%`;
-      if (mtmMarkVal) mtmMarkVal.textContent = `+${formatUsdUnits(saleCashUnits)} USD-INS`;
+      if (mtmMarkVal) mtmMarkVal.textContent = `+${formatUsdUnits(saleCashUnits)} PUSD`;
       if (mtmPnlLbl) mtmPnlLbl.textContent = 'Est. Realized MTM PnL';
       if (mtmPnlVal) {
         mtmPnlVal.textContent = held > 0 ? `${pnlUnits >= 0 ? '+' : '−'}${formatUsdUnits(Math.abs(pnlUnits))}` : '—';
@@ -1458,7 +1458,7 @@ async function handleClaimIndemnity(perilId) {
       WeatherInsuranceAbi.claimIndemnity(perilId),
       { extraTargets: pol ? [pol.oracleAddr] : [] }
     );
-    showBanner('✅ Statutory indemnity credited to your USD-INS balance!', 'ok');
+    showBanner('✅ Statutory indemnity credited to your PUSD balance!', 'ok');
   });
 }
 
@@ -1636,9 +1636,9 @@ function wireEvents() {
   });
 
   document.getElementById('btnClaimCapital')?.addEventListener('click', () =>
-    runTxAction('Claiming +$2,500.00 USD-INS Demo Underwriting & Hedging Capital', async () => {
+    runTxAction('Claiming +$2,500.00 PUSD Demo Underwriting & Hedging Capital', async () => {
       await wsClient.executeViaIdentity(wallet, wsClient.exchangeAddr, WeatherInsuranceAbi.claimDemoTreasury());
-      showBanner('✅ Credited <strong>+$2,500.00 USD-INS</strong> from Statutory Demo Treasury!', 'ok');
+      showBanner('✅ Credited <strong>+$2,500.00 PUSD</strong> from Statutory Demo Treasury!', 'ok');
     })
   );
 

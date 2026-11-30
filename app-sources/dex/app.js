@@ -42,6 +42,7 @@ import {
   clearUrlHfsParam,
   slxWatchChainApp,
   createSingleFlightRefresh,
+  normalizePaperFiatSymbol,
 } from '@superlexicon/sdk';
 
 const initialHfs = getUrlHfsParam();
@@ -204,8 +205,8 @@ function classifyMarket(entry) {
       .split(/\s+/)
       .pop() ||
     'NVDAX-EQ';
-  const quoteSymbol = m.quoteSymbol || 'SGD-FIAT';
-  const quoteShort = quoteSymbol.replace(/-FIAT|-CASH|-SETTLE/i, '') || 'SGD';
+  const quoteSymbol = normalizePaperFiatSymbol(m.quoteSymbol || 'PUSD');
+  const quoteShort = quoteSymbol;
   const up = `${entry?.label || ''} ${baseSymbol} ${m.category || ''}`.toUpperCase();
 
   let cat = 'equity';
@@ -309,8 +310,8 @@ function getActiveMarketMeta() {
     session?.activeHfsEntry ||
     state.listings.find((it) => it.primaryAddr === activeAddr) || {
       primaryAddr: activeAddr,
-      label: 'Nvidya NVDAX-EQ / SGD-FIAT CLOB [SIM-BOT]',
-      meta: { baseSymbol: 'NVDAX-EQ', quoteSymbol: 'SGD-FIAT' },
+      label: 'Nvidya NVDAX-EQ / PUSD CLOB [SIM-BOT]',
+      meta: { baseSymbol: 'NVDAX-EQ', quoteSymbol: 'PUSD' },
     };
   return classifyMarket(entry);
 }
@@ -676,11 +677,11 @@ async function _runRefreshDexStateInner(meta = null) {
             entryIdx: 0,
             status: 1,
             primaryAddr: session.baseInst.dexClob.toLowerCase(),
-            label: 'Nvidya NVDAX-EQ / SGD-FIAT CLOB [SIM-BOT]',
+            label: 'Nvidya NVDAX-EQ / PUSD CLOB [SIM-BOT]',
             meta: {
-              pair: 'NVDAX-EQ / SGD-FIAT',
+              pair: 'NVDAX-EQ / PUSD',
               baseSymbol: 'NVDAX-EQ',
-              quoteSymbol: 'SGD-FIAT',
+              quoteSymbol: 'PUSD',
               shareLedger: session.baseInst.shareLedger,
               fiatLedger: session.baseInst.fiatLedger,
               dexEscrowIdentity: session.baseInst.dexEscrowIdentity,
@@ -931,7 +932,7 @@ function renderMarketsDirectory() {
     .filter(Boolean);
 
   // Global KPIs & Live Multi-AssetLedger WASM Throughput
-  const notionalByCcy = { SGD: 0, USD: 0, EUR: 0 };
+  let totalPusdNotional = 0;
   const uniqueLedgers = new Set();
   let sumResting = 0;
   let sumPending = 0;
@@ -940,8 +941,7 @@ function renderMarketsDirectory() {
   let cumLastMatchBlocks = 0;
 
   for (const s of snaps) {
-    const ccy = s.info.quoteShort || 'SGD';
-    notionalByCcy[ccy] = (notionalByCcy[ccy] || 0) + (s.totalNotional || 0);
+    totalPusdNotional += s.totalNotional || 0;
     if (s.entry?.meta?.shareLedger) uniqueLedgers.add(String(s.entry.meta.shareLedger).toLowerCase());
     if (s.entry?.meta?.fiatLedger) uniqueLedgers.add(String(s.entry.meta.fiatLedger).toLowerCase());
     sumResting += (s.depth.bidCount || 0) + (s.depth.askCount || 0);
@@ -1006,24 +1006,15 @@ function renderMarketsDirectory() {
   }
 
   const ledgerCount = uniqueLedgers.size || snaps.length * 2;
-  const sgdEqTotal =
-    Math.round(
-      (notionalByCcy.SGD || 0) +
-        (notionalByCcy.USD || 0) * 1.34 +
-        (notionalByCcy.EUR || 0) * 1.46
-    );
+  const pusdTotal = Math.round(totalPusdNotional);
 
   if (el.mktKpiCount) {
     el.mktKpiCount.textContent = `${snaps.length || state.listings.length} Markets`;
     el.mktKpiCountSub.textContent = `${ledgerCount} Active AssetLedgers • 24 AI Desks & Bots`;
   }
   if (el.mktKpiVol) {
-    el.mktKpiVol.textContent = `~${fmtNum(sgdEqTotal)} SGD eq.`;
-    const parts = [];
-    if (notionalByCcy.SGD > 0) parts.push(`${fmtNum(notionalByCcy.SGD)} SGD`);
-    if (notionalByCcy.USD > 0) parts.push(`${fmtNum(notionalByCcy.USD)} USD`);
-    if (notionalByCcy.EUR > 0) parts.push(`${fmtNum(notionalByCcy.EUR)} EUR`);
-    el.mktKpiVolSub.textContent = parts.length ? parts.join(' • ') : `Multi-currency AssetLedger DvP`;
+    el.mktKpiVol.textContent = `${fmtNum(pusdTotal)} PUSD`;
+    el.mktKpiVolSub.textContent = `PaperUSD (PUSD) AssetLedger Atomic DvP`;
   }
   if (el.mktKpiDepth) {
     el.mktKpiDepth.textContent = `${fmtNum(sumResting)} Resting`;
@@ -2262,6 +2253,10 @@ el.dexOrderForm.addEventListener('submit', async (e) => {
     state.busy = false;
     el.btnSubmitOrder.disabled = false;
   }
+});
+
+window.addEventListener('slx:pusd-updated', () => {
+  refreshDexState({ source: 'pusd-faucet' }).catch(() => {});
 });
 
 syncViewVisibility();

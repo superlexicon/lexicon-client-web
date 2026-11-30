@@ -39,13 +39,13 @@ Compiled directly inside `examples/weather-oracle/src/qmodel.rs` (`#![deny(clipp
 ## 3. 3-of-5 BFT Oracle Quorum, Sharding & Outlier Slashing (`weather_oracle.wasm` v2.0)
 
 - **Collision-Free Validator Sharding:** Each of the 5 sovereign agency identities (`SLX_WEATHER_ORACLE_REP_V1:0..4`) and 4 underwriting syndicates (`SLX_WEATHER_SYNDICATE_V1:0..3`) is derived so `tail_u64(eoa_addr) % 4 == validator_rank`, ensuring every Subnet 1 validator signs exclusively for its own shard with zero mempool nonce collisions.
-- **Bonded BFT Median & Slashing:** Every reporter locks `$20.00 USD-INS` via `stakeReporterBond`. At `coverage_end_block`, `quorum_m = 3` `submitFinalMeasurement` calls lock the sorted BFT median and open `challenge_blocks`. Upon `finalizePeril`, any reporter deviating from the BFT median by more than `max_deviation_x100` has **50% of its staked bond automatically slashed**.
+- **Bonded BFT Median & Slashing:** Every reporter locks `$20.00 PUSD` via `stakeReporterBond`. At `coverage_end_block`, `quorum_m = 3` `submitFinalMeasurement` calls lock the sorted BFT median and open `challenge_blocks`. Upon `finalizePeril`, any reporter deviating from the BFT median by more than `max_deviation_x100` has **50% of its staked bond automatically slashed**.
 
 ---
 
 ## 4. Statutory Escrow, Batch Clearing & Live-Cat Secondary DEX (`weather_insurance.wasm` v2.1)
 
-- **100% Prefunded Statutory Reserve:** Every `$1.00` coverage lot locks `Policyholder Premium (R) + Underwriter Reserve ($1 - R) = $1.000000 USD-INS` upfront in the contract's sovereign `escrowIdentity` (`0%` counterparty default risk).
+- **100% Prefunded Statutory Reserve:** Every `$1.00` coverage lot locks `Policyholder Premium (R) + Underwriter Reserve ($1 - R) = $1.000000 PUSD` upfront in the contract's sovereign `escrowIdentity` (`0%` counterparty default risk).
 - **Binary Cliff & Proportional Linear Ramp:** Supports both `0% / 100%` binary triggers and proportional `clamp((x - attach) / (exhaust - attach), 0, 100%)` catastrophe bond ramps with exact integer conservation (`claim + refund == $1.000000`).
 - **MEV-Proof Uniform Batch Clearing:** Orders rest for at least 1 block (`order.created_block < current_block`) and clear at a single uniform surplus-maximizing rate.
 - **`$0`-Extra-Cash Secondary Exits:** Active policyholders sell coverage via `assignPolicy` (collateralized by locked long lots); active underwriters cede risk via `buyReinsurance` (collateralized by locked statutory reserve via atomic reserve novation).
@@ -57,5 +57,5 @@ Compiled directly inside `examples/weather-oracle/src/qmodel.rs` (`#![deny(clipp
 
 - **`WeatherInsurance` v2.1:** `0x912bd4e4b6e6b72bf37c1aa387be34e454472ffd` (`codeHash = 0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316`)
 - **`WeatherOracle` v2.0:** `0xed3c7b6b1b8eee8eb354ff3cdce67baad37226aa` (`codeHash = 0x8965f17c6d392784819518bc576a838343154224a782f9d5131441dc2f1b434b`)
-- **Statutory Quote Ledger (`USD-INS`):** `0xf4b41077b20cfcbeb5f269ca4bf4999e46c75bc6`
+- **Statutory Quote Ledger (`PUSD`):** `0xf4b41077b20cfcbeb5f269ca4bf4999e46c75bc6`
 - **Zero-Redeploy `0x0101` Self-Bundling:** `scripts/pack-app-bundles.py` inlines `packages/sdk/src/weather-insurance.js` into `globalThis.__SLX_BUNDLE_SDK_WEATHER_INSURANCE__`, allowing un-redeployed static Host Shells to verify and mount `weather-insurance.html.gz` directly from `UI_BUNDLE_STORE` (`0x0101`).

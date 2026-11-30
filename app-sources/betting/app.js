@@ -4,7 +4,7 @@
  *
  * Implements:
  *  - Return-per-$1 Buyer Bids (`placeBidByReturn`) & Seller Liability Asks (`placeAskByReturn`)
- *  - 100% Fiat Prefunding (`USD-BET` AssetLedger) into Exchange Escrow on Placement
+ *  - 100% Fiat Prefunding (`PUSD` AssetLedger) into Exchange Escrow on Placement
  *  - Secondary Trading / Early Exits (`sellBoughtWager` for Longs, `closeShortLiability` for Shorts)
  *    requiring $0.00 additional fiat
  *  - Mandatory Verified `HFS_TYPE_EVENT_ORACLE` Listing Gate + Live Moving Median Probability Feed
@@ -564,7 +564,7 @@ function renderOrderPreview() {
       }
       <div class="bx-prev-line" style="border-top:1px solid rgba(71,85,105,0.45);padding-top:5px;">
         <span><strong>Debited Now to DEX Escrow:</strong></span>
-        <strong class="mono bx-cyan">${formatUsdUnits(escrowNow)} USD-BET</strong>
+        <strong class="mono bx-cyan">${formatUsdUnits(escrowNow)} PUSD</strong>
       </div>
       <div class="bx-prev-line">
         <span>Payout if Event OCCURS (YES):</span>
@@ -597,7 +597,7 @@ function renderOrderPreview() {
       }
       <div class="bx-prev-line" style="border-top:1px solid rgba(71,85,105,0.45);padding-top:5px;">
         <span><strong>Full Liability Debited Now:</strong></span>
-        <strong class="mono bx-amber">${formatUsdUnits(escrowNow)} USD-BET</strong>
+        <strong class="mono bx-amber">${formatUsdUnits(escrowNow)} PUSD</strong>
       </div>
       <div class="bx-prev-line">
         <span>Full Pot Won if Event Does NOT Occur:</span>
@@ -812,14 +812,14 @@ function bindEvents() {
     if (state.busy) return;
     state.busy = true;
     try {
-      showBanner('⏳ Claiming +$500.00 USD-BET demo bankroll into your verified Identity HFS…', 'info');
+      showBanner('⏳ Claiming +$500.00 PUSD demo bankroll into your verified Identity HFS…', 'info');
       await bxClient.executeViaIdentity(
         wallet,
         bxClient.exchangeAddr,
         BettingExchangeAbi.claimDemoBankroll()
       );
       await refreshAll();
-      showBanner('✅ +$500.00 USD-BET credited to your Identity account!', 'ok');
+      showBanner('✅ +$500.00 PUSD credited to your Identity account!', 'ok');
     } catch (err) {
       showBanner(`🚫 Bankroll claim failed: ${escapeHtml(err.message || err)}`, 'err');
     } finally {
@@ -901,7 +901,7 @@ function bindEvents() {
       const curBal = state.full?.portfolio?.walletBalanceUnits || 0;
       const autoTopUp = document.getElementById('chkAutoBankroll')?.checked;
       if (neededUnits > curBal && autoTopUp) {
-        showBanner('⏳ Auto-claiming +$500.00 USD-BET bankroll before escrowing order…', 'info');
+        showBanner('⏳ Auto-claiming +$500.00 PUSD bankroll before escrowing order…', 'info');
         await bxClient.executeViaIdentity(
           wallet,
           bxClient.exchangeAddr,
