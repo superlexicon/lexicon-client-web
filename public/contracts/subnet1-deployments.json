@@ -32,7 +32,7 @@
     "haltfree_ecosystem": "0x72fd4e0042e42792037251cdfb96ba931c4009640932487f2d00110b41d51d91",
     "event_oracle": "0x26ba0e487f9de99e4fac87b7ecf37a3decada296e973e14bd8e8ad04057ca453",
     "betting_exchange": "0x6152ae4f67529df38b5884c3699f540b42603540639a3165b4f242c931662442",
-    "lexi_world_cup": "0xd82aaf018a7df0c19c959f6e9f4da580228b36832afeed96a4a46f78b03b99af",
+    "lexi_world_cup": "0x7042eb50b7941e9f8af2fcce32244ee8a6e7a262e675bb9c27c40d10a98984bf",
     "weather_oracle": "0x0ad38094b285a8910c5d9cae87a5130a81e3effc10bbf04051d0dd568edf97a6",
     "weather_insurance": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316"
   },
@@ -860,11 +860,11 @@
     "maxMarkets": 65000
   },
   "lexiWorldCup": {
-    "contractAddr": "0x67baff31318638f497f4c4894cd73918563942c8",
+    "contractAddr": "0x0b27a79cb9c0b38ee06ca3d94daa68e0ed17f953",
     "vrfBeacon": "0xc98072285235f4ba4669ea786484cbe1461cf432",
     "minValidators": 4,
     "lsmWeightsHash": "0x0673a538bf0b8b83c6b08e10134086b2c70d84848c3e6cdf5a2890d31f907312",
-    "label": "Lexi World Cup v2.1 — Dynamic Elo & Cup"
+    "label": "Lexi World Cup v2.2 — Sequential Simulation"
   },
   "weatherInsurance": {
     "contractAddr": "0x912bd4e4b6e6b72bf37c1aa387be34e454472ffd",

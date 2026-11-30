@@ -1,6 +1,6 @@
 {
   "artifact": "dist/lexi_world_cup.wasm",
-  "code_hash": "0xd82aaf018a7df0c19c959f6e9f4da580228b36832afeed96a4a46f78b03b99af",
+  "code_hash": "0x7042eb50b7941e9f8af2fcce32244ee8a6e7a262e675bb9c27c40d10a98984bf",
   "exports": [
     "memory",
     "main"
@@ -18,6 +18,6 @@
   ],
   "initial_memory_pages": 32,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 109700,
-  "raw_wasm_bytes": 109704
+  "optimized_wasm_bytes": 108800,
+  "raw_wasm_bytes": 108804
 }

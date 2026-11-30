@@ -97,10 +97,6 @@ function getSelectedMarket() {
     const found = state.full.markets.find((m) => m.eventId === state.selectedEventId);
     if (found) return found;
   }
-  const activeWc = state.full.markets.find(
-    (m) => m.status === BET_MARKET_STATUS.ACTIVE && m.oracleDetails?.category === 'WORLD CUP'
-  );
-  if (activeWc) return activeWc;
   const anyActive = state.full.markets.find((m) => m.status === BET_MARKET_STATUS.ACTIVE);
   return anyActive || state.full.markets[0];
 }
@@ -176,9 +172,6 @@ function renderMarketsStrip() {
     const aSettled = a.status === BET_MARKET_STATUS.SETTLED || a.oracleDetails?.status === ORACLE_EVENT_STATUS.FINALIZED ? 1 : 0;
     const bSettled = b.status === BET_MARKET_STATUS.SETTLED || b.oracleDetails?.status === ORACLE_EVENT_STATUS.FINALIZED ? 1 : 0;
     if (aSettled !== bSettled) return aSettled - bSettled;
-    const aWc = a.oracleDetails?.category === 'WORLD CUP' ? 0 : 1;
-    const bWc = b.oracleDetails?.category === 'WORLD CUP' ? 0 : 1;
-    if (aWc !== bWc) return aWc - bWc;
     return b.marketIdx - a.marketIdx;
   });
 

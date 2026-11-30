@@ -614,8 +614,8 @@ body.theme-light .lwc-rating-chip {
   grid-template-columns: repeat(5, 1fr);
 }
 
-/* Scorebug Per-Block Live Odds Strip */
-.lwc-live-odds-strip {
+/* Scorebug Per-Block Live Probability Telemetry Strip */
+.lwc-live-prob-strip {
   margin-top: 7px;
   padding-top: 7px;
   border-top: 1px dashed var(--lwc-border);
@@ -626,7 +626,7 @@ body.theme-light .lwc-rating-chip {
   flex-wrap: wrap;
   font-size: 11.4px;
 }
-.lwc-odds-chip {
+.lwc-prob-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -635,22 +635,22 @@ body.theme-light .lwc-rating-chip {
   background: var(--lwc-panel-alt);
   border: 1px solid var(--lwc-border);
 }
-.lwc-odds-chip.danger {
+.lwc-prob-chip.danger {
   border-color: rgba(244, 63, 94, 0.7);
   background: rgba(244, 63, 94, 0.16);
   color: #fb7185;
   font-weight: 800;
 }
 
-/* Right Column: Trajectory Chart + In-Play USD-BET Ticket */
-.lwc-odds-chart-card {
+/* Right Column: Probability Trajectory Chart + Non-Monetary Forecast Scorecard */
+.lwc-prob-chart-card {
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--lwc-panel-alt);
   border: 1px solid var(--lwc-border);
   margin-bottom: 9px;
 }
-.lwc-odds-chart-hdr {
+.lwc-prob-chart-hdr {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -658,52 +658,29 @@ body.theme-light .lwc-rating-chip {
   color: var(--lwc-muted);
   margin-bottom: 5px;
 }
-#liveOddsHistorySvg {
+#liveForecastHistorySvg {
   display: block;
   width: 100%;
   height: 124px;
   border-radius: 6px;
   background: rgba(2, 6, 23, 0.35);
 }
-body.theme-light #liveOddsHistorySvg {
+body.theme-light #liveForecastHistorySvg {
   background: rgba(15, 23, 42, 0.04);
 }
-.lwc-odds-legend {
+.lwc-prob-legend {
   display: flex;
   justify-content: space-between;
   font-size: 10.5px;
   margin-top: 5px;
 }
 
-.lwc-bet-box {
+.lwc-forecast-box {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
-.lwc-bet-leg-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-}
-.lwc-bet-leg-tabs.legs-4 {
-  grid-template-columns: repeat(2, 1fr);
-}
-.lwc-bet-leg-btn {
-  padding: 6px 6px;
-  border-radius: 8px;
-  border: 1px solid var(--lwc-border);
-  background: var(--lwc-panel-alt);
-  color: var(--lwc-text);
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  text-align: center;
-}
-.lwc-bet-leg-btn.active {
-  border-color: var(--lwc-emerald);
-  background: rgba(16, 185, 129, 0.14);
-}
-.lwc-bet-ticket {
+.lwc-forecast-card {
   padding: 9px 10px;
   border-radius: 10px;
   background: var(--lwc-panel-alt);
@@ -713,24 +690,55 @@ body.theme-light #liveOddsHistorySvg {
   flex-direction: column;
   gap: 7px;
 }
-.lwc-bet-inputs {
+.lwc-forecast-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
 }
-.lwc-bet-inputs input {
-  width: 100%;
-  padding: 5px 8px;
+.lwc-forecast-metric {
+  padding: 5px 7px;
   border-radius: 7px;
+  background: var(--lwc-panel);
+  border: 1px solid var(--lwc-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.2px;
+}
+.lwc-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.lwc-pick-btn {
+  padding: 7px 6px;
+  border-radius: 8px;
   border: 1px solid var(--lwc-border);
   background: var(--lwc-panel);
   color: var(--lwc-text);
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
-.lwc-bet-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+.lwc-pick-btn:hover:not(:disabled) {
+  border-color: var(--lwc-home);
+}
+.lwc-pick-btn.picked {
+  border-color: var(--lwc-emerald);
+  background: rgba(16, 185, 129, 0.16);
+}
+.lwc-pick-btn:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+.lwc-consensus-bar {
+  display: flex;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.18);
 }
 .lwc-tab {
   border: none;
@@ -1269,7 +1277,7 @@ body.theme-light .lwc-tie-side.winner {
   padding-right: 2px;
 }
 
-/* v2.1 Dynamic Bayesian ELO, Form & Outright Cup Leaderboard */
+/* v2.2 Dynamic Bayesian Elo, Form & Champion Forecast Leaderboard */
 .lwc-dyn-up {
   color: #34d399;
   font-weight: 800;

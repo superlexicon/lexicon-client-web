@@ -1,12 +1,12 @@
 /**
- * Lexi World Cup — Live Stochastic LSM Match & Tactical Pitch Visualizer (`app.js`)
+ * Lexi World Cup — Live Stochastic LSM Match & Probabilistic Forecast Visualizer (`app.js`)
  *
  * Connects live to `lexi_world_cup.wasm` on SuperLexicon Subnet 1:
  *  - Smoothly animates all 22 players + ball across the 105m x 68m SVG pitch at 1 VRF window / block
- *  - Displays Coach AI formations, defensive lines, pressing/tempo/directness, and FIFA box scores
+ *  - Displays Coach AI formations, defensive lines, pressing/tempo/directness, and match box scores
  *  - Interactive Click-to-Inspect 3-pool stamina (`instant`, `capacity`, `effort`) & role-fit telemetry
- *  - Kick Off New Match launcher (48 phonetic World Cup squads, 16 North American host stadiums)
- *  - Interactive Tactical Role-Mismatch Lab (e.g. `Kristiano Ronaldu @ Stopper CB` vs `Poacher ST`)
+ *  - Stationary Ornstein-Uhlenbeck dynamic Elo, xG form, champion carry, and stochastic upset variance
+ *  - Free non-monetary Community Match Forecast & Brier Skill Benchmark (zero currency, non-transferable)
  */
 
 import * as SlxSdkNamespace from '@superlexicon/sdk';
@@ -19,7 +19,6 @@ const {
   slxWatchChainApp,
 } = SlxSdkNamespace;
 const _lwcSdk = globalThis.__SLX_BUNDLE_SDK_LEXI_WORLD_CUP__ || SlxSdkNamespace;
-const _bxSdk = globalThis.__SLX_BUNDLE_SDK_BETTING_EXCHANGE__ || SlxSdkNamespace;
 
 const {
   MATCH_PHASE,
@@ -27,37 +26,23 @@ const {
   FORMATION_SPECS,
   VENUES_2026,
   LEXI_WORLD_CUP_TOPICS,
-  LWC_MARKET_LEGS,
+  FORECAST_OUTCOMES,
   LexiWorldCupClient,
   estimateRoleCompatibility,
-  computeWorldCupMarketEventId,
 } = _lwcSdk;
-
-const {
-  BettingExchangeAbi,
-  BettingExchangeClient,
-  formatUsdUnits,
-  formatReturnPerDollar,
-  netReturnBpsFromPrice,
-} = _bxSdk;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let rpcUrl = getDefaultNodeWsUrl();
 const wallet = new SlxWalletManager();
 const lwcClient = new LexiWorldCupClient({ rpcUrlFn: () => rpcUrl });
-const bxClient = new BettingExchangeClient({ rpcUrlFn: () => rpcUrl });
 
 const state = {
   busy: false,
   autoFollowLatest: true,
   selectedMatchId: 0,
-  rightTab: 'odds', // 'odds' | 'cup' | 'feed' | 'lineups' | 'squads'
-  hubModalTab: 'overview', // 'overview' | 'schedule' | 'champions' | 'pool48'
-  selectedBetLeg: LWC_MARKET_LEGS.HOME_WIN_90,
-  betLots: 15,
-  betCustomReturnUsd: '',
-  bxFull: null,
+  rightTab: 'forecast', // 'forecast' | 'cup' | 'feed' | 'lineups' | 'squads'
+  hubModalTab: 'overview', // 'overview' | 'forecast' | 'schedule' | 'champions' | 'pool48'
   lineupSide: 0, // 0 = Home, 1 = Away
   selectedPlayer: { side: 0, slotIdx: 10 }, // Default inspect Home #11 Striker
   bundle: null,
@@ -129,7 +114,7 @@ function lookupTeamBrief(teamId) {
     id: teamId,
     code: `T${teamId}`,
     name: `Nation #${teamId}`,
-    fifaElo: dyn?.liveElo || 1700,
+    worldElo: dyn?.liveElo || 1700,
     liveElo: dyn?.liveElo || 1700,
     baseElo: dyn?.baseElo || 1700,
     eloDelta: dyn?.eloDelta || 0,
@@ -248,11 +233,11 @@ function renderTournamentRibbon() {
   }
 
   let favBadge = '';
-  const topFav = tourn.outrightLeaderboard?.[0];
-  if (topFav && topFav.outrightWinBps > 0) {
+  const topFav = tourn.championLeaderboard?.[0];
+  if (topFav && topFav.championProbBps > 0) {
     const fInfo = lookupTeamBrief(topFav.teamId);
     const dStr = topFav.eloDelta > 0 ? `+${topFav.eloDelta}` : String(topFav.eloDelta || 0);
-    favBadge = `<span class="lwc-fav-pill mono" title="Live Cross-Match Bayesian Outright Cup Favourite">🎯 Cup Fav: ${escapeHtml(fInfo.code)} ${topFav.outrightWinQuote.probPct} (${topFav.outrightWinQuote.netReturnStr} • ELO ${topFav.liveElo} ${dStr})</span>`;
+    favBadge = `<span class="lwc-fav-pill mono" title="Live Bayesian Champion Forecast">🎯 Cup Fav: ${escapeHtml(fInfo.code)} ${topFav.championProbPct} • ELO ${topFav.liveElo} (${dStr})</span>`;
   }
 
   const stepCls = (code) => {
@@ -362,9 +347,9 @@ function renderScorebug() {
   }
   sel.value = String(ms.matchId);
 
-  // Home & Away Hero Headers (with v2.1 Live Cross-Match ELO Δ, Form % & Carryover Badges)
+  // Home & Away Hero Headers (with v2.2 Live Cross-Match ELO Δ, Form % & Carryover Badges)
   const buildScorebugDynTag = (ros, matchLiveElo, matchFormPct, matchFatPct, matchSuspCnt) => {
-    const liveElo = matchLiveElo || ros?.liveElo || ros?.fifaElo || 0;
+    const liveElo = matchLiveElo || ros?.liveElo || ros?.worldElo || 0;
     const baseElo = ros?.baseElo || liveElo;
     const delta = liveElo - baseElo;
     const formPct = matchFormPct || ros?.formPct || 100.0;
@@ -428,49 +413,45 @@ function renderScorebug() {
   document.getElementById('svgHomeDirLbl').textContent = `${hRos?.code || 'HOME'} ATTACKS ▶`;
   document.getElementById('svgAwayDirLbl').textContent = `◀ ${aRos?.code || 'AWAY'} ATTACKS`;
 
-  // Per-Block State-Conditioned Dixon-Coles Live Odds Strip
-  const odds = b.liveOdds;
-  const stripEl = document.getElementById('liveOddsStrip');
-  if (odds && stripEl) {
+  // Per-Block State-Conditioned Dixon-Coles Live Match Forecast Strip
+  const fc = b.liveForecast;
+  const stripEl = document.getElementById('liveForecastStrip');
+  if (fc && stripEl) {
     const hCode = hRos?.code || 'HOME';
     const aCode = aRos?.code || 'AWAY';
-    const advQuote = odds.homeAdvanceQuote || odds.homeWinQuote;
     stripEl.innerHTML = `
-      <span class="lwc-odds-chip">
+      <span class="lwc-prob-chip">
         <strong class="lwc-cyan">${escapeHtml(hCode)} 90m</strong>
-        <span>${odds.homeWinQuote.probPct}</span>
-        <strong class="lwc-emerald">${odds.homeWinQuote.netReturnStr}</strong>
+        <strong class="lwc-emerald">${fc.homeWinPct}</strong>
       </span>
-      <span class="lwc-odds-chip">
+      <span class="lwc-prob-chip">
         <strong class="lwc-amber">Draw 90m</strong>
-        <span>${odds.drawQuote.probPct}</span>
-        <strong>${odds.drawQuote.netReturnStr}</strong>
+        <strong>${fc.drawPct}</strong>
       </span>
-      <span class="lwc-odds-chip">
+      <span class="lwc-prob-chip">
         <strong class="lwc-rose">${escapeHtml(aCode)} 90m</strong>
-        <span>${odds.awayWinQuote.probPct}</span>
-        <strong class="lwc-emerald">${odds.awayWinQuote.netReturnStr}</strong>
+        <strong class="lwc-emerald">${fc.awayWinPct}</strong>
       </span>
       ${
-        ms.isKnockout && advQuote
-          ? `<span class="lwc-odds-chip">
+        ms.isKnockout
+          ? `<span class="lwc-prob-chip">
               <strong class="lwc-amber">🏆 ${escapeHtml(hCode)} Adv</strong>
-              <span>${advQuote.probPct} (${advQuote.netReturnStr})</span>
+              <span>${fc.homeAdvancePct}</span>
             </span>`
           : ''
       }
-      <span class="lwc-odds-chip">
-        <strong>Over 2.5</strong>
-        <span>${odds.over25Quote.probPct} (${odds.over25Quote.netReturnStr})</span>
+      <span class="lwc-prob-chip">
+        <strong>3+ Goals</strong>
+        <span>${fc.over25Pct}</span>
       </span>
-      <span class="lwc-odds-chip ${odds.isDangerState ? 'danger' : ''}">
-        ${odds.isDangerState ? '⚠️ PENALTY SPOTTED' : `🛡️ Epoch #${odds.marketStateEpoch} • xG ${odds.remXgHome.toFixed(2)}-${odds.remXgAway.toFixed(2)}`}
+      <span class="lwc-prob-chip ${fc.isDangerState ? 'danger' : ''}">
+        ${fc.isDangerState ? '⚠️ PENALTY SPOTTED' : `🛡️ Epoch #${fc.telemetryEpoch} • Rem xG ${fc.remXgHome.toFixed(2)}-${fc.remXgAway.toFixed(2)}`}
       </span>
     `;
   }
 }
 
-// ─── Render Left Column: Coach AI Chalkboard & FIFA Box Stats ────────────────
+// ─── Render Left Column: Coach AI Chalkboard & Match Box Stats ───────────────
 
 function renderLeftTelemetry() {
   const b = state.bundle;
@@ -787,14 +768,14 @@ function renderRightTabs() {
   document.querySelectorAll('.lwc-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === state.rightTab);
   });
-  document.getElementById('tabPaneOdds').style.display = state.rightTab === 'odds' ? 'block' : 'none';
+  document.getElementById('tabPaneForecast').style.display = state.rightTab === 'forecast' ? 'block' : 'none';
   document.getElementById('tabPaneCup').style.display = state.rightTab === 'cup' ? 'block' : 'none';
   document.getElementById('tabPaneFeed').style.display = state.rightTab === 'feed' ? 'block' : 'none';
   document.getElementById('tabPaneLineups').style.display = state.rightTab === 'lineups' ? 'block' : 'none';
   document.getElementById('tabPaneSquads').style.display = state.rightTab === 'squads' ? 'block' : 'none';
 
-  if (state.rightTab === 'odds') {
-    renderOddsAndBetTab();
+  if (state.rightTab === 'forecast') {
+    renderForecastTab();
   }
   if (state.rightTab === 'cup') {
     renderCupSidebarTab();
@@ -942,7 +923,7 @@ function populateNationAndVenueSelects() {
   const nationOptions = rosters
     .map(
       (r) =>
-        `<option value="${r.id}">[Grp ${r.groupLetter}] ${escapeHtml(r.name)} (${r.code} • ELO ${r.fifaElo})</option>`
+        `<option value="${r.id}">[Grp ${r.groupLetter}] ${escapeHtml(r.name)} (${r.code} • ELO ${r.worldElo})</option>`
     )
     .join('');
 
@@ -981,7 +962,7 @@ async function renderSquadExplorer() {
     <div class="lwc-ev-item tone-cyan">
       <div class="lwc-ev-top">
         <span>${escapeHtml(ros.name)} (${escapeHtml(ros.code)}) • Group ${ros.groupLetter}</span>
-        <span class="mono">ELO ${ros.liveElo || ros.fifaElo} ${formatEloDeltaHtml(ros.eloDelta)}</span>
+        <span class="mono">ELO ${ros.liveElo || ros.worldElo} ${formatEloDeltaHtml(ros.eloDelta)}</span>
       </div>
       <div class="lwc-ev-desc">
         Head Coach: <strong>${escapeHtml(ros.coachName)}</strong> • Live Form: <strong>${formatFormHtml(ros.formPct)}</strong>
@@ -1129,16 +1110,16 @@ function buildBracketGridHtml(tourn) {
   `;
 }
 
-function buildOutrightLeaderboardHtml(tourn, maxRows = 16, compact = false) {
-  const board = tourn?.outrightLeaderboard || [];
+function buildChampionForecastHtml(tourn, maxRows = 16, compact = false) {
+  const board = tourn?.championLeaderboard || [];
   if (!board.length) return '';
   const shown = board.slice(0, maxRows);
-  const topBps = Math.max(1, board[0]?.outrightWinBps || 2500);
+  const topBps = Math.max(1, board[0]?.championProbBps || 2500);
   return `
     <div class="lwc-outright-card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-        <h4 style="margin:0;font-size:12.5px;">🎯 Live "To Win World Cup #${tourn.seasonId}" Outright Probabilities &amp; Dynamic Form</h4>
-        <span class="lwc-sub mono">65% Scoreboard + 35% xG Bayesian ELO Updating After Every Match</span>
+        <h4 style="margin:0;font-size:12.5px;">🎯 Live World Cup #${tourn.seasonId} Champion Probabilities &amp; Dynamic Form</h4>
+        <span class="lwc-sub mono">Stationary Bayesian ELO + xG Form + Stochastic Upset Variance</span>
       </div>
       <table class="lwc-group-tbl mono">
         <thead>
@@ -1150,14 +1131,13 @@ function buildOutrightLeaderboardHtml(tourn, maxRows = 16, compact = false) {
             <th>Form</th>
             ${compact ? '' : '<th>Carryover</th>'}
             <th>Win Cup %</th>
-            ${compact ? '' : '<th>Fair Return</th>'}
           </tr>
         </thead>
         <tbody>
           ${shown
             .map((t, idx) => {
               const info = lookupTeamBrief(t.teamId);
-              const barPct = Math.min(100, Math.round(((t.outrightWinBps || 0) * 100) / topBps));
+              const barPct = Math.min(100, Math.round(((t.championProbBps || 0) * 100) / topBps));
               const carryTags = [];
               if (t.suspendedCount > 0) carryTags.push(`<span class="lwc-ban-pill">🟥${t.suspendedCount} Ban</span>`);
               if (t.fatiguePct >= 2) carryTags.push(`<span class="lwc-amber">🥵${t.fatiguePct}% Fat</span>`);
@@ -1167,17 +1147,16 @@ function buildOutrightLeaderboardHtml(tourn, maxRows = 16, compact = false) {
                   <td>${idx + 1}</td>
                   <td><strong>${escapeHtml(info?.code || `T${t.teamId}`)}</strong> ${compact ? '' : escapeHtml(info?.name || '')}</td>
                   ${compact ? '' : `<td>Grp ${t.groupLetter} (P${t.played})</td>`}
-                  <td>${t.liveElo || info?.fifaElo || '—'} ${formatEloDeltaHtml(t.eloDelta)}</td>
+                  <td>${t.liveElo || info?.worldElo || '—'} ${formatEloDeltaHtml(t.eloDelta)}</td>
                   <td>${formatFormHtml(t.formPct)}</td>
                   ${compact ? '' : `<td>${carryHtml}</td>`}
                   <td>
                     ${
                       t.isEliminated
                         ? `<span class="lwc-elim-tag">ELIMINATED</span>`
-                        : `${compact ? '' : `<span class="lwc-outright-bar-wrap"><span class="lwc-outright-bar-fill" style="width:${barPct}%;"></span></span>`}<strong class="lwc-emerald">${t.outrightWinQuote.probPct}</strong>`
+                        : `${compact ? '' : `<span class="lwc-outright-bar-wrap"><span class="lwc-outright-bar-fill" style="width:${barPct}%;"></span></span>`}<strong class="lwc-emerald">${t.championProbPct}</strong>`
                     }
                   </td>
-                  ${compact ? '' : `<td>${t.isEliminated ? '—' : `<strong>${t.outrightWinQuote.netReturnStr}</strong>`}</td>`}
                 </tr>
               `;
             })
@@ -1216,7 +1195,7 @@ function buildSeasonGroupsGridHtml(tourn, compact = false) {
               .map((t, idx) => {
                 const info = lookupTeamBrief(t.teamId);
                 const inTop2 = idx < 2;
-                const liveElo = t.liveElo || info?.liveElo || info?.fifaElo || '—';
+                const liveElo = t.liveElo || info?.liveElo || info?.worldElo || '—';
                 return `
                   <tr class="${inTop2 ? 'lwc-row-qual' : ''}">
                     <td>
@@ -1269,10 +1248,10 @@ function renderCupSidebarTab() {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
         <strong class="mono" style="font-size:12px;">🏆 Season #${tourn.seasonId} • M${tourn.currentMatchNumber}/31</strong>
         <button type="button" id="btnSidebarOpenFullHub" class="lwc-btn lwc-btn-cyan" style="padding:3px 8px;font-size:11px;">
-          Full Bracket &amp; Outright Odds ↗
+          Full Bracket &amp; Champion Forecast ↗
         </button>
       </div>
-      ${buildOutrightLeaderboardHtml(tourn, 6, true)}
+      ${buildChampionForecastHtml(tourn, 6, true)}
       <div class="lwc-sub mono">KNOCKOUT TREE (CLICK LIVE/FT TO WATCH)</div>
       ${buildTieCardHtml(tourn, fin, '🏆 World Cup Final (M31)', true)}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
@@ -1320,7 +1299,7 @@ async function renderGroupsModal() {
   if (state.hubModalTab === 'overview') {
     gridEl.innerHTML = `
       <div>
-        ${buildOutrightLeaderboardHtml(tourn, 8, false)}
+        ${buildChampionForecastHtml(tourn, 8, false)}
       </div>
       <div>
         <div class="lwc-sub mono" style="margin-bottom:6px;">KNOCKOUT STAGE BRACKET (QUARTER-FINALS → SEMI-FINALS → WORLD CUP FINAL)</div>
@@ -1335,18 +1314,18 @@ async function renderGroupsModal() {
     return;
   }
 
-  if (state.hubModalTab === 'outright') {
+  if (state.hubModalTab === 'forecast') {
     gridEl.innerHTML = `
       <div class="lwc-ev-item tone-cyan mono" style="margin-bottom:8px;">
         <div class="lwc-ev-top">
-          <span>📈 Cross-Match Bayesian FIFA ELO + xG Form + Carryover Engine (v2.1)</span>
-          <span>Updated After Every Match</span>
+          <span>📈 Stationary Ornstein-Uhlenbeck ELO + xG Form + Stochastic Upset Variance (v2.2)</span>
+          <span>Zero Long-Run Rating Drift</span>
         </div>
         <div class="lwc-ev-desc">
-          If a tournament favourite loses or draws early matches (or underperforms on xG), its <strong>Live ELO</strong> and <strong>Tournament Form%</strong> drop immediately on-chain—reducing both its subsequent match win probabilities and its <strong>To Win World Cup</strong> outright odds! Straight red / 2nd-yellow send-offs also enforce a <strong>1-match suspension</strong>, and 120' Extra Time / 33°C heat carries fatigue into the next round.
+          Defending World Cup champions carry positive earned momentum into the new season while <strong>Ornstein-Uhlenbeck mean reversion (55% pull toward baseline + generational cycle noise)</strong> prevents multi-season rating runaway. Inside every match, shared tactical rhythm shocks, individual player sharpness variance, weather, Gumbel-Max action sampling, VAR, red cards, and shootouts ensure favourites can organically stumble—updating subsequent match and champion probabilities immediately!
         </div>
       </div>
-      ${buildOutrightLeaderboardHtml(tourn, 16, false)}
+      ${buildChampionForecastHtml(tourn, 16, false)}
     `;
     return;
   }
@@ -1446,11 +1425,11 @@ async function renderGroupsModal() {
     return;
   }
 
-  // `pool48`: Show all 48 FIFA Pool Nations sorted by Live ELO into Pots 1–4
+  // `pool48`: Show all 48 Global Pool Nations sorted by Live ELO into Pots 1–4
   const activeSet = new Set(tourn.teams.map((t) => t.teamId));
   const sortedByElo = state.allRosters
     .slice()
-    .sort((a, b) => (b.liveElo || b.fifaElo) - (a.liveElo || a.fifaElo) || a.id - b.id);
+    .sort((a, b) => (b.liveElo || b.worldElo) - (a.liveElo || a.worldElo) || a.id - b.id);
   const potCards = [0, 1, 2, 3].map((potIdx) => {
     const slice = sortedByElo.slice(potIdx * 12, (potIdx + 1) * 12);
     return `
@@ -1467,7 +1446,7 @@ async function renderGroupsModal() {
                 return `
                   <tr class="${inCup ? 'lwc-row-qual' : ''}">
                     <td><strong>${escapeHtml(r.code)}</strong> ${escapeHtml(r.name)}</td>
-                    <td>${r.liveElo || r.fifaElo} ${formatEloDeltaHtml(r.eloDelta)}</td>
+                    <td>${r.liveElo || r.worldElo} ${formatEloDeltaHtml(r.eloDelta)}</td>
                     <td>${formatFormHtml(r.formPct)}</td>
                     <td>${inCup ? '<span class="lwc-qual-tag">DRAWN</span>' : '<span class="lwc-muted">Pool</span>'}</td>
                   </tr>
@@ -1482,32 +1461,32 @@ async function renderGroupsModal() {
   gridEl.innerHTML = `<div class="lwc-groups-grid">${potCards.join('')}</div>`;
 }
 
-// ─── Render Per-Block Odds Trajectory SVG & Live In-Play EventCLOB Widget ────
+// ─── Render Per-Block Probability Trajectory & Non-Monetary Forecast Lab ─────
 
-function renderOddsAndBetTab() {
+function renderForecastTab() {
   const b = state.bundle;
   const ms = b?.match;
-  const odds = b?.liveOdds;
-  if (!b || !ms || !odds) return;
+  const fc = b?.liveForecast;
+  if (!b || !ms || !fc) return;
 
-  const epochEl = document.getElementById('lblOddsEpochBadge');
+  const epochEl = document.getElementById('lblForecastEpochBadge');
   if (epochEl) {
-    epochEl.textContent = `Epoch #${odds.marketStateEpoch} • ${b.oddsHistory.length} Blks`;
+    epochEl.textContent = `Epoch #${fc.telemetryEpoch} • ${b.forecastHistory.length} Blks`;
   }
 
-  // 1. Draw SVG Block-by-Block Trajectory (`Home`, `Draw`, `Away`, `Over 2.5` + Goal/Red markers)
-  const svg = document.getElementById('liveOddsHistorySvg');
+  // 1. Draw SVG Block-by-Block Trajectory (`Home`, `Draw`, `Away`, `3+ Goals` + Goal/Red markers)
+  const svg = document.getElementById('liveForecastHistorySvg');
   if (svg) {
-    const ticks = b.oddsHistory.length
-      ? b.oddsHistory
+    const ticks = b.forecastHistory.length
+      ? b.forecastHistory
       : [
           {
             windowSeq: ms.windowSeq,
             minute: ms.minute,
-            pHomeWin90Bps: odds.pHomeWin90Bps,
-            pDraw90Bps: odds.pDraw90Bps,
-            pAwayWin90Bps: odds.pAwayWin90Bps,
-            pOver25Bps: odds.pOver25Bps,
+            pHomeWin90Bps: fc.pHomeWin90Bps,
+            pDraw90Bps: fc.pDraw90Bps,
+            pAwayWin90Bps: fc.pAwayWin90Bps,
+            pOver25Bps: fc.pOver25Bps,
           },
         ];
     const W = 340;
@@ -1546,285 +1525,157 @@ function renderOddsAndBetTab() {
     `;
   }
 
-  // 2. Render Live EventCLOB In-Play `USD-BET` Betting Ticket
-  const box = document.getElementById('inPlayBettingBox');
+  // 2. Render State-Conditioned Telemetry + Free Non-Monetary Community Forecast Scorecard
+  const box = document.getElementById('inPlayForecastBox');
   if (!box) return;
 
   const hName = b.homeRoster?.name || 'Home';
   const aName = b.awayRoster?.name || 'Away';
   const hCode = b.homeRoster?.code || 'HOM';
   const aCode = b.awayRoster?.code || 'AWY';
+  const tally = b.forecastTally || {
+    homePicks: 0,
+    drawPicks: 0,
+    awayPicks: 0,
+    totalPicks: 0,
+    homeConsensusPct: 0,
+    drawConsensusPct: 0,
+    awayConsensusPct: 0,
+    myPick: 0,
+    myEvalState: 0,
+    mySnapProbPct: '—',
+    evaluatedCount: 0,
+    correctCalls: 0,
+    accuracyRatePct: '—',
+    meanBrierSkill: '—',
+  };
 
-  const legDefs = [
-    {
-      leg: LWC_MARKET_LEGS.HOME_WIN_90,
-      shortLbl: `${hCode} 90m`,
-      fullTitle: `${hName} to Beat ${aName} (90m)`,
-      fairBps: odds.pHomeWin90Bps,
-      quote: odds.homeWinQuote,
-    },
-    {
-      leg: LWC_MARKET_LEGS.AWAY_WIN_90,
-      shortLbl: `${aCode} 90m`,
-      fullTitle: `${aName} to Beat ${hName} (90m)`,
-      fairBps: odds.pAwayWin90Bps,
-      quote: odds.awayWinQuote,
-    },
-    {
-      leg: LWC_MARKET_LEGS.OVER_25_90,
-      shortLbl: 'Over 2.5',
-      fullTitle: `${hName} vs ${aName} — Over 2.5 Goals`,
-      fairBps: odds.pOver25Bps,
-      quote: odds.over25Quote,
-    },
-  ];
-  if (ms.isKnockout && odds.homeAdvanceQuote) {
-    legDefs.push({
-      leg: LWC_MARKET_LEGS.HOME_ADVANCE,
-      shortLbl: ms.stageCode === 7 ? `🏆 ${hCode} Cup` : `🏆 ${hCode} Adv`,
-      fullTitle:
-        ms.stageCode === 7
-          ? `${hName} to Lift World Cup Trophy (incl. ET & Pens)`
-          : `${hName} to Advance vs ${aName} (incl. ET & Pens)`,
-      fairBps: odds.pHomeAdvanceBps,
-      quote: odds.homeAdvanceQuote,
-    });
-  }
-  const curDef = legDefs.find((d) => d.leg === state.selectedBetLeg) || legDefs[0];
-  state.selectedBetLeg = curDef.leg;
-  const targetEventId = computeWorldCupMarketEventId(b.contractAddr, ms.matchId, curDef.leg);
-  const isAdvanceLeg = curDef.leg === LWC_MARKET_LEGS.HOME_ADVANCE;
-  const legClosed = isAdvanceLeg
-    ? ms.phase >= MATCH_PHASE.FINISHED
-    : ms.reg90Recorded || ms.phase >= MATCH_PHASE.EXTRA_TIME_1;
+  const windowOpen = !ms.reg90Recorded && ms.phase !== MATCH_PHASE.FINISHED && ms.clockSec < 4500;
+  const canPick = windowOpen && tally.myPick === 0;
+  const pickLabelMap = {
+    [FORECAST_OUTCOMES.HOME_WIN_90]: `${hCode} 90m Win`,
+    [FORECAST_OUTCOMES.DRAW_90]: '90m Draw',
+    [FORECAST_OUTCOMES.AWAY_WIN_90]: `${aCode} 90m Win`,
+  };
+  const myPickStatus =
+    tally.myPick > 0
+      ? tally.myEvalState === 2
+        ? `✅ Accurate Call (${pickLabelMap[tally.myPick]} @ ${tally.mySnapProbPct})`
+        : tally.myEvalState === 3
+        ? `📊 Evaluated (${pickLabelMap[tally.myPick]} @ ${tally.mySnapProbPct})`
+        : `🔒 Recorded: ${pickLabelMap[tally.myPick]} (Model ${tally.mySnapProbPct} at pick)`
+      : windowOpen
+      ? '🟢 Open before 75:00 — record your free non-monetary 90m forecast'
+      : '⏱️ Forecast window closed at 75:00';
 
-  const bxFull = state.bxFull;
-  const listedMkt = bxFull?.markets?.find((m) => m.eventId === targetEventId);
-  const myBalStr = formatUsdUnits(bxFull?.portfolio?.walletBalanceUnits || 0);
-  const myPos = bxFull?.portfolio?.positions?.find((p) => p.eventId === targetEventId);
-  const freeLong = myPos?.longLots || 0;
-  const freeShort = myPos?.shortLots || 0;
-
-  const defaultRetUsd =
-    state.betCustomReturnUsd !== ''
-      ? state.betCustomReturnUsd
-      : ((10000 - curDef.quote.clampedPriceBps) / curDef.quote.clampedPriceBps).toFixed(2);
-
-  const bestAskInfo =
-    listedMkt && listedMkt.bestAskBps > 0
-      ? `${formatReturnPerDollar(netReturnBpsFromPrice(listedMkt.bestAskBps)).netUsdStr}/$1 (${(listedMkt.bestAskBps / 100).toFixed(1)}%)`
-      : 'Awaiting Ask';
-  const bestBidInfo =
-    listedMkt && listedMkt.bestBidBps > 0
-      ? `${formatReturnPerDollar(netReturnBpsFromPrice(listedMkt.bestBidBps)).netUsdStr}/$1 (${(listedMkt.bestBidBps / 100).toFixed(1)}%)`
-      : 'Awaiting Bid';
+  const nextGoalHomePct = (fc.pNextGoalHomeBps / 100).toFixed(1);
+  const nextGoalAwayPct = (fc.pNextGoalAwayBps / 100).toFixed(1);
 
   box.innerHTML = `
-    <div class="lwc-bet-leg-tabs ${legDefs.length === 4 ? 'legs-4' : ''}">
-      ${legDefs
-        .map(
-          (d) => `
-        <button type="button" class="lwc-bet-leg-btn mono ${d.leg === curDef.leg ? 'active' : ''}" data-bet-leg="${d.leg}">
-          <div>${escapeHtml(d.shortLbl)}</div>
-          <div class="lwc-emerald">${d.quote.probPct} • ${d.quote.netReturnStr}</div>
-        </button>`
-        )
-        .join('')}
+    <div class="lwc-forecast-card mono">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <strong>📡 State-Conditioned Dixon-Coles Telemetry</strong>
+        <span class="lwc-badge">Rem xG ${fc.remXgHome.toFixed(2)} - ${fc.remXgAway.toFixed(2)}</span>
+      </div>
+      <div class="lwc-forecast-grid">
+        <div class="lwc-forecast-metric">
+          <span class="lwc-cyan">${escapeHtml(hCode)} 90m Win</span>
+          <strong>${fc.homeWinPct}</strong>
+        </div>
+        <div class="lwc-forecast-metric">
+          <span class="lwc-rose">${escapeHtml(aCode)} 90m Win</span>
+          <strong>${fc.awayWinPct}</strong>
+        </div>
+        <div class="lwc-forecast-metric">
+          <span class="lwc-amber">90m Draw</span>
+          <strong>${fc.drawPct}</strong>
+        </div>
+        <div class="lwc-forecast-metric">
+          <span class="lwc-emerald">3+ Total Goals</span>
+          <strong>${fc.over25Pct}</strong>
+        </div>
+        <div class="lwc-forecast-metric">
+          <span>Both Teams Score</span>
+          <strong>${fc.bttsYesPct}</strong>
+        </div>
+        <div class="lwc-forecast-metric">
+          <span>${ms.isKnockout ? `🏆 ${escapeHtml(hCode)} Advance` : 'Next Goal H/A'}</span>
+          <strong>${ms.isKnockout ? fc.homeAdvancePct : `${nextGoalHomePct}% / ${nextGoalAwayPct}%`}</strong>
+        </div>
+      </div>
+      <div class="lwc-sub" style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+        <span>Live Power: <strong>${escapeHtml(hCode)} ${fc.effStrengthHomePct}%</strong> vs <strong>${escapeHtml(aCode)} ${fc.effStrengthAwayPct}%</strong></span>
+        <span>Stochastic Band: <strong>±6.6% Team/XI</strong></span>
+      </div>
     </div>
 
-    <div class="lwc-bet-ticket">
+    <div class="lwc-forecast-card mono">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <strong>🎯 EventCLOB Live In-Play (${escapeHtml(curDef.shortLbl)})</strong>
-        <a href="/betting.html" class="lwc-badge mono" style="text-decoration:none;color:var(--lwc-home);">Full CLOB ↗</a>
+        <strong>🎯 Community Forecast &amp; Brier Benchmark</strong>
+        <span class="lwc-badge">Free • Non-Monetary</span>
+      </div>
+      <div class="lwc-sub">${escapeHtml(myPickStatus)}</div>
+
+      <div class="lwc-pick-grid">
+        <button type="button" class="lwc-pick-btn mono ${tally.myPick === FORECAST_OUTCOMES.HOME_WIN_90 ? 'picked' : ''}"
+          data-forecast-pick="${FORECAST_OUTCOMES.HOME_WIN_90}" ${canPick ? '' : 'disabled'}>
+          <div class="lwc-cyan">${escapeHtml(hCode)} Win</div>
+          <div>${fc.homeWinPct}</div>
+        </button>
+        <button type="button" class="lwc-pick-btn mono ${tally.myPick === FORECAST_OUTCOMES.DRAW_90 ? 'picked' : ''}"
+          data-forecast-pick="${FORECAST_OUTCOMES.DRAW_90}" ${canPick ? '' : 'disabled'}>
+          <div class="lwc-amber">90m Draw</div>
+          <div>${fc.drawPct}</div>
+        </button>
+        <button type="button" class="lwc-pick-btn mono ${tally.myPick === FORECAST_OUTCOMES.AWAY_WIN_90 ? 'picked' : ''}"
+          data-forecast-pick="${FORECAST_OUTCOMES.AWAY_WIN_90}" ${canPick ? '' : 'disabled'}>
+          <div class="lwc-rose">${escapeHtml(aCode)} Win</div>
+          <div>${fc.awayWinPct}</div>
+        </button>
       </div>
 
-      <div class="mono lwc-sub" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
-        <span>Bankroll: <strong class="lwc-cyan">${myBalStr}</strong></span>
-        <button type="button" id="btnLwcClaimBankroll" class="lwc-btn" style="padding:2px 7px;font-size:10.5px;">💧 +$500 USD-BET</button>
+      <div>
+        <div class="lwc-sub" style="display:flex;justify-content:space-between;margin-bottom:3px;">
+          <span>Community Consensus (${tally.totalPicks} ${tally.totalPicks === 1 ? 'entry' : 'entries'})</span>
+          <span>${tally.homeConsensusPct}% / ${tally.drawConsensusPct}% / ${tally.awayConsensusPct}%</span>
+        </div>
+        <div class="lwc-consensus-bar">
+          <div style="width:${tally.totalPicks > 0 ? tally.homeConsensusPct : 34}%;background:#38bdf8;"></div>
+          <div style="width:${tally.totalPicks > 0 ? tally.drawConsensusPct : 32}%;background:#f59e0b;"></div>
+          <div style="width:${tally.totalPicks > 0 ? tally.awayConsensusPct : 34}%;background:#fb7185;"></div>
+        </div>
       </div>
 
-      ${
-        listedMkt
-          ? `
-        <div class="mono" style="font-size:11px;padding:5px 7px;border-radius:7px;background:var(--lwc-panel);border:1px solid var(--lwc-border);">
-          <div>Oracle Median: <strong>${(listedMkt.oracleProbBps / 100).toFixed(1)}%</strong> • Model Fair: <strong>${curDef.quote.probPct}</strong></div>
-          <div style="margin-top:2px;">Best Ask: <span class="lwc-emerald">${bestAskInfo}</span> • Best Bid: <span class="lwc-cyan">${bestBidInfo}</span></div>
-          ${
-            freeLong > 0 || freeShort > 0
-              ? `<div style="margin-top:3px;color:var(--lwc-amber);">Your Position: <strong>${freeLong} Long</strong> • <strong>${freeShort} Short</strong> ($1/lot)</div>`
-              : ''
-          }
-        </div>
-
-        <div class="lwc-bet-inputs mono">
-          <label>
-            <span class="lwc-sub">Return / $1 ($)</span>
-            <input type="number" id="inpLwcBetReturn" step="0.05" min="0.02" max="50" value="${escapeHtml(defaultRetUsd)}" />
-          </label>
-          <label>
-            <span class="lwc-sub">Lots ($1 Pot)</span>
-            <input type="number" id="inpLwcBetLots" step="1" min="1" max="500" value="${state.betLots}" />
-          </label>
-        </div>
-
-        <div class="lwc-bet-actions">
-          <button type="button" id="btnLwcPlaceBid" class="lwc-btn lwc-btn-emerald" ${legClosed ? 'disabled' : ''}>
-            🟢 Back YES (Bid)
-          </button>
-          <button type="button" id="btnLwcPlaceAsk" class="lwc-btn lwc-btn-amber" ${legClosed ? 'disabled' : ''}>
-            🟠 Lay NO (Sell Liab)
-          </button>
-        </div>
-        ${
-          freeLong > 0 || freeShort > 0
-            ? `<div class="lwc-bet-actions">
-                ${
-                  freeLong > 0
-                    ? `<button type="button" id="btnLwcExitLong" class="lwc-btn lwc-btn-cyan">💸 Cash Out ${freeLong} Long ($0 Cash)</button>`
-                    : `<span></span>`
-                }
-                ${
-                  freeShort > 0
-                    ? `<button type="button" id="btnLwcExitShort" class="lwc-btn">🔄 Exit ${freeShort} Short ($0 Cash)</button>`
-                    : `<span></span>`
-                }
-              </div>`
-            : ''
-        }
-      `
-          : `
-        <div class="lwc-sub mono" style="padding:6px 8px;border-radius:7px;background:var(--lwc-panel);border:1px dashed var(--lwc-border);">
-          ⏳ Sharded BFT Reporters auto-list active World Cup Match #${ms.matchId} markets within ~2–4 blocks (Fair ${curDef.quote.probPct} • ${curDef.quote.netReturnStr}).
-        </div>`
-      }
+      <div class="lwc-sub" style="padding-top:4px;border-top:1px dashed var(--lwc-border);display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
+        <span>Evaluated: <strong>${tally.evaluatedCount}</strong> • Accurate: <strong>${tally.correctCalls} (${tally.accuracyRatePct})</strong></span>
+        <span>Brier Skill: <strong class="lwc-emerald">${tally.meanBrierSkill}</strong></span>
+      </div>
     </div>
   `;
 
-  box.querySelectorAll('[data-bet-leg]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.selectedBetLeg = btn.dataset.betLeg;
-      state.betCustomReturnUsd = '';
-      renderOddsAndBetTab();
+  box.querySelectorAll('[data-forecast-pick]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      const pick = Number(e.currentTarget.dataset.forecastPick || 0);
+      if (!pick) return;
+      e.currentTarget.disabled = true;
+      try {
+        const label =
+          pick === FORECAST_OUTCOMES.HOME_WIN_90
+            ? `${hName} 90m Win`
+            : pick === FORECAST_OUTCOMES.DRAW_90
+            ? '90m Draw'
+            : `${aName} 90m Win`;
+        showBanner(`⏳ Recording free non-monetary community forecast (<strong>${escapeHtml(label)}</strong>) on Match #${ms.matchId}…`);
+        await lwcClient.submitMatchForecast(wallet, {
+          matchId: ms.matchId,
+          outcomePick: pick,
+        });
+        await refreshAll();
+        showBanner(`✅ Community forecast recorded on Match #${ms.matchId} (${escapeHtml(label)}) — Brier skill updates automatically at 90m!`, 'ok');
+      } catch (err) {
+        showBanner(`❌ Forecast submission error: ${escapeHtml(err.message || err)}`, 'err');
+      }
     });
-  });
-
-  document.getElementById('inpLwcBetReturn')?.addEventListener('input', (e) => {
-    state.betCustomReturnUsd = e.target.value;
-  });
-  document.getElementById('inpLwcBetLots')?.addEventListener('input', (e) => {
-    state.betLots = Math.max(1, Number(e.target.value || 10));
-  });
-
-  document.getElementById('btnLwcClaimBankroll')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      showBanner('⏳ Claiming +$500.00 USD-BET Demo Bankroll into your Verified Identity…');
-      const cfg = await bxClient.ensureStaticConfig();
-      await bxClient.executeViaIdentity(wallet, cfg.addr, BettingExchangeAbi.claimDemoBankroll());
-      await refreshAll();
-      showBanner('✅ +$500.00 USD-BET credited! Ready for 100% fiat-prefunded in-play wagers.', 'ok');
-    } catch (err) {
-      showBanner(`❌ Bankroll claim failed: ${escapeHtml(err.message || err)}`, 'err');
-    } finally {
-      btn.disabled = false;
-    }
-  });
-
-  document.getElementById('btnLwcPlaceBid')?.addEventListener('click', async (e) => {
-    if (!listedMkt) return;
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      const retUsd = Math.max(0.02, Number(document.getElementById('inpLwcBetReturn')?.value || 1.0));
-      const lots = Math.max(1, Math.round(Number(document.getElementById('inpLwcBetLots')?.value || 15)));
-      const minRetBps = Math.round(retUsd * 10000);
-      showBanner(`⏳ Prefunding Buyer Bid (${lots} lots @ +$${retUsd.toFixed(2)}/$1 min return) on ${escapeHtml(curDef.shortLbl)}…`);
-      await bxClient.executeViaIdentity(
-        wallet,
-        bxFull.exchangeAddr,
-        BettingExchangeAbi.placeBidByReturn(targetEventId, minRetBps, lots),
-        { extraTargets: [listedMkt.oracleAddr] }
-      );
-      await bxClient.triggerMatchMarket(wallet, targetEventId, listedMkt.oracleAddr).catch(() => {});
-      await refreshAll();
-      showBanner(`✅ In-Play Buyer Bid placed & matched on ${escapeHtml(curDef.shortLbl)}!`, 'ok');
-    } catch (err) {
-      showBanner(`❌ Bid error: ${escapeHtml(err.message || err)}`, 'err');
-    } finally {
-      btn.disabled = false;
-    }
-  });
-
-  document.getElementById('btnLwcPlaceAsk')?.addEventListener('click', async (e) => {
-    if (!listedMkt) return;
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      const retUsd = Math.max(0.02, Number(document.getElementById('inpLwcBetReturn')?.value || 1.0));
-      const lots = Math.max(1, Math.round(Number(document.getElementById('inpLwcBetLots')?.value || 15)));
-      const maxRetBps = Math.round(retUsd * 10000);
-      showBanner(`⏳ Escrowing Seller Liability (${lots} lots @ +$${retUsd.toFixed(2)}/$1 max payout) on ${escapeHtml(curDef.shortLbl)}…`);
-      await bxClient.executeViaIdentity(
-        wallet,
-        bxFull.exchangeAddr,
-        BettingExchangeAbi.placeAskByReturn(targetEventId, maxRetBps, lots),
-        { extraTargets: [listedMkt.oracleAddr] }
-      );
-      await bxClient.triggerMatchMarket(wallet, targetEventId, listedMkt.oracleAddr).catch(() => {});
-      await refreshAll();
-      showBanner(`✅ In-Play Seller Liability Ask placed on ${escapeHtml(curDef.shortLbl)}!`, 'ok');
-    } catch (err) {
-      showBanner(`❌ Ask error: ${escapeHtml(err.message || err)}`, 'err');
-    } finally {
-      btn.disabled = false;
-    }
-  });
-
-  document.getElementById('btnLwcExitLong')?.addEventListener('click', async (e) => {
-    if (!listedMkt || freeLong <= 0) return;
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      const px = listedMkt.bestBidBps > 0 ? listedMkt.bestBidBps : curDef.quote.clampedPriceBps;
-      showBanner(`⏳ Selling ${freeLong} bought wager lots early ($0.00 extra cash required)…`);
-      await bxClient.executeViaIdentity(
-        wallet,
-        bxFull.exchangeAddr,
-        BettingExchangeAbi.sellBoughtWager(targetEventId, px, freeLong),
-        { extraTargets: [listedMkt.oracleAddr] }
-      );
-      await bxClient.triggerMatchMarket(wallet, targetEventId, listedMkt.oracleAddr).catch(() => {});
-      await refreshAll();
-      showBanner(`✅ Secondary Sale submitted for ${freeLong} Long lots!`, 'ok');
-    } catch (err) {
-      showBanner(`❌ Cash-out error: ${escapeHtml(err.message || err)}`, 'err');
-    } finally {
-      btn.disabled = false;
-    }
-  });
-
-  document.getElementById('btnLwcExitShort')?.addEventListener('click', async (e) => {
-    if (!listedMkt || freeShort <= 0) return;
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      const px = listedMkt.bestAskBps > 0 ? listedMkt.bestAskBps : curDef.quote.clampedPriceBps;
-      showBanner(`⏳ Closing ${freeShort} short liability lots early ($0.00 extra cash required)…`);
-      await bxClient.executeViaIdentity(
-        wallet,
-        bxFull.exchangeAddr,
-        BettingExchangeAbi.closeShortLiability(targetEventId, px, freeShort),
-        { extraTargets: [listedMkt.oracleAddr] }
-      );
-      await bxClient.triggerMatchMarket(wallet, targetEventId, listedMkt.oracleAddr).catch(() => {});
-      await refreshAll();
-      showBanner(`✅ Liability Close-Out submitted for ${freeShort} Short lots!`, 'ok');
-    } catch (err) {
-      showBanner(`❌ Liability exit error: ${escapeHtml(err.message || err)}`, 'err');
-    } finally {
-      btn.disabled = false;
-    }
   });
 }
 
@@ -1833,14 +1684,10 @@ function renderOddsAndBetTab() {
 async function refreshAll() {
   try {
     const reqId = state.autoFollowLatest ? 0 : state.selectedMatchId;
-    const myId = wallet.getActiveIdentityAddress?.() || '';
-    const [bundle, bxFull] = await Promise.all([
-      lwcClient.fetchLiveBundle(reqId),
-      bxClient.fetchFullState(myId, '').catch(() => null),
-    ]);
+    const myEoa = wallet.keypair?.address || '';
+    const bundle = await lwcClient.fetchLiveBundle(reqId, myEoa);
     if (!bundle) return;
     state.bundle = bundle;
-    if (bxFull) state.bxFull = bxFull;
     if (state.autoFollowLatest && bundle.latestMatchId > 0) {
       state.selectedMatchId = bundle.latestMatchId;
     }
@@ -2075,7 +1922,7 @@ async function boot() {
   mountSlxUnifiedHeader({
     mountId: 'slxUnifiedHeaderMount',
     appSlug: 'lexi-world-cup',
-    appTitle: '⚽ Lexi World Cup v2.1 — Dynamic ELO, Form & Live Betting',
+    appTitle: '⚽ Lexi World Cup v2.2 — Sequential Simulation & Match Forecast Lab',
     wallet,
     onRpcChange: (nextUrl) => {
       rpcUrl = nextUrl;

@@ -112,8 +112,8 @@
           <span class="mono lwc-rose" id="lblMomAway">50% Momentum</span>
         </div>
 
-        <!-- Per-Block State-Conditioned Dixon-Coles Live Odds & Return-per-$1 Strip -->
-        <div class="lwc-live-odds-strip mono" id="liveOddsStrip"></div>
+        <!-- Per-Block State-Conditioned Dixon-Coles Live Match Probability Strip -->
+        <div class="lwc-live-prob-strip mono" id="liveForecastStrip"></div>
       </section>
 
       <!-- Main 3-Column Tactical Broadcast Grid -->
@@ -130,7 +130,7 @@
           <div class="lwc-env-strip mono" id="envRefereeStrip"></div>
 
           <div class="lwc-panel-hdr" style="margin-top:12px;">
-            <h2>📊 Live FIFA Match Stats</h2>
+            <h2>📊 Live Match Telemetry &amp; Box Score</h2>
             <span class="lwc-badge mono" id="lblXgSummary">xG 0.00 - 0.00</span>
           </div>
 
@@ -188,7 +188,7 @@
                 <rect x="840" y="0" width="105" height="680" />
               </g>
 
-              <!-- Official FIFA Pitch Markings (in decimeters: 1050 x 680) -->
+              <!-- Standard International Pitch Markings (in decimeters: 1050 x 680) -->
               <g stroke="rgba(255,255,255,0.68)" stroke-width="2.5" fill="none">
                 <!-- Touchlines & Goal Lines -->
                 <rect x="0" y="0" width="1050" height="680" />
@@ -237,34 +237,34 @@
           <div class="lwc-inspector-card" id="selectedPlayerCard"></div>
         </section>
 
-        <!-- RIGHT COLUMN: Tabbed Live Odds & Bet, World Cup Bracket, Event Ticker, XI + Bench, & 48-Squad Explorer -->
+        <!-- RIGHT COLUMN: Tabbed Live Forecast Telemetry, World Cup Bracket, Event Ticker, XI + Bench, & 48-Squad Explorer -->
         <aside class="lwc-panel lwc-right-col">
           <div class="lwc-tabs-bar lwc-tabs-5">
-            <button type="button" class="lwc-tab active" data-tab="odds">📈 Bet</button>
+            <button type="button" class="lwc-tab active" data-tab="forecast">📊 Forecast</button>
             <button type="button" class="lwc-tab" data-tab="cup">🏆 Cup</button>
             <button type="button" class="lwc-tab" data-tab="feed">🎙️ Feed</button>
             <button type="button" class="lwc-tab" data-tab="lineups">👕 XI</button>
             <button type="button" class="lwc-tab" data-tab="squads">🌍 48</button>
           </div>
 
-          <!-- TAB 1: Per-Block Odds Trajectory SVG + Live In-Play EventCLOB USD-BET Ticket -->
-          <div id="tabPaneOdds" class="lwc-tab-pane">
-            <div class="lwc-odds-chart-card">
-              <div class="lwc-odds-chart-hdr mono">
-                <span>📈 1-Block Dixon-Coles Win &amp; O2.5 Trajectory</span>
-                <span id="lblOddsEpochBadge">Epoch #1</span>
+          <!-- TAB 1: Per-Block Probability Trajectory SVG + Non-Monetary Brier Skill Forecast Lab -->
+          <div id="tabPaneForecast" class="lwc-tab-pane">
+            <div class="lwc-prob-chart-card">
+              <div class="lwc-prob-chart-hdr mono">
+                <span>📈 1-Block Dixon-Coles Win &amp; 3+ Goals Trajectory</span>
+                <span id="lblForecastEpochBadge">Epoch #1</span>
               </div>
-              <svg id="liveOddsHistorySvg" viewBox="0 0 340 132" preserveAspectRatio="none"></svg>
-              <div class="lwc-odds-legend mono">
+              <svg id="liveForecastHistorySvg" viewBox="0 0 340 132" preserveAspectRatio="none"></svg>
+              <div class="lwc-prob-legend mono">
                 <span class="lwc-cyan">● Home Win</span>
                 <span class="lwc-amber">● Draw</span>
                 <span class="lwc-rose">● Away Win</span>
-                <span class="lwc-emerald">┅ Over 2.5</span>
+                <span class="lwc-emerald">┅ 3+ Goals</span>
               </div>
             </div>
 
-            <!-- Live In-Play EventCLOB USD-BET Integration Panel -->
-            <div class="lwc-bet-box" id="inPlayBettingBox"></div>
+            <!-- Live Probabilistic Telemetry & Free Non-Monetary Community Forecast Scorecard -->
+            <div class="lwc-forecast-box" id="inPlayForecastBox"></div>
           </div>
 
           <!-- TAB 2: Live World Cup Knockout Bracket & Groups A–D Sidebar -->
@@ -402,10 +402,10 @@
         </div>
         <div class="lwc-hub-tabs mono" id="hubModalTabs">
           <button type="button" class="lwc-mini-tab active" data-hub-tab="overview">🏆 Bracket &amp; Groups A–D</button>
-          <button type="button" class="lwc-mini-tab" data-hub-tab="outright">🎯 Outright Cup Odds &amp; Form</button>
+          <button type="button" class="lwc-mini-tab" data-hub-tab="forecast">🎯 Champion Forecast &amp; Form</button>
           <button type="button" class="lwc-mini-tab" data-hub-tab="schedule">📅 31-Match Sequential Schedule</button>
           <button type="button" class="lwc-mini-tab" data-hub-tab="champions">👑 Hall of Champions</button>
-          <button type="button" class="lwc-mini-tab" data-hub-tab="pool48">🌍 48-Nation FIFA Pool</button>
+          <button type="button" class="lwc-mini-tab" data-hub-tab="pool48">🌍 48-Nation Global Pool</button>
         </div>
         <div id="groupsTablesGrid" class="lwc-hub-body"></div>
         <div class="lwc-modal-ftr" style="justify-content:space-between;align-items:center;flex-wrap:wrap;">
