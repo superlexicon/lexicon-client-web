@@ -47,7 +47,7 @@ const S1_NODES = [
   'ws://192.168.50.93:8545',
   'ws://192.168.50.94:8545',
 ];
-const PRIMARY_RPC = process.env.SLX_RPC_URL || 'ws://192.168.50.93:8545';
+const PRIMARY_RPC = process.env.SLX_RPC_URL || 'ws://192.168.50.91:8545';
 const OPERATOR_PRIV =
   process.env.SLX_OPERATOR_PRIV ||
   '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
@@ -59,7 +59,13 @@ async function sendOrderedBatch(txSpecs) {
   let prevHash = undefined;
   const signedList = [];
 
-  for (const sp of txSpecs) {
+  let deferredSpecs = [];
+  for (let idx = 0; idx < txSpecs.length; idx++) {
+    const sp = txSpecs[idx];
+    if (prevHash && prevHash >= '0xf000000000000000000000000000000000000000000000000000000000000000') {
+      deferredSpecs = txSpecs.slice(idx);
+      break;
+    }
     const uniqExtra = Array.from(
       new Set([sp.to, ...(sp.extraTargets || [])].filter(Boolean).map((a) => a.toLowerCase()))
     );
@@ -73,6 +79,10 @@ async function sendOrderedBatch(txSpecs) {
       extraTargets: uniqExtra,
       ...(prevHash ? { lowerBoundHashHex: prevHash } : {}),
     });
+    if (prevHash && !(signed.txHash.toLowerCase() > prevHash.toLowerCase())) {
+      deferredSpecs = txSpecs.slice(idx);
+      break;
+    }
     nonce += 1n;
     prevHash = signed.txHash;
     signedList.push({ ...sp, signed });
@@ -86,10 +96,19 @@ async function sendOrderedBatch(txSpecs) {
 
   const rcpts = [];
   for (const item of signedList) {
-    const rcpt = await slxWaitForReceipt((m, p) => slxNodeRpc(PRIMARY_RPC, m, p), item.signed.txHash, {
-      timeoutMs: 60_000,
+    let rcpt = await slxWaitForReceipt((m, p) => slxNodeRpc(PRIMARY_RPC, m, p), item.signed.txHash, {
+      timeoutMs: 30_000,
       fallbackPollMs: 350,
     });
+    if (!rcpt) {
+      await Promise.allSettled(
+        S1_NODES.map((u) => slxNodeRpc(u, 'eth_sendRawTransaction', [item.signed.raw], 4500))
+      );
+      rcpt = await slxWaitForReceipt((m, p) => slxNodeRpc(PRIMARY_RPC, m, p), item.signed.txHash, {
+        timeoutMs: 45_000,
+        fallbackPollMs: 400,
+      });
+    }
     if (!rcpt || rcpt.status !== '0x1') {
       throw new Error(`Tx reverted on ${item.label}: ${JSON.stringify(rcpt)}`);
     }
@@ -97,6 +116,10 @@ async function sendOrderedBatch(txSpecs) {
   }
   const lastBlk = Number(BigInt(rcpts[rcpts.length - 1].blockNumber));
   console.log(`  ✓ Batch (${signedList.length} txs) sealed @ blk #${lastBlk}: ${signedList.map((x) => x.label).join(', ')}`);
+  if (deferredSpecs.length) {
+    const rest = await sendOrderedBatch(deferredSpecs);
+    rcpts.push(...rest);
+  }
   return rcpts;
 }
 
@@ -189,9 +212,9 @@ async function main() {
     pending0x0101Specs.push(...build0x0101TxSpecs(b.label, b.hash, b.bytes));
   }
 
-  // Send `0x0101` tx parts in crisp radio-friendly batches of 6 parts per block!
-  for (let off = 0; off < pending0x0101Specs.length; off += 6) {
-    await sendOrderedBatch(pending0x0101Specs.slice(off, off + 6));
+  // Send `0x0101` tx parts in crisp radio-friendly batches of 2 parts per block!
+  for (let off = 0; off < pending0x0101Specs.length; off += 2) {
+    await sendOrderedBatch(pending0x0101Specs.slice(off, off + 2));
   }
 
   // 2. Check & update `AppStore` pointers
@@ -232,8 +255,8 @@ async function main() {
     }
   }
 
-  for (let off = 0; off < publishSpecs.length; off += 6) {
-    await sendOrderedBatch(publishSpecs.slice(off, off + 6));
+  for (let off = 0; off < publishSpecs.length; off += 3) {
+    await sendOrderedBatch(publishSpecs.slice(off, off + 3));
   }
 
   console.log(

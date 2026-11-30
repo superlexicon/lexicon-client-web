@@ -8711,63 +8711,70 @@ async function deployAndAttachFuturesDex() {
     const myId = await session.ensureMyIdentity((m) => startInflightAnim(m));
     const futSym = `${shareTickerStr().replace(/-EQ$/, '')}-FUT`.slice(0, 14);
     let quoteLedger = session.inst.fiatLedger;
-
-    // Check if quoteLedger already has another DEX attached; if so, deploy dedicated quote ledger
-    const existingQuoteDex = decodeAddrWord(
-      await session.ethCall(quoteLedger, encodeAbi('attachedDex()')).catch(() => ZERO_ADDR)
+    const canAuthorizeCanonicalPusd = Boolean(
+      quoteLedger &&
+        quoteLedger !== ZERO_ADDR &&
+        session.inst?.keeperPriv &&
+        session.inst?.keeperIdentity
     );
-    if (existingQuoteDex !== ZERO_ADDR || (session.inst.shareCapital && session.inst.shareCapital !== ZERO_ADDR)) {
-      startInflightAnim('Deploying dedicated PUSD Settlement Ledger for Futures DEX…');
-      const qRcpt = await session.sendRawSigned({
-        privateKey: session.wallet.keypair.privateKey,
-        to: null,
-        dataHex: session.codeHashes.asset_ledger,
-        label: 'instantiate(FuturesQuoteCash)',
-        gasLimit: 4_800_000n,
-      });
-      quoteLedger = qRcpt.contractAddress.toLowerCase();
-      const u64BE = (v) => {
-        const b = new Uint8Array(8);
-        let x = BigInt(v);
-        for (let i = 7; i >= 0; i--) {
-          b[i] = Number(x & 0xffn);
-          x >>= 8n;
-        }
-        return b;
-      };
-      const packAlloc = (a, amt) => concatBytes(hexToBytes(a).slice(-20), u64BE(amt));
-      const packPerm = (act, con, pol) =>
-        concatBytes(hexToBytes(act).slice(0, 32), hexToBytes(con).slice(-20), hexToBytes(pol).slice(0, 32));
-      const oraclePol = bytesToHex(concatBytes(utf8ToBytes('HPS_ORACLE_V'), hexToBytes(myId).slice(-20)));
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', quoteLedger],
-          [
-            'bytes',
-            hexToBytes(
-              encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
-                ['address', session.inst.registry],
-                ['string', 'PUSD'],
-                ['uint64', 0],
-                ['bytes', concatBytes(packAlloc(session.inst.faucetIdentity, 50_000_000n), packAlloc(myId, 500_000n))],
-                [
-                  'bytes',
-                  concatBytes(
-                    packPerm(GOV_CONSTANTS.ACTION_SUPER, ZERO_ADDR, oraclePol),
-                    packPerm(GOV_CONSTANTS.ACTION_ISSUE, ZERO_ADDR, oraclePol),
-                    packPerm(GOV_CONSTANTS.ACTION_CANCEL, ZERO_ADDR, oraclePol),
-                    packPerm(GOV_CONSTANTS.ACTION_TRANSFER, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF),
-                    packPerm(GOV_CONSTANTS.ACTION_APPROVE, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF)
-                  ),
-                ],
-              ])
-            ),
-          ],
-        ]),
-        'initFuturesQuoteLedger',
-        'AssetLedger',
-        [quoteLedger]
+
+    if (!canAuthorizeCanonicalPusd) {
+      const existingQuoteDex = decodeAddrWord(
+        await session.ethCall(quoteLedger, encodeAbi('attachedDex()')).catch(() => ZERO_ADDR)
       );
+      if (existingQuoteDex !== ZERO_ADDR || (session.inst.shareCapital && session.inst.shareCapital !== ZERO_ADDR)) {
+        startInflightAnim('Deploying dedicated PUSD Settlement Ledger for Futures DEX…');
+        const qRcpt = await session.sendRawSigned({
+          privateKey: session.wallet.keypair.privateKey,
+          to: null,
+          dataHex: session.codeHashes.asset_ledger,
+          label: 'instantiate(FuturesQuoteCash)',
+          gasLimit: 4_800_000n,
+        });
+        quoteLedger = qRcpt.contractAddress.toLowerCase();
+        const u64BE = (v) => {
+          const b = new Uint8Array(8);
+          let x = BigInt(v);
+          for (let i = 7; i >= 0; i--) {
+            b[i] = Number(x & 0xffn);
+            x >>= 8n;
+          }
+          return b;
+        };
+        const packAlloc = (a, amt) => concatBytes(hexToBytes(a).slice(-20), u64BE(amt));
+        const packPerm = (act, con, pol) =>
+          concatBytes(hexToBytes(act).slice(0, 32), hexToBytes(con).slice(-20), hexToBytes(pol).slice(0, 32));
+        const oraclePol = bytesToHex(concatBytes(utf8ToBytes('HPS_ORACLE_V'), hexToBytes(myId).slice(-20)));
+        await session.sendAsMyIdentity(
+          encodeAbi('execute(address,bytes)', [
+            ['address', quoteLedger],
+            [
+              'bytes',
+              hexToBytes(
+                encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
+                  ['address', session.inst.registry],
+                  ['string', 'PUSD'],
+                  ['uint64', 4],
+                  ['bytes', concatBytes(packAlloc(session.inst.faucetIdentity, 500_000_000_000n), packAlloc(myId, 5_000_000_000n))],
+                  [
+                    'bytes',
+                    concatBytes(
+                      packPerm(GOV_CONSTANTS.ACTION_SUPER, myId, oraclePol),
+                      packPerm(GOV_CONSTANTS.ACTION_ISSUE, myId, oraclePol),
+                      packPerm(GOV_CONSTANTS.ACTION_CANCEL, myId, oraclePol),
+                      packPerm(GOV_CONSTANTS.ACTION_TRANSFER, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF),
+                      packPerm(GOV_CONSTANTS.ACTION_APPROVE, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF)
+                    ),
+                  ],
+                ])
+              ),
+            ],
+          ]),
+          'initFuturesQuoteLedger',
+          'AssetLedger',
+          [quoteLedger]
+        );
+      }
     }
 
     startInflightAnim(`Step 1/3: Instantiating MEV-Proof dex_clob.wasm for ${futSym}…`);
@@ -8781,7 +8788,7 @@ async function deployAndAttachFuturesDex() {
     });
     const newDex = dexRcpt.contractAddress.toLowerCase();
 
-    startInflightAnim(`Step 2/3: Initializing DexClob & attaching to ${futSym} + Cash Ledgers…`);
+    startInflightAnim(`Step 2/3: Initializing DexClob & attaching to ${futSym} + Canonical PUSD…`);
     await session.sendAsMyIdentity(
       encodeAbi('execute(address,bytes)', [
         ['address', newDex],
@@ -8813,16 +8820,40 @@ async function deployAndAttachFuturesDex() {
       [state.futuresLedger, newDex]
     );
 
-    await session.sendAsMyIdentity(
-      encodeAbi('setAttachedDex(address,address,address)', [
-        ['address', quoteLedger],
-        ['address', newDex],
-        ['address', ZERO_ADDR],
-      ]),
-      'setAttachedDex(Cash)',
-      'AssetLedger(Cash)',
-      [quoteLedger, newDex]
-    );
+    if (canAuthorizeCanonicalPusd) {
+      await session.sendRawSigned({
+        privateKey: session.inst.keeperPriv,
+        to: session.inst.keeperIdentity,
+        dataHex: encodeAbi('execute(address,bytes)', [
+          ['address', quoteLedger],
+          [
+            'bytes',
+            hexToBytes(
+              encodeAbi('setAuthorizedClearer(address,bool,address)', [
+                ['address', newDex],
+                ['bool', true],
+                ['address', ZERO_ADDR],
+              ])
+            ),
+          ],
+        ]),
+        label: 'authorizeCanonicalPusdClearer(FuturesDex)',
+        contractLabel: 'AssetLedger(PUSD)',
+        extraTargets: [session.inst.keeperIdentity, quoteLedger, newDex, session.inst.registry],
+        gasLimit: 4_500_000n,
+      });
+    } else {
+      await session.sendAsMyIdentity(
+        encodeAbi('setAttachedDex(address,address,address)', [
+          ['address', quoteLedger],
+          ['address', newDex],
+          ['address', ZERO_ADDR],
+        ]),
+        'setAttachedDex(Cash)',
+        'AssetLedger(Cash)',
+        [quoteLedger, newDex]
+      );
+    }
 
     // Register in HfsRegistry so `/dex.html?hfs=<newDex>` loads it seamlessly!
     if (session.manifest?.hfsRegistry) {

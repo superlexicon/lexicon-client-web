@@ -1,33 +1,33 @@
 {
-  "deployedAt": "2026-11-28T00:58:42.939Z",
+  "deployedAt": "2026-11-30T10:44:56.875Z",
   "wsPort": 8545,
   "codeHashes": {
     "battleship": "0x6a5e510168af50485deb952def622bccbd768ad065d3e08e7c5f781aafa0db1d",
     "identity_registry": "0x6e10c61e55dfdbd777eb9c5c64771a6064263380a3c526dbe19d6ea4848b333d",
     "identity": "0xcc46a2588c305b47ce5407b744b2c730479459d60fbe3aae1d001a6d740f19cb",
     "messaging": "0xe5eb6cbc561a2e6b84ac8047d86492b942e63c3f9a43ce6fe527d600ed1fac63",
-    "product_ledger": "0x590bdeb07de7b13758fd84976f624bc5dabe411aa56d7245f7603c629977fa32",
+    "product_ledger": "0x97129c7c642943fbe575c402583e490eddfe21a5569d72d2d4d5bc3a95448621",
     "social_charter": "0xcb336f1c9d24be323ae9c4c5e51b25adfa43b562bbb00ca4a7fc7ff4ec57f698",
     "social_relationships": "0x095edc94ebcdebe658e82e8a11536fa4e75c0a0780fe643061009a583f89a625",
     "social_feed": "0xf2d8fb1c9a526c547ad3c7c2c20d838f90fd06344ba1add95439ecfb3e398e44",
     "social_events": "0x0ec1707ec40e134459ad196f213827bfb1ec329c08bc57c3a9f659ac80c3083f",
     "asset_ledger": "0x000ed7846e797de5b206c93e87f97211ecc99fdb991aff965f15f2515ebe09aa",
-    "dex_clob": "0x0225c10b0447dc9ef3e7bee6c8878bbf43bc0ec4d529a6fccca48027572f9818",
+    "dex_clob": "0x5846abe358de4d20aa0a79387c7482921e0ecb34e4fbf1c52143a47ea7e58649",
     "corporate_charter": "0x033c48f881aa37b01c496b9f6b0e1ded3cb9b65989796acb33bbe5c6d8d4ec2b",
     "authorization": "0xc7ae3320a544d65a02c727455af6fb53a3b4277612003fd30165c687004105c1",
-    "accounting_ledger": "0x059131d44d88e520cea3f223acd5b219ab014c6f94d6e5046fa1bc61ea92907b",
+    "accounting_ledger": "0xa75e1e4f572d65287b8a05367f653e085bbfb55f7c932708de39482121f5aa28",
     "confidential_ledger": "0x76006dbc173b4d91f40a6393be2d417e03ee0944fbea4f3339a5e82b283122f9",
-    "share_capital": "0xa3b95da0441d75f2c5117ed0bc014e0b33a0aaf70fa882e7a4ef23ee04b8187b",
+    "share_capital": "0x275ec75c940cea599d58e06bd31bfef674b838a8fbc1824d5d289843b63be7cb",
     "hfs_registry": "0xa11eab4570f59f44bc7ac1983afafe606cb47aa82b4a0f50e12a3f663344deb5",
     "hegemony": "0x6ec4d45aac397c97f2a9e98daa18831ca9fcee2f8a839a082d16ad2d46aee66e",
     "cipher_noir": "0x09dc9c499c3a1e6ed78562e0c26a44bb3b5ce7a259a946796e32142bf57e0826",
     "vrf_beacon": "0xbe906042cf5412ca0ddd9c6a861f1f8cd1e024c3edac5bcb42f1809fdb558a79",
-    "lottery": "0x47ad30cec9bea929e83508ac042394ce0bce98caa120afe871bd79e3850bd354",
+    "lottery": "0x96d65b5506e5642fbf60ce0e1dcd8bad567f60f4e937646cdf3d22ec66f69c5a",
     "secret_ballot": "0x1817db8449f5166890989a1c56c5552fd21a9af39dfa4c963073a7dfc85adf8f",
     "webrtc_signal": "0x6883e5a1c75848f8d08717076d90fcf812ac280b6a2fd8d909aed95a2463100b",
     "volatile_voles": "0x89110333caf31c9b2aa5f41d2d54b8b855cf7f4950887ba9a92ad68b96546bcb",
     "app_store": "0xeb4814dda67ae256ea63bf3d7b2154d24352368f8538faa250e7fbc380c2a07a",
-    "ride_exchange": "0xd92f9b0e1577d5fbe1d79970de65850d8e09911c0f0830d54c3786ad949f0ebc",
+    "ride_exchange": "0x519d51ac2a0fdbfa7a42140b1c4e7441dae9105d16ca99001f21f8206d7c3999",
     "jones_blockchain": "0x00cdcbfe6f094d77487ec418907918ba069145269780574b531bf2811c3c11e8",
     "haltfree_ecosystem": "0x72fd4e0042e42792037251cdfb96ba931c4009640932487f2d00110b41d51d91",
     "event_oracle": "0x26ba0e487f9de99e4fac87b7ecf37a3decada296e973e14bd8e8ad04057ca453",
@@ -35,7 +35,9 @@
     "lexi_world_cup": "0x7042eb50b7941e9f8af2fcce32244ee8a6e7a262e675bb9c27c40d10a98984bf",
     "weather_oracle": "0x0ad38094b285a8910c5d9cae87a5130a81e3effc10bbf04051d0dd568edf97a6",
     "weather_insurance": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316",
-    "world_cup_pusd_pool": "0x8f7fe95188c1b5ed2e07219086f426ba66d883dc356260c83b071d49becc64fe"
+    "world_cup_pusd_pool": "0x8f7fe95188c1b5ed2e07219086f426ba66d883dc356260c83b071d49becc64fe",
+    "crowdfunding": "0x4e26695cb5f6b9af6f21ceb6cb935dd142c8e7317b705ded373f32855fecf7f3",
+    "reward_voucher": "0xd9e610e4d72ee0d2034d3fe8ea3c44545b3d96586cdabdf4945303d9747d8b34"
   },
   "battleship": {
     "contractAddr": "0xabb7f6c0ea97ed6f946a51b5d0a944f98226cab1",
@@ -111,16 +113,16 @@
     "deployedAt": "2026-11-28T00:58:42.939Z",
     "companyName": "Nvidya Systems Pte. Ltd. [SIM-BOT]",
     "shareTicker": "NVDAX-EQ",
-    "firstResolutionAuth": "0xdaccc3a5fd598b76e0b0aeca662aec6a254b7187",
+    "firstResolutionAuth": "0x0bd8ca0615c4060e1475306169d53405b727e2c6",
     "registry": "0x35779fc846c1f35fe209032ec7c31830bc8b4ef9",
-    "fiatLedger": "0xc6d1cdcbec1f8ac69f3b76967ed4f211a7d7293c",
-    "shareLedger": "0xdf8d218d822632b4b3025e899117120c2456cb9f",
-    "shareCapital": "0x72e2d4f971143fb47a8a1fac524bd2d4741dc132",
-    "corporateCharter": "0xda42b8095e44a36b356bc2b474e9bf79bc5e5547",
-    "dexClob": "0x79319a0e4616b598d10e1ee4af362343c4af5138",
-    "accountingLedger": "0x4f225000bcb350d37d38d320b3bf50394d235724",
-    "confidentialLedger": "0x975de7db44cc3a0d8445a6139cf77be587b42677",
-    "productLedger": "0xb0e642e03a200d6a19c4cab2eb39575a37079e57",
+    "fiatLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b",
+    "shareLedger": "0xeb7415f8e7bb233befd80483de66941d42376da2",
+    "shareCapital": "0x55f0e3196a414f863b5a628b2cf596680893824e",
+    "corporateCharter": "0xdd4001926e0ce9e2c185e46d901d18a8a58d54c3",
+    "dexClob": "0xab7c1199fde17b7e5b95216f74ca50a62975d34a",
+    "accountingLedger": "0xee05fa0cbd1260bbc66d4d20a63040910e0abfe0",
+    "confidentialLedger": "0xb6c8a2ac31e81daeb72da3c4aaca93108c721491",
+    "productLedger": "0x01d28bf06288b8b3ba0dc3124ea5d6fc11958da4",
     "dexEscrowIdentity": "0xb69e98bba386c7c6f845a80897c518e8902129fe",
     "merchantRevenueIdentity": "0xe70b00c67c233de24a3e2463405c8b734fecda4f",
     "faucetIdentity": "0x72640f73855c6393036a13562fabf8558578606e",
@@ -514,16 +516,17 @@
       }
     ],
     "dexSeedTag": "PHANTOM_FLEET_AI_V6",
-    "treasuryIdentity": "0x8a7fd72cc6a828f68d22cb6bf18039fbfc79c5b1",
+    "treasuryIdentity": "0xa621553ec171a9a14cbc22c9e594dcd59511b8fc",
     "fiatSymbol": "PUSD",
-    "legacyFaucetIdentity": "0x2ba0009bdeee8c367b904f01f89518d167ae53b1"
+    "legacyFaucetIdentity": "0x2ba0009bdeee8c367b904f01f89518d167ae53b1",
+    "fiatDecimals": 4
   },
   "hfsRegistry": "0xe1dc7648205c3704eba81797325e6163a9404d64",
   "secondaryDeployments": {
     "techDex": {
-      "dexClob": "0x0af24ca472ded127a172cde227b356ec60e836a6",
-      "shareLedger": "0xe0e5a66a4e4ef731fbae4ddeb98f7bd3cc527dbd",
-      "fiatLedger": "0xac46013fdc08aed0787cf7e934df607c22359fa7",
+      "dexClob": "0x1bf31c0ac699b3f1eef80e3cc9e02861b22b6cd0",
+      "shareLedger": "0xdc7e1b11c47ada60f821eecbf05677959daebec1",
+      "fiatLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b",
       "dexEscrowIdentity": "0xb69e98bba386c7c6f845a80897c518e8902129fe"
     },
     "battleship2": {
@@ -574,16 +577,18 @@
     ]
   },
   "quantumLottery": {
-    "deployedAt": "2026-11-28T00:58:42.939Z",
+    "deployedAt": "2026-11-30T10:44:56.875Z",
     "vrfBeacon": "0x2d2b26458cfa2bec8741e18ec41aab17e67b47b6",
-    "contractAddr": "0xeb3ee8d4739cfeb2883ff8583766f4793efdeb15",
-    "vaultIdentity": "0x539d6590f7199c4aea51997787ac47693194d912",
+    "contractAddr": "0x5722c9bf075596971d955ca26053d110f775e5a8",
+    "vaultIdentity": "0x99c519693ecf7573e7205564adbee960551fb524",
     "minValidators": 4,
     "roundBlocks": 12,
     "secondaryPool": {
-      "contractAddr": "0x230bd19c43762d81d92eb69b6cc9f374f404f7c9",
-      "vaultIdentity": "0x72f06a0fa9699d143f35803d29a2056add5113ae"
-    }
+      "contractAddr": "0xcd10667342d3632224e974c467d86def5bd21d2a",
+      "vaultIdentity": "0xd2132124c5249f3f469c7fc95d7007401568f00e",
+      "fiatLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b"
+    },
+    "fiatLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b"
   },
   "secretBallot": {
     "deployedAt": "2026-11-28T00:58:42.939Z",
@@ -593,20 +598,20 @@
     "minValidators": 4
   },
   "ifrsAccounting": {
-    "deployedAt": "2026-11-28T00:58:42.939Z",
-    "primaryLedger": "0x4f225000bcb350d37d38d320b3bf50394d235724",
-    "primaryConfidentialLedger": "0x975de7db44cc3a0d8445a6139cf77be587b42677",
-    "primaryTreasuryIdentity": "0x8a7fd72cc6a828f68d22cb6bf18039fbfc79c5b1",
-    "primaryProductLedger": "0xb0e642e03a200d6a19c4cab2eb39575a37079e57",
+    "deployedAt": "2026-11-30T10:44:56.875Z",
+    "primaryLedger": "0xee05fa0cbd1260bbc66d4d20a63040910e0abfe0",
+    "primaryConfidentialLedger": "0xb6c8a2ac31e81daeb72da3c4aaca93108c721491",
+    "primaryTreasuryIdentity": "0xa621553ec171a9a14cbc22c9e594dcd59511b8fc",
+    "primaryProductLedger": "0x01d28bf06288b8b3ba0dc3124ea5d6fc11958da4",
     "secondaryCompany": {
       "name": "Bostun Dynamix Pte. Ltd. [SIM-BOT]",
-      "accountingLedger": "0x493afd09dddfaf189054831aaa85aaaa1af1f061",
-      "confidentialLedger": "0xa91dd797ff8e4480a8c6d59ce52cc904884bf72b",
-      "corporateCharter": "0xc0496d81d936bdc213d5fc8002f1fee885780df8",
-      "bankLedger": "0x88a461d3e5c3534e5cacd23acca5a875b83933a5",
-      "shareLedger": "0xd4743d7171d933fd4f4b2031452b0975357053df",
-      "treasuryIdentity": "0xd9141a15f43ca17180cca5f70d278923ea4fd52f",
-      "shareCapital": "0xe3f4cf9ac3bc8b2b3d71bda5c43dd16c7f3f3b74"
+      "accountingLedger": "0x3ea34b2965af17cbd911eefaf28a81a494f62c4d",
+      "confidentialLedger": "0x85bcbc1ea3ffa6be7c7fd2d26baa725201bd22e5",
+      "corporateCharter": "0x42a106b8b5d37b5d29b25b40db3e5220372c5b16",
+      "bankLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b",
+      "shareLedger": "0x76cef53d9e9009e2c8b9626adaba2edec097b1f9",
+      "treasuryIdentity": "0x94095b307474bc054d277fe2f09be06a69d8b9ba",
+      "shareCapital": "0xd8859c4e4399defa1031a2cd10d3b1ee11136e91"
     }
   },
   "identityHfsExtension": "0x78b12a31dfdf38f98cea39c79c420de6f0674139",
@@ -736,8 +741,8 @@
     }
   },
   "rideExchange": {
-    "contractAddr": "0xcbeaf3bde82155f56486fb5a1072cb8baaf547cc",
-    "quoteLedger": "0xfd471836031dc5108809d173a067e8486b9047a3",
+    "contractAddr": "0x293b9cd7d2804407944978d0148ee07e3022596e",
+    "quoteLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b",
     "quoteSymbol": "PUSD",
     "label": "Singapore Metro Ride Exchange (PUSD Service Futures)"
   },
@@ -752,9 +757,9 @@
     "label": "Pearl River & Biosphere Sanctuary v2"
   },
   "bettingExchange": {
-    "contractAddr": "0x09120eaed8e4cd86d85a616680151daa653880f2",
+    "contractAddr": "0xa805219f4745eff113c8b82fb6816a672e00e8dd",
     "oracleAddr": "0x4daf17c8142a483b2e2348f56ae0f2cfdae22cee",
-    "quoteLedger": "0xf6a8ad553b265405526030c2102fda2bdcddc177",
+    "quoteLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b",
     "quoteSymbol": "PUSD",
     "bondLedger": "0xfd6d23ee2b6b136e34572fc80cbcd33e9787705e",
     "bondSymbol": "PUSD",
@@ -868,20 +873,20 @@
     "minValidators": 4,
     "lsmWeightsHash": "0x0673a538bf0b8b83c6b08e10134086b2c70d84848c3e6cdf5a2890d31f907312",
     "label": "Lexi World Cup v2.2 — Sequential Simulation",
-    "pusdLedger": "0xa31f4c0ef2935af25370d9ae275169ccd9793da3",
+    "pusdLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b",
     "pusdSymbol": "PUSD",
     "pusdDecimals": 4,
-    "pusdPoolAddr": "0xf9c0bf1cfaab883adb95fed4cfd60133bffab18a"
+    "pusdPoolAddr": "0x87935a1dd0fdfc7be11ed27c96f683d51ededb27"
   },
   "weatherInsurance": {
-    "contractAddr": "0x912bd4e4b6e6b72bf37c1aa387be34e454472ffd",
+    "contractAddr": "0x445f5bed4dd164396636a9a669b00c28506de7dc",
     "oracleAddr": "0xed3c7b6b1b8eee8eb354ff3cdce67baad37226aa",
     "qmodelWeightsHash": "0x3414277f2fe05ab40a35fd4b99f191e2cf9af031cb2d43a4cc80006a97b2fc3b",
-    "quoteLedger": "0xf4b41077b20cfcbeb5f269ca4bf4999e46c75bc6",
+    "quoteLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b",
     "quoteSymbol": "PUSD",
     "bondLedger": "0x5b4911a9b73cc8d3e4aea6b06fd1d9dced14813c",
     "bondSymbol": "PUSD",
-    "label": "WeatherShield v2.2 — PUSD Weather, Disaster & Live-Cat CLOB",
+    "label": "WeatherShield v2.2 - PUSD Primary & Live-Cat CLOB",
     "oracleSeedPrefix": "SLX_WEATHER_ORACLE_REP_V1",
     "syndicateSeedPrefix": "SLX_WEATHER_SYNDICATE_V1",
     "oracleReporters": [
@@ -1112,5 +1117,7 @@
         "initialHazardBps": 148
       }
     ]
-  }
+  },
+  "canonicalPusdLedger": "0x9eb52339b52e71b1efd5537947e75d23b3a7719b",
+  "canonicalPusdDecimals": 4
 }

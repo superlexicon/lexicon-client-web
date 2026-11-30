@@ -311,11 +311,18 @@ async function refreshAll() {
       document.getElementById('btnFaucetTopup').style.display = manifestCache?.institutional?.faucetPriv
         ? ''
         : 'none';
-      const [balHex, statsHex] = await Promise.all([
+      const [balHex, decHex, statsHex] = await Promise.all([
         slxNodeRpc(rpcUrl, 'eth_call', [
           {
             to: st.fiatLedger,
             data: encodeAbi('balanceOf(address)', [['address', myId]]),
+          },
+          'latest',
+        ]).catch(() => '0x0'),
+        slxNodeRpc(rpcUrl, 'eth_call', [
+          {
+            to: st.fiatLedger,
+            data: encodeAbi('decimals()', []),
           },
           'latest',
         ]).catch(() => '0x0'),
@@ -327,7 +334,10 @@ async function refreshAll() {
           'latest',
         ]).catch(() => '0x'),
       ]);
-      const mySgd = Number(decodeUintWord(balHex));
+      const dec = Math.max(0, Math.min(9, Number(decodeUintWord(decHex))));
+      const scale = dec > 0 ? 10 ** dec : 1;
+      const rawBig = BigInt('0x' + (String(balHex || '0x0').replace(/^0x/i, '').slice(0, 64) || '0'));
+      const mySgd = Number(rawBig) / scale;
       document.getElementById('mySgdBalance').textContent = fmtSgd(mySgd);
       const sb = hexToBytes(statsHex);
       if (sb.length >= 32) {
@@ -493,13 +503,22 @@ async function buySlipTicketsTx() {
     const myEoa = wallet.keypair.address;
     const myPriv = wallet.keypair.privateKey;
 
-    // Check PUSD balance; if insufficient and Institutional Faucet is available on demo Subnet 1, auto-fund 500 PUSD!
+    // Check PUSD balance; if insufficient and Institutional Faucet is available on demo Subnet 1, auto-fund 1,000 PUSD!
     const needed = slipNumbers.length * (lotteryState.ticketPrice || 10);
-    const balHex = await slxNodeRpc(rpcUrl, 'eth_call', [
-      { to: lotteryState.fiatLedger, data: encodeAbi('balanceOf(address)', [['address', myId]]) },
-      'latest',
+    const [balHex, decHex] = await Promise.all([
+      slxNodeRpc(rpcUrl, 'eth_call', [
+        { to: lotteryState.fiatLedger, data: encodeAbi('balanceOf(address)', [['address', myId]]) },
+        'latest',
+      ]),
+      slxNodeRpc(rpcUrl, 'eth_call', [
+        { to: lotteryState.fiatLedger, data: encodeAbi('decimals()', []) },
+        'latest',
+      ]).catch(() => '0x0'),
     ]);
-    const curBal = Number(decodeUintWord(balHex));
+    const dec = Math.max(0, Math.min(9, Number(decodeUintWord(decHex))));
+    const scale = dec > 0 ? 10 ** dec : 1;
+    const rawBig = BigInt('0x' + (String(balHex || '0x0').replace(/^0x/i, '').slice(0, 64) || '0'));
+    const curBal = Number(rawBig) / scale;
     if (curBal < needed) {
       if (manifestCache?.institutional?.faucetPriv && manifestCache?.institutional?.faucetIdentity) {
         setStatus(`Auto-funding 1,000 PUSD from Subnet 1 Faucet…`);
@@ -557,7 +576,7 @@ async function buySlipTicketsTx() {
       to: myId,
       data: execCd,
       gasLimit: 2_500_000n,
-      extraTargets: [myId, lotteryAddr, lotteryState.fiatLedger, lotteryState.vaultIdentity],
+      extraTargets: [myId, lotteryAddr, lotteryState.fiatLedger, lotteryState.vaultIdentity, manifestCache?.institutional?.registry].filter(Boolean),
       ...(prevHash ? { lowerBoundHashHex: prevHash } : {}),
     });
     txHashes.push(await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [txBuy.raw]));
@@ -582,6 +601,13 @@ async function claimTestSgdInternal(targetIdentity, amountSgd = 1000n) {
   if (!inst?.faucetPriv || !inst?.faucetIdentity || !inst?.fiatLedger) {
     throw new Error('Faucet not configured in manifest');
   }
+  const decHex = await slxNodeRpc(rpcUrl, 'eth_call', [
+    { to: inst.fiatLedger, data: encodeAbi('decimals()', []) },
+    'latest',
+  ]).catch(() => '0x0');
+  const dec = Math.max(0, Math.min(9, Number(decodeUintWord(decHex))));
+  const scaleBig = dec > 0 ? 10n ** BigInt(dec) : 1n;
+  const atomicAmt = BigInt(amountSgd) * scaleBig;
   const fEoa = computeAddress(inst.faucetPriv);
   const fn = BigInt(await slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [fEoa, 'latest']));
   const tx = signOrderedLexiconTx({
@@ -591,10 +617,10 @@ async function claimTestSgdInternal(targetIdentity, amountSgd = 1000n) {
     data: encodeAbi('transferBankBalance(address,address,uint64)', [
       ['address', inst.fiatLedger],
       ['address', targetIdentity],
-      ['uint64', amountSgd],
+      ['uint64', atomicAmt],
     ]),
-    gasLimit: 1_200_000n,
-    extraTargets: [inst.faucetIdentity, inst.fiatLedger, targetIdentity],
+    gasLimit: 1_500_000n,
+    extraTargets: [inst.faucetIdentity, inst.fiatLedger, targetIdentity, inst.registry].filter(Boolean),
   });
   const h = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [tx.raw]);
   const r = await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), h, { timeoutMs: 45_000 });

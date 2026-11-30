@@ -3870,12 +3870,14 @@ el.consolePane?.addEventListener('click', async (ev) => {
       if (state.myFiat < amt && bank.toLowerCase() === session.inst.fiatLedger.toLowerCase()) {
         await session.requestFiatTopUp(amt + 5000, (m) => showBanner(escapeHtml(m), 'info'));
       }
+      const bankScale = await session.getLedgerUnitScale(bank);
+      const atomicAmt = BigInt(Math.round(Number(amt) * bankScale));
       showBanner(`Transferring ${fmtNum(amt)} PUSD to Virgin Treasury & booking IFRS 15 Contract Liability…`, 'info');
       const r1 = await session.sendAsMyIdentity(
         encodeAbi('transferBankBalance(address,address,uint64)', [
           ['address', bank],
           ['address', treas],
-          ['uint64', amt],
+          ['uint64', atomicAmt],
         ]),
         `paySubscription(${amt} PUSD)`,
         'AssetLedger',
@@ -4153,11 +4155,13 @@ el.schedTable?.addEventListener('click', async (ev) => {
       if (state.myFiat < amt && bank.toLowerCase() === session.inst.fiatLedger.toLowerCase()) {
         await session.requestFiatTopUp(amt + 25000, (m) => showBanner(escapeHtml(m), 'info'));
       }
+      const invBankScale = await session.getLedgerUnitScale(bank);
+      const invAtomicAmt = BigInt(Math.round(Number(amt) * invBankScale));
       const r1 = await session.sendAsMyIdentity(
         encodeAbi('transferBankBalance(address,address,uint64)', [
           ['address', bank],
           ['address', treas],
-          ['uint64', amt],
+          ['uint64', invAtomicAmt],
         ]),
         `payInvoiceBank(#${id})`,
         'AssetLedger',
@@ -4183,11 +4187,13 @@ el.schedTable?.addEventListener('click', async (ev) => {
     } else if (btn.dataset.fundLoan !== undefined) {
       const id = Number(btn.dataset.fundLoan);
       const amt = Number(btn.dataset.amt);
+      const loanBankScale = await session.getLedgerUnitScale(bank);
+      const loanAtomicAmt = BigInt(Math.round(Number(amt) * loanBankScale));
       const r1 = await session.sendAsMyIdentity(
         encodeAbi('transferBankBalance(address,address,uint64)', [
           ['address', bank],
           ['address', treas],
-          ['uint64', amt],
+          ['uint64', loanAtomicAmt],
         ]),
         `fundLoanBank(#${id})`,
         'AssetLedger',
