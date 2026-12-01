@@ -34,6 +34,7 @@ import {
   decodeIfrsStatementsHex,
   computeTriangulatedValuation,
 } from '@superlexicon/sdk/ifrs-valuation';
+import * as SlxSdkNamespace from '@superlexicon/sdk';
 import {
   hexToBytes,
   fetchRegisteredHfsByType,
@@ -47,6 +48,21 @@ import {
   fetchCrossDexLifecycleHistory,
   renderDomainLifecycleBlotterHtml,
 } from '@superlexicon/sdk';
+
+const _cbSdk = globalThis.__SLX_BUNDLE_SDK_BETTING_EXCHANGE__ || SlxSdkNamespace;
+const {
+  DexCircuitBreakerAbi = {
+    dexAdmin: () => encodeAbi('dexAdmin()', []),
+    getCircuitBreakerStatus: () => encodeAbi('getCircuitBreakerStatus()', []),
+    triggerCircuitBreaker: (cooldownBlocks = 0, reasonCode = 3) =>
+      encodeAbi('triggerCircuitBreaker(uint64,uint64)', [
+        ['uint64', BigInt(cooldownBlocks)],
+        ['uint64', BigInt(reasonCode)],
+      ]),
+    resumeTrading: () => encodeAbi('resumeTrading()', []),
+  },
+  decodeCircuitBreakerStatusHex = () => ({ supported: false, isHalted: false }),
+} = _cbSdk;
 
 const initialHfs = getUrlHfsParam();
 
@@ -83,6 +99,8 @@ const state = {
   asks: [],
   recentOrders: [],
   matchHistory: [],
+  cbStatus: { supported: false, isHalted: false },
+  dexAdmin: ZERO_ADDR,
   priceInitForDex: '',
   prevBookLevels: new Map(), // `${dex}:bid:${px}` -> qty
   bookFlashUntil: new Map(), // `${dex}:bid:${px}` -> { dir, until }
@@ -201,6 +219,7 @@ const el = {
   blotterMount: document.getElementById('blotter'),
   btnJumpDexBlotter: document.getElementById('btnJumpDexBlotter'),
   btnJumpDexBlotterTerm: document.getElementById('btnJumpDexBlotterTerm'),
+  dexCircuitBreakerBar: document.getElementById('dexCircuitBreakerBar'),
 };
 
 function showBanner(html, kind = 'info') {
@@ -873,7 +892,7 @@ async function _runRefreshDexStateInner(meta = null) {
       const recentIds = [];
       for (let id = ordCnt; id >= firstId; id--) recentIds.push(id);
 
-      const [rawBids, rawAsks, recentFetched] = await Promise.all([
+      const [rawBids, rawAsks, recentFetched, cbHex, dexAdminHex] = await Promise.all([
         Promise.all(
           Array.from({ length: bidLimit }, (_, i) =>
             session
@@ -898,11 +917,15 @@ async function _runRefreshDexStateInner(meta = null) {
               .catch(() => null)
           )
         ),
+        session.ethCall(dex, DexCircuitBreakerAbi.getCircuitBreakerStatus()).catch(() => '0x'),
+        session.ethCall(dex, DexCircuitBreakerAbi.dexAdmin()).catch(() => '0x'),
       ]);
 
       state.bids = rawBids.filter(Boolean);
       state.asks = rawAsks.filter(Boolean);
       state.recentOrders = recentFetched.filter(Boolean);
+      state.cbStatus = decodeCircuitBreakerStatusHex(cbHex);
+      state.dexAdmin = decodeAddrWord(dexAdminHex);
     }
 
     // 5. Refresh Cross-DEX Lifecycle Blotter across all 16+ CLOB markets + ShareCapital
@@ -1783,6 +1806,7 @@ function renderTradingTerminal() {
       : '🤖 Simulator Auto-Matcher • 1x/Block Guard';
   }
 
+  renderDexCircuitBreakerStrip(activeDex, meta);
   renderDexIfrsValuationStrip(activeDex, meta, latestTrade);
   renderBlockHistoryChart(meta);
   renderMevForensicsPanel(activeDex, meta);
@@ -2044,6 +2068,86 @@ function renderDexIfrsValuationStrip(activeDex, meta, latestTrade) {
   `;
 }
 
+function renderDexCircuitBreakerStrip(activeDex, meta) {
+  if (!el.dexCircuitBreakerBar) return;
+  const cb = state.cbStatus;
+  if (!cb?.supported) {
+    el.dexCircuitBreakerBar.style.display = 'none';
+    return;
+  }
+  el.dexCircuitBreakerBar.style.display = 'block';
+  const myId = (session.myIdentityAddr || '').toLowerCase();
+  const adminLow = (state.dexAdmin || '').toLowerCase();
+  const isGov = Boolean(myId && (!adminLow || adminLow === ZERO_ADDR || adminLow === myId));
+
+  if (cb.isHalted) {
+    el.dexCircuitBreakerBar.style.borderColor = 'rgba(244,63,94,0.65)';
+    el.dexCircuitBreakerBar.style.background =
+      'linear-gradient(145deg,rgba(45,10,22,0.95),rgba(18,12,28,0.96))';
+    const remTxt =
+      cb.remainingBlocks < 0 || cb.manualHalt
+        ? 'Manual Governance Halt (Until Resumed)'
+        : `${cb.remainingBlocks} Block(s) Remaining (Reopens @ Blk #${fmtNum(cb.haltUntilBlock)})`;
+    el.dexCircuitBreakerBar.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:14px;font-weight:800;color:#fda4af;">🚨 CIRCUIT BREAKER SUSPENDED — ${escapeHtml(cb.lastReasonLabel)}</span>
+            <span class="inst-badge red">Order Intake &amp; Matching Paused</span>
+            <span class="inst-badge green">✓ cancelOrder() 100% Open (Zero Trapped Funds)</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--txt-2);font-family:var(--mono);margin-top:4px;">
+            Tripped @ Blk #${fmtNum(cb.lastTripBlock)} • ${escapeHtml(remTxt)} • Swept Crash Cohort: ${cb.lastSweptOrders} order(s) • Anchor P_ref: ${cb.referencePrice > 0 ? `${fmtNum(cb.referencePrice)} ${escapeHtml(meta.quoteShort)}` : '—'}
+          </div>
+        </div>
+        ${
+          isGov
+            ? `<div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" class="inst-btn sm primary" data-dex-cb-resume="1" ${state.busy ? 'disabled' : ''}>
+                  ▶️ Resume Trading
+                </button>
+              </div>`
+            : ''
+        }
+      </div>
+    `;
+  } else {
+    el.dexCircuitBreakerBar.style.borderColor = 'rgba(16,185,129,0.38)';
+    el.dexCircuitBreakerBar.style.background =
+      'linear-gradient(145deg,rgba(8,28,26,0.92),rgba(10,16,32,0.95))';
+    const dropPct = (cb.maxDropBps / 100).toFixed(1);
+    const spikePct = (cb.maxSpikeBps / 100).toFixed(1);
+    const refPx = cb.referencePrice || state.lastMatch?.clearingPrice || 0;
+    const bandTxt =
+      refPx > 0
+        ? `[${Math.max(1, Math.floor((refPx * (10000 - cb.maxDropBps)) / 10000))} .. ${Math.ceil((refPx * (10000 + cb.maxSpikeBps)) / 10000)} ${escapeHtml(meta.quoteShort)}]`
+        : 'Seeds on first P*';
+    el.dexCircuitBreakerBar.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:13.5px;font-weight:800;color:#6ee7b7;">🛡️ Exchange Circuit Breaker &amp; LULD Volatility Guard Armed</span>
+            <span class="inst-badge green">-${dropPct}% Crash / +${spikePct}% Spike</span>
+            <span class="inst-badge cyan">${cb.cooldownBlocks}-Blk Auto-Halt • Trips: ${cb.tripCount}</span>
+          </div>
+          <div style="font-size:11px;color:var(--txt-2);font-family:var(--mono);margin-top:3px;">
+            Shared <code>hps_sdk::circuit_breaker</code> engine • Anchor P_ref: ${refPx > 0 ? `${fmtNum(refPx)} ${escapeHtml(meta.quoteShort)}` : '—'} • Active LULD Band: ${bandTxt}
+          </div>
+        </div>
+        ${
+          isGov
+            ? `<div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" class="inst-btn sm" data-dex-cb-trip="6" ${state.busy ? 'disabled' : ''} title="Trigger 6-block emergency circuit-breaker pause (cancels remain open)">
+                  🛑 Emergency Halt (6 Blks)
+                </button>
+              </div>`
+            : ''
+        }
+      </div>
+    `;
+  }
+}
+
 function renderCrossDexBlotter() {
   if (!el.blotterMount) return;
   const myId = session.myIdentityAddr ? session.myIdentityAddr.toLowerCase() : '';
@@ -2095,6 +2199,14 @@ function updateOrderFormPreview() {
   const qty = Math.max(0, Number(el.inpOrderQty.value) || 0);
   el.tabSideBid.textContent = `BUY ${meta.baseSymbol} (Bid)`;
   el.tabSideAsk.textContent = `SELL ${meta.baseSymbol} (Ask)`;
+
+  if (state.cbStatus?.isHalted) {
+    el.btnSubmitOrder.disabled = true;
+    el.btnSubmitOrder.className = 'inst-btn sell';
+    el.btnSubmitOrder.textContent = `🚨 Halted (${state.cbStatus.lastReasonLabel || 'Circuit Breaker'}) — Cancels Open`;
+    return;
+  }
+  el.btnSubmitOrder.disabled = state.busy;
 
   if (state.side === 'bid') {
     el.tabSideBid.className = 'dex-side-tab active-bid';
@@ -2249,6 +2361,61 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  const cbTripBtn = e.target.closest('[data-dex-cb-trip]');
+  if (cbTripBtn && !state.busy && session.inst?.dexClob) {
+    const blks = Number(cbTripBtn.getAttribute('data-dex-cb-trip') || 6);
+    state.busy = true;
+    renderTradingTerminal();
+    try {
+      showBanner(`⏳ Triggering DEX Emergency Circuit Breaker (${blks} blocks — cancels remain open)…`, 'info');
+      const inner = DexCircuitBreakerAbi.triggerCircuitBreaker(blks, 3);
+      await session.sendAsMyIdentity(
+        encodeAbi('execute(address,bytes)', [
+          ['address', session.inst.dexClob],
+          ['bytes', hexToBytes(inner)],
+        ]),
+        `triggerCircuitBreaker(${blks})`,
+        'DexClob',
+        [session.inst.dexClob, session.inst.shareLedger, session.inst.registry].filter(Boolean)
+      );
+      await refreshDexState();
+      showBanner(`🛑 DEX Circuit Breaker tripped for ${blks} blocks! Order intake &amp; matching paused; cancellations remain open.`, 'ok');
+    } catch (err) {
+      showBanner(`🚫 Circuit breaker error: ${escapeHtml(err.message)}`, 'err');
+    } finally {
+      state.busy = false;
+      renderTradingTerminal();
+    }
+    return;
+  }
+
+  const cbResumeBtn = e.target.closest('[data-dex-cb-resume]');
+  if (cbResumeBtn && !state.busy && session.inst?.dexClob) {
+    state.busy = true;
+    renderTradingTerminal();
+    try {
+      showBanner('⏳ Resuming DEX CLOB trading…', 'info');
+      const inner = DexCircuitBreakerAbi.resumeTrading();
+      await session.sendAsMyIdentity(
+        encodeAbi('execute(address,bytes)', [
+          ['address', session.inst.dexClob],
+          ['bytes', hexToBytes(inner)],
+        ]),
+        'resumeTrading()',
+        'DexClob',
+        [session.inst.dexClob, session.inst.shareLedger, session.inst.registry].filter(Boolean)
+      );
+      await refreshDexState();
+      showBanner('▶️ DEX Circuit Breaker lifted — CLOB trading resumed!', 'ok');
+    } catch (err) {
+      showBanner(`🚫 Resume error: ${escapeHtml(err.message)}`, 'err');
+    } finally {
+      state.busy = false;
+      renderTradingTerminal();
+    }
+    return;
+  }
+
   const cancelBtn = e.target.closest('[data-cancel-order]');
   if (cancelBtn && !state.busy) {
     const oid = Number(cancelBtn.getAttribute('data-cancel-order'));
@@ -2338,6 +2505,12 @@ el.dexOrderForm.addEventListener('submit', async (e) => {
       session.getLedgerBalance(session.inst.fiatLedger, myId),
       session.getLedgerBalance(session.inst.shareLedger, myId),
     ]);
+
+    if (state.cbStatus?.isHalted) {
+      throw new Error(
+        `Market is suspended (${state.cbStatus.lastReasonLabel || 'Circuit Breaker'}) — cancelOrder() remains open`
+      );
+    }
 
     if (state.side === 'bid') {
       const needed = px * qty;

@@ -269,19 +269,10 @@
               </div>
             </div>
 
-            <!-- Live Peer-to-Peer PaperUSD (PUSD) Event Exchange (Bids & Asks + Support YES / Counter NO) & 7-Outcome Pool -->
+            <!-- Unified Peer-to-Peer PaperUSD (PUSD) Event Exchange (CLOB Bids & Asks + Material-Shock Guard) -->
             <div class="lwc-forecast-box" id="inPlayForecastBox">
               <div class="lwc-forecast-card lwc-pusd-desk mono" id="pusdDeskCard">
-                <div class="lwc-desk-mode-bar">
-                  <button type="button" id="btnDeskModeExchange" class="lwc-desk-mode-btn active">
-                    🔄 P2P Event Exchange (Bids &amp; Asks)
-                  </button>
-                  <button type="button" id="btnDeskModePool" class="lwc-desk-mode-btn">
-                    ⚡ 7-Outcome Pool
-                  </button>
-                </div>
-
-                <!-- MODE A (DEFAULT): Live 2-Sided P2P Event Exchange with Bids & Asks Table + Support YES / Counter NO -->
+                <!-- Live 2-Sided P2P Event Exchange (Identical Cohort-Batch CLOB Architecture to DEX) -->
                 <div id="lwcExchangePane" class="lwc-ex-pane">
                   <div id="lwcExBalanceHeader"></div>
                   <div id="lwcExLegSelector" class="lwc-ex-leg-grid"></div>
@@ -363,6 +354,14 @@
                       <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="250">250u</button>
                     </div>
 
+                    <label
+                      class="lwc-shock-guard-row mono"
+                      title="Default (unchecked): resting Maker orders placed before a Goal, Red Card, or Penalty are auto-cancelled &amp; refunded 100% PUSD before post-shock Takers clear. Check to keep your resting order active across match shocks."
+                    >
+                      <input type="checkbox" id="chkLwcKeepInPlay" />
+                      <span id="lblLwcShockGuardMode">🛡️ Auto-Cancel Resting Quote on Goal / Red / Pen</span>
+                    </label>
+
                     <div id="lwcExOrderPreview" class="lwc-ex-preview"></div>
 
                     <button type="button" id="btnSubmitLwcExchangeOrder" class="lwc-btn lwc-btn-emerald lwc-pusd-submit mono">
@@ -371,38 +370,6 @@
                   </div>
 
                   <div id="lwcExMyPositions" class="lwc-pusd-tickets"></div>
-                </div>
-
-                <!-- MODE B: Secondary 7-Outcome Instant PUSD Pool (Draws & Totals Included) -->
-                <div id="lwcPoolPane" class="lwc-ex-pane" style="display:none;">
-                  <div id="pusdBalanceHeader"></div>
-                  <div id="pusdMarketSelector" class="lwc-pusd-mkt-grid"></div>
-                  <div class="lwc-pusd-slip-row">
-                    <div class="lwc-pusd-input-wrap">
-                      <span class="lwc-pusd-prefix">PUSD</span>
-                      <input
-                        type="number"
-                        id="inpPusdAmount"
-                        min="1"
-                        max="50000"
-                        step="25"
-                        value="100"
-                        class="lwc-pusd-input mono"
-                        aria-label="PaperUSD Allocation Amount"
-                      />
-                    </div>
-                    <div class="lwc-pusd-presets">
-                      <button type="button" class="lwc-chip-btn mono" data-pusd-preset="25">25</button>
-                      <button type="button" class="lwc-chip-btn mono" data-pusd-preset="100">100</button>
-                      <button type="button" class="lwc-chip-btn mono" data-pusd-preset="250">250</button>
-                      <button type="button" class="lwc-chip-btn mono" data-pusd-preset="500">500</button>
-                    </div>
-                  </div>
-                  <div id="pusdReturnPreview" class="lwc-pusd-preview"></div>
-                  <button type="button" id="btnPlacePusdAllocation" class="lwc-btn lwc-btn-emerald lwc-pusd-submit mono">
-                    🎯 Place 100 PUSD Entry
-                  </button>
-                  <div id="pusdOpenTicketsList" class="lwc-pusd-tickets"></div>
                 </div>
               </div>
               <div id="pusdTelemetrySummaryCard"></div>

@@ -705,6 +705,10 @@ function renderOrderPreview() {
         ? `⚡ Close ${closeUnits} YES Units Early (0 Extra PUSD)`
         : `🔒 Prefund ${formatEventPusdUnits(escrowNow)} & Place Counter NO Ask`;
   }
+  if (mkt?.cbHalted) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = `🚨 Circuit Breaker Suspended (${mkt.cbReasonLabel || 'Shock Halt'}) — Cancels Open`;
+  }
 }
 
 function renderPortfolio() {

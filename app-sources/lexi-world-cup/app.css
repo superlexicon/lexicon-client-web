@@ -2217,3 +2217,88 @@ body.theme-light .lwc-ko-podium-road {
   filter: brightness(1.15);
   transform: translateY(-1px);
 }
+
+/* v3.0: Material-Shock Guard + Scouting Fog-of-War & Generational Pyramid Badges */
+.lwc-shock-guard-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(16, 185, 129, 0.09);
+  border: 1px solid rgba(16, 185, 129, 0.34);
+  font-size: 10.6px;
+  color: var(--lwc-text);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.lwc-shock-guard-row.keep-active {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+.lwc-shock-guard-row input[type='checkbox'] {
+  accent-color: #f59e0b;
+  margin: 0;
+  cursor: pointer;
+}
+
+.lwc-fog-pill,
+.lwc-wonder-pill,
+.lwc-acad-pill,
+.lwc-pot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.8px;
+  font-weight: 700;
+  line-height: 1.45;
+  vertical-align: middle;
+}
+.lwc-fog-pill {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #38bdf8;
+}
+.lwc-wonder-pill {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fbbf24;
+}
+.lwc-acad-pill {
+  background: rgba(167, 139, 250, 0.16);
+  border: 1px solid rgba(167, 139, 250, 0.44);
+  color: #c4b5fd;
+}
+.lwc-pot-pill {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  color: #34d399;
+}
+body.theme-light .lwc-wonder-pill {
+  color: #b45309;
+}
+body.theme-light .lwc-fog-pill {
+  color: #0284c7;
+}
+body.theme-light .lwc-acad-pill {
+  color: #6d28d9;
+}
+body.theme-light .lwc-pot-pill {
+  color: #047857;
+}
+.lwc-pop-summary-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 10.6px;
+  margin-bottom: 6px;
+}
