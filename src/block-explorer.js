@@ -1328,17 +1328,19 @@ export function mountSubnetBlockExplorer() {
     }
 
     // 3. Check URL query `?tx=0x...` or `?view=explorer`
+    const expSecEl = root.closest('.slide-section');
+    const expSlideIdx = expSecEl ? Number(expSecEl.getAttribute('data-slide')) : 2;
     const params = new URLSearchParams(window.location.search);
     const urlTx = params.get('tx');
     const urlView = params.get('view');
     if (urlTx) {
-      if (typeof window.goToSlide === 'function') window.goToSlide(3);
+      if (typeof window.goToSlide === 'function') window.goToSlide(expSlideIdx);
       setTimeout(() => {
         root.scrollIntoView({ behavior: 'smooth', block: 'start' });
         inspectTransaction(urlTx);
       }, 120);
     } else if (urlView === 'explorer') {
-      if (typeof window.goToSlide === 'function') window.goToSlide(3);
+      if (typeof window.goToSlide === 'function') window.goToSlide(expSlideIdx);
       setTimeout(() => {
         root.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 120);
