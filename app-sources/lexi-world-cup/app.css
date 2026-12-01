@@ -344,15 +344,21 @@ body.theme-light .lwc-score-digits {
   transition: width 0.55s ease;
 }
 
-/* Main 3-Column Arena Grid */
+/* Aligned 3-Column Top Header Row & Main Arena Grid */
+.lwc-top-grid,
 .lwc-arena-grid {
   display: grid;
-  grid-template-columns: 335px minmax(0, 1fr) 365px;
+  grid-template-columns: 406px minmax(0, 1fr) 354px;
   gap: 12px;
+  align-items: stretch;
+}
+
+.lwc-arena-grid {
   align-items: start;
 }
 
 @media (max-width: 1360px) {
+  .lwc-top-grid,
   .lwc-arena-grid {
     grid-template-columns: 1fr;
   }
@@ -512,7 +518,7 @@ body.theme-light .lwc-score-digits {
 #tacticalPitchSvg {
   display: block;
   width: 100%;
-  max-height: 435px;
+  max-height: 505px;
   height: auto;
   user-select: none;
 }
@@ -744,10 +750,11 @@ body.theme-light #liveForecastHistorySvg {
   border: none;
   background: transparent;
   color: var(--lwc-muted);
-  padding: 6px 8px;
+  padding: 6px 5px;
   border-radius: 7px;
-  font-size: 12px;
+  font-size: 11.3px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 .lwc-tab.active {
@@ -2301,4 +2308,504 @@ body.theme-light .lwc-pot-pill {
   border: 1px solid rgba(56, 189, 248, 0.28);
   font-size: 10.6px;
   margin-bottom: 6px;
+}
+
+
+/* ── v3.1 Redesign: Aligned 3-Column Header + Classic Betfair Exchange + Live Reacting Stats ── */
+
+.lwc-top-side-card {
+  background: var(--lwc-panel);
+  border: 1px solid var(--lwc-border);
+  border-radius: 14px;
+  padding: 10px 13px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  box-shadow: 0 10px 26px rgba(2, 6, 23, 0.24);
+}
+
+.lwc-tmini-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lwc-tmini-matchno {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--lwc-text);
+  letter-spacing: 0.01em;
+}
+
+.lwc-tmini-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.lwc-tmini-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lwc-select-compact {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+
+.lwc-btn-xs {
+  padding: 5px 9px;
+  font-size: 11.2px;
+  white-space: nowrap;
+}
+
+.lwc-btn-block {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.lwc-vital-hdr {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--lwc-muted);
+  text-transform: uppercase;
+}
+
+.lwc-vital-subbtns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.lwc-vital-subbtns .lwc-btn {
+  padding: 6px 8px;
+  font-size: 11.6px;
+  text-align: center;
+}
+
+.lwc-scorebug-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 9px 16px;
+}
+
+.lwc-elo-inline {
+  font-size: 11.2px;
+  color: var(--lwc-muted);
+}
+
+.lwc-phase-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  letter-spacing: 0.03em;
+}
+body.theme-light .lwc-phase-tag {
+  color: #0369a1;
+}
+
+/* Left Panel Tabs (`Back & Lay` | `Pending` | `Positions`) */
+.lwc-tabs-bar.lwc-tabs-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.lwc-left-tabs {
+  margin-top: 8px;
+  margin-bottom: 9px;
+}
+
+.lwc-left-tab {
+  border: none;
+  background: transparent;
+  color: var(--lwc-muted);
+  padding: 6px 6px;
+  border-radius: 7px;
+  font-size: 11.6px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.lwc-left-tab.active {
+  background: var(--lwc-panel);
+  color: var(--lwc-text);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.lwc-tab-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(148, 163, 184, 0.2);
+  color: var(--lwc-text);
+}
+
+.lwc-tab-cnt.has-items {
+  background: rgba(56, 189, 248, 0.28);
+  color: #bae6fd;
+}
+
+/* Classic Betfair 3-Back x 3-Lay Exchange Grid */
+.lwc-bf-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lwc-bf-section {
+  border: 1px solid var(--lwc-border);
+  border-radius: 11px;
+  background: var(--lwc-panel-alt);
+  overflow: hidden;
+}
+
+.lwc-bf-hdr {
+  display: grid;
+  grid-template-columns: minmax(94px, 1fr) repeat(6, 42px);
+  gap: 3px;
+  align-items: center;
+  padding: 5px 7px;
+  background: rgba(2, 6, 23, 0.42);
+  border-bottom: 1px solid var(--lwc-border);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--lwc-muted);
+}
+
+.lwc-bf-hdr-title {
+  grid-column: 1 / 4;
+  color: var(--lwc-text);
+  font-size: 10.6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwc-bf-hdr-back {
+  grid-column: 4 / 5;
+  text-align: center;
+  color: #7dd3fc;
+}
+
+.lwc-bf-hdr-lay {
+  grid-column: 5 / 6;
+  text-align: center;
+  color: #fda4af;
+}
+
+.lwc-bf-row {
+  display: grid;
+  grid-template-columns: minmax(94px, 1fr) repeat(6, 42px);
+  gap: 3px;
+  align-items: stretch;
+  padding: 5px 7px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  transition: background 0.12s ease;
+}
+
+.lwc-bf-row:last-child {
+  border-bottom: none;
+}
+
+.lwc-bf-row.active-runner {
+  background: rgba(56, 189, 248, 0.06);
+}
+
+.lwc-bf-runner {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding-right: 3px;
+}
+
+.lwc-bf-runner-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--lwc-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwc-bf-runner-sub {
+  font-size: 9.8px;
+  color: var(--lwc-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.lwc-bf-cell {
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(15, 23, 42, 0.55);
+  color: var(--lwc-text);
+  min-height: 38px;
+  padding: 2px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.08s ease, filter 0.12s ease, border-color 0.12s ease;
+}
+
+.lwc-bf-cell:hover {
+  filter: brightness(1.15);
+  transform: translateY(-1px);
+}
+
+.lwc-bf-cell.back-depth {
+  background: rgba(14, 116, 144, 0.16);
+  border-color: rgba(56, 189, 248, 0.22);
+}
+
+.lwc-bf-cell.best-back {
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.36), rgba(2, 132, 199, 0.28));
+  border-color: rgba(56, 189, 248, 0.68);
+  color: #f0f9ff;
+}
+
+.lwc-bf-cell.lay-depth {
+  background: rgba(159, 18, 57, 0.16);
+  border-color: rgba(251, 113, 133, 0.22);
+}
+
+.lwc-bf-cell.best-lay {
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.34), rgba(225, 29, 72, 0.26));
+  border-color: rgba(251, 113, 133, 0.68);
+  color: #fff1f2;
+}
+
+.lwc-bf-cell.is-empty {
+  opacity: 0.65;
+}
+
+.lwc-bf-cell.is-selected {
+  box-shadow: 0 0 0 2px #facc15;
+  border-color: #facc15;
+}
+
+.bf-odds {
+  font-size: 11.4px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.bf-qty {
+  font-size: 9.2px;
+  font-weight: 600;
+  opacity: 0.86;
+  line-height: 1.15;
+  margin-top: 1px;
+}
+
+/* Inline Betfair Bet Slip */
+.lwc-bf-slip {
+  margin-top: 9px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.1), var(--lwc-panel-alt));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lwc-bf-slip.is-lay {
+  border-color: rgba(244, 63, 94, 0.5);
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.1), var(--lwc-panel-alt));
+}
+
+.lwc-bf-slip-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lwc-bf-slip-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.6px;
+  min-width: 0;
+}
+
+.lwc-bf-slip-title strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwc-bf-side-pill {
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.lwc-bf-side-pill.back {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.lwc-bf-side-pill.lay {
+  background: #e11d48;
+  color: #ffffff;
+}
+
+.lwc-bf-side-switch {
+  display: inline-flex;
+  background: rgba(2, 6, 23, 0.45);
+  border: 1px solid var(--lwc-border);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.lwc-bf-mini-side {
+  border: none;
+  background: transparent;
+  color: var(--lwc-muted);
+  font-size: 10.8px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.lwc-bf-mini-side.active-back {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.lwc-bf-mini-side.active-lay {
+  background: #e11d48;
+  color: #ffffff;
+}
+
+.lwc-bf-confirm-btn {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 12.4px;
+  font-weight: 800;
+  border-radius: 9px;
+}
+
+.lwc-bf-confirm-btn.is-back {
+  background: linear-gradient(135deg, #0284c7, #0ea5e9);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.lwc-bf-confirm-btn.is-lay {
+  background: linear-gradient(135deg, #be123c, #f43f5e);
+  border-color: #fb7185;
+  color: #ffffff;
+}
+
+/* Pending Orders & Current Positions Dedicated Tab Lists */
+.lwc-orders-tab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 540px;
+  overflow-y: auto;
+}
+
+.lwc-order-card {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--lwc-panel-alt);
+  border: 1px solid var(--lwc-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.4px;
+}
+
+.lwc-order-card.side-back {
+  border-left: 3px solid #38bdf8;
+}
+
+.lwc-order-card.side-lay {
+  border-left: 3px solid #fb7185;
+}
+
+/* Right Panel Visualised Match Stats Flash & Coach AI Cards */
+@keyframes lwcStatFlash {
+  0% { background: rgba(56, 189, 248, 0.22); }
+  100% { background: transparent; }
+}
+
+.lwc-stat-item {
+  padding: 4px 6px;
+  border-radius: 7px;
+  transition: background 0.35s ease;
+}
+
+.lwc-stat-item.stat-bumped {
+  animation: lwcStatFlash 0.9s ease;
+}
+
+.lwc-mini-incidents-wrap {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--lwc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lwc-coach-form-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.lwc-coach-mini-card {
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--lwc-panel-alt);
+  border: 1px solid var(--lwc-border);
+  font-size: 11px;
+}
+
+.lwc-lineup-switch-3 {
+  grid-template-columns: repeat(3, 1fr);
 }

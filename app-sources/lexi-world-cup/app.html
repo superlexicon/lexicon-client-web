@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>⚽ Lexi World Cup — Live Stochastic LSM Match &amp; Tactical Pitch Visualizer (SuperLexicon HFS)</title>
+  <title>⚽ Lexi World Cup — Live Stochastic Multi-Model Pitch &amp; Betfair-Style PUSD Exchange</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/slx-wallet.css" />
 </head>
@@ -14,140 +14,224 @@
     <main class="lwc-main">
       <div id="lwcBanner" class="lwc-banner" style="display:none;"></div>
 
-      <!-- Continuous World Cup Season & Strict Sequential Stage Progression Ribbon -->
-      <section id="lwcTournamentRibbon" class="lwc-tourn-ribbon"></section>
+      <!-- Aligned 3-Column Header Row: [Left: Compact Tournament Info] | [Center: Equal-Width Match Scoreboard] | [Right: Vital Actions] -->
+      <section class="lwc-top-grid">
+        <!-- TOP-LEFT: Minimal Tournament & Match Context -->
+        <div class="lwc-top-side-card" id="lwcTourneyMiniCard">
+          <div class="lwc-tmini-top mono">
+            <span class="lwc-season-badge" id="lblMiniSeasonBadge">🏆 WORLD CUP #1</span>
+            <strong class="lwc-tmini-matchno" id="lblMiniMatchNum">Match 1 / 31</strong>
+          </div>
+          <div class="lwc-tmini-stage-row mono">
+            <span class="lwc-muted" id="lblMiniStageName">Group Stage</span>
+            <span class="lwc-muted" id="lblMiniSeasonCount">0 Past Cups</span>
+          </div>
+          <div class="lwc-tourn-prog-track" title="Sequential 31-Match Tournament Progress">
+            <div class="lwc-tourn-prog-fill" id="barMiniTournProg" style="width:3%;"></div>
+          </div>
+          <div class="lwc-tmini-picker-row mono">
+            <select id="selActiveMatch" class="lwc-select lwc-select-compact mono" aria-label="Select Match"></select>
+            <button type="button" id="btnReturnLiveMatch" class="lwc-btn lwc-btn-emerald lwc-btn-xs" style="display:none;">
+              🔴 Live
+            </button>
+          </div>
+        </div>
 
-      <!-- Broadcast Scorebug & Match Control Bar -->
-      <section class="lwc-scorebug-card">
-        <div class="lwc-scorebug-top">
-          <div class="lwc-meta-pills">
-            <span class="lwc-pill lwc-pill-live mono" id="badgeMatchPhase">LIVE 1-BLOCK VRF</span>
-            <span class="lwc-pill mono" id="lblStageAndVenue">Loading Venue…</span>
-            <span class="lwc-pill mono" id="lblWeatherAndAlt">☀️ Crisp &amp; Dry</span>
-            <span class="lwc-pill lwc-pill-vrf mono" id="lblVrfAudit" title="Validator-Quorum Chaum-Pedersen DLEQ + Lagrange Threshold ECVRF Chain Root">
-              🔐 VRF Win #0
-            </span>
+        <!-- TOP-CENTER: Match Scoreboard Widget (Exact Same Width as Center 2D Pitch Below) -->
+        <div class="lwc-scorebug-card" id="lwcScoreboardCard">
+          <div class="lwc-scoreboard-grid">
+            <!-- Home Side -->
+            <div class="lwc-team-hero lwc-team-home">
+              <div class="lwc-crest lwc-crest-home mono" id="crestHome">BRA</div>
+              <div class="lwc-team-info">
+                <div class="lwc-team-name-row">
+                  <h1 id="lblHomeName">Brazil</h1>
+                </div>
+                <div class="lwc-coach-line mono">
+                  <span class="lwc-elo-inline" id="lblHomeElo">ELO —</span>
+                  <span class="lwc-dot">•</span>
+                  <strong class="lwc-cyan" id="lblHomeFormation">4-2-3-1</strong>
+                  <span id="lblHomeStyle" style="display:none;"></span>
+                  <span id="lblHomeCoach" style="display:none;"></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Center Score & Clock -->
+            <div class="lwc-score-center">
+              <div class="lwc-score-digits mono">
+                <span id="lblScoreHome">0</span>
+                <span class="lwc-score-sep">:</span>
+                <span id="lblScoreAway">0</span>
+              </div>
+              <div id="lblPenaltySub" class="lwc-pen-sub mono" style="display:none;">PENS 0 - 0</div>
+              <div class="lwc-clock-pill mono">
+                <span class="lwc-pulse-dot" id="dotLiveClock"></span>
+                <span id="lblMatchClock">00:00</span>
+                <span class="lwc-stoppage" id="lblStoppage">+2'</span>
+                <span class="lwc-phase-tag" id="badgeMatchPhase">1ST HALF</span>
+              </div>
+            </div>
+
+            <!-- Away Side -->
+            <div class="lwc-team-hero lwc-team-away">
+              <div class="lwc-team-info lwc-align-right">
+                <div class="lwc-team-name-row lwc-justify-end">
+                  <h1 id="lblAwayName">Morocco</h1>
+                </div>
+                <div class="lwc-coach-line lwc-justify-end mono">
+                  <strong class="lwc-rose" id="lblAwayFormation">4-1-4-1</strong>
+                  <span class="lwc-dot">•</span>
+                  <span class="lwc-elo-inline" id="lblAwayElo">ELO —</span>
+                  <span id="lblAwayStyle" style="display:none;"></span>
+                  <span id="lblAwayCoach" style="display:none;"></span>
+                </div>
+              </div>
+              <div class="lwc-crest lwc-crest-away mono" id="crestAway">MAR</div>
+            </div>
           </div>
 
-          <div class="lwc-toolbar">
-            <button type="button" id="btnReturnLiveMatch" class="lwc-btn lwc-btn-emerald" style="display:none;">
-              🔴 Return to Live Match
-            </button>
-            <label class="lwc-match-picker-lbl mono">
-              <span>Match</span>
-              <select id="selActiveMatch" class="lwc-select mono"></select>
-            </label>
-            <button type="button" id="btnOpenGroupsModal" class="lwc-btn lwc-btn-cyan">
-              🏆 Bracket &amp; Groups
-            </button>
-            <button type="button" id="btnJumpPastCups" class="lwc-btn mono">
-              🏛️ Past World Cups ↓
-            </button>
-            <button type="button" id="btnJumpLwcBlotter" class="lwc-btn mono">
-              📜 All-Match Blotter ↓
-            </button>
+          <!-- Momentum Tug-of-War Bar -->
+          <div class="lwc-momentum-wrap">
+            <span class="mono lwc-cyan" id="lblMomHome">BRA 50%</span>
+            <div class="lwc-momentum-track">
+              <div class="lwc-momentum-fill-home" id="barMomHome" style="width:50%;"></div>
+            </div>
+            <span class="mono lwc-rose" id="lblMomAway">50% MAR</span>
+          </div>
+        </div>
+
+        <!-- TOP-RIGHT: Vital Tournament & Simulation Action Buttons -->
+        <div class="lwc-top-side-card lwc-top-actions-card" id="lwcVitalActionsCard">
+          <div class="lwc-vital-hdr mono">
+            <span>TOURNAMENT &amp; SANDBOX</span>
+          </div>
+          <button type="button" id="btnOpenGroupsModal" class="lwc-btn lwc-btn-cyan lwc-btn-block">
+            🏆 Bracket &amp; Groups
+          </button>
+          <div class="lwc-vital-subbtns">
             <button type="button" id="btnOpenKickoffModal" class="lwc-btn lwc-btn-emerald">
-              ⚡ Queue Exhibition
+              ⚡ Queue Match
             </button>
             <button type="button" id="btnOpenMismatchLab" class="lwc-btn lwc-btn-amber">
-              🧪 Role-Mismatch Lab
+              🧪 Lineup Lab
             </button>
           </div>
         </div>
-
-        <!-- Main Broadcast Scoreboard Row -->
-        <div class="lwc-scoreboard-grid">
-          <!-- Home Side -->
-          <div class="lwc-team-hero lwc-team-home">
-            <div class="lwc-crest lwc-crest-home mono" id="crestHome">BRA</div>
-            <div class="lwc-team-info">
-              <div class="lwc-team-name-row">
-                <h1 id="lblHomeName">Brazil</h1>
-                <span class="lwc-elo-tag mono" id="lblHomeElo">ELO —</span>
-              </div>
-              <div class="lwc-coach-line">
-                <span id="lblHomeCoach">Coach: —</span>
-                <span class="lwc-dot">•</span>
-                <strong class="mono lwc-cyan" id="lblHomeFormation">4-2-3-1</strong>
-                <span class="lwc-dot">•</span>
-                <span class="lwc-muted" id="lblHomeStyle">Balanced</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Center Score & Clock -->
-          <div class="lwc-score-center">
-            <div class="lwc-score-digits mono">
-              <span id="lblScoreHome">0</span>
-              <span class="lwc-score-sep">:</span>
-              <span id="lblScoreAway">0</span>
-            </div>
-            <div id="lblPenaltySub" class="lwc-pen-sub mono" style="display:none;">PENS 0 - 0</div>
-            <div class="lwc-clock-pill mono">
-              <span class="lwc-pulse-dot" id="dotLiveClock"></span>
-              <span id="lblMatchClock">00:00</span>
-              <span class="lwc-stoppage" id="lblStoppage">+2'</span>
-            </div>
-          </div>
-
-          <!-- Away Side -->
-          <div class="lwc-team-hero lwc-team-away">
-            <div class="lwc-team-info lwc-align-right">
-              <div class="lwc-team-name-row lwc-justify-end">
-                <span class="lwc-elo-tag mono" id="lblAwayElo">ELO —</span>
-                <h1 id="lblAwayName">Morocco</h1>
-              </div>
-              <div class="lwc-coach-line lwc-justify-end">
-                <span class="lwc-muted" id="lblAwayStyle">Direct Counter</span>
-                <span class="lwc-dot">•</span>
-                <strong class="mono lwc-rose" id="lblAwayFormation">4-1-4-1</strong>
-                <span class="lwc-dot">•</span>
-                <span id="lblAwayCoach">Coach: —</span>
-              </div>
-            </div>
-            <div class="lwc-crest lwc-crest-away mono" id="crestAway">MAR</div>
-          </div>
-        </div>
-
-        <!-- Momentum Tug-of-War Bar -->
-        <div class="lwc-momentum-wrap">
-          <span class="mono lwc-cyan" id="lblMomHome">Momentum 50%</span>
-          <div class="lwc-momentum-track">
-            <div class="lwc-momentum-fill-home" id="barMomHome" style="width:50%;"></div>
-          </div>
-          <span class="mono lwc-rose" id="lblMomAway">50% Momentum</span>
-        </div>
-
-        <!-- Per-Block State-Conditioned Dixon-Coles Live Match Probability Strip -->
-        <div class="lwc-live-prob-strip mono" id="liveForecastStrip"></div>
       </section>
 
-      <!-- Main 3-Column Tactical Broadcast Grid -->
+      <!-- Main 3-Column Arena Grid: [Left: Betfair Exchange + Pending/Positions] | [Center: 2D Pitch] | [Right: Live Stats + Coach AI] -->
       <section class="lwc-arena-grid">
-        <!-- LEFT COLUMN: Coach AI Tactical Chalkboard + Dual Box Score -->
-        <aside class="lwc-panel lwc-left-col">
-          <div class="lwc-panel-hdr">
-            <h2>🧠 Coach AI &amp; Tactical Telemetry</h2>
-            <span class="lwc-badge mono" id="lblSubSummary">Subs 0/5 • 0/5</span>
+        <!-- LEFT COLUMN: Betfair-Style Back & Lay Exchange + Pending Orders & Positions Tabs -->
+        <aside class="lwc-panel lwc-left-col" id="lwcExchangePane">
+          <div id="lwcExBalanceHeader"></div>
+
+          <!-- Left Panel Tabs: Exchange | Pending Orders | Current Positions -->
+          <div class="lwc-tabs-bar lwc-tabs-3 lwc-left-tabs">
+            <button type="button" class="lwc-left-tab active" data-left-tab="exchange">
+              📊 Back &amp; Lay
+            </button>
+            <button type="button" class="lwc-left-tab" data-left-tab="pending">
+              ⏳ Pending <span class="lwc-tab-cnt mono" id="badgePendingCnt">0</span>
+            </button>
+            <button type="button" class="lwc-left-tab" data-left-tab="positions">
+              💼 Positions <span class="lwc-tab-cnt mono" id="badgePositionsCnt">0</span>
+            </button>
           </div>
 
-          <div class="lwc-tactics-compare" id="tacticsCompareBox"></div>
+          <!-- LEFT TAB 1: Betfair-Style 3-Back x 3-Lay Market Ladder + One-Click Autofill Bet Slip -->
+          <div id="leftPaneExchange">
+            <div id="lwcBetfairGrid" class="lwc-bf-wrap"></div>
 
-          <div class="lwc-env-strip mono" id="envRefereeStrip"></div>
+            <!-- Inline Bet Slip (Autofilled on click of any Back/Lay price & quantity cell) -->
+            <div id="lwcExchangeTicketBox" class="lwc-bf-slip is-back">
+              <div class="lwc-bf-slip-hdr">
+                <div class="lwc-bf-slip-title">
+                  <span class="lwc-bf-side-pill back" id="lblSlipSidePill">BACK</span>
+                  <strong id="lblSlipRunnerName">Match Winner</strong>
+                </div>
+                <div class="lwc-bf-side-switch mono">
+                  <button type="button" id="btnLwcSideBid" class="lwc-bf-mini-side active-back">Back</button>
+                  <button type="button" id="btnLwcSideAsk" class="lwc-bf-mini-side">Lay</button>
+                </div>
+              </div>
 
-          <div class="lwc-panel-hdr" style="margin-top:12px;">
-            <h2>📊 Live Match Telemetry &amp; Box Score</h2>
-            <span class="lwc-badge mono" id="lblXgSummary">xG 0.00 - 0.00</span>
+              <div class="lwc-ex-inputs-row">
+                <label class="lwc-ex-inp-box">
+                  <span id="lblLwcExRetCaption">Decimal Odds</span>
+                  <div class="lwc-ex-inp-inner">
+                    <input
+                      type="number"
+                      id="inpLwcExOdds"
+                      step="0.02"
+                      min="1.02"
+                      max="99"
+                      value="2.00"
+                      class="lwc-pusd-input mono"
+                      aria-label="Decimal Odds"
+                    />
+                    <span class="lwc-muted">x</span>
+                  </div>
+                </label>
+                <label class="lwc-ex-inp-box">
+                  <span>Quantity (Units)</span>
+                  <div class="lwc-ex-inp-inner">
+                    <input
+                      type="number"
+                      id="inpLwcExUnits"
+                      step="5"
+                      min="1"
+                      max="50000"
+                      value="50"
+                      class="lwc-pusd-input mono"
+                      aria-label="Order Quantity"
+                    />
+                    <span class="lwc-muted">u</span>
+                  </div>
+                </label>
+              </div>
+
+              <div class="lwc-ex-quick-row">
+                <button type="button" class="lwc-chip-btn mono" data-lwc-ex-act="best">⚡ Best Price</button>
+                <button type="button" class="lwc-chip-btn mono" data-lwc-ex-act="fair">🔮 Model Fair</button>
+                <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="25">25u</button>
+                <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="50">50u</button>
+                <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="100">100u</button>
+                <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="250">250u</button>
+              </div>
+
+              <label
+                class="lwc-shock-guard-row mono"
+                title="Default (unchecked): resting Maker orders placed before a Goal, Red Card, or Penalty are auto-cancelled &amp; refunded 100% PUSD before post-shock Takers clear. Check to keep your resting order active across match shocks."
+              >
+                <input type="checkbox" id="chkLwcKeepInPlay" />
+                <span id="lblLwcShockGuardMode">🛡️ Auto-Cancel Unmatched Quote on Goal / Red / Pen</span>
+              </label>
+
+              <div id="lwcExOrderPreview" class="lwc-ex-preview mono"></div>
+
+              <button type="button" id="btnSubmitLwcExchangeOrder" class="lwc-btn lwc-bf-confirm-btn is-back mono">
+                ✓ Confirm Back Order
+              </button>
+            </div>
           </div>
 
-          <div class="lwc-stats-bars" id="boxStatsBars"></div>
+          <!-- LEFT TAB 2: Pending / Unmatched Orders -->
+          <div id="leftPanePending" style="display:none;">
+            <div id="lwcPendingOrdersList" class="lwc-orders-tab-list mono"></div>
+          </div>
+
+          <!-- LEFT TAB 3: Current Matched Positions -->
+          <div id="leftPanePositions" style="display:none;">
+            <div id="lwcCurrentPositionsList" class="lwc-orders-tab-list mono"></div>
+          </div>
         </aside>
 
-        <!-- CENTER COLUMN: Interactive 2D Floodlit Tactical Pitch Radar + Player Telemetry Inspector -->
+        <!-- CENTER COLUMN: Top-and-Center Quantitative Stochastic Multi-Model 2D Pitch Diagram -->
         <section class="lwc-panel lwc-pitch-col">
           <div class="lwc-pitch-toolbar">
             <div class="lwc-pitch-title">
-              <h2>🏟️ Live 2D Spatiotemporal LSM Pitch Radar (105m × 68m)</h2>
+              <h2>🏟️ Live 2D Spatiotemporal Pitch Simulation (105m × 68m)</h2>
               <span class="lwc-sub" id="lblPossessionBanner">Click any of the 22 players on the pitch to inspect live 3-pool stamina &amp; role fit</span>
             </div>
             <div class="lwc-pitch-toggles">
@@ -196,19 +280,16 @@
 
               <!-- Standard International Pitch Markings (in decimeters: 1050 x 680) -->
               <g stroke="rgba(255,255,255,0.68)" stroke-width="2.5" fill="none">
-                <!-- Touchlines & Goal Lines -->
                 <rect x="0" y="0" width="1050" height="680" />
-                <!-- Halfway Line & Center Circle (r=91.5dm) -->
                 <line x1="525" y1="0" x2="525" y2="680" />
                 <circle cx="525" cy="340" r="91.5" />
                 <circle cx="525" cy="340" r="4" fill="#ffffff" />
 
-                <!-- Home Penalty Area (165dm x 403dm) & 6-Yard Box (55dm x 183dm) -->
+                <!-- Home Penalty Area & 6-Yard Box -->
                 <rect x="0" y="138.5" width="165" height="403" />
                 <rect x="0" y="248.5" width="55" height="183" />
                 <circle cx="110" cy="340" r="3.5" fill="#ffffff" />
                 <path d="M 165 267 A 91.5 91.5 0 0 1 165 413" />
-                <!-- Home Goal Net (73.2dm wide: y=303.4..376.6) -->
                 <rect x="-18" y="303" width="18" height="74" stroke="rgba(255,255,255,0.85)" fill="rgba(255,255,255,0.12)" />
 
                 <!-- Away Penalty Area & 6-Yard Box -->
@@ -216,7 +297,6 @@
                 <rect x="995" y="248.5" width="55" height="183" />
                 <circle cx="940" cy="340" r="3.5" fill="#ffffff" />
                 <path d="M 885 267 A 91.5 91.5 0 0 0 885 413" />
-                <!-- Away Goal Net -->
                 <rect x="1050" y="303" width="18" height="74" stroke="rgba(255,255,255,0.85)" fill="rgba(255,255,255,0.12)" />
 
                 <!-- Corner Arcs -->
@@ -243,169 +323,83 @@
           <div class="lwc-inspector-card" id="selectedPlayerCard"></div>
         </section>
 
-        <!-- RIGHT COLUMN: Tabbed Live Forecast Telemetry, World Cup Bracket, Event Ticker, XI + Bench, & 48-Squad Explorer -->
+        <!-- RIGHT COLUMN: Live Reacting Visualised Match Stats (Tab 1) + Coach AI & Tactical Telemetry (Tab 2) + Feed + XI -->
         <aside class="lwc-panel lwc-right-col">
-          <div class="lwc-tabs-bar lwc-tabs-5">
-            <button type="button" class="lwc-tab active" data-tab="forecast">📊 Exchange</button>
-            <button type="button" class="lwc-tab" data-tab="cup">🏆 Cup</button>
+          <div class="lwc-tabs-bar lwc-tabs-4">
+            <button type="button" class="lwc-tab active" data-tab="stats">📊 Stats</button>
+            <button type="button" class="lwc-tab" data-tab="coach">🧠 Coach AI</button>
             <button type="button" class="lwc-tab" data-tab="feed">🎙️ Feed</button>
-            <button type="button" class="lwc-tab" data-tab="lineups">👕 XI</button>
-            <button type="button" class="lwc-tab" data-tab="squads">🌍 48</button>
+            <button type="button" class="lwc-tab" data-tab="lineups">👕 XI &amp; 48</button>
           </div>
 
-          <!-- TAB 1: Per-Block Probability Trajectory SVG + Peer-to-Peer PaperUSD (PUSD) Event Exchange (Bids & Asks) -->
-          <div id="tabPaneForecast" class="lwc-tab-pane">
+          <!-- RIGHT TAB 1 (DEFAULT): Constantly Changing / Reacting Visualised Match Stats -->
+          <div id="tabPaneStats" class="lwc-tab-pane">
             <div class="lwc-prob-chart-card">
               <div class="lwc-prob-chart-hdr mono">
-                <span>📈 1-Block Dixon-Coles Win &amp; 3+ Goals Trajectory</span>
+                <span>📈 Live Win &amp; 3+ Goals Trajectory</span>
                 <span id="lblForecastEpochBadge">Epoch #1</span>
               </div>
-              <svg id="liveForecastHistorySvg" viewBox="0 0 340 112" preserveAspectRatio="none"></svg>
+              <svg id="liveForecastHistorySvg" viewBox="0 0 340 104" preserveAspectRatio="none"></svg>
               <div class="lwc-prob-legend mono">
-                <span class="lwc-cyan">● Home Win</span>
-                <span class="lwc-amber">● Draw</span>
-                <span class="lwc-rose">● Away Win</span>
-                <span class="lwc-emerald">┅ 3+ Goals</span>
+                <span class="lwc-cyan" id="lblLegendHome">● Home</span>
+                <span class="lwc-amber" id="lblLegendDraw">● Draw</span>
+                <span class="lwc-rose" id="lblLegendAway">● Away</span>
+                <span class="lwc-emerald" id="lblLegendOver">┅ 3+G</span>
               </div>
             </div>
 
-            <!-- Unified Peer-to-Peer PaperUSD (PUSD) Event Exchange (CLOB Bids & Asks + Material-Shock Guard) -->
-            <div class="lwc-forecast-box" id="inPlayForecastBox">
-              <div class="lwc-forecast-card lwc-pusd-desk mono" id="pusdDeskCard">
-                <!-- Live 2-Sided P2P Event Exchange (Identical Cohort-Batch CLOB Architecture to DEX) -->
-                <div id="lwcExchangePane" class="lwc-ex-pane">
-                  <div id="lwcExBalanceHeader"></div>
-                  <div id="lwcExLegSelector" class="lwc-ex-leg-grid"></div>
-
-                  <!-- Live Event Bids & Asks Table -->
-                  <div id="lwcEventBookTable" class="lwc-ex-book">
-                    <div class="lwc-ex-book-hdr">
-                      <span>📊 Live Event Bids &amp; Asks</span>
-                      <span id="lblLwcBookStatus" class="lwc-muted">Click row to prefill</span>
-                    </div>
-                    <div class="lwc-ex-book-cols">
-                      <span>RET / 1 PUSD</span>
-                      <span>PROB</span>
-                      <span>ESCROW/U</span>
-                      <span style="text-align:right;">UNITS</span>
-                    </div>
-                    <div class="lwc-ex-side-tag ask">▲ COUNTER ASKS (NO Side — Max Return Offered)</div>
-                    <div id="lwcExAskRows" class="lwc-ex-book-rows"></div>
-                    <div id="lwcExSpreadBar" class="lwc-ex-spread-bar">
-                      <span>🔮 Fair: —</span>
-                      <span>Spread: —</span>
-                    </div>
-                    <div id="lwcExBidRows" class="lwc-ex-book-rows"></div>
-                    <div class="lwc-ex-side-tag bid">▼ SUPPORT BIDS (YES Side — Min Return Wanted)</div>
-                  </div>
-
-                  <!-- 2-Sided Support YES (Bid) & Counter NO (Ask) Order Ticket -->
-                  <div id="lwcExchangeTicketBox" class="lwc-ex-ticket">
-                    <div class="lwc-ex-side-tabs">
-                      <button type="button" id="btnLwcSideBid" class="lwc-ex-side-btn active-bid">
-                        🟢 Support YES (Bid)
-                      </button>
-                      <button type="button" id="btnLwcSideAsk" class="lwc-ex-side-btn">
-                        🟠 Counter NO (Ask)
-                      </button>
-                    </div>
-
-                    <div class="lwc-ex-inputs-row">
-                      <label class="lwc-ex-inp-box">
-                        <span id="lblLwcExRetCaption">Min Return / 1 PUSD</span>
-                        <div class="lwc-ex-inp-inner">
-                          <span class="lwc-muted">+</span>
-                          <input
-                            type="number"
-                            id="inpLwcExReturn"
-                            step="0.05"
-                            min="0.02"
-                            max="90"
-                            value="1.50"
-                            class="lwc-pusd-input mono"
-                            aria-label="Return per 1 PUSD"
-                          />
-                        </div>
-                      </label>
-                      <label class="lwc-ex-inp-box">
-                        <span>Units (1.00 PUSD)</span>
-                        <div class="lwc-ex-inp-inner">
-                          <input
-                            type="number"
-                            id="inpLwcExUnits"
-                            step="5"
-                            min="1"
-                            max="50000"
-                            value="50"
-                            class="lwc-pusd-input mono"
-                            aria-label="Order Units"
-                          />
-                          <span class="lwc-muted">u</span>
-                        </div>
-                      </label>
-                    </div>
-
-                    <div class="lwc-ex-quick-row">
-                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-act="cross">⚡ Cross Best</button>
-                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-act="fair">🔮 Fair</button>
-                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="25">25u</button>
-                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="50">50u</button>
-                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="100">100u</button>
-                      <button type="button" class="lwc-chip-btn mono" data-lwc-ex-units="250">250u</button>
-                    </div>
-
-                    <label
-                      class="lwc-shock-guard-row mono"
-                      title="Default (unchecked): resting Maker orders placed before a Goal, Red Card, or Penalty are auto-cancelled &amp; refunded 100% PUSD before post-shock Takers clear. Check to keep your resting order active across match shocks."
-                    >
-                      <input type="checkbox" id="chkLwcKeepInPlay" />
-                      <span id="lblLwcShockGuardMode">🛡️ Auto-Cancel Resting Quote on Goal / Red / Pen</span>
-                    </label>
-
-                    <div id="lwcExOrderPreview" class="lwc-ex-preview"></div>
-
-                    <button type="button" id="btnSubmitLwcExchangeOrder" class="lwc-btn lwc-btn-emerald lwc-pusd-submit mono">
-                      🔒 Prefund PUSD &amp; Place YES Bid
-                    </button>
-                  </div>
-
-                  <div id="lwcExMyPositions" class="lwc-pusd-tickets"></div>
-                </div>
-              </div>
-              <div id="pusdTelemetrySummaryCard"></div>
+            <div class="lwc-panel-hdr" style="margin-bottom:8px;">
+              <h2>⚡ Live Match Stats</h2>
+              <span class="lwc-badge mono" id="lblXgSummary">xG 0.00 - 0.00</span>
             </div>
+
+            <div class="lwc-stats-bars" id="boxStatsBars"></div>
+
+            <div class="lwc-mini-incidents-wrap" id="liveMiniIncidents"></div>
           </div>
 
-          <!-- TAB 2: Live World Cup Knockout Bracket & Groups A–D Sidebar -->
-          <div id="tabPaneCup" class="lwc-tab-pane" style="display:none;"></div>
+          <!-- RIGHT TAB 2: Coach AI & Tactical Telemetry -->
+          <div id="tabPaneCoach" class="lwc-tab-pane" style="display:none;">
+            <div class="lwc-panel-hdr">
+              <h2>🧠 Coach AI &amp; Tactical Telemetry</h2>
+              <span class="lwc-badge mono" id="lblSubSummary">Subs 0/5 • 0/5</span>
+            </div>
 
+            <div id="coachFormationsSummary" class="lwc-coach-form-cards mono"></div>
+
+            <div class="lwc-tactics-compare" id="tacticsCompareBox"></div>
+
+            <div class="lwc-env-strip mono" id="envRefereeStrip"></div>
+
+            <div id="pusdTelemetrySummaryCard" style="margin-top:9px;"></div>
+          </div>
+
+          <!-- RIGHT TAB 3: Live Play-by-Play Commentary & VRF Proof -->
           <div id="tabPaneFeed" class="lwc-tab-pane" style="display:none;">
             <div class="lwc-vrf-box mono" id="vrfSecurityBox"></div>
             <div class="lwc-events-list" id="matchEventsList"></div>
           </div>
 
+          <!-- RIGHT TAB 4: Live XI, Bench Stamina & 48-Nation Squad Explorer -->
           <div id="tabPaneLineups" class="lwc-tab-pane" style="display:none;">
-            <div class="lwc-lineup-side-switch">
+            <div class="lwc-lineup-side-switch lwc-lineup-switch-3">
               <button type="button" class="lwc-mini-tab active" data-side="0" id="btnLineupHome">Home XI</button>
               <button type="button" class="lwc-mini-tab" data-side="1" id="btnLineupAway">Away XI</button>
+              <button type="button" class="lwc-mini-tab" data-side="2" id="btnLineupSquads">🌍 48 Squads</button>
             </div>
             <div class="lwc-lineup-list" id="liveLineupSheet"></div>
-          </div>
-
-          <div id="tabPaneSquads" class="lwc-tab-pane" style="display:none;">
-            <div class="lwc-squad-picker-bar">
-              <select id="selExplorerNation" class="lwc-select" style="width:100%;"></select>
+            <div id="squadExplorerWrap" style="display:none;">
+              <div class="lwc-squad-picker-bar" style="margin-bottom:8px;">
+                <select id="selExplorerNation" class="lwc-select" style="width:100%;"></select>
+              </div>
+              <div id="squadExplorerBody" class="lwc-lineup-list"></div>
             </div>
-            <div id="squadExplorerBody" class="lwc-lineup-list"></div>
           </div>
         </aside>
       </section>
 
-      <!-- Past World Cups Archive & Interactive Knockout Bracket Diagram -->
-      <section id="pastWorldCupsSection" class="lwc-panel lwc-archive-section" style="margin-top:14px;"></section>
-
-      <!-- Tournament-Wide Cross-Match Lifecycle Blotter (All 31+ Soccer Matches: Orders • Fulfilments • Pool Subscriptions • Redemptions) -->
-      <section id="blotter" style="margin-top:16px;"></section>
+      <!-- Bottom Archive: Past World Cups & Hall of Champions -->
+      <section id="pastWorldCupsSection" class="lwc-panel lwc-archive-section" style="margin-top:12px;"></section>
     </main>
 
     <!-- MODAL 1: Queue Sequential Exhibition / Knockout Match -->
@@ -531,7 +525,7 @@
             <button type="button" id="btnStepIdleTournament" class="lwc-btn lwc-btn-cyan">
               ⚡ Step / Verify Sequential Engine
             </button>
-            <button type="button" class="lwc-btn" data-close="modalGroups">Close</button>
+            <button type="button" id="btnCloseGroupsModal" class="lwc-btn" data-close="modalGroups">Close</button>
           </div>
         </div>
       </div>
