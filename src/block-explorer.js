@@ -297,6 +297,7 @@ export function mountSubnetBlockExplorer() {
     document.head.appendChild(st);
   }
 
+  const isSlideMode = Boolean(root.closest('.slide-section'));
   const externalWorldMapMount = document.getElementById('slxExpWorldMapMount');
   const hasExternalMapMount = Boolean(externalWorldMapMount && !root.contains(externalWorldMapMount));
 
@@ -353,7 +354,10 @@ export function mountSubnetBlockExplorer() {
 
       ${hasExternalMapMount ? '' : '<!-- Interactive Global Subnet World Map & Roaming Topology --><div id="slxExpWorldMapMount" style="min-width:0;"></div>'}
 
-      <!-- Live Dual-Subnet Radio <-> Hybrid Repeater <-> TCP Bridge Monitor -->
+      ${
+        isSlideMode
+          ? ''
+          : `<!-- Live Dual-Subnet Radio <-> Hybrid Repeater <-> TCP Bridge Monitor -->
       <div id="slxExpDualSubnetPanel" style="display:none;border-radius:14px;border:1.5px solid rgba(168,85,247,0.45);background:linear-gradient(135deg,rgba(7,14,28,0.96),rgba(17,12,34,0.94));padding:14px 16px;flex-direction:column;gap:12px;">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -375,7 +379,8 @@ export function mountSubnetBlockExplorer() {
           </div>
           <div id="slxExpCrossFeed" style="display:flex;flex-direction:column;gap:5px;max-height:240px;overflow-y:auto;"></div>
         </div>
-      </div>
+      </div>`
+      }
 
       <!-- Dual Live Feeds: Finalized Blocks + Confirmed Transactions -->
       <div class="slx-exp-dual-grid">
@@ -392,7 +397,7 @@ export function mountSubnetBlockExplorer() {
 
         <!-- Right: Latest Confirmed Transactions -->
         <div style="min-width:0;border-radius:12px;border:1px solid rgba(71,85,105,0.5);background:rgba(9,16,32,0.9);padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;justify-content:space-between;flex-wrap:wrap;">
             <strong style="font-family:'JetBrains Mono',monospace;font-size:0.76rem;color:#6ee7b7;text-transform:uppercase;letter-spacing:0.04em;">⚡ Live Confirmed HFS Transactions</strong>
             <span style="font-family:'JetBrains Mono',monospace;font-size:0.68rem;color:#64748b;">Tap txHash for receipt</span>
           </div>
@@ -402,14 +407,18 @@ export function mountSubnetBlockExplorer() {
         </div>
       </div>
 
-      <!-- Registered On-Chain HFS Smart Contracts Directory -->
+      ${
+        isSlideMode
+          ? ''
+          : `<!-- Registered On-Chain HFS Smart Contracts Directory -->
       <details open id="slxExpContractsDrawer" style="border-radius:12px;border:1px solid rgba(71,85,105,0.48);background:rgba(9,16,32,0.85);padding:10px 14px;min-width:0;">
         <summary style="cursor:pointer;font-family:'JetBrains Mono',monospace;font-size:0.76rem;font-weight:800;color:#fcd34d;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;list-style:none;">
           <span>🗂️ Live Deployed HFS Smart Contracts on <span id="slxExpContractsSubnetLbl">${esc(activeSubnetInit?.shortLabel || 'Subnet 1')}</span> (<span id="slxExpContractCount">0</span> Active)</span>
           <span style="font-size:0.68rem;color:#94a3b8;">Toggle &amp; inspect ▾</span>
         </summary>
         <div id="slxExpContractsGrid" class="slx-exp-contracts-grid"></div>
-      </details>
+      </details>`
+      }
     </div>
   `;
 
@@ -1494,7 +1503,7 @@ export function mountSubnetBlockExplorer() {
   }
 
   async function refreshDualSubnetBridge() {
-    if (!elDualPanel || !isExplorerVisible()) return;
+    if ((!elDualPanel && !worldMapApi) || !isExplorerVisible()) return;
     const isHttps =
       typeof window !== 'undefined' &&
       (window.location?.protocol === 'https:' ||
@@ -1556,7 +1565,7 @@ export function mountSubnetBlockExplorer() {
       : null;
 
     if (!s2St && !repSt?.roaming && !s1WorldMapS2) return;
-    elDualPanel.style.display = 'flex';
+    if (elDualPanel) elDualPanel.style.display = 'flex';
 
     const s1Id = s1OwnId || subnet2Meta?.subnet1Id || '—';
     const s2Id = s2St?.subnet_id || s1WorldMapS2?.subnet_id || subnet2Meta?.subnetId || '6eaa3da4';
@@ -1638,20 +1647,20 @@ export function mountSubnetBlockExplorer() {
       .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0))
       .slice(0, 18);
 
+    const totalConfirmed =
+      Number(s1St?.confirmed_foreign_responses || 0) + Number(s2St?.confirmed_foreign_responses || 0);
     if (elCrossSummary) {
-      const totalConfirmed =
-        Number(s1St?.confirmed_foreign_responses || 0) + Number(s2St?.confirmed_foreign_responses || 0);
       elCrossSummary.textContent = `${rows.length} tracked • ${fmtInt(totalConfirmed)} round-trip receipts confirmed`;
-      worldMapApi?.updateTelemetry({
-        s1Tip,
-        s2Tip,
-        confirmedCrossTxns: totalConfirmed,
-        inFlightCrossTxns:
-          Number(repSt?.pending_foreign_txns || 0) + Number(repSt?.pending_foreign_responses || 0),
-        lane,
-        rows,
-      });
     }
+    worldMapApi?.updateTelemetry({
+      s1Tip,
+      s2Tip,
+      confirmedCrossTxns: totalConfirmed,
+      inFlightCrossTxns:
+        Number(repSt?.pending_foreign_txns || 0) + Number(repSt?.pending_foreign_responses || 0),
+      lane,
+      rows,
+    });
 
     if (elCrossFeed) {
       if (!rows.length) {
