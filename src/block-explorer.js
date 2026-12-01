@@ -297,6 +297,9 @@ export function mountSubnetBlockExplorer() {
     document.head.appendChild(st);
   }
 
+  const externalWorldMapMount = document.getElementById('slxExpWorldMapMount');
+  const hasExternalMapMount = Boolean(externalWorldMapMount && !root.contains(externalWorldMapMount));
+
   root.innerHTML = `
     <div class="slx-exp-shell">
       <!-- Top Header + Subnet Selector + Live Proof CTA -->
@@ -348,8 +351,7 @@ export function mountSubnetBlockExplorer() {
       <!-- Dynamic Cryptographic Inspector Result Panel -->
       <div id="slxExpInspector" style="display:none;border-radius:12px;border:1.5px solid rgba(52,211,153,0.5);background:#060c19;padding:15px 16px;flex-direction:column;gap:12px;"></div>
 
-      <!-- Interactive Global Subnet World Map & Roaming Topology -->
-      <div id="slxExpWorldMapMount" style="min-width:0;"></div>
+      ${hasExternalMapMount ? '' : '<!-- Interactive Global Subnet World Map & Roaming Topology --><div id="slxExpWorldMapMount" style="min-width:0;"></div>'}
 
       <!-- Live Dual-Subnet Radio <-> Hybrid Repeater <-> TCP Bridge Monitor -->
       <div id="slxExpDualSubnetPanel" style="display:none;border-radius:14px;border:1.5px solid rgba(168,85,247,0.45);background:linear-gradient(135deg,rgba(7,14,28,0.96),rgba(17,12,34,0.94));padding:14px 16px;flex-direction:column;gap:12px;">
@@ -1347,9 +1349,14 @@ export function mountSubnetBlockExplorer() {
     }
   }
 
-  const elWorldMapMount = root.querySelector('#slxExpWorldMapMount');
+  const elWorldMapMount = hasExternalMapMount
+    ? externalWorldMapMount
+    : root.querySelector('#slxExpWorldMapMount');
   const worldMapApi = elWorldMapMount
-    ? mountSlxSubnetWorldMap({ mountContainer: elWorldMapMount })
+    ? mountSlxSubnetWorldMap({
+        mountContainer: elWorldMapMount,
+        stageOnly: elWorldMapMount.getAttribute('data-stage-only') === '1',
+      })
     : null;
 
   // Seed finalized blocks immediately at 0ms from validator `stats.phaseMetricsHistory` + live `newHeads`

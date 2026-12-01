@@ -766,6 +766,10 @@ export function mountEmbeddedAppDirectory(
 
       <!-- Right Storefront Canvas -->
       <div class="slx-store-main ${isSlideMode ? 'slide-scroll' : ''}">
+        ${
+          isSlideMode
+            ? ''
+            : `
         <div class="slx-store-topbar">
           <div>
             <div class="slx-store-heading" data-ed="heading">Discover</div>
@@ -777,8 +781,8 @@ export function mountEmbeddedAppDirectory(
             <a href="/apps.html" class="slx-pill-get" style="text-decoration:none;">Open App Center ↗</a>
           </div>
         </div>
-
-        <div data-ed="dockWrap"></div>
+        <div data-ed="dockWrap"></div>`
+        }
         <div data-ed="body" style="display:flex;flex-direction:column;gap:18px;"></div>
       </div>
     </div>
@@ -1106,7 +1110,7 @@ export function mountEmbeddedAppDirectory(
         .filter(Boolean)
         .join('');
 
-      refs.body.innerHTML = renderHeroSpotlights() + catBlocks;
+      refs.body.innerHTML = (isSlideMode ? '' : renderHeroSpotlights()) + catBlocks;
     } else {
       refs.body.innerHTML = filtered.length
         ? `<div class="slx-store-grid">${filtered.map(renderAppRow).join('')}</div>`
