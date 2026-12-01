@@ -122,6 +122,9 @@ const state = {
   blotterScope: 'all',
   blotterStage: 'all',
   blotterLoading: false,
+  // Past World Cups Archive & Connected Knockout Bracket state
+  selectedArchiveSeasonId: null,
+  archiveSubView: 'bracket', // 'bracket' | 'groups' | 'matches'
 };
 
 function escapeHtml(s) {
@@ -245,14 +248,103 @@ function formatFixtureTeamLabel(tourn, fx, isHome, compact = false) {
   return 'TBD';
 }
 
+const JERSEY_CREST_GRADIENTS = {
+  BRA: 'linear-gradient(135deg, #eab308, #15803d)',
+  ARG: 'linear-gradient(135deg, #38bdf8, #0284c7)',
+  JPN: 'linear-gradient(135deg, #1d4ed8, #1e1b4b)',
+  FRA: 'linear-gradient(135deg, #2563eb, #1e3a8a)',
+  ESP: 'linear-gradient(135deg, #dc2626, #b45309)',
+  GER: 'linear-gradient(135deg, #334155, #ca8a04)',
+  POR: 'linear-gradient(135deg, #be123c, #047857)',
+  ENG: 'linear-gradient(135deg, #2563eb, #dc2626)',
+  NED: 'linear-gradient(135deg, #f97316, #c2410c)',
+  MAR: 'linear-gradient(135deg, #be123c, #047857)',
+  NOR: 'linear-gradient(135deg, #e11d48, #1e3a8a)',
+  RSA: 'linear-gradient(135deg, #059669, #d97706)',
+  COL: 'linear-gradient(135deg, #d97706, #1d4ed8)',
+  PAR: 'linear-gradient(135deg, #dc2626, #1d4ed8)',
+  CIV: 'linear-gradient(135deg, #ea580c, #059669)',
+  USA: 'linear-gradient(135deg, #1d4ed8, #dc2626)',
+  MEX: 'linear-gradient(135deg, #047857, #b91c1c)',
+  ITA: 'linear-gradient(135deg, #0284c7, #1d4ed8)',
+  URU: 'linear-gradient(135deg, #38bdf8, #0369a1)',
+  CRO: 'linear-gradient(135deg, #dc2626, #2563eb)',
+  KOR: 'linear-gradient(135deg, #e11d48, #1e293b)',
+  SEN: 'linear-gradient(135deg, #059669, #ca8a04)',
+};
+
+const FALLBACK_CREST_PALETTE = [
+  'linear-gradient(135deg, #0284c7, #0369a1)',
+  'linear-gradient(135deg, #e11d48, #9f1239)',
+  'linear-gradient(135deg, #059669, #065f46)',
+  'linear-gradient(135deg, #7c3aed, #4c1d95)',
+  'linear-gradient(135deg, #d97706, #92400e)',
+  'linear-gradient(135deg, #0891b2, #155e75)',
+];
+
+function renderMiniCrestHtml(teamId, extraClass = '') {
+  if (teamId == null || teamId >= 48) {
+    return `<span class="lwc-mini-crest ${extraClass}" style="background:rgba(100,116,139,0.5);">TBD</span>`;
+  }
+  const info = lookupTeamBrief(teamId);
+  const code = info?.code || `T${teamId}`;
+  const bg =
+    JERSEY_CREST_GRADIENTS[code] ||
+    FALLBACK_CREST_PALETTE[Number(teamId) % FALLBACK_CREST_PALETTE.length];
+  return `<span class="lwc-mini-crest mono ${extraClass}" style="background:${bg};">${escapeHtml(code)}</span>`;
+}
+
+function findArchivedFixtureByMatchId(matchId) {
+  for (const s of state.bundle?.pastWorldCups || []) {
+    const fx = (s.fixtures || []).find((f) => f.matchId === matchId);
+    if (fx) return { season: s, fixture: fx };
+  }
+  return null;
+}
+
 function inspectMatchById(matchId) {
   const id = Number(matchId || 0);
   if (id <= 0) return;
-  state.selectedMatchId = id;
-  state.autoFollowLatest = id === (state.bundle?.latestMatchId || id);
+  const latestId = Number(state.bundle?.latestMatchId || id);
+  const minRingId = Math.max(1, latestId - 63);
+  const archived = findArchivedFixtureByMatchId(id);
+
   const modal = document.getElementById('modalGroups');
   if (modal) modal.style.display = 'none';
+
+  if (id < minRingId) {
+    if (archived) {
+      const { season, fixture: fx } = archived;
+      const hInfo = lookupTeamBrief(fx.homeTeam);
+      const aInfo = lookupTeamBrief(fx.awayTeam);
+      const penTxt =
+        fx.pensHome || fx.pensAway ? ` (${fx.pensHome}–${fx.pensAway} pens)` : '';
+      showBanner(
+        `🏛️ <strong>Archived World Cup #${season.seasonId} • ${escapeHtml(fx.stageLabel)} (Match #${id}):</strong> ` +
+          `<strong>${escapeHtml(hInfo?.code || '')} ${escapeHtml(hInfo?.name || '')} ${fx.scoreHome} – ${fx.scoreAway}${escapeHtml(penTxt)} ${escapeHtml(aInfo?.code || '')} ${escapeHtml(aInfo?.name || '')}</strong> ` +
+          `at ${escapeHtml(fx.venue?.name || 'Host Arena')}${fx.completedBlock ? ` • Finalized Block #${fx.completedBlock.toLocaleString('en-US')}` : ''}`,
+        'ok'
+      );
+    }
+    return;
+  }
+
+  state.selectedMatchId = id;
+  state.autoFollowLatest = id === latestId;
   refreshAll();
+  document.querySelector('.lwc-scorebug-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (id !== latestId && archived) {
+    const { season, fixture: fx } = archived;
+    const hInfo = lookupTeamBrief(fx.homeTeam);
+    const aInfo = lookupTeamBrief(fx.awayTeam);
+    const penTxt = fx.pensHome || fx.pensAway ? ` (${fx.pensHome}–${fx.pensAway}p)` : '';
+    showBanner(
+      `📼 Loaded Historical Match <strong>#${id}</strong> — <strong>World Cup #${season.seasonId} ${escapeHtml(fx.stageLabel)}: ` +
+        `${escapeHtml(hInfo?.code || '')} ${fx.scoreHome} – ${fx.scoreAway}${escapeHtml(penTxt)} ${escapeHtml(aInfo?.code || '')}</strong> ` +
+        `onto the 2D Pitch &amp; Box Score! Click <strong>🔴 Live Match #${latestId}</strong> anytime to return.`,
+      'ok'
+    );
+  }
 }
 
 function renderTournamentRibbon() {
@@ -298,7 +390,7 @@ function renderTournamentRibbon() {
   if (tourn.completedSeasons > 0 && tourn.lastChampionTeam < 48) {
     const cInfo = lookupTeamBrief(tourn.lastChampionTeam);
     const rInfo = lookupTeamBrief(tourn.lastRunnerUpTeam);
-    champBadge = `<span class="lwc-champ-pill mono">👑 Season #${tourn.completedSeasons} Champ: ${escapeHtml(cInfo.code)} ${escapeHtml(cInfo.name)}${rInfo ? ` (def. ${escapeHtml(rInfo.code)})` : ''}</span>`;
+    champBadge = `<span class="lwc-champ-pill clickable mono" data-open-past-season="${tourn.completedSeasons}" title="Click to view World Cup #${tourn.completedSeasons} Knockout Bracket">👑 Season #${tourn.completedSeasons} Champ: ${escapeHtml(cInfo.code)} ${escapeHtml(cInfo.name)}${rInfo ? ` (def. ${escapeHtml(rInfo.code)})` : ''} ▾</span>`;
   }
 
   let favBadge = '';
@@ -361,6 +453,16 @@ function renderTournamentRibbon() {
       <div class="lwc-tourn-prog-fill" style="width:${progPct}%;"></div>
     </div>
   `;
+
+  el.querySelector('[data-open-past-season]')?.addEventListener('click', (ev) => {
+    const sId = Number(ev.currentTarget.getAttribute('data-open-past-season') || 0);
+    if (sId > 0) {
+      state.selectedArchiveSeasonId = sId;
+      state.archiveSubView = 'bracket';
+      renderPastWorldCupsSection();
+      document.getElementById('pastWorldCupsSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
 }
 
 // ─── Render Top Broadcast Scorebug ───────────────────────────────────────────
@@ -978,6 +1080,7 @@ async function ensureAllRostersLoaded() {
   state.allRosters = await lwcClient.loadAll48Rosters();
   populateNationAndVenueSelects();
   renderTournamentRibbon();
+  renderPastWorldCupsSection();
   if (state.rightTab === 'cup') renderCupSidebarTab();
   if (document.getElementById('modalGroups')?.style.display === 'flex') {
     renderGroupsModal();
@@ -1146,37 +1249,283 @@ function buildTieCardHtml(tourn, fx, tieTitle, isFinal = false) {
   `;
 }
 
-function buildBracketGridHtml(tourn) {
-  if (!tourn || !tourn.fixtures?.length) {
-    return `<div class="lwc-sub mono">Tournament state initializing…</div>`;
+function buildKoNodeCardHtml(tourn, fx, { tieCode, seedHome, seedAway, isFinal = false } = {}) {
+  if (!fx) {
+    return `
+      <div class="lwc-ko-node mono ${isFinal ? 'is-final' : ''}">
+        <div class="lwc-ko-node-hdr">
+          <strong>${escapeHtml(tieCode || 'KO')}</strong>
+          <span>⏳ Pending</span>
+        </div>
+        <div class="lwc-ko-team-row"><span class="lwc-ko-seed">${escapeHtml(seedHome || 'TBD')}</span><span class="lwc-muted">TBD</span></div>
+        <div class="lwc-ko-team-row"><span class="lwc-ko-seed">${escapeHtml(seedAway || 'TBD')}</span><span class="lwc-muted">TBD</span></div>
+      </div>
+    `;
   }
-  const qf = tourn.quarterFinals;
-  const sf = tourn.semiFinals;
-  const fin = tourn.finalMatch;
+  const clickable = fx.matchId > 0;
+  const isLive = fx.status === 1;
+  const isDone = fx.status === 2;
+  const hKnown = fx.homeTeam != null && fx.homeTeam < 48;
+  const aKnown = fx.awayTeam != null && fx.awayTeam < 48;
+  const hInfo = hKnown ? lookupTeamBrief(fx.homeTeam) : null;
+  const aInfo = aKnown ? lookupTeamBrief(fx.awayTeam) : null;
+  const hName = hInfo ? hInfo.name : formatFixtureTeamLabel(tourn, fx, true, false);
+  const aName = aInfo ? aInfo.name : formatFixtureTeamLabel(tourn, fx, false, false);
+  const hWon = isDone && fx.winnerTeam < 48 && fx.winnerTeam === fx.homeTeam;
+  const aWon = isDone && fx.winnerTeam < 48 && fx.winnerTeam === fx.awayTeam;
+  const hasPens = isDone && ((fx.pensHome || 0) > 0 || (fx.pensAway || 0) > 0);
+
+  const cityShort = String(fx.venue?.city || fx.venue?.name || '').split(',')[0] || 'Host';
+  const statusTag = isLive
+    ? `<span class="lwc-emerald">🟢 LIVE #${fx.matchId}</span>`
+    : isDone
+    ? `<span class="lwc-cyan">✅ FT #${fx.matchId}</span>`
+    : `<span>⏳ M${fx.matchNumber}/31</span>`;
+
   return `
-    <div class="lwc-bracket-grid">
-      <div class="lwc-bracket-col">
-        <div class="lwc-bracket-col-hdr mono">Quarter-Finals (M25–M28)</div>
-        ${buildTieCardHtml(tourn, qf[0], 'QF1 • 1A vs 2B')}
-        ${buildTieCardHtml(tourn, qf[1], 'QF2 • 1C vs 2D')}
-        ${buildTieCardHtml(tourn, qf[2], 'QF3 • 1B vs 2A')}
-        ${buildTieCardHtml(tourn, qf[3], 'QF4 • 1D vs 2C')}
+    <div class="lwc-ko-node mono ${clickable ? 'clickable' : ''} ${isLive ? 'status-live' : ''} ${isFinal ? 'is-final' : ''}"
+      ${clickable ? `data-inspect-match="${fx.matchId}" title="Click to inspect Match #${fx.matchId} on the 2D Tactical Pitch & Box Score"` : ''}>
+      <div class="lwc-ko-node-hdr">
+        <strong>${escapeHtml(tieCode)} • ${escapeHtml(cityShort)}</strong>
+        ${statusTag}
       </div>
-      <div class="lwc-bracket-col">
-        <div class="lwc-bracket-col-hdr mono">Semi-Finals (M29–M30)</div>
-        ${buildTieCardHtml(tourn, sf[0], 'SF1 • W(QF1) vs W(QF2)')}
-        ${buildTieCardHtml(tourn, sf[1], 'SF2 • W(QF3) vs W(QF4)')}
+      <div class="lwc-ko-team-row ${hWon ? 'winner' : isDone ? 'eliminated' : ''}">
+        <div class="lwc-ko-team-left">
+          <span class="lwc-ko-seed">${escapeHtml(seedHome)}</span>
+          ${hKnown ? renderMiniCrestHtml(fx.homeTeam) : ''}
+          <span class="lwc-ko-team-name">${escapeHtml(hName)}</span>
+        </div>
+        <span class="lwc-ko-score">
+          ${isLive || isDone ? fx.scoreHome : '—'}
+          ${hasPens ? `<span class="lwc-ko-pen-tag">(${fx.pensHome}p)</span>` : ''}
+        </span>
       </div>
-      <div class="lwc-bracket-col">
-        <div class="lwc-bracket-col-hdr mono">🏆 World Cup Final (M31)</div>
-        ${buildTieCardHtml(tourn, fin, `Season #${tourn.seasonId} Final`, true)}
-        <div class="lwc-ev-item tone-cyan mono" style="font-size:11px;">
-          <div class="lwc-ev-top"><span>🔄 Auto-Next World Cup</span><span>Season #${tourn.seasonId + 1}</span></div>
-          <div class="lwc-ev-desc">On the exact block Match #31 reaches Full-Time, Champion &amp; Runner-Up are archived and Season #${tourn.seasonId + 1} draws 16 fresh nations (Pots 1–4) &amp; kicks off Match #1 immediately!</div>
+      <div class="lwc-ko-team-row ${aWon ? 'winner' : isDone ? 'eliminated' : ''}">
+        <div class="lwc-ko-team-left">
+          <span class="lwc-ko-seed">${escapeHtml(seedAway)}</span>
+          ${aKnown ? renderMiniCrestHtml(fx.awayTeam) : ''}
+          <span class="lwc-ko-team-name">${escapeHtml(aName)}</span>
+        </div>
+        <span class="lwc-ko-score">
+          ${isLive || isDone ? fx.scoreAway : '—'}
+          ${hasPens ? `<span class="lwc-ko-pen-tag">(${fx.pensAway}p)</span>` : ''}
+        </span>
+      </div>
+      ${
+        hasPens || isFinal
+          ? `<div class="lwc-ko-node-ftr">
+              <span>${hasPens ? `🎯 Shootout ${fx.pensHome}–${fx.pensAway}` : `🏟️ ${escapeHtml(fx.venue?.name || 'Final')}`}</span>
+              ${clickable ? `<span>🔍 Pitch ↗</span>` : ''}
+            </div>`
+          : ''
+      }
+    </div>
+  `;
+}
+
+function buildConnectedKnockoutBracketHtml(tourn, { isHistorical = false } = {}) {
+  if (!tourn) {
+    return `<div class="lwc-sub mono">Tournament bracket initializing…</div>`;
+  }
+  const qf = tourn.quarterFinals || [];
+  const sf = tourn.semiFinals || [];
+  const fin = tourn.finalMatch || null;
+
+  const doneStroke = '#10b981';
+  const goldStroke = '#f59e0b';
+  const pendStroke = 'rgba(148, 163, 184, 0.42)';
+
+  const qf0Done = qf[0]?.status === 2;
+  const qf1Done = qf[1]?.status === 2;
+  const qf2Done = qf[2]?.status === 2;
+  const qf3Done = qf[3]?.status === 2;
+  const sf0Done = sf[0]?.status === 2;
+  const sf1Done = sf[1]?.status === 2;
+  const finDone = fin?.status === 2 || Boolean(tourn.isCompleted);
+
+  const armAttr = (done, isGold = false) =>
+    `fill="none" stroke="${done ? (isGold ? goldStroke : doneStroke) : pendStroke}" stroke-width="${done ? '2.4' : '1.6'}" ${done ? '' : 'stroke-dasharray="4 4"'} vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"`;
+
+  // Champion Podium or Live Title Race Card (Column 7)
+  let col7Html = '';
+  if (finDone && (tourn.championTeam != null || fin?.winnerTeam < 48)) {
+    const champId = tourn.championTeam != null ? tourn.championTeam : fin.winnerTeam;
+    const runnerId =
+      tourn.runnerUpTeam != null
+        ? tourn.runnerUpTeam
+        : fin
+        ? fin.homeTeam === champId
+          ? fin.awayTeam
+          : fin.homeTeam
+        : 0xff;
+    const cInfo = lookupTeamBrief(champId);
+    const rInfo = runnerId < 48 ? lookupTeamBrief(runnerId) : null;
+    const s1Info = tourn.semiLoser1 != null && tourn.semiLoser1 < 48 ? lookupTeamBrief(tourn.semiLoser1) : null;
+    const s2Info = tourn.semiLoser2 != null && tourn.semiLoser2 < 48 ? lookupTeamBrief(tourn.semiLoser2) : null;
+    const crestBg =
+      JERSEY_CREST_GRADIENTS[cInfo?.code] ||
+      FALLBACK_CREST_PALETTE[Number(champId || 0) % FALLBACK_CREST_PALETTE.length];
+
+    const roadMatches =
+      tourn.championPath && tourn.championPath.length
+        ? tourn.championPath
+        : [...qf, ...sf, fin].filter(
+            (fx) => fx && fx.status === 2 && (fx.homeTeam === champId || fx.awayTeam === champId)
+          );
+
+    const roadHtml = roadMatches
+      .map((fx) => {
+        const oppId = fx.homeTeam === champId ? fx.awayTeam : fx.homeTeam;
+        const opp = lookupTeamBrief(oppId);
+        const cGoals = fx.homeTeam === champId ? fx.scoreHome : fx.scoreAway;
+        const oGoals = fx.homeTeam === champId ? fx.scoreAway : fx.scoreHome;
+        const cPens = fx.homeTeam === champId ? fx.pensHome : fx.pensAway;
+        const oPens = fx.homeTeam === champId ? fx.pensAway : fx.pensHome;
+        const stgShort = fx.stageCode === 4 ? 'QF' : fx.stageCode === 5 ? 'SF' : 'FINAL';
+        const penSuf = cPens || oPens ? ` (${cPens}-${oPens}p)` : '';
+        return `
+          <div class="lwc-ko-road-step">
+            <span class="lwc-muted">${stgShort} vs ${escapeHtml(opp?.code || 'OPP')}</span>
+            <strong class="lwc-emerald">${cGoals}–${oGoals}${escapeHtml(penSuf)}</strong>
+          </div>
+        `;
+      })
+      .join('');
+
+    col7Html = `
+      <div class="lwc-ko-podium mono">
+        <span class="lwc-ko-podium-crown">🏆 WORLD CUP #${tourn.seasonId} WINNER</span>
+        <div class="lwc-ko-podium-hero">
+          <div class="lwc-ko-podium-crest" style="background:${crestBg};">${escapeHtml(cInfo?.code || 'WIN')}</div>
+          <div>
+            <div style="font-size:15.5px;font-weight:900;line-height:1.15;">${escapeHtml(cInfo?.name || 'Champion')}</div>
+            <div class="lwc-sub" style="font-size:10.5px;">${cInfo?.coachName ? `Coach ${escapeHtml(cInfo.coachName)}` : 'World Champions'}</div>
+          </div>
+        </div>
+        ${
+          roadHtml
+            ? `<div class="lwc-ko-podium-road">
+                <div style="font-size:9.5px;font-weight:800;color:var(--lwc-amber);letter-spacing:0.04em;">CHAMPION'S ROAD TO GLORY</div>
+                ${roadHtml}
+              </div>`
+            : ''
+        }
+        <div style="font-size:10.6px;display:flex;flex-direction:column;gap:2px;">
+          ${rInfo ? `<span>🥈 Runner-Up: <strong>${escapeHtml(rInfo.code)} ${escapeHtml(rInfo.name)}</strong></span>` : ''}
+          ${
+            s1Info || s2Info
+              ? `<span class="lwc-muted">🏅 Semi-Finalists: ${escapeHtml(s1Info?.code || '—')} &amp; ${escapeHtml(s2Info?.code || '—')}</span>`
+              : ''
+          }
+        </div>
+      </div>
+    `;
+  } else {
+    const top3 = (tourn.championLeaderboard || []).filter((t) => !t.isEliminated).slice(0, 3);
+    col7Html = `
+      <div class="lwc-ko-podium mono">
+        <span class="lwc-ko-podium-crown">🎯 SEASON #${tourn.seasonId} TITLE RACE</span>
+        <div style="font-size:12px;font-weight:800;">Match ${tourn.currentMatchNumber || 1} / 31 Live</div>
+        <div class="lwc-ko-podium-road">
+          <div style="font-size:9.5px;font-weight:800;color:var(--lwc-home);">TOP BAYESIAN CONTENDERS</div>
+          ${
+            top3.length
+              ? top3
+                  .map((t, i) => {
+                    const inf = lookupTeamBrief(t.teamId);
+                    return `<div class="lwc-ko-road-step"><span>#${i + 1} ${escapeHtml(inf?.code || '')} ${escapeHtml(inf?.name || '')}</span><strong class="lwc-emerald">${t.championProbPct}</strong></div>`;
+                  })
+                  .join('')
+              : `<div class="lwc-muted">Computing live odds…</div>`
+          }
+        </div>
+        <div class="lwc-sub" style="font-size:10.2px;">
+          🔄 Winner crowned at FT of Match #31; Season #${(tourn.seasonId || 1) + 1} draws immediately!
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="lwc-ko-diagram-scroll">
+      <div class="lwc-ko-diagram">
+        <div class="lwc-ko-col-headers mono">
+          <div class="lwc-ko-col-title">Quarter-Finals (M25–M28)</div>
+          <div></div>
+          <div class="lwc-ko-col-title">Semi-Finals (M29–M30)</div>
+          <div></div>
+          <div class="lwc-ko-col-title gold">🏆 World Cup Final (M31)</div>
+          <div></div>
+          <div class="lwc-ko-col-title gold">${finDone ? '👑 World Champion' : '🎯 Cup Contenders'}</div>
+        </div>
+
+        <div class="lwc-ko-tree-stage">
+          <!-- Column 1: 4 Quarter-Finals -->
+          <div class="lwc-ko-cell" style="grid-column:1;grid-row:1;">
+            ${buildKoNodeCardHtml(tourn, qf[0], { tieCode: 'QF1', seedHome: '1A', seedAway: '2B' })}
+          </div>
+          <div class="lwc-ko-cell" style="grid-column:1;grid-row:2;">
+            ${buildKoNodeCardHtml(tourn, qf[1], { tieCode: 'QF2', seedHome: '1C', seedAway: '2D' })}
+          </div>
+          <div class="lwc-ko-cell" style="grid-column:1;grid-row:3;">
+            ${buildKoNodeCardHtml(tourn, qf[2], { tieCode: 'QF3', seedHome: '1B', seedAway: '2A' })}
+          </div>
+          <div class="lwc-ko-cell" style="grid-column:1;grid-row:4;">
+            ${buildKoNodeCardHtml(tourn, qf[3], { tieCode: 'QF4', seedHome: '1D', seedAway: '2C' })}
+          </div>
+
+          <!-- Column 2: Orthogonal Connector Elbows QF -> SF -->
+          <svg class="lwc-ko-conn" style="grid-column:2;grid-row:1 / 5;" viewBox="0 0 40 400" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M 0 50 L 20 50 L 20 100" ${armAttr(qf0Done)} />
+            <path d="M 0 150 L 20 150 L 20 100" ${armAttr(qf1Done)} />
+            <path d="M 20 100 L 40 100" ${armAttr(qf0Done || qf1Done)} />
+            <path d="M 0 250 L 20 250 L 20 300" ${armAttr(qf2Done)} />
+            <path d="M 0 350 L 20 350 L 20 300" ${armAttr(qf3Done)} />
+            <path d="M 20 300 L 40 300" ${armAttr(qf2Done || qf3Done)} />
+          </svg>
+
+          <!-- Column 3: 2 Semi-Finals -->
+          <div class="lwc-ko-cell" style="grid-column:3;grid-row:1 / 3;">
+            ${buildKoNodeCardHtml(tourn, sf[0], { tieCode: 'SF1', seedHome: 'W-QF1', seedAway: 'W-QF2' })}
+          </div>
+          <div class="lwc-ko-cell" style="grid-column:3;grid-row:3 / 5;">
+            ${buildKoNodeCardHtml(tourn, sf[1], { tieCode: 'SF2', seedHome: 'W-QF3', seedAway: 'W-QF4' })}
+          </div>
+
+          <!-- Column 4: Orthogonal Connector Elbows SF -> Final -->
+          <svg class="lwc-ko-conn" style="grid-column:4;grid-row:1 / 5;" viewBox="0 0 40 400" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M 0 100 L 20 100 L 20 200" ${armAttr(sf0Done)} />
+            <path d="M 0 300 L 20 300 L 20 200" ${armAttr(sf1Done)} />
+            <path d="M 20 200 L 40 200" ${armAttr(sf0Done && sf1Done, true)} />
+          </svg>
+
+          <!-- Column 5: World Cup Final -->
+          <div class="lwc-ko-cell" style="grid-column:5;grid-row:1 / 5;">
+            ${buildKoNodeCardHtml(tourn, fin, {
+              tieCode: `🏆 WC #${tourn.seasonId} FINAL`,
+              seedHome: 'W-SF1',
+              seedAway: 'W-SF2',
+              isFinal: true,
+            })}
+          </div>
+
+          <!-- Column 6: Gold Trophy Stem Final -> Champion -->
+          <svg class="lwc-ko-conn" style="grid-column:6;grid-row:1 / 5;" viewBox="0 0 40 400" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M 0 200 L 40 200" ${armAttr(finDone, true)} />
+          </svg>
+
+          <!-- Column 7: World Champion Podium / Contenders -->
+          <div class="lwc-ko-cell" style="grid-column:7;grid-row:1 / 5;">
+            ${col7Html}
+          </div>
         </div>
       </div>
     </div>
   `;
+}
+
+function buildBracketGridHtml(tourn) {
+  return buildConnectedKnockoutBracketHtml(tourn, { isHistorical: Boolean(tourn?.isCompleted) });
 }
 
 function buildChampionForecastHtml(tourn, maxRows = 16, compact = false) {
@@ -1238,6 +1587,7 @@ function buildChampionForecastHtml(tourn, maxRows = 16, compact = false) {
 
 function buildSeasonGroupsGridHtml(tourn, compact = false) {
   if (!tourn || !tourn.teams?.length) return '';
+  const isHist = Boolean(tourn.isCompleted);
   const cards = [];
   for (let g = 0; g < 4; g++) {
     const letter = String.fromCharCode(65 + g);
@@ -1252,7 +1602,7 @@ function buildSeasonGroupsGridHtml(tourn, compact = false) {
           <thead>
             <tr>
               <th>Nation</th>
-              ${compact ? '' : '<th>ELO (Δ)</th><th>Form</th>'}
+              ${compact ? '' : isHist ? '<th>Pot</th><th>GF-GA</th>' : '<th>ELO (Δ)</th><th>Form</th>'}
               <th>P</th>
               ${compact ? '' : '<th>W-D-L</th>'}
               <th>GD</th>
@@ -1271,9 +1621,15 @@ function buildSeasonGroupsGridHtml(tourn, compact = false) {
                       <strong>${escapeHtml(info?.code || `T${t.teamId}`)}</strong>
                       ${compact ? '' : escapeHtml(info?.name || '')}
                       ${t.qualified ? `<span class="lwc-qual-tag">Q</span>` : inTop2 ? `<span class="lwc-qual-tag" style="opacity:0.7;">Top2</span>` : ''}
-                      ${t.suspendedCount > 0 ? `<span class="lwc-ban-pill">🟥${t.suspendedCount}</span>` : ''}
+                      ${!isHist && t.suspendedCount > 0 ? `<span class="lwc-ban-pill">🟥${t.suspendedCount}</span>` : ''}
                     </td>
-                    ${compact ? '' : `<td>${liveElo} ${formatEloDeltaHtml(t.eloDelta)}</td><td>${formatFormHtml(t.formPct)}</td>`}
+                    ${
+                      compact
+                        ? ''
+                        : isHist
+                        ? `<td>Pot ${t.pot || '—'}</td><td>${t.gf}-${t.ga}</td>`
+                        : `<td>${liveElo} ${formatEloDeltaHtml(t.eloDelta)}</td><td>${formatFormHtml(t.formPct)}</td>`
+                    }
                     <td>${t.played}</td>
                     ${compact ? '' : `<td>${t.won}-${t.drawn}-${t.lost}</td>`}
                     <td>${t.gd >= 0 ? `+${t.gd}` : t.gd}</td>
@@ -1288,6 +1644,362 @@ function buildSeasonGroupsGridHtml(tourn, compact = false) {
     `);
   }
   return `<div class="lwc-groups-grid" style="${compact ? 'grid-template-columns:1fr;margin:0;' : ''}">${cards.join('')}</div>`;
+}
+
+function buildSeasonScheduleGridHtml(tourn) {
+  if (!tourn?.fixtures?.length) {
+    return `<div class="lwc-sub mono">No match schedule recorded for this edition.</div>`;
+  }
+  const rowsHtml = tourn.fixtures
+    .map((fx) => {
+      const isLive = fx.status === 1;
+      const isDone = fx.status === 2;
+      const hStr = formatFixtureTeamLabel(tourn, fx, true, true);
+      const aStr = formatFixtureTeamLabel(tourn, fx, false, true);
+      const grpNote =
+        fx.stageCode === 1
+          ? `Grp ${String.fromCharCode(65 + (fx.groupOrTie % 4))}`
+          : fx.stageLabel;
+      const rightScore =
+        isLive || isDone
+          ? `<strong>${fx.scoreHome} - ${fx.scoreAway}${fx.pensHome || fx.pensAway ? ` (${fx.pensHome}-${fx.pensAway}p)` : ''}</strong>`
+          : `<span class="lwc-muted">vs</span>`;
+      const badge = isLive
+        ? `<span class="lwc-emerald">🟢 LIVE #${fx.matchId}</span>`
+        : isDone
+        ? `<span class="lwc-cyan">✅ FT #${fx.matchId}</span>`
+        : `<span class="lwc-muted">⏳ Seq Queue</span>`;
+      return `
+        <div class="lwc-sched-row mono ${isLive ? 'live' : isDone ? 'done' : ''}"
+          ${fx.matchId > 0 ? `data-inspect-match="${fx.matchId}"` : ''}>
+          <div>
+            <strong>M${fx.matchNumber}/31</strong> • <span class="lwc-muted">${escapeHtml(grpNote)}</span>
+            <div style="margin-top:2px;">${escapeHtml(hStr)} ${rightScore} ${escapeHtml(aStr)}</div>
+          </div>
+          <div style="text-align:right;font-size:10.5px;">
+            ${badge}
+            <div class="lwc-muted">${escapeHtml(fx.venue?.name || 'Host Arena')}</div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+  return `<div class="lwc-sched-grid">${rowsHtml}</div>`;
+}
+
+function getPastWorldCupsList() {
+  const fromBundle = state.bundle?.pastWorldCups;
+  if (Array.isArray(fromBundle) && fromBundle.length > 0) return fromBundle;
+  const fallbackChamps = state.bundle?.tournament?.champions || [];
+  return fallbackChamps
+    .slice()
+    .sort((a, b) => b.seasonId - a.seasonId)
+    .map((ch) => ({
+      seasonId: ch.seasonId,
+      isCompleted: true,
+      completedBlock: 0,
+      finalMatchId: ch.finalMatchId,
+      championTeam: ch.championTeam,
+      runnerUpTeam: ch.runnerUpTeam,
+      semiLoser1: ch.semiLoser1,
+      semiLoser2: ch.semiLoser2,
+      finalScoreHome: ch.scoreHome,
+      finalScoreAway: ch.scoreAway,
+      finalPensHome: ch.pensHome,
+      finalPensAway: ch.pensAway,
+      finalHomeTeam:
+        ch.scoreHome > ch.scoreAway || (ch.scoreHome === ch.scoreAway && ch.pensHome >= ch.pensAway)
+          ? ch.championTeam
+          : ch.runnerUpTeam,
+      finalAwayTeam:
+        ch.scoreHome > ch.scoreAway || (ch.scoreHome === ch.scoreAway && ch.pensHome >= ch.pensAway)
+          ? ch.runnerUpTeam
+          : ch.championTeam,
+      totalMatches: 31,
+      totalGoals: ch.scoreHome + ch.scoreAway,
+      goalsPerMatch: 0,
+      shootoutCount: ch.pensHome + ch.pensAway > 0 ? 1 : 0,
+      teams: [],
+      fixtures: [],
+      quarterFinals: [null, null, null, null],
+      semiFinals: [null, null],
+      finalMatch: null,
+      championPath: [],
+    }));
+}
+
+function buildPastWorldCupsExplorerHtml({ inModal = false } = {}) {
+  const pastList = getPastWorldCupsList();
+  const liveTourn = state.bundle?.tournament;
+
+  if (!pastList.length) {
+    return `
+      <div class="lwc-archive-hdr">
+        <div class="lwc-archive-title-wrap">
+          <h2>🏛️ Past World Cups &amp; Hall of Champions</h2>
+          <p class="lwc-sub">Click any completed World Cup row to open its full Tournament &amp; Knockout Bracket diagram.</p>
+        </div>
+      </div>
+      <div class="lwc-ev-item tone-cyan mono" style="margin-top:10px;">
+        <div class="lwc-ev-top">
+          <span>🏆 Inaugural World Cup Season #${liveTourn?.seasonId || 1} In Progress (Match ${liveTourn?.currentMatchNumber || 1} / 31)</span>
+          <span>0 Completed Editions Yet</span>
+        </div>
+        <div class="lwc-ev-desc">
+          As soon as Match #31 (World Cup Final) finishes on Subnet 1, the Champion &amp; full 31-match Knockout Bracket are permanently indexed in <code>CF_LOG_INDEX</code> and listed right here!
+        </div>
+      </div>
+    `;
+  }
+
+  const selSeason =
+    state.selectedArchiveSeasonId === 'live' && liveTourn
+      ? liveTourn
+      : pastList.find((s) => s.seasonId === state.selectedArchiveSeasonId) || null;
+
+  const rowsHtml = pastList
+    .map((s) => {
+      const isSel = selSeason && !selSeason.activeMatchId && selSeason.seasonId === s.seasonId;
+      const cInfo = lookupTeamBrief(s.championTeam);
+      const rInfo = lookupTeamBrief(s.runnerUpTeam);
+      const fhInfo = lookupTeamBrief(s.finalHomeTeam);
+      const faInfo = lookupTeamBrief(s.finalAwayTeam);
+      const s1Info = s.semiLoser1 != null && s.semiLoser1 < 48 ? lookupTeamBrief(s.semiLoser1) : null;
+      const s2Info = s.semiLoser2 != null && s.semiLoser2 < 48 ? lookupTeamBrief(s.semiLoser2) : null;
+      const hasFinalPens = (s.finalPensHome || 0) + (s.finalPensAway || 0) > 0;
+      const finalScoreStr = `${fhInfo?.code || ''} ${s.finalScoreHome} – ${s.finalScoreAway} ${faInfo?.code || ''}`;
+      const dramaParts = [`${s.totalMatches || 31} Matches`];
+      if (s.totalGoals > 0) {
+        dramaParts.push(`${s.totalGoals} Goals${s.goalsPerMatch ? ` (${s.goalsPerMatch}/gm)` : ''}`);
+      }
+      if (s.shootoutCount > 0) {
+        dramaParts.push(`🎯 ${s.shootoutCount} Shootout${s.shootoutCount > 1 ? 's' : ''}`);
+      }
+      if (s.completedBlock > 0) {
+        dramaParts.push(`Blk #${s.completedBlock.toLocaleString('en-US')}`);
+      }
+
+      return `
+        <tr class="lwc-archive-row ${isSel ? 'selected' : ''}" data-select-archive-season="${s.seasonId}">
+          <td>
+            <span class="lwc-edition-pill">🏆 World Cup #${s.seasonId}</span>
+          </td>
+          <td>
+            <div class="lwc-team-inline">
+              ${renderMiniCrestHtml(s.championTeam)}
+              <div>
+                <strong class="lwc-emerald" style="font-size:13px;">👑 ${escapeHtml(cInfo?.name || `Nation #${s.championTeam}`)}</strong>
+                ${cInfo?.coachName ? `<div class="lwc-sub" style="font-size:10.4px;margin:0;">Coach ${escapeHtml(cInfo.coachName)}</div>` : ''}
+              </div>
+            </div>
+          </td>
+          <td>
+            <span class="lwc-score-pill">
+              ${escapeHtml(finalScoreStr)}
+              ${hasFinalPens ? `<span class="lwc-ko-pen-tag">(${s.finalPensHome}-${s.finalPensAway}p)</span>` : ''}
+            </span>
+          </td>
+          <td>
+            <div class="lwc-team-inline">
+              ${renderMiniCrestHtml(s.runnerUpTeam)}
+              <span>🥈 ${escapeHtml(rInfo?.name || `Nation #${s.runnerUpTeam}`)}</span>
+            </div>
+          </td>
+          <td>
+            <span class="lwc-muted">
+              ${s1Info ? `${escapeHtml(s1Info.code)} ${escapeHtml(s1Info.name)}` : '—'}${s2Info ? ` • ${escapeHtml(s2Info.code)} ${escapeHtml(s2Info.name)}` : ''}
+            </span>
+          </td>
+          <td class="lwc-muted" style="font-size:11.2px;">
+            ${escapeHtml(dramaParts.join(' • '))}
+          </td>
+          <td style="text-align:right;">
+            <span class="lwc-view-bracket-pill">
+              ${isSel ? '🌳 Bracket Open ▾' : '🌳 View Bracket →'}
+            </span>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  let drawerHtml = '';
+  if (selSeason) {
+    const isLiveSel = state.selectedArchiveSeasonId === 'live';
+    const subView = state.archiveSubView || 'bracket';
+    let bodyContent = '';
+    if (subView === 'groups' && selSeason.teams?.length) {
+      bodyContent = `
+        <div class="lwc-sub mono" style="margin-bottom:8px;">
+          WORLD CUP #${selSeason.seasonId} — GROUP STAGE STANDINGS (TOP 2 FROM EACH GROUP ADVANCED TO QUARTER-FINALS)
+        </div>
+        ${buildSeasonGroupsGridHtml(selSeason, false)}
+      `;
+    } else if (subView === 'matches' && selSeason.fixtures?.length) {
+      bodyContent = `
+        <div class="lwc-sub mono" style="margin-bottom:8px;">
+          WORLD CUP #${selSeason.seasonId} — ALL 31 SEQUENTIAL TOURNAMENT MATCHES (CLICK ANY MATCH TO LOAD PITCH / SUMMARY)
+        </div>
+        ${buildSeasonScheduleGridHtml(selSeason)}
+      `;
+    } else {
+      bodyContent = buildConnectedKnockoutBracketHtml(selSeason, { isHistorical: !isLiveSel });
+    }
+
+    const cBannerInfo = !isLiveSel ? lookupTeamBrief(selSeason.championTeam) : null;
+    drawerHtml = `
+      <div class="lwc-ko-drawer" data-archive-drawer="${selSeason.seasonId}">
+        <div class="lwc-ko-drawer-top mono">
+          <div class="lwc-ko-drawer-title">
+            <span class="lwc-edition-pill ${isLiveSel ? 'live' : ''}">
+              ${isLiveSel ? `🟢 Live World Cup #${selSeason.seasonId}` : `🏆 World Cup #${selSeason.seasonId} Bracket`}
+            </span>
+            <h3>
+              ${
+                isLiveSel
+                  ? `In-Progress Knockout Bracket (Match ${selSeason.currentMatchNumber}/31)`
+                  : `Champion: ${escapeHtml(cBannerInfo?.code || '')} ${escapeHtml(cBannerInfo?.name || '')} • Official Knockout Bracket`
+              }
+            </h3>
+            <span class="lwc-sub">🔍 Click any match card to inspect on the 2D Pitch &amp; Box Score</span>
+          </div>
+          <div class="lwc-ko-subtabs">
+            <button type="button" class="lwc-mini-tab ${subView === 'bracket' ? 'active' : ''}" data-archive-subview="bracket">
+              🌳 Knockout Bracket
+            </button>
+            ${
+              selSeason.teams?.length
+                ? `<button type="button" class="lwc-mini-tab ${subView === 'groups' ? 'active' : ''}" data-archive-subview="groups">
+                    📊 Groups A–D (16)
+                  </button>`
+                : ''
+            }
+            ${
+              selSeason.fixtures?.length
+                ? `<button type="button" class="lwc-mini-tab ${subView === 'matches' ? 'active' : ''}" data-archive-subview="matches">
+                    📅 All 31 Matches
+                  </button>`
+                : ''
+            }
+            <button type="button" class="lwc-mini-tab" data-close-archive-drawer="1" title="Collapse bracket diagram">
+              ✕ Hide
+            </button>
+          </div>
+        </div>
+        ${bodyContent}
+      </div>
+    `;
+  }
+
+  return `
+    ${
+      inModal
+        ? ''
+        : `<div class="lwc-archive-hdr">
+            <div class="lwc-archive-title-wrap">
+              <h2>🏛️ Past World Cups &amp; Winners — Click Any Row for Knockout Bracket</h2>
+              <p class="lwc-sub">
+                Reconstructed directly from indexed <code>WorldCupCompleted</code> &amp; <code>MatchFinalized</code> HFS event logs (<code>CF_LOG_INDEX</code>) with zero unbounded contract state.
+              </p>
+            </div>
+            <div class="lwc-archive-kpis mono">
+              <span class="lwc-pill">🏆 Completed Cups: <strong>${pastList.length}</strong></span>
+              ${
+                liveTourn?.seasonId
+                  ? `<button type="button" class="lwc-chip-btn mono ${state.selectedArchiveSeasonId === 'live' ? 'lwc-emerald' : ''}" data-select-archive-season="live">
+                      🟢 ${state.selectedArchiveSeasonId === 'live' ? 'Viewing' : 'Preview'} Live Cup #${liveTourn.seasonId} (M${liveTourn.currentMatchNumber}/31)
+                    </button>`
+                  : ''
+              }
+            </div>
+          </div>`
+    }
+
+    <div class="lwc-archive-tbl-wrap">
+      <table class="lwc-archive-tbl mono">
+        <thead>
+          <tr>
+            <th>World Cup</th>
+            <th>🏆 Winner (Champion)</th>
+            <th>Final Score</th>
+            <th>🥈 Runner-Up</th>
+            <th>🏅 Semi-Finalists</th>
+            <th>Tournament Telemetry</th>
+            <th style="text-align:right;">Knockout Bracket</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table>
+    </div>
+
+    ${
+      !selSeason
+        ? `<div class="lwc-sub mono" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <span>👆 Click any Past World Cup row above to display its full <strong>Quarter-Finals → Semi-Finals → World Cup Final → Champion</strong> Knockout Bracket diagram.</span>
+          </div>`
+        : ''
+    }
+
+    ${drawerHtml}
+  `;
+}
+
+function wirePastWorldCupsClicks(container) {
+  if (!container) return;
+  container.querySelectorAll('[data-select-archive-season]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const raw = el.getAttribute('data-select-archive-season');
+      const nextVal = raw === 'live' ? 'live' : Number(raw || 0);
+      if (!nextVal) return;
+      if (state.selectedArchiveSeasonId === nextVal) {
+        state.selectedArchiveSeasonId = null;
+      } else {
+        state.selectedArchiveSeasonId = nextVal;
+        state.archiveSubView = 'bracket';
+      }
+      renderPastWorldCupsSection();
+      if (document.getElementById('modalGroups')?.style.display === 'flex') {
+        renderGroupsModal();
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-archive-subview]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.archiveSubView = btn.getAttribute('data-archive-subview') || 'bracket';
+      renderPastWorldCupsSection();
+      if (document.getElementById('modalGroups')?.style.display === 'flex') {
+        renderGroupsModal();
+      }
+    });
+  });
+
+  container.querySelector('[data-close-archive-drawer]')?.addEventListener('click', () => {
+    state.selectedArchiveSeasonId = null;
+    renderPastWorldCupsSection();
+    if (document.getElementById('modalGroups')?.style.display === 'flex') {
+      renderGroupsModal();
+    }
+  });
+
+  wireInspectMatchClicks(container);
+}
+
+function renderPastWorldCupsSection() {
+  const sec = document.getElementById('pastWorldCupsSection');
+  const pastList = getPastWorldCupsList();
+  const jumpBtn = document.getElementById('btnJumpPastCups');
+  if (jumpBtn) {
+    jumpBtn.textContent =
+      pastList.length > 0
+        ? `🏛️ Past World Cups (${pastList.length}) ↓`
+        : '🏛️ Past World Cups ↓';
+  }
+  if (!sec) return;
+  sec.innerHTML = buildPastWorldCupsExplorerHtml({ inModal: false });
+  wirePastWorldCupsClicks(sec);
 }
 
 function wireInspectMatchClicks(container) {
@@ -1311,17 +2023,46 @@ function renderCupSidebarTab() {
   const qf = tourn.quarterFinals;
   const sf = tourn.semiFinals;
   const fin = tourn.finalMatch;
+  const pastList = getPastWorldCupsList();
+
+  const pastMiniHtml = pastList.length
+    ? `
+      <div class="lwc-sub mono" style="margin-top:2px;">🏛️ PAST WORLD CUPS (CLICK FOR BRACKET)</div>
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        ${pastList
+          .slice(0, 5)
+          .map((s) => {
+            const cInf = lookupTeamBrief(s.championTeam);
+            const rInf = lookupTeamBrief(s.runnerUpTeam);
+            return `
+              <div class="lwc-tie-card is-final clickable mono" data-sidebar-past-season="${s.seasonId}">
+                <div class="lwc-tie-hdr">
+                  <strong>🏆 World Cup #${s.seasonId}</strong>
+                  <span class="lwc-cyan">🌳 Bracket →</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <span class="lwc-emerald" style="font-weight:800;">👑 ${escapeHtml(cInf?.code || '')} ${escapeHtml(cInf?.name || '')}</span>
+                  <span><strong>${s.finalScoreHome}–${s.finalScoreAway}</strong> vs ${escapeHtml(rInf?.code || '')}</span>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `
+    : '';
 
   pane.innerHTML = `
     <div class="lwc-cup-sidebar-scroll">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
         <strong class="mono" style="font-size:12px;">🏆 Season #${tourn.seasonId} • M${tourn.currentMatchNumber}/31</strong>
         <button type="button" id="btnSidebarOpenFullHub" class="lwc-btn lwc-btn-cyan" style="padding:3px 8px;font-size:11px;">
-          Full Bracket &amp; Champion Forecast ↗
+          Full Bracket &amp; Past Cups ↗
         </button>
       </div>
+      ${pastMiniHtml}
       ${buildChampionForecastHtml(tourn, 6, true)}
-      <div class="lwc-sub mono">KNOCKOUT TREE (CLICK LIVE/FT TO WATCH)</div>
+      <div class="lwc-sub mono">LIVE KNOCKOUT TREE (CLICK LIVE/FT TO WATCH)</div>
       ${buildTieCardHtml(tourn, fin, '🏆 World Cup Final (M31)', true)}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
         ${buildTieCardHtml(tourn, sf[0], 'SF1 (M29)')}
@@ -1341,6 +2082,17 @@ function renderCupSidebarTab() {
   pane.querySelector('#btnSidebarOpenFullHub')?.addEventListener('click', async () => {
     document.getElementById('modalGroups').style.display = 'flex';
     await renderGroupsModal();
+  });
+  pane.querySelectorAll('[data-sidebar-past-season]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const sId = Number(card.getAttribute('data-sidebar-past-season') || 0);
+      if (sId > 0) {
+        state.selectedArchiveSeasonId = sId;
+        state.archiveSubView = 'bracket';
+        renderPastWorldCupsSection();
+        document.getElementById('pastWorldCupsSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
   });
   wireInspectMatchClicks(pane);
 }
@@ -1400,97 +2152,17 @@ async function renderGroupsModal() {
   }
 
   if (state.hubModalTab === 'schedule') {
-    const rowsHtml = tourn.fixtures
-      .map((fx) => {
-        const isLive = fx.status === 1;
-        const isDone = fx.status === 2;
-        const hStr = formatFixtureTeamLabel(tourn, fx, true, true);
-        const aStr = formatFixtureTeamLabel(tourn, fx, false, true);
-        const grpNote =
-          fx.stageCode === 1
-            ? `Grp ${String.fromCharCode(65 + (fx.groupOrTie % 4))}`
-            : fx.stageLabel;
-        const rightScore =
-          isLive || isDone
-            ? `<strong>${fx.scoreHome} - ${fx.scoreAway}${fx.pensHome || fx.pensAway ? ` (${fx.pensHome}-${fx.pensAway}p)` : ''}</strong>`
-            : `<span class="lwc-muted">vs</span>`;
-        const badge = isLive
-          ? `<span class="lwc-emerald">🟢 LIVE #${fx.matchId}</span>`
-          : isDone
-          ? `<span class="lwc-cyan">✅ FT #${fx.matchId}</span>`
-          : `<span class="lwc-muted">⏳ Seq Queue</span>`;
-        return `
-          <div class="lwc-sched-row mono ${isLive ? 'live' : isDone ? 'done' : ''}"
-            ${fx.matchId > 0 ? `data-inspect-match="${fx.matchId}"` : ''}>
-            <div>
-              <strong>M${fx.matchNumber}/31</strong> • <span class="lwc-muted">${escapeHtml(grpNote)}</span>
-              <div style="margin-top:2px;">${escapeHtml(hStr)} ${rightScore} ${escapeHtml(aStr)}</div>
-            </div>
-            <div style="text-align:right;font-size:10.5px;">
-              ${badge}
-              <div class="lwc-muted">${escapeHtml(fx.venue.name)}</div>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
     gridEl.innerHTML = `
       <div class="lwc-sub mono">STRICT SEQUENTIAL EXECUTION: MATCHES #1 → #31 NEVER RUN IN PARALLEL (CLICK ANY LIVE/FT MATCH TO INSPECT)</div>
-      <div class="lwc-sched-grid">${rowsHtml}</div>
+      ${buildSeasonScheduleGridHtml(tourn)}
     `;
     wireInspectMatchClicks(gridEl);
     return;
   }
 
   if (state.hubModalTab === 'champions') {
-    if (!tourn.champions.length) {
-      gridEl.innerHTML = `
-        <div class="lwc-ev-item tone-cyan mono">
-          <div class="lwc-ev-top">
-            <span>🏆 Season #${tourn.seasonId} In Progress (Match ${tourn.currentMatchNumber} / 31)</span>
-            <span>0 Completed So Far</span>
-          </div>
-          <div class="lwc-ev-desc">
-            Once Match #31 (World Cup Final) finishes on Subnet 1, the Champion &amp; Runner-Up are permanently recorded here and Season #${tourn.seasonId + 1} starts automatically on the exact same block!
-          </div>
-        </div>
-      `;
-      return;
-    }
-    gridEl.innerHTML = `
-      <div class="lwc-groups-grid">
-        ${tourn.champions
-          .slice()
-          .reverse()
-          .map((ch) => {
-            const cTeam = lookupTeamBrief(ch.championTeam);
-            const rTeam = lookupTeamBrief(ch.runnerUpTeam);
-            const s1 = lookupTeamBrief(ch.semiLoser1);
-            const s2 = lookupTeamBrief(ch.semiLoser2);
-            const penStr =
-              ch.pensHome || ch.pensAway ? ` (${ch.pensHome}-${ch.pensAway} pens)` : '';
-            return `
-              <div class="lwc-tie-card is-final clickable mono" ${ch.finalMatchId > 0 ? `data-inspect-match="${ch.finalMatchId}"` : ''}>
-                <div class="lwc-tie-hdr">
-                  <strong>👑 WORLD CUP SEASON #${ch.seasonId}</strong>
-                  <span>Final #${ch.finalMatchId}</span>
-                </div>
-                <div style="font-size:14px;font-weight:800;margin-top:3px;" class="lwc-emerald">
-                  🏆 ${escapeHtml(cTeam?.code || '')} ${escapeHtml(cTeam?.name || '')}
-                </div>
-                <div class="lwc-sub">
-                  Defeated <strong>${escapeHtml(rTeam?.code || '')} ${escapeHtml(rTeam?.name || '')}</strong> • Final Score: <strong>${ch.scoreHome} - ${ch.scoreAway}${penStr}</strong>
-                </div>
-                <div class="lwc-sub">
-                  Semi-Finalists: ${escapeHtml(s1?.code || '—')} &amp; ${escapeHtml(s2?.code || '—')}
-                </div>
-              </div>
-            `;
-          })
-          .join('')}
-      </div>
-    `;
-    wireInspectMatchClicks(gridEl);
+    gridEl.innerHTML = buildPastWorldCupsExplorerHtml({ inModal: true });
+    wirePastWorldCupsClicks(gridEl);
     return;
   }
 
@@ -2511,6 +3183,7 @@ async function refreshAll(opts = {}) {
     renderPitchSvg();
     renderSelectedPlayerInspector();
     renderRightTabs();
+    renderPastWorldCupsSection();
     renderCrossMatchBlotter();
     if (document.getElementById('modalGroups')?.style.display === 'flex') {
       renderGroupsModal();
@@ -3000,6 +3673,10 @@ function wireEvents() {
 
   window.addEventListener('slx:pusd-updated', () => {
     refreshAll();
+  });
+
+  document.getElementById('btnJumpPastCups')?.addEventListener('click', () => {
+    document.getElementById('pastWorldCupsSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   document.getElementById('btnJumpLwcBlotter')?.addEventListener('click', () => {
