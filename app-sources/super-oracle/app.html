@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🛰️ SuperOracle — 15-Domain BFT Data Sources, Categories &amp; Live Line-Item Explorer</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/src/slx-wallet.css" />
+</head>
+<body>
+  <div class="so-shell">
+    <div id="slxUnifiedHeaderMount"></div>
+
+    <main class="so-main">
+      <div id="soToast" class="so-toast" style="display:none;"></div>
+
+      <!-- Compact Top Protocol Status & Action Strip -->
+      <section class="so-top-bar">
+        <div class="so-top-brand">
+          <div class="so-top-icon">🛰️</div>
+          <div>
+            <div class="so-top-title-row">
+              <h1 class="so-top-title">SuperOracle Multi-Domain BFT Data Matrix</h1>
+              <span class="so-live-pill mono" id="lblChainBlock">Block #—</span>
+            </div>
+            <p class="so-top-sub">
+              Single Stateless External-Systems Gateway &amp; Bonded <em>M</em>-of-<em>N</em> Halt-Free Subroutine — 15 Public Data Domains + Enterprise Banking &amp; Acquiring
+            </p>
+          </div>
+        </div>
+
+        <div class="so-top-metrics mono">
+          <div class="so-stat-chip">
+            <span class="so-stat-lbl">Domains</span>
+            <strong id="kpiDomainsCount">15 + Banking</strong>
+          </div>
+          <div class="so-stat-chip">
+            <span class="so-stat-lbl">Live Feeds</span>
+            <strong id="kpiFeedsCount">30</strong>
+          </div>
+          <div class="so-stat-chip">
+            <span class="so-stat-lbl">Quorum Ready</span>
+            <strong id="kpiQuorumReady" class="text-emerald">30 / 30</strong>
+          </div>
+          <div class="so-stat-chip">
+            <span class="so-stat-lbl">Bonded Reporters</span>
+            <strong id="kpiReportersBond">3 · $1,500 PUSD</strong>
+          </div>
+          <button type="button" id="btnOpenRegisterModal" class="so-primary-btn">
+            ➕ Register Feed
+          </button>
+        </div>
+      </section>
+
+      <!-- Pillar Filter Tabs + Search Input -->
+      <section class="so-filter-bar">
+        <div class="so-pillar-tabs" id="soPillarTabs">
+          <button type="button" class="so-pillar-btn active" data-pillar="all">🌐 All 15 Domains + Banking</button>
+          <button type="button" class="so-pillar-btn" data-pillar="markets">💹 Markets, FX &amp; Macro</button>
+          <button type="button" class="so-pillar-btn" data-pillar="earth">⛈️ Weather, Earth &amp; Ocean</button>
+          <button type="button" class="so-pillar-btn" data-pillar="mobility">✈️ Flights, Transit &amp; Port</button>
+          <button type="button" class="so-pillar-btn" data-pillar="energy">⚡ Energy, Air &amp; Space RF</button>
+          <button type="button" class="so-pillar-btn" data-pillar="enterprise">🏦 Sports, Webhooks &amp; Banking</button>
+        </div>
+
+        <div class="so-search-wrap">
+          <input
+            type="search"
+            id="inpFeedSearch"
+            class="so-search-inp"
+            placeholder="Filter by source (Yahoo, OpenSky, NOAA, Binance, OCBC…), category, or line item…"
+          />
+          <button type="button" id="btnRefreshNow" class="so-ghost-btn mono" title="Refresh live on-chain SuperOracle state">
+            ↻ Sync
+          </button>
+        </div>
+      </section>
+
+      <!-- 2-Column Main Arena: [Left: Data Sources -> Categories -> Specific Line Items] | [Right: Sticky BFT Quorum & History X-Ray] -->
+      <section class="so-arena-grid">
+        <!-- LEFT COLUMN: Hierarchical Data Source -> Category -> Line-Item Directory -->
+        <div class="so-catalog-col" id="soCatalogContainer">
+          <div class="so-empty-loading mono">Loading live 15-domain SuperOracle feeds from Subnet 1…</div>
+        </div>
+
+        <!-- RIGHT STICKY INSPECTOR: Selected Line-Item BFT Quorum, Covariates, Per-Agency Slots & 32-Step History -->
+        <aside class="so-inspector-col" id="soInspectorPane">
+          <div id="soInspectorContent"></div>
+
+          <!-- Staked BFT Reporter Nodes Directory -->
+          <div class="so-card so-reporters-card">
+            <div class="so-card-hdr">
+              <div>
+                <div class="so-eyebrow mono">ON-CHAIN STAKED REPORTER POOL</div>
+                <h3 class="so-card-title">🛡️ Registered SuperOracle Nodes</h3>
+              </div>
+              <span class="so-badge mono" id="lblRegistryShort">OracleRegistry</span>
+            </div>
+            <div id="soReportersList" class="so-reporters-list"></div>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <!-- Permissionless Register New Feed Modal -->
+    <div id="soRegisterModal" class="so-modal-backdrop" style="display:none;">
+      <div class="so-modal">
+        <div class="so-modal-hdr">
+          <div>
+            <div class="so-eyebrow mono">PERMISSIONLESS ORACLE REGISTRY</div>
+            <h2 class="so-modal-title">➕ Register New SuperOracle Data Feed</h2>
+          </div>
+          <button type="button" id="btnCloseRegisterModal" class="so-close-btn">✕</button>
+        </div>
+        <p class="so-modal-desc">
+          Register any ticker, airport, coordinate, or HTTPS endpoint in <code>OracleRegistry</code>. Running <code>superoracle</code> nodes automatically discover and attest it on the very next block with zero database or config edits.
+        </p>
+        <form id="formRegisterFeed" class="so-modal-form">
+          <div class="so-form-grid">
+            <label class="so-field">
+              <span>Data Connector Domain</span>
+              <select id="selRegConnector">
+                <option value="8">8 · EQUITIES_YAHOO (Yahoo Finance + CNBC)</option>
+                <option value="9">9 · AVIATION_FLIGHTS (ADS-B + ICAO + FAA)</option>
+                <option value="10">10 · CRYPTO_MARKET (5-Exchange Spot)</option>
+                <option value="5">5 · FX_SPOT (5-Provider FX)</option>
+                <option value="1">1 · WEATHER_WMO (5-Agency NWP + NWS/NEA)</option>
+                <option value="11">11 · MACRO_RATES (Treasury &amp; World Bank)</option>
+                <option value="12">12 · AIR_ENVIRONMENTAL (CAMS + SG NEA)</option>
+                <option value="13">13 · ENERGY_GRID_CARBON (Grid Carbon &amp; Solar)</option>
+                <option value="14">14 · SPACE_WEATHER_RF (NOAA SWPC + GFZ Kp)</option>
+                <option value="15">15 · SHIPPING_TRANSIT (LTA Fleet &amp; CO-OPS Tide)</option>
+                <option value="2">2 · SEISMIC_FDSN (5-Network Earthquake)</option>
+                <option value="3">3 · HYDRO_GLOFAS (GloFAS + USGS Water)</option>
+                <option value="4">4 · MARINE_SURGE (5-Model Ocean Wave)</option>
+                <option value="6">6 · SPORTS_EVENTS (ESPN / OpenLigaDB)</option>
+                <option value="7">7 · WEBHOOK_DIGEST (HTTPS keccak256 Root)</option>
+              </select>
+            </label>
+            <label class="so-field">
+              <span>Unique Feed Key</span>
+              <input type="text" id="inpRegKey" value="NASDAQ-NVDA" class="mono" required />
+            </label>
+          </div>
+
+          <label class="so-field">
+            <span>Human-Readable Line-Item Label</span>
+            <input type="text" id="inpRegLabel" value="NVIDIA Corp. Equity (NVDA, USD x100)" required />
+          </label>
+
+          <div class="so-form-grid">
+            <label class="so-field">
+              <span>BFT Quorum (M-of-N)</span>
+              <input type="number" id="inpRegQuorum" min="1" max="5" value="3" class="mono" required />
+            </label>
+            <label class="so-field">
+              <span>Cadence (Blocks)</span>
+              <input type="number" id="inpRegCadence" min="4" max="600" value="14" class="mono" required />
+            </label>
+          </div>
+
+          <label class="so-field">
+            <span>Connector Parameters JSON (<code>params_json</code>)</span>
+            <textarea id="inpRegParams" rows="3" class="mono" required>{"symbol":"NVDA","cnbc_symbol":"NVDA","decimals":2}</textarea>
+          </label>
+
+          <div class="so-modal-actions">
+            <button type="button" id="btnCancelRegisterModal" class="so-ghost-btn">Cancel</button>
+            <button type="submit" id="btnSubmitRegisterFeed" class="so-primary-btn">
+              🚀 Register On-Chain ($0.00 Gas)
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
