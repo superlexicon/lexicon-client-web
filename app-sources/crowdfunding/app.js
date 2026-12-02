@@ -1384,18 +1384,19 @@ async function boot() {
 
   slxWatchChainApp({
     rpcUrl: () => rpcUrl,
-    minIntervalMs: 3500,
-    onTick: async ({ blockNumber }) => {
-      if (blockNumber && state.activeCampaign) {
-        state.activeCampaign.headBlock = blockNumber;
-        if (state.activeCampaign.summary.deadlineBlock > blockNumber) {
+    onHead: ({ blockNumberNum }) => {
+      if (blockNumberNum && state.activeCampaign) {
+        state.activeCampaign.headBlock = blockNumberNum;
+        if (state.activeCampaign.summary.deadlineBlock > blockNumberNum) {
           state.activeCampaign.blocksLeft =
-            state.activeCampaign.summary.deadlineBlock - blockNumber;
+            state.activeCampaign.summary.deadlineBlock - blockNumberNum;
         }
         const hb = document.getElementById('lblHeadBlock');
-        if (hb) hb.textContent = `Subnet 1 Block #${fmtInt(blockNumber)}`;
+        if (hb) hb.textContent = `Subnet 1 Block #${fmtInt(blockNumberNum)}`;
       }
     },
+    onRefresh: () => refreshAllCampaigns(),
+    offlineFallbackMs: 8000,
   });
 }
 

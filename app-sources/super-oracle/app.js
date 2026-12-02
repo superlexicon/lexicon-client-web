@@ -94,13 +94,12 @@ const DOMAIN_META = {
     schemaLabel: 'SCALAR_I64_STREAM',
     useCases: 'IFRS Multi-Currency Revaluation · FX CLOB · PUSD Pegs',
     sources: [
-      'ECB Frankfurter',
-      'Open ExchangeRate API',
-      'Currency-CDN',
-      'Coinbase FX',
-      'Yahoo Finance FX',
+      'Yahoo Finance 1m Interbank FX',
+      'CNBC Reuters RIC Real-Time FX',
+      'Coinbase Multi-Currency Spot',
+      'Open ExchangeRate / ECB Failover',
     ],
-    slotSources: ['ECB-FRANKFURTER', 'OPEN-ER-API', 'CURRENCY-CDN', 'COINBASE-FX', 'YAHOO-FX'],
+    slotSources: ['YAHOO-FX-Q1', 'CNBC-REUTERS-FX', 'COINBASE-FX', 'YAHOO-FX-Q2', 'OPEN-ER / ECB'],
   },
   11: {
     id: 11,
@@ -154,10 +153,11 @@ const DOMAIN_META = {
     schemaLabel: 'SCALAR_I64_STREAM',
     useCases: 'Flood Parametric Cover · Hydropower & Barge SLAs',
     sources: [
-      'Copernicus ECMWF GloFAS v4 (Ctrl/Mean/Med/P25/P75)',
+      'WSV Pegelonline Rhine Federal Gauges (Köln / Bonn)',
       'USGS NWIS Real-Time Water Services',
+      'Copernicus ECMWF GloFAS v4',
     ],
-    slotSources: ['GLOFAS-CTRL / USGS', 'GLOFAS-MEAN', 'GLOFAS-MED / USGS', 'GLOFAS-P25', 'GLOFAS-P75'],
+    slotSources: ['WSV-KOELN / USGS', 'GLOFAS / WSV-BONN', 'WSV-KOELN / USGS', 'GLOFAS-P25', 'GLOFAS-P75'],
   },
   4: {
     id: 4,
@@ -167,8 +167,8 @@ const DOMAIN_META = {
     title: 'Ocean Wave Height, Swell & Sea Surface Temperature',
     schemaLabel: 'SCALAR_I64_STREAM',
     useCases: 'Coastal Storm-Surge Cover · Offshore Wind & Charter Clauses',
-    sources: ['ECMWF WAM', 'NOAA WaveWatch III', 'DWD GWAM', 'Météo-France Ocean', 'ERA5 Ocean'],
-    slotSources: ['ECMWF-WAM', 'NOAA-WAVE', 'DWD-GWAM', 'MF-OCEAN', 'ERA5-OCN'],
+    sources: ['ECMWF WAM', 'NOAA WaveWatch III', 'DWD GWAM', 'NOAA NDBC Live Buoys', 'MET Norway Ocean'],
+    slotSources: ['ECMWF-WAM / NDBC', 'NOAA-WAVE / NDBC', 'DWD-GWAM / MET-SEA', 'MF-OCEAN', 'ERA5-OCN'],
   },
   12: {
     id: 12,
@@ -178,8 +178,8 @@ const DOMAIN_META = {
     title: 'Air Quality, Wildfire Haze PM2.5, US-AQI & UV Index',
     schemaLabel: 'SCALAR_I64_STREAM',
     useCases: 'Haze/Smoke Health Micro-Insurance · Outdoor Safety Triggers',
-    sources: ['Copernicus CAMS Air Quality', 'Singapore NEA Real-Time PM2.5'],
-    slotSources: ['CAMS-AQ-S0', 'SG-NEA / CAMS-S1', 'CAMS-AQ-S2', 'SG-NEA / CAMS-S3', 'CAMS-AQ-S4'],
+    sources: ['Singapore NEA Real-Time PM2.5 / PSI / UV', 'Sensor.Community + US EPA Envirofacts', 'Copernicus CAMS'],
+    slotSources: ['SG-NEA-PSI / SENSORCOMM', 'SG-NEA-PM25 / EPA', 'SG-NEA-PSI / SENSORCOMM', 'SG-NEA', 'CAMS-AQ'],
   },
   13: {
     id: 13,
@@ -672,6 +672,9 @@ const state = {
   selectedDetails: null,
   loadingDetailsFor: '',
   busy: false,
+  prevFeedSig: new Map(),
+  flashUntilByFeed: new Map(),
+  watchedAddrsKey: '',
 };
 
 function showToast(msg) {
@@ -751,9 +754,10 @@ function renderCatalog() {
             ? ` · ±${(st.spreadX100 / 100).toFixed(2)}`
             : '';
         const isSel = state.selectedKey === f.feedId;
+        const isFlashed = (state.flashUntilByFeed.get(f.feedId) || 0) > Date.now();
 
         return `
-          <div class="so-item-row ${isSel ? 'selected' : ''}" data-select-feed="${f.feedId}">
+          <div class="so-item-row ${isSel ? 'selected' : ''} ${isFlashed ? 'so-live-flash' : ''}" data-select-feed="${f.feedId}">
             <div>
               <div class="so-item-cat-row">
                 <span class="so-cat-tag">${escapeHtml(cat)}</span>
@@ -772,7 +776,7 @@ function renderCatalog() {
             </div>
 
             <div class="so-item-val-col">
-              <div class="so-item-val mono">${escapeHtml(primaryVal)}</div>
+              <div class="so-item-val mono ${isFlashed ? 'so-live-flash' : ''}">${escapeHtml(primaryVal)}</div>
               <span class="so-quorum-pill mono ${qOk ? '' : 'pending'}">
                 ${qOk ? '✓' : '⏳'} ${repCnt}/${f.quorumM} BFT${escapeHtml(spreadTxt)} · #${st?.seq || 0}
               </span>
@@ -1127,6 +1131,8 @@ async function loadSelectedFeedDetails() {
   } catch (_) {}
 }
 
+let oracleWatcher = null;
+
 async function refreshAll() {
   try {
     const [overview, reporters] = await Promise.all([
@@ -1134,11 +1140,31 @@ async function refreshAll() {
       soClient.fetchReporters(),
     ]);
     if (overview) {
+      const now = Date.now();
+      const hadPrior = state.prevFeedSig.size > 0;
+      for (const f of overview.feeds) {
+        const st = f.state;
+        const sig = st
+          ? `${st.seq}:${st.medianScalarX100}:${st.consensusOutcome}:${st.consensusDigest}`
+          : 'none';
+        const prev = state.prevFeedSig.get(f.feedId);
+        if (hadPrior && prev && prev !== sig) {
+          state.flashUntilByFeed.set(f.feedId, now + 1800);
+        }
+        state.prevFeedSig.set(f.feedId, sig);
+      }
+
       state.overview = overview;
       if (!state.selectedKey && overview.feeds.length > 0) {
         // Default-select S&P 500 or Changi Flights for an immediate rich X-ray!
         const sp500 = overview.feeds.find((f) => f.connectorKind === 8);
         state.selectedKey = (sp500 || overview.feeds[0]).feedId;
+      }
+
+      const addrKey = `${overview.oracleAddr || ''}:${overview.registryAddr || ''}`;
+      if (addrKey !== state.watchedAddrsKey && overview.oracleAddr) {
+        state.watchedAddrsKey = addrKey;
+        oracleWatcher?.refreshFilter?.();
       }
     }
     state.reporters = reporters || [];
@@ -1259,10 +1285,25 @@ document.getElementById('formRegisterFeed').addEventListener('submit', async (ev
   }
 });
 
-refreshAll();
-slxWatchChainApp({
-  rpcUrlFn: () => rpcUrl,
-  onBlock: () => refreshAll(),
-  fallbackPollMs: 12_000,
+oracleWatcher = slxWatchChainApp({
+  rpcUrl: () => rpcUrl,
+  filter: () => {
+    const addrs = [state.overview?.oracleAddr, state.overview?.registryAddr].filter(Boolean);
+    return addrs.length ? { address: addrs } : null;
+  },
+  onHead: (head) => {
+    if (head?.blockNumberNum && state.overview && head.blockNumberNum > state.overview.currentBlock) {
+      state.overview.currentBlock = head.blockNumberNum;
+      renderTopMetrics();
+    }
+  },
+  onLog: (lg) => {
+    if (!lg?.isBackfill) {
+      oracleWatcher?.triggerRefresh?.({ source: 'log', blockNumber: lg.blockNumberNum || 0 });
+    }
+  },
+  onRefresh: () => refreshAll(),
+  offlineFallbackMs: 4500,
 });
+refreshAll();
 headerCtrl?.refresh?.();
