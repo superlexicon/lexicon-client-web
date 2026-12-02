@@ -184,21 +184,46 @@
       "appId": 9,
       "slug": "crowdfunding",
       "slugId": "0x94b7c8d3997216408d1cb626a93100e04f4419194513d9b822c9352b6941f02d",
-      "title": "Hardware Pre-Order Crowdfunding",
-      "summary": "Board-activated hardware pre-orders settled in PaperUSD (PUSD) with Identity HFS shipping profiles and IFRS stretch budgets.",
+      "title": "Pre-Order Launchpad \u2014 Multi-Company Charter Crowdfunding",
+      "summary": "Kickstarter-style multi-company Pre-Order Launchpad where any CorporateCharter + IFRS AccountingLedger can deploy, Board-ratify, and settle pre-order campaigns in PaperUSD (PUSD) or $0-upfront holds.",
       "icon": "\ud83d\ude80",
       "category": 3,
-      "version": "2.5.1",
+      "version": "3.0.0",
       "execMode": 1,
-      "uiHash": "0xfa7dee682e6001c724f3f2e08cadc169a490a5132c51bc0bdb56f332d79804dd",
-      "uncompressedLen": 163619,
-      "compressedLen": 39443,
+      "uiHash": "0x6285fd09d4864f636f27a4f8fd187b497e9c2b6f4ed71591336e7939d114ecba",
+      "uncompressedLen": 163755,
+      "compressedLen": 36830,
       "chunkCount": 1,
       "bundleUrl": "/app-bundles/crowdfunding.html.gz",
       "route": "/crowdfunding.html",
       "wasmCodeHash": "0x4e26695cb5f6b9af6f21ceb6cb935dd142c8e7317b705ded373f32855fecf7f3",
       "defaultHfsAddr": "0x0000000000000000000000000000000000000000",
-      "assets": [],
+      "assets": [
+        {
+          "path": "/assets/crowdfunding/dgx_spark.jpg",
+          "hash": "0x01c0f024b933653714609c6ef8d36333ecdfdceb090400bd70df2ebce55eb540",
+          "mime": "image/jpeg",
+          "size": 49758
+        },
+        {
+          "path": "/assets/crowdfunding/klang_planar.jpg",
+          "hash": "0x103cb1e17542dc5fc547520aeba5d3b558e37eaa250fa829deb88534031e528e",
+          "mime": "image/jpeg",
+          "size": 68874
+        },
+        {
+          "path": "/assets/crowdfunding/rover_mini.jpg",
+          "hash": "0xc3d4753f88050b5a912fb9da967d8a4965003d156c7b02c023e1aa7b223c4a48",
+          "mime": "image/jpeg",
+          "size": 65555
+        },
+        {
+          "path": "/assets/crowdfunding/solfold_solar.jpg",
+          "hash": "0xa5ef589a52faa45ebf189c2bc10523bf53ca10f304236d44d9c9449d2e78cbfb",
+          "mime": "image/jpeg",
+          "size": 94788
+        }
+      ],
       "publisherLabel": "SuperLexicon Core \u00b7 HFS",
       "isSystemCore": true
     },

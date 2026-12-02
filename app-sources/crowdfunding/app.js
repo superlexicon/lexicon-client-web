@@ -1,2519 +1,1405 @@
 /**
- * SuperLexicon Board-Resolution-Activated Pre-Order Crowdfunding & IFRS Growth Budget UI (`src/crowdfunding.js`)
+ * Pre-Order Launchpad — Generic Multi-Company Kickstarter-Mirrored UI
+ * (`app-sources/crowdfunding/app.js`, SuperLexicon HFS)
  *
- * Connected directly to the selected company's `AccountingLedger` -> `CorporateCharter` -> `Authorization`
- * (`POLICY_BOARD_RESOLUTION`):
- *
- *  - Step 1 (`proposeCampaign` + `initCharterAuth`): Locks campaign & stretch-budget terms in
- *    `STATE_PENDING_BOARD_RESOLUTION (1)` and triggers a `CorporateCharter` Board Resolution.
- *  - Step 2 (`approve` / `approveAndFinalize`): Directors deliberate and sign quorum on `Authorization`
- *    (any pre-order attempt prior to Board activation reverts with `ERR_AWAITING_BOARD_ACTIVATION = -26`).
- *  - Step 3 (`activateCrowdfundingCampaign` / `activateCampaign`): Consumes the passed Board Resolution
- *    and sets `STATE_LIVE (2)` on `Crowdfunding` HFS (`deadlineBlock = activatedAtBlock + durationBlocks`).
- *  - Step 4 (`finalizeCampaign` + `disburseUnlockedBudgetLine` OR `claimFullRefund`):
- *      * Goal met -> sweeps escrowed cash into `AccountingLedger` (`Dr 1010 Cash / Cr 2300 Contract
- *        Liabilities — IFRS 15`) and unlocks governed IFRS growth budget line items.
- *      * Goal missed -> `STATE_FAILED_REFUNDABLE (4)`: $0 charged on card holds and 100% escrow refunded.
+ * Completely generic corporate pre-order launchpad where ANY `CorporateCharter` / company
+ * (`AccountingLedger` -> `CorporateCharter` -> `Authorization` `BOARD_RESOLUTION`) can launch,
+ * showcase, and settle its own Kickstarter-style pre-order campaign on Subnet 1:
+ *  - Multi-company Discovery Grid & Top-Bar Company/Campaign Selector (`HfsRegistry` `"CROWDFUNDING"`).
+ *  - Authentic Kickstarter 2-column Hero (16:9 product showcase + Creator Charter bar on left,
+ *    signature `#05ce78` progress bar + `$ Pledged` + `Backers` + `Blocks to go` + `Back this project` on right).
+ *  - Kickstarter Sub-Tabs (`Campaign` | `Stretch Goals & Governance` | `Backers & My Pledges` | `FAQ`)
+ *    paired with stacked `"Pledge $X or more"` Reward Cards and 1-click inline PUSD Escrow / Card Pre-Auth Hold checkout.
+ *  - `"Start a project"` modal allowing any existing `CorporateCharter` — or newly incorporated
+ *    company — to deploy, Board-ratify, and publish its own live pre-order campaign.
  */
 
 import {
-  SlxInstSession,
-  GOV_CONSTANTS,
   ZERO_ADDR,
-  encodeAbi,
-  decodeUintWord,
-  decodeAddrWord,
-  shortAddr,
-  fmtNum,
-} from '@superlexicon/sdk/inst-suite';
-import {
+  ZERO_BYTES32,
   hexToBytes,
-  bytesToHex,
   utf8ToBytes,
   keccak256Hex,
-  generateCheckoutVoucherBundle,
-  computeExpectedSlxrEntitlement,
+  computeAddress,
+  signOrderedLexiconTx,
+  encodeAbi,
+  decodeUintWord,
+  shortAddr,
+  SlxWalletManager,
+  SlxIdentityDirectory,
+  SlxHfsCache,
+  slxNodeRpc,
+  slxWaitForReceipt,
+  slxWatchChainApp,
+  getDefaultNodeWsUrl,
+  getUrlHfsParam,
+  setUrlHfsParam,
+} from '@superlexicon/sdk';
+import { mountSlxUnifiedHeader } from '@superlexicon/sdk/ui';
+
+const cfSdk =
+  globalThis.__SLX_BUNDLE_SDK_CROWDFUNDING__ ||
+  globalThis.__SLX_HOST_MODULES__?.['@superlexicon/sdk'] ||
+  {};
+
+const {
   CROWDFUNDING_MODE,
+  CROWDFUNDING_MODE_META,
   CROWDFUNDING_STATE,
+  CROWDFUNDING_STATE_META,
   PLEDGE_STATUS,
   GROWTH_BUDGET_CATEGORY_META,
   CrowdfundingAbi,
   AccountingCrowdfundingAbi,
-  decodeCampaignSummaryHex,
-  decodeBudgetTiersHex,
-  decodeRewardSkusHex,
-} from '@superlexicon/sdk';
+  discoverCrowdfundingCampaigns,
+  hydrateCrowdfundingCampaign,
+  discoverLaunchableCompanies,
+  incorporateCanonicalPusdCompany,
+  deployAndLaunchCrowdfundingCampaign,
+  pledgeToCrowdfundingCampaign,
+} = cfSdk;
 
-const BYTECODE_STORE_ADDR = '0x0000000000000000000000000000000000000100';
-const STORAGE_CF_MAP_KEY = 'slx_crowdfunding_campaigns_v2';
-const STORAGE_CHARTER_RES_KEY = 'slx_gamified_charter_resolutions_v2';
-const STORAGE_PREORDER_TOKENS_KEY = 'slx_preorder_auth_tokens_v1';
-const STORAGE_ORACLE_URL_KEY = 'slx_banking_oracle_url_v1';
-
-const DEFAULT_REWARD_SKUS = [
-  {
-    skuIndex: 0,
-    skuCode: 1,
-    name: 'Lexicon Dual-RF USB Dongle',
-    unitPrice: 198,
-    maxUnits: 5000,
-    voucherTierBps: 2_000,
-    soldUnits: 0,
-    estTimeline: 'T+6m (Best-Efforts Indication)',
-    shipBaseUsd: 16,
-    shipAddlUsd: 5,
-  },
-  {
-    skuIndex: 1,
-    skuCode: 2,
-    name: 'Lexicon Watch Ultra',
-    unitPrice: 888,
-    maxUnits: 2500,
-    voucherTierBps: 2_000,
-    soldUnits: 0,
-    estTimeline: 'T+12m (Best-Efforts Indication)',
-    shipBaseUsd: 29,
-    shipAddlUsd: 11,
-  },
-  {
-    skuIndex: 2,
-    skuCode: 3,
-    name: 'Lexicon Multi-Radio Slate Pro',
-    unitPrice: 1288,
-    maxUnits: 2000,
-    voucherTierBps: 2_000,
-    soldUnits: 0,
-    estTimeline: 'T+9m (Best-Efforts Indication)',
-    shipBaseUsd: 38,
-    shipAddlUsd: 16,
-  },
-];
-
-const SHIPPING_REGIONS = {
-  SG: { label: 'Singapore (Domestic Tracked Courier)', shipMult: 0.45, dutyPct: 0.0, vatPct: 0.09, vatName: '9% SG GST' },
-  US: { label: 'United States (Air Express • HS 8517.62 ITA)', shipMult: 1.0, dutyPct: 0.0, vatPct: 0.075, vatName: '~0–8.5% State Use/Brokerage Est.' },
-  EU: { label: 'European Union / UK (Air Express • HS 8517.62)', shipMult: 1.12, dutyPct: 0.0, vatPct: 0.2, vatName: '~19–21% Import VAT' },
-  EA: { label: 'Japan / South Korea / Taiwan (Air Express)', shipMult: 0.85, dutyPct: 0.0, vatPct: 0.1, vatName: '~5–10% Consumption/VAT' },
-  AU: { label: 'Australia / New Zealand (Air Express)', shipMult: 0.95, dutyPct: 0.0, vatPct: 0.1, vatName: '10–15% GST' },
-  ASEAN: { label: 'ASEAN / Middle East (Air Express)', shipMult: 0.78, dutyPct: 0.03, vatPct: 0.08, vatName: '~0–5% Duty + 5–12% VAT/GST' },
-  ROW: { label: 'Rest of World (DHL/FedEx Lithium-Ion Express)', shipMult: 1.35, dutyPct: 0.05, vatPct: 0.15, vatName: '~0–10% Duty + Local Import VAT' },
-};
-
-function defaultBudgetTiersForMode(mode, baseTarget = 150_000) {
-  if (mode !== CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET) {
-    return [
-      {
-        tierIndex: 0,
-        threshold: baseTarget,
-        budgetAllocation: Math.round(baseTarget * 0.8),
-        ifrsCategory: 1,
-        title: 'Base 500-Unit MOQ & Injection Tooling',
-        spent: 0,
-        unlocked: false,
-      },
-    ];
-  }
-  return [
-    {
-      tierIndex: 0,
-      threshold: baseTarget,
-      budgetAllocation: Math.round(baseTarget * 0.8),
-      ifrsCategory: 1,
-      title: 'Base 500-Unit MOQ & Injection Tooling',
-      spent: 0,
-      unlocked: false,
-    },
-    {
-      tierIndex: 1,
-      threshold: Math.max(baseTarget * 2, 300_000),
-      budgetAllocation: 90_000,
-      ifrsCategory: 4,
-      title: 'FCC / CE / TELEC Global RF Certifications',
-      spent: 0,
-      unlocked: false,
-    },
-    {
-      tierIndex: 2,
-      threshold: Math.max(baseTarget * 4, 600_000),
-      budgetAllocation: 180_000,
-      ifrsCategory: 3,
-      title: 'Automated High-Speed SMT & Shielding Line',
-      spent: 0,
-      unlocked: false,
-    },
-    {
-      tierIndex: 3,
-      threshold: Math.max(baseTarget * 6, 1_000_000),
-      budgetAllocation: 250_000,
-      ifrsCategory: 5,
-      title: 'Global LoRa/HaLow Repeater Seed Fleet',
-      spent: 0,
-      unlocked: false,
-    },
-  ];
+// Ensure crisp white Kickstarter body styling even when mounted inside dark Host Stub
+if (typeof document !== 'undefined' && document.body) {
+  document.body.classList.add('ks-body');
+  document.body.style.background = '#ffffff';
+  document.body.style.color = '#282828';
 }
 
-const companyCtx = {
-  companyName: 'Superlexicon Pte. Ltd.',
-  accountingLedger: ZERO_ADDR,
-  corporateCharter: ZERO_ADDR,
-  fiatLedger: ZERO_ADDR,
-  treasuryIdentity: ZERO_ADDR,
-  charterState: 2,
-  directors: [], // [{ addr, label, consented }]
-  myIsDirector: false,
-  supportsAccountingCfActivate: false,
-};
-
-let activeBundle = generateCheckoutVoucherBundle();
-let busy = false;
-
-function createDraftState(mode = CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET) {
-  return {
-    isOnChain: false,
-    crowdfundingAddr: '',
-    boardAuthAddr: '',
-    escrowIdentity: '',
-    mode,
-    state: CROWDFUNDING_STATE.UNINITIALIZED, // 0=Draft, 1=PENDING_BOARD_RESOLUTION, 2=LIVE, 3=SETTLED_SUCCEEDED, 4=FAILED_REFUNDABLE
-    boardAuthStatus: 0, // 0=not created, 1=pending quorum, 2=finalized/passed, 4=consumed/enacted
-    signedDirectors: new Set(),
-    requiredBoardWeight: 1,
-    accumBoardWeight: 0,
-    title: 'SuperLexicon Wave 1 Hardware',
-    baseTarget: 150_000,
-    durationBlocks: 600,
-    activatedAtBlock: 0,
-    deadlineBlock: 0,
-    currentBlock: 1_200,
-    sweptToIfrs2300: 0,
-    specHash: '0x' + '00'.repeat(32),
-    activateActionHash: '0x' + '00'.repeat(32),
-    skus: DEFAULT_REWARD_SKUS.map((s) => ({ ...s })),
-    tiers: defaultBudgetTiersForMode(mode, 150_000),
-    pledges: [],
-    lastCalldataLabel: 'Step 1 Draft — Crowdfunding.proposeCampaign(...)',
-    lastCalldataHex: '',
-  };
+let rpcUrl = getDefaultNodeWsUrl();
+const wallet = new SlxWalletManager();
+if (typeof window !== 'undefined') {
+  window.__SLX_WALLET__ = wallet;
 }
 
-let app = createDraftState(CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET);
-
-function fmtUsd(n) {
-  return '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
-}
-
-function showToast(msg, tone = 'info') {
-  const el = document.getElementById('globalToast');
-  if (!el) return;
-  el.style.display = 'block';
-  if (tone === 'err') {
-    el.style.borderColor = 'rgba(244,63,94,0.65)';
-    el.style.background = 'rgba(225,29,72,0.18)';
-    el.style.color = '#fecdd3';
-  } else if (tone === 'ok') {
-    el.style.borderColor = 'rgba(52,211,153,0.65)';
-    el.style.background = 'rgba(16,185,129,0.18)';
-    el.style.color = '#d1fae5';
-  } else {
-    el.style.borderColor = 'rgba(56,189,248,0.5)';
-    el.style.background = 'rgba(14,165,233,0.16)';
-    el.style.color = '#e0f2fe';
-  }
-  el.textContent = msg;
-}
-
-function loadSavedCampaignForLedger(accAddr) {
-  if (!accAddr || typeof localStorage === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(STORAGE_CF_MAP_KEY);
-    const map = raw ? JSON.parse(raw) : {};
-    return map[accAddr.toLowerCase()] || null;
-  } catch (_) {
-    return null;
-  }
-}
-
-function saveCampaignForLedger(accAddr, record) {
-  if (!accAddr || typeof localStorage === 'undefined') return;
-  try {
-    const raw = localStorage.getItem(STORAGE_CF_MAP_KEY);
-    const map = raw ? JSON.parse(raw) : {};
-    map[accAddr.toLowerCase()] = record;
-    localStorage.setItem(STORAGE_CF_MAP_KEY, JSON.stringify(map));
-  } catch (_) {}
-}
-
-function registerResolutionInCharterStore(chrAddr, resEntry) {
-  if (!chrAddr || typeof localStorage === 'undefined') return;
-  try {
-    const raw = localStorage.getItem(STORAGE_CHARTER_RES_KEY);
-    const all = raw ? JSON.parse(raw) : {};
-    const key = chrAddr.toLowerCase();
-    const list = Array.isArray(all[key]) ? all[key] : [];
-    const filtered = list.filter((x) => (x.authAddr || '').toLowerCase() !== resEntry.authAddr.toLowerCase());
-    filtered.unshift(resEntry);
-    all[key] = filtered;
-    localStorage.setItem(STORAGE_CHARTER_RES_KEY, JSON.stringify(all));
-  } catch (_) {}
-}
-
-const session = new SlxInstSession({
-  activePage: 'crowdfunding',
-  title: 'Board-Activated Crowdfunding & IFRS Growth Budget HFS',
-  subtitle: 'AccountingLedger ⟷ CorporateCharter (BOARD_RESOLUTION) ⟷ Crowdfunding (#26)',
-  appTitle: 'Crowdfunding & IFRS Growth Budget',
-  onRefresh: async () => {
-    await hydrateCompanyAndLiveCampaign();
+const idDirectory = new SlxIdentityDirectory({
+  wallet,
+  rpcUrlFn: () => rpcUrl,
+  onlineFn: () => true,
+  onLabelsUpdated: () => {
+    if (state.activeCampaign) renderBackersTab(state.activeCampaign);
   },
 });
 
-async function hydrateCompanyAndLiveCampaign() {
-  if (session.blockNumber > 0) {
-    app.currentBlock = session.blockNumber;
-  }
-  const inst = session.inst;
-  if (inst && session.online) {
-    companyCtx.companyName = inst.companyName || 'Superlexicon Pte. Ltd.';
-    companyCtx.accountingLedger = (inst.accountingLedger || ZERO_ADDR).toLowerCase();
-    companyCtx.fiatLedger = (inst.fiatLedger || ZERO_ADDR).toLowerCase();
-    companyCtx.treasuryIdentity = (inst.treasuryIdentity || ZERO_ADDR).toLowerCase();
+const CATEGORY_HERO_FALLBACK = {
+  'Design & Tech': '/assets/crowdfunding/dgx_spark.jpg',
+  Robotics: '/assets/crowdfunding/rover_mini.jpg',
+  'Clean Energy': '/assets/crowdfunding/solfold_solar.jpg',
+  'Audio & Craft': '/assets/crowdfunding/klang_planar.jpg',
+};
 
-    if (companyCtx.accountingLedger && companyCtx.accountingLedger !== ZERO_ADDR) {
-      try {
-        const [chrHex, bankHex, treasHex, cfProbeHex] = await Promise.all([
-          session.ethCall(companyCtx.accountingLedger, encodeAbi('associatedCharter()')),
-          session.ethCall(companyCtx.accountingLedger, encodeAbi('operatingBankLedger()')).catch(() => '0x'),
-          session.ethCall(companyCtx.accountingLedger, encodeAbi('treasuryIdentity()')).catch(() => '0x'),
-          session
-            .ethCall(companyCtx.accountingLedger, AccountingCrowdfundingAbi.crowdfundingCampaignCount())
-            .catch(() => null),
-        ]);
-        const chrAddr = decodeAddrWord(chrHex);
-        if (chrAddr && chrAddr !== ZERO_ADDR) companyCtx.corporateCharter = chrAddr;
-        else if (inst.corporateCharter) companyCtx.corporateCharter = inst.corporateCharter.toLowerCase();
+const SHIPPING_DESTS = [
+  { code: 'SG', label: 'Singapore (Domestic Tracked)', addUsd: 0 },
+  { code: 'US', label: 'United States (Air Express)', addUsd: 0 },
+  { code: 'EU', label: 'European Union & UK', addUsd: 0 },
+  { code: 'APAC', label: 'Japan / Korea / Australia', addUsd: 0 },
+  { code: 'ROW', label: 'Worldwide Tracked Courier', addUsd: 0 },
+];
 
-        const bkAddr = decodeAddrWord(bankHex);
-        if (bkAddr && bkAddr !== ZERO_ADDR) companyCtx.fiatLedger = bkAddr;
-        const trAddr = decodeAddrWord(treasHex);
-        if (trAddr && trAddr !== ZERO_ADDR) companyCtx.treasuryIdentity = trAddr;
-        companyCtx.supportsAccountingCfActivate = Boolean(cfProbeHex && cfProbeHex !== '0x');
-      } catch (_) {
-        companyCtx.corporateCharter = (inst.corporateCharter || ZERO_ADDR).toLowerCase();
-      }
-    } else {
-      companyCtx.corporateCharter = (inst.corporateCharter || ZERO_ADDR).toLowerCase();
-    }
+const state = {
+  manifest: null,
+  campaigns: [],
+  activeAddr: '',
+  activeCampaign: null,
+  categoryFilter: 'ALL',
+  searchQuery: '',
+  discoverOpen: true,
+  activeTab: 'campaign',
+  selectedSkuIdx: 0,
+  pledgeQty: 1,
+  pledgeRail: 'escrow',
+  pledgeShipCode: 'SG',
+  walletPusdUsd: 0,
+  launchableCompanies: [],
+  busy: false,
+};
 
-    // Hydrate Board of Directors from CorporateCharter
-    if (companyCtx.corporateCharter && companyCtx.corporateCharter !== ZERO_ADDR) {
-      try {
-        const [stHex, dCntHex] = await Promise.all([
-          session.ethCall(companyCtx.corporateCharter, encodeAbi('state()')),
-          session.ethCall(companyCtx.corporateCharter, encodeAbi('directorCount()')),
-        ]);
-        companyCtx.charterState = decodeUintWord(stHex);
-        const dCnt = Math.min(12, decodeUintWord(dCntHex));
-        const dirs = [];
-        for (let i = 0; i < dCnt; i++) {
-          const dHex = await session.ethCall(
-            companyCtx.corporateCharter,
-            encodeAbi('directorAt(uint64)', [['uint64', i]])
-          );
-          const dAddr = decodeAddrWord(dHex);
-          if (dAddr && dAddr !== ZERO_ADDR) {
-            dirs.push({
-              addr: dAddr,
-              label: session.labelForIdentity(dAddr) || shortAddr(dAddr),
-            });
-          }
-        }
-        companyCtx.directors = dirs;
-        const myId = (session.myIdentityAddr || '').toLowerCase();
-        companyCtx.myIsDirector = Boolean(myId && dirs.some((d) => d.addr.toLowerCase() === myId));
-      } catch (_) {}
-    }
-
-    // Auto-attach saved on-chain Crowdfunding HFS for this AccountingLedger if present
-    const saved = loadSavedCampaignForLedger(companyCtx.accountingLedger);
-    if (saved?.crowdfundingAddr && (!app.crowdfundingAddr || app.isOnChain)) {
-      await syncFromOnChainCampaign(saved.crowdfundingAddr, { quiet: true, savedMeta: saved });
-    }
-  }
-
-  if (!companyCtx.directors.length) {
-    companyCtx.directors = [
-      { addr: '0xd1000000000000000000000000000000000000d1', label: 'Founder Director #1' },
-      { addr: '0xd2000000000000000000000000000000000000d2', label: 'Independent Director #2' },
-    ];
-  }
-
-  refreshProposalCalldataPreview();
-  renderAll();
+function fmtUsd(n) {
+  return '$' + Math.round(Number(n || 0)).toLocaleString('en-US');
 }
 
-async function syncFromOnChainCampaign(cfAddr, { quiet = false, savedMeta = null } = {}) {
-  if (!cfAddr || !session.online) return false;
+function fmtInt(n) {
+  return Math.round(Number(n || 0)).toLocaleString('en-US');
+}
+
+function escHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+let _toastTimer = null;
+function showToast(msg, tone = 'ok') {
+  const el = document.getElementById('ksToast');
+  if (!el) return;
+  el.textContent = msg;
+  el.dataset.tone = tone;
+  el.hidden = false;
+  if (_toastTimer) clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 5200);
+}
+
+function companyInitials(name) {
+  const words = String(name || 'CO')
+    .replace(/[^A-Za-z0-9\s]/g, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return (words[0] || 'CO').slice(0, 2).toUpperCase();
+}
+
+function resolveCampaignHero(camp) {
+  if (camp?.heroImage) return camp.heroImage;
+  return CATEGORY_HERO_FALLBACK[camp?.category] || '/assets/crowdfunding/dgx_spark.jpg';
+}
+
+function buildEditorialStoryHtml(camp) {
+  const s = camp.summary;
+  const co = escHtml(camp.companyName);
+  const title = escHtml(s.title || camp.label);
+  const sub = escHtml(
+    camp.subtitle ||
+      `${camp.companyName} is launching ${s.title} via a Board-ratified pre-order campaign on Subnet 1.`
+  );
+  const modeMeta = CROWDFUNDING_MODE_META[s.mode] || CROWDFUNDING_MODE_META[2];
+
+  // Rich category-aware editorial copy that adapts cleanly to ANY company's campaign
+  const skuBullets = camp.skus
+    .map((sku) => {
+      const rem = Math.max(0, sku.maxUnits - sku.soldUnits);
+      return `<li><strong>${escHtml(sku.name)} (${fmtUsd(sku.unitPrice)})</strong> — ${fmtInt(
+        sku.soldUnits
+      )} reserved · ${fmtInt(rem)} of ${fmtInt(sku.maxUnits)} batch allocation remaining.</li>`;
+    })
+    .join('');
+
+  const tierBullets = camp.tiers.length
+    ? camp.tiers
+        .map((t) => {
+          const st = t.unlocked ? '✅ UNLOCKED' : '🔒 Stretch Target';
+          return `<li><strong>${fmtUsd(t.threshold)} (${st})</strong> — Unlocks ${fmtUsd(
+            t.budgetAllocation
+          )} under <code>${escHtml(t.ifrsMeta.code)}</code>: ${escHtml(t.title)}.</li>`;
+        })
+        .join('')
+    : `<li>Single base funding goal of <strong>${fmtUsd(s.baseTarget)}</strong> (${escHtml(
+        modeMeta.shortLabel
+      )}).</li>`;
+
+  return `
+    <span class="ks-eyebrow">ABOUT THIS PROJECT · ${escHtml(camp.category.toUpperCase())}</span>
+    <h3>${title} — Engineered by ${co}</h3>
+    <p>${sub}</p>
+    <p>
+      This pre-order campaign was formally proposed by an officer/director of <strong>${co}</strong>,
+      bound to its statutory <code>CorporateCharter</code> (<code>${shortAddr(
+        s.corporateCharter
+      )}</code>) and double-entry <code>AccountingLedger</code> (<code>${shortAddr(
+        s.accountingLedger
+      )}</code>), and ratified on-chain via Board Resolution <code>${shortAddr(
+        s.boardResolutionAuth
+      )}</code>.
+    </p>
+
+    <div class="ks-spec-grid">
+      <div class="ks-spec-box">
+        <span>Issuing Company</span>
+        <strong>${co}</strong>
+      </div>
+      <div class="ks-spec-box">
+        <span>Campaign Rule</span>
+        <strong>${escHtml(modeMeta.shortLabel)}</strong>
+      </div>
+      <div class="ks-spec-box">
+        <span>Segregated Escrow Vault</span>
+        <strong><code>${shortAddr(s.escrowIdentity)}</code> (${escHtml(camp.bankMeta.symbol)})</strong>
+      </div>
+      <div class="ks-spec-box">
+        <span>Campaign Window</span>
+        <strong>Block #${fmtInt(s.activatedAtBlock)} → #${fmtInt(s.deadlineBlock)}</strong>
+      </div>
+    </div>
+
+    <h4>Available Pre-Order Editions &amp; Allocations</h4>
+    <ul style="margin:0 0 18px;padding-left:20px;line-height:1.7;color:#383b3b;">
+      ${skuBullets}
+    </ul>
+
+    <h4>Production Milestones &amp; Ring-Fenced IFRS Budget</h4>
+    <ul style="margin:0 0 18px;padding-left:20px;line-height:1.7;color:#383b3b;">
+      ${tierBullets}
+    </ul>
+
+    <h4>Backer Protection &amp; Settlement Guarantee</h4>
+    <p>
+      ${escHtml(modeMeta.notice)} Upon reaching its funding target and calling
+      <code>finalizeCampaign()</code>, escrowed proceeds transfer into ${co}'s corporate treasury
+      and post <code>Dr 1010 Cash / Cr 2300 Contract Liabilities (IFRS 15 Pre-Order Unearned Revenue)</code>
+      directly on its <code>AccountingLedger</code>.
+    </p>
+  `;
+}
+
+// ---------------------------------------------------------------------------
+// Wallet PUSD Balance & 1-Click Demo Faucet
+// ---------------------------------------------------------------------------
+async function refreshWalletPusdBalance() {
+  const lbl = document.getElementById('lblWalletPusd');
   try {
-    const sumHex = await session.ethCall(cfAddr, CrowdfundingAbi.getCampaignSummary());
-    if (!sumHex || sumHex === '0x' || sumHex.length < 642) {
-      if (!quiet) showToast(`No initialized Crowdfunding HFS found at ${cfAddr}.`, 'err');
+    const idRec = wallet.getIdentityRecord();
+    if (!idRec?.identityAddr) {
+      state.walletPusdUsd = 0;
+      if (lbl) lbl.textContent = '$0 PUSD';
+      return;
+    }
+    const bankMeta = state.activeCampaign?.bankMeta || {
+      bankLedger:
+        state.manifest?.canonicalPusdLedger || state.manifest?.institutional?.fiatLedger || '',
+      scale: 10_000,
+      symbol: 'PUSD',
+    };
+    if (!bankMeta.bankLedger) return;
+    const rawHex = await slxNodeRpc(rpcUrl, 'eth_call', [
+      {
+        to: bankMeta.bankLedger,
+        data: encodeAbi('balanceOf(address)', [['address', idRec.identityAddr]]),
+      },
+      'latest',
+    ]);
+    const units = Number(BigInt(rawHex && rawHex !== '0x' ? rawHex : '0x0'));
+    state.walletPusdUsd = units / (bankMeta.scale || 10_000);
+    if (lbl) {
+      lbl.textContent = `${fmtUsd(state.walletPusdUsd)} ${bankMeta.symbol}`;
+    }
+  } catch (_) {}
+}
+
+async function handleTopUpDemoPusd() {
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    showToast('Provisioning Identity (if needed) & claiming +$2,500 Demo PUSD…', 'ok');
+    const idRec = await wallet.ensureIdentityWithPrompt({
+      rpcUrl,
+      appName: 'Pre-Order Launchpad',
+    });
+    const myId = idRec.identityAddr.toLowerCase();
+    const inst = state.manifest?.institutional;
+    if (!inst?.faucetPriv || !inst?.faucetIdentity) {
+      throw new Error('Demo PUSD faucet credentials not present in Subnet 1 manifest');
+    }
+
+    const bankMeta = state.activeCampaign?.bankMeta || {
+      bankLedger: state.manifest?.canonicalPusdLedger || inst.fiatLedger,
+      scale: 10_000,
+      symbol: 'PUSD',
+    };
+    const amtUnits = BigInt(2_500) * BigInt(bankMeta.scale || 10_000);
+    const fEoa = computeAddress(inst.faucetPriv).toLowerCase();
+    const n0 = BigInt(await slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [fEoa, 'latest']));
+    const signed = signOrderedLexiconTx({
+      privateKey: inst.faucetPriv,
+      nonce: n0,
+      to: inst.faucetIdentity,
+      data: encodeAbi('transferBankBalance(address,address,uint64)', [
+        ['address', bankMeta.bankLedger],
+        ['address', myId],
+        ['uint64', amtUnits],
+      ]),
+      gasLimit: 5_000_000n,
+      extraTargets: [inst.faucetIdentity, bankMeta.bankLedger, myId],
+    });
+    const txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
+    await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, { timeoutMs: 35_000 });
+    await refreshWalletPusdBalance();
+    showToast(`✓ Credited +$2,500 ${bankMeta.symbol} to your Identity (${shortAddr(myId)})!`, 'ok');
+  } catch (err) {
+    showToast(`Top-up note: ${err.message || err}`, 'err');
+  } finally {
+    state.busy = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Campaign Filtering, Selection & Rendering
+// ---------------------------------------------------------------------------
+function getFilteredCampaigns() {
+  const q = state.searchQuery.trim().toLowerCase();
+  return state.campaigns.filter((c) => {
+    if (state.categoryFilter !== 'ALL' && c.category !== state.categoryFilter) {
       return false;
     }
-    const sum = decodeCampaignSummaryHex(sumHex);
-    const [tiersHex, skusHex] = await Promise.all([
-      session.ethCall(cfAddr, CrowdfundingAbi.getBudgetTiers()),
-      session.ethCall(cfAddr, CrowdfundingAbi.getRewardSkus()),
-    ]);
-
-    app.isOnChain = true;
-    app.crowdfundingAddr = cfAddr.toLowerCase();
-    app.boardAuthAddr =
-      sum.boardResolutionAuth !== ZERO_ADDR
-        ? sum.boardResolutionAuth
-        : (savedMeta?.boardAuthAddr || '').toLowerCase();
-    app.escrowIdentity = sum.escrowIdentity !== ZERO_ADDR ? sum.escrowIdentity : '';
-    app.state = sum.state;
-    app.mode = sum.mode;
-    app.title = sum.title || app.title;
-    app.baseTarget = sum.baseTarget;
-    app.durationBlocks = sum.durationBlocks;
-    app.activatedAtBlock = sum.activatedAtBlock;
-    app.deadlineBlock = sum.deadlineBlock;
-    app.specHash = sum.specHash;
-    app.activateActionHash = sum.activateActionHash;
-    app.sweptToIfrs2300 = sum.sweptToTreasury ? sum.totalEscrowedOnChain : 0;
-    app.tiers = decodeBudgetTiersHex(tiersHex);
-    app.skus = decodeRewardSkusHex(skusHex);
-    document.getElementById('inCrowdfundAddr').value = app.crowdfundingAddr;
-
-    // Query live Authorization status & director signatures
-    if (app.boardAuthAddr && app.boardAuthAddr !== ZERO_ADDR) {
-      try {
-        const [auStHex, wHex] = await Promise.all([
-          session.ethCall(app.boardAuthAddr, encodeAbi('status()')),
-          session.ethCall(app.boardAuthAddr, encodeAbi('stageWeight(uint64)', [['uint64', 0]])).catch(() => '0x'),
-        ]);
-        app.boardAuthStatus = decodeUintWord(auStHex);
-        const wb = hexToBytes(wHex);
-        if (wb.length >= 64) {
-          app.accumBoardWeight = Number(BigInt(bytesToHex(wb.slice(0, 32))));
-          const reqW = Number(BigInt(bytesToHex(wb.slice(32, 64))));
-          app.requiredBoardWeight = reqW > 1_000_000 ? companyCtx.directors.length : Math.max(1, reqW);
-        }
-        const signed = new Set();
-        for (const d of companyCtx.directors) {
-          const apprHex = await session
-            .ethCall(
-              app.boardAuthAddr,
-              encodeAbi('hasApproved(uint64,address)', [
-                ['uint64', 0],
-                ['address', d.addr],
-              ])
-            )
-            .catch(() => '0x');
-          if (decodeUintWord(apprHex) === 1) signed.add(d.addr.toLowerCase());
-        }
-        app.signedDirectors = signed;
-      } catch (_) {}
-    }
-
-    // Hydrate pledges
-    const pledges = [];
-    const maxP = Math.min(32, sum.pledgeCount);
-    for (let pid = 1; pid <= maxP; pid++) {
-      try {
-        const pHex = await session.ethCall(cfAddr, CrowdfundingAbi.getPledge(pid));
-        const pb = hexToBytes(pHex);
-        if (pb.length >= 128) {
-          const rail = pb[56];
-          const status = pb[57];
-          const vIssued = pb[58] === 1;
-          let amt = 0n;
-          for (let k = 0; k < 8; k++) amt = (amt << 8n) | BigInt(pb[48 + k]);
-          let qty = 0n;
-          for (let k = 0; k < 8; k++) qty = (qty << 8n) | BigInt(pb[40 + k]);
-          let skuIdx = 0n;
-          for (let k = 0; k < 8; k++) skuIdx = (skuIdx << 8n) | BigInt(pb[32 + k]);
-          pledges.push({
-            id: pid,
-            skuIndex: Number(skuIdx),
-            quantity: Number(qty),
-            amount: Number(amt),
-            railLabel: rail === 1 ? 'On-Chain Escrow' : 'Oracle Card/Bank Hold',
-            status,
-            voucherIssued: vIssued,
-          });
-        }
-      } catch (_) {}
-    }
-    app.pledges = pledges;
-
-    if (!quiet) {
-      showToast(
-        `📡 Synced live on-chain Crowdfunding HFS "${app.title}" (State=${app.state}, Committed=${fmtUsd(
-          sum.totalCommitted
-        )})!`,
-        'ok'
-      );
-    }
-    renderAll();
-    return true;
-  } catch (err) {
-    if (!quiet) showToast(`Sync note: ${err.message || err}`, 'err');
-    return false;
-  }
-}
-
-function recomputeDerived() {
-  let totalCommitted = 0;
-  let totalEscrowed = 0;
-  let totalHold = 0;
-  let totalCaptured = 0;
-
-  for (const p of app.pledges) {
-    if (p.status === PLEDGE_STATUS.REFUNDED_OR_VOIDED) continue;
-    totalCommitted += p.amount;
-    if (p.status === PLEDGE_STATUS.ESCROWED_ONCHAIN) totalEscrowed += p.amount;
-    if (p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE) totalHold += p.amount;
-    if (p.status === PLEDGE_STATUS.FINALIZED_CAPTURED) totalCaptured += p.amount;
-  }
-
-  if (app.state === CROWDFUNDING_STATE.LIVE) {
-    for (const t of app.tiers) {
-      t.unlocked = totalCommitted >= t.threshold;
-    }
-  } else if (app.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED) {
-    for (const t of app.tiers) {
-      if (totalCommitted >= t.threshold) t.unlocked = true;
-    }
-  } else if (app.state === CROWDFUNDING_STATE.FAILED_REFUNDABLE) {
-    for (const t of app.tiers) t.unlocked = false;
-  }
-
-  const totalUnlockedBudget = app.tiers
-    .filter((t) => t.unlocked)
-    .reduce((acc, t) => acc + t.budgetAllocation, 0);
-  const totalSpentBudget = app.tiers.reduce((acc, t) => acc + t.spent, 0);
-  const realizedCash = totalEscrowed + totalCaptured;
-
-  return {
-    totalCommitted,
-    totalEscrowed,
-    totalHold,
-    totalCaptured,
-    realizedCash,
-    totalUnlockedBudget,
-    totalSpentBudget,
-  };
-}
-
-function refreshProposalCalldataPreview() {
-  if (app.state !== CROWDFUNDING_STATE.UNINITIALIZED) return;
-  app.lastCalldataLabel = 'Step 1 Calldata — Crowdfunding.proposeCampaign(accountingLedger, …)';
-  app.lastCalldataHex = CrowdfundingAbi.proposeCampaign({
-    accountingLedger:
-      companyCtx.accountingLedger !== ZERO_ADDR
-        ? companyCtx.accountingLedger
-        : '0xac000000000000000000000000000000000000ac',
-    escrowIdentity: ZERO_ADDR,
-    bankingOracle: '0x2222222222222222222222222222222222222222',
-    campaignMode: app.mode,
-    baseTarget: app.baseTarget,
-    durationBlocks: app.durationBlocks,
-    title: app.title,
-    rewardSkus: app.skus,
-    budgetTiers: app.tiers,
+    if (!q) return true;
+    const hay = `${c.companyName} ${c.summary.title} ${c.subtitle} ${c.category} ${c.location}`.toLowerCase();
+    return hay.includes(q);
   });
 }
 
-function buildBoardResolutionScrollText() {
-  const modeStr =
-    app.mode === CROWDFUNDING_MODE.SINGLE_HARD_CAP
-      ? `MODE 1 — Single-Target Hard-Cap (${fmtUsd(app.baseTarget)} ceiling; missed = $0 charged)`
-      : app.mode === CROWDFUNDING_MODE.SINGLE_ALL_OR_NOTHING
-      ? `MODE 2 — Single Minimum Target (${fmtUsd(app.baseTarget)} all-or-nothing; uncapped above goal)`
-      : `MODE 3 — Multi-Tier Stretch-Goal IFRS Growth Budget (${app.tiers.length} ascending budget lines)`;
-  const accTag =
-    companyCtx.accountingLedger !== ZERO_ADDR ? shortAddr(companyCtx.accountingLedger) : '0xac00..00ac';
-  const chrTag =
-    companyCtx.corporateCharter !== ZERO_ADDR ? shortAddr(companyCtx.corporateCharter) : '0xc000..00c0';
-  const cfTag = app.crowdfundingAddr ? shortAddr(app.crowdfundingAddr) : '<Pending Step 1 Deploy>';
-  const authTag = app.boardAuthAddr ? shortAddr(app.boardAuthAddr) : '<Pending Step 1 Trigger>';
-  const tierLines = app.tiers
-    .map((t, idx) => {
-      const meta = GROWTH_BUDGET_CATEGORY_META[t.ifrsCategory] || GROWTH_BUDGET_CATEGORY_META[1];
-      return `     • Tier ${idx} (@ ${fmtUsd(t.threshold)}): Unlock ${fmtUsd(t.budgetAllocation)} → [${meta.code}] ${t.title}`;
-    })
-    .join('\n');
+function selectCampaign(addr, { updateUrl = true, scrollHero = false } = {}) {
+  const low = String(addr || '').toLowerCase();
+  const found = state.campaigns.find((c) => c.crowdfundingAddr === low) || state.campaigns[0] || null;
+  if (!found) return;
 
-  return [
-    `========================================================================`,
-    `BOARD OF DIRECTORS RESOLUTION — PRE-ORDER CROWDFUNDING & GROWTH BUDGET`,
-    `Company: ${companyCtx.companyName}  |  Charter: ${chrTag}  |  Policy: BOARD_RESOLUTION`,
-    `========================================================================`,
-    `1. LINKED IFRS ACCOUNTING LEDGER & CROWDFUNDING SUBROUTINE:`,
-    `   • AccountingLedger HFS: ${accTag} (sweeps settled pre-orders -> 2300 Contract Liabilities)`,
-    `   • Crowdfunding HFS:     ${cfTag}  |  Board Auth HFS: ${authTag}`,
-    `   • Campaign Title:       "${app.title}"`,
-    `   • Structure & Window:   ${modeStr} • ${fmtNum(app.durationBlocks)} blocks post-activation`,
-    ``,
-    `2. CODIFIED STRETCH-GOAL CORPORATE GROWTH BUDGET SCHEDULE:`,
-    tierLines,
-    ``,
-    `IT IS HEREBY RESOLVED BY THE BOARD OF DIRECTORS THAT:`,
-    `  (a) Upon quorum approval of ${authTag}, enacting this resolution transitions ${cfTag} from`,
-    `      STATE_PENDING_BOARD_RESOLUTION (1) -> STATE_LIVE (2) and starts the ${fmtNum(app.durationBlocks)}-block window;`,
-    `  (b) If ${fmtUsd(app.baseTarget)} is not reached by deadlineBlock, ZERO customer card holds shall be`,
-    `      captured and 100% of on-chain escrowed pre-orders shall be refundable;`,
-    `  (c) Upon reaching target, settled pre-order proceeds shall sweep into Account 2300 (Contract`,
-    `      Liabilities — IFRS 15) on AccountingLedger ${accTag} and unlock the achieved budget tiers.`,
-  ].join('\n');
+  const changed = state.activeAddr !== found.crowdfundingAddr;
+  state.activeAddr = found.crowdfundingAddr;
+  state.activeCampaign = found;
+  if (changed) {
+    state.selectedSkuIdx = 0;
+    state.pledgeQty = 1;
+  }
+  if (updateUrl) {
+    setUrlHfsParam(found.crowdfundingAddr, false);
+  }
+  renderAll();
+  refreshWalletPusdBalance();
+  if (scrollHero) {
+    document.getElementById('ksProjectMain')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
-function renderAll() {
-  const d = recomputeDerived();
+function renderTopSelector() {
+  const sel = document.getElementById('selActiveCampaign');
+  if (!sel) return;
+  if (!state.campaigns.length) {
+    sel.innerHTML = `<option value="">No campaigns registered yet — click Start a project</option>`;
+    return;
+  }
+  sel.innerHTML = state.campaigns
+    .map((c) => {
+      const pct = Math.round(c.summary.progressPct || 0);
+      const selected = c.crowdfundingAddr === state.activeAddr ? 'selected' : '';
+      return `<option value="${escHtml(c.crowdfundingAddr)}" ${selected}>${escHtml(
+        c.companyName
+      )} — ${escHtml(c.summary.title)} (${pct}% funded)</option>`;
+    })
+    .join('');
+}
 
-  // Header links
-  const chrHref =
-    companyCtx.corporateCharter !== ZERO_ADDR
-      ? `/charter.html?hfs=${encodeURIComponent(companyCtx.corporateCharter)}`
-      : '/charter.html';
-  const accHref =
-    companyCtx.accountingLedger !== ZERO_ADDR
-      ? `/accounting.html?hfs=${encodeURIComponent(companyCtx.accountingLedger)}`
-      : '/accounting.html';
-  document.getElementById('lnkOpenCharter').href = chrHref;
-  document.getElementById('lnkCharterInline').href = chrHref;
-  document.getElementById('lnkOpenAccounting').href = accHref;
-  document.getElementById('lnkAccInline').href = accHref;
+function renderDiscoverGrid() {
+  const sec = document.getElementById('secDiscover');
+  const grid = document.getElementById('ksDiscoverGrid');
+  const cntLbl = document.getElementById('lblCampaignCount');
+  const collapseBtn = document.getElementById('btnCollapseDiscover');
+  if (!sec || !grid) return;
 
-  // 4-Contract Linkage Strip
-  document.getElementById('lblCompanyName').textContent = companyCtx.companyName;
-  document.getElementById('lblAccAddr').textContent =
-    companyCtx.accountingLedger !== ZERO_ADDR ? shortAddr(companyCtx.accountingLedger) : 'Sandbox IFRS Ledger';
-  document.getElementById('lblCharterInfo').textContent = `Board (${companyCtx.directors.length} Director${
-    companyCtx.directors.length === 1 ? '' : 's'
-  })`;
-  document.getElementById('lblCharterAddr').textContent =
-    companyCtx.corporateCharter !== ZERO_ADDR ? shortAddr(companyCtx.corporateCharter) : 'Sandbox Charter';
-  document.getElementById('lblBoardCharterShort').textContent =
-    companyCtx.corporateCharter !== ZERO_ADDR ? shortAddr(companyCtx.corporateCharter) : 'CorporateCharter';
+  if (cntLbl) cntLbl.textContent = String(state.campaigns.length);
+  if (collapseBtn) {
+    collapseBtn.textContent = state.discoverOpen ? 'Hide Grid ▲' : 'Show All Campaigns ▼';
+  }
+  grid.style.display = state.discoverOpen ? 'grid' : 'none';
 
-  const tagAuth = document.getElementById('tagBoardAuthState');
-  if (app.boardAuthStatus === 0) {
-    tagAuth.className = 'cf-badge cf-badge-lock';
-    tagAuth.textContent = 'NOT TRIGGERED';
-    document.getElementById('lblBoardAuthAddr').textContent = 'Created at Step 1';
-  } else if (app.boardAuthStatus === 1) {
-    tagAuth.className = 'cf-badge cf-badge-hold';
-    tagAuth.textContent = `VOTING (${app.accumBoardWeight}/${app.requiredBoardWeight})`;
-    document.getElementById('lblBoardAuthAddr').textContent = shortAddr(app.boardAuthAddr);
-  } else if (app.boardAuthStatus === 2) {
-    tagAuth.className = 'cf-badge cf-badge-ok';
-    tagAuth.textContent = 'PASSED • READY TO ENACT';
-    document.getElementById('lblBoardAuthAddr').textContent = shortAddr(app.boardAuthAddr);
-  } else {
-    tagAuth.className = 'cf-badge cf-badge-ok';
-    tagAuth.textContent = 'CONSUMED & ENACTED';
-    document.getElementById('lblBoardAuthAddr').textContent = shortAddr(app.boardAuthAddr);
+  const filtered = getFilteredCampaigns();
+  if (!filtered.length) {
+    grid.innerHTML = `
+      <div style="grid-column:1/-1;padding:22px;background:#fff;border:1px solid var(--ks-border);border-radius:8px;text-align:center;color:var(--ks-ink-muted);">
+        No corporate campaigns match this filter. Click <strong>Discover All</strong> or <strong>Start a project</strong> to launch a new corporate campaign!
+      </div>
+    `;
+    return;
   }
 
-  const tagCf = document.getElementById('tagCfHfsState');
-  const pill = document.getElementById('cfStatePill');
-  document.getElementById('lblCfTitle').textContent = app.title;
-  document.getElementById('lblCfAddr').textContent = app.crowdfundingAddr
-    ? shortAddr(app.crowdfundingAddr)
-    : 'Awaiting Step 1';
-  document.getElementById('lblCfExecMode').textContent = app.isOnChain ? '⛓️ Live Subnet 1' : '🧪 Guided Sandbox';
+  grid.innerHTML = filtered
+    .map((c) => {
+      const s = c.summary;
+      const pct = Math.round(s.progressPct || 0);
+      const barW = Math.min(100, Math.max(2, s.progressPct || 0));
+      const isActive = c.crowdfundingAddr === state.activeAddr;
+      return `
+        <button
+          type="button"
+          class="ks-project-card ${isActive ? 'active' : ''}"
+          data-campaign-addr="${escHtml(c.crowdfundingAddr)}"
+        >
+          <div class="ks-card-media">
+            <img src="${escHtml(resolveCampaignHero(c))}" alt="${escHtml(s.title)}" loading="lazy" />
+            <span class="ks-card-cat-pill">${escHtml(c.category)}</span>
+            ${isActive ? '<span class="ks-card-active-pill">Viewing Now</span>' : ''}
+          </div>
+          <div class="ks-card-body">
+            <div class="ks-card-company">
+              <span>🏛️ ${escHtml(c.companyName)}</span>
+            </div>
+            <h3 class="ks-card-title">${escHtml(s.title)}</h3>
+            <p class="ks-card-sub">${escHtml(c.subtitle || c.label)}</p>
+            <div class="ks-card-bar">
+              <div class="ks-card-bar-fill" style="width:${barW.toFixed(1)}%"></div>
+            </div>
+            <div class="ks-card-stats">
+              <span><strong>${pct}% funded</strong> · ${fmtUsd(s.totalCommitted)}</span>
+              <span>${fmtInt(s.pledgeCount)} pledges</span>
+            </div>
+          </div>
+        </button>
+      `;
+    })
+    .join('');
 
-  if (app.state === CROWDFUNDING_STATE.UNINITIALIZED) {
-    tagCf.className = 'cf-badge cf-badge-lock';
-    tagCf.textContent = '0 • DRAFT';
-    pill.className = 'cf-badge cf-badge-sky mono';
-    pill.textContent = '📝 STEP 1: SPECIFY CAMPAIGN & TRIGGER BOARD RESOLUTION';
-  } else if (app.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
-    tagCf.className = 'cf-badge cf-badge-hold';
-    tagCf.textContent = '1 • PENDING_BOARD_RESOLUTION';
-    pill.className = 'cf-badge cf-badge-hold mono';
-    pill.textContent =
-      app.boardAuthStatus === 2
-        ? '✅ BOARD PASSED → CLICK STEP 3 TO ACTIVATE LIVE'
-        : '⚖️ STEP 2: AWAITING BOARD OF DIRECTORS QUORUM';
-  } else if (app.state === CROWDFUNDING_STATE.LIVE) {
-    tagCf.className = 'cf-badge cf-badge-ok';
-    tagCf.textContent = '2 • STATE_LIVE';
-    pill.className = 'cf-badge cf-badge-ok mono';
-    pill.textContent = '🟢 STEP 3: CAMPAIGN LIVE (BOARD ENACTED)';
-  } else if (app.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED) {
-    tagCf.className = 'cf-badge cf-badge-ok';
-    tagCf.textContent = '3 • SETTLED_SUCCEEDED';
-    pill.className = 'cf-badge cf-badge-ok mono';
-    pill.textContent = '🏆 STEP 4: SWEPT TO IFRS 2300 & GROWTH BUDGET UNLOCKED';
-  } else {
-    tagCf.className = 'cf-badge cf-badge-void';
-    tagCf.textContent = '4 • FAILED_REFUNDABLE';
-    pill.className = 'cf-badge cf-badge-void mono';
-    pill.textContent = '🛡️ STEP 4: TARGET MISSED • $0 CHARGED (100% REFUNDABLE)';
-  }
-
-  // 4-Step Pipeline Highlighting
-  const setStepUi = (n, cls, tagTxt) => {
-    const c = document.getElementById(`stepCard${n}`);
-    const t = document.getElementById(`stepTag${n}`);
-    c.className = `cf-step ${cls}`;
-    t.textContent = tagTxt;
-  };
-  if (app.state === CROWDFUNDING_STATE.UNINITIALIZED) {
-    setStepUi(1, 'current', 'ACTIVE');
-    setStepUi(2, '', 'LOCKED');
-    setStepUi(3, '', 'LOCKED');
-    setStepUi(4, '', 'LOCKED');
-  } else if (app.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
-    setStepUi(1, 'done', '✓ TRIGGERED');
-    if (app.boardAuthStatus === 2) {
-      setStepUi(2, 'done', '✓ PASSED');
-      setStepUi(3, 'current', 'READY TO ENACT');
-    } else {
-      setStepUi(2, 'current', `${app.accumBoardWeight}/${app.requiredBoardWeight} SIGNED`);
-      setStepUi(3, '', 'AWAITING QUORUM');
-    }
-    setStepUi(4, '', 'LOCKED');
-  } else if (app.state === CROWDFUNDING_STATE.LIVE) {
-    setStepUi(1, 'done', '✓ TRIGGERED');
-    setStepUi(2, 'done', '✓ PASSED');
-    setStepUi(3, 'current', '🟢 STATE_LIVE');
-    setStepUi(4, '', d.totalCommitted >= app.baseTarget ? 'READY TO SETTLE' : 'AWAITING GOAL');
-  } else {
-    setStepUi(1, 'done', '✓ TRIGGERED');
-    setStepUi(2, 'done', '✓ PASSED');
-    setStepUi(3, 'done', '✓ COMPLETED');
-    setStepUi(
-      4,
-      'done',
-      app.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED ? '✓ SWEPT TO 2300' : '↩ 100% REFUNDABLE'
-    );
-  }
-
-  // Mode Tabs
-  document.querySelectorAll('.cf-mode-tab').forEach((btn) => {
-    btn.classList.toggle('active', Number(btn.dataset.mode) === app.mode);
-    btn.disabled = app.state !== CROWDFUNDING_STATE.UNINITIALIZED;
+  grid.querySelectorAll('[data-campaign-addr]').forEach((card) => {
+    card.addEventListener('click', () => {
+      selectCampaign(card.getAttribute('data-campaign-addr'), { scrollHero: true });
+    });
   });
-  document.getElementById('inCampTitle').disabled = app.state !== CROWDFUNDING_STATE.UNINITIALIZED;
-  document.getElementById('inBaseTarget').disabled = app.state !== CROWDFUNDING_STATE.UNINITIALIZED;
-  document.getElementById('inDurationBlocks').disabled = app.state !== CROWDFUNDING_STATE.UNINITIALIZED;
-  document.getElementById('btnProposeOnChain').disabled =
-    busy || app.state !== CROWDFUNDING_STATE.UNINITIALIZED;
-  document.getElementById('btnProposeSandbox').disabled =
-    busy || app.state !== CROWDFUNDING_STATE.UNINITIALIZED;
+}
 
-  // Board Roster & Resolution Controls
-  const dirBox = document.getElementById('directorsRosterBox');
-  dirBox.innerHTML = companyCtx.directors
-    .map((dir) => {
-      const signed = app.signedDirectors.has(dir.addr.toLowerCase()) || app.boardAuthStatus === 4;
-      return `<div class="cf-dir-chip ${signed ? 'signed' : ''}">
-        <span>${signed ? '✅' : '⏳'}</span>
-        <span>${dir.label}</span>
-        <span style="opacity:0.7;">(${shortAddr(dir.addr)})</span>
-      </div>`;
-    })
-    .join('');
+function renderActiveHero(camp) {
+  if (!camp) return;
+  const s = camp.summary;
+  const stateMeta = CROWDFUNDING_STATE_META[s.state] || CROWDFUNDING_STATE_META[2];
+  const modeMeta = CROWDFUNDING_MODE_META[s.mode] || CROWDFUNDING_MODE_META[2];
+  const pct = Math.round(s.progressPct || 0);
+  const barW = Math.min(100, Math.max(0, s.progressPct || 0));
 
-  const qBadge = document.getElementById('boardQuorumBadge');
-  if (app.state === CROWDFUNDING_STATE.UNINITIALIZED) {
-    qBadge.className = 'cf-badge cf-badge-lock';
-    qBadge.textContent = 'Awaiting Step 1';
-  } else if (app.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION && app.boardAuthStatus < 2) {
-    qBadge.className = 'cf-badge cf-badge-hold';
-    qBadge.textContent = `Quorum: ${app.accumBoardWeight} / ${app.requiredBoardWeight} Director(s)`;
-  } else if (app.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION && app.boardAuthStatus === 2) {
-    qBadge.className = 'cf-badge cf-badge-ok';
-    qBadge.textContent = `Quorum Passed (${app.accumBoardWeight}/${app.requiredBoardWeight}) • Ready to Activate!`;
+  document.getElementById('projCategoryLoc').textContent = `${camp.category} · ${camp.location}`;
+  document.getElementById('projTitle').textContent = s.title || camp.label;
+  document.getElementById('projSubtitle').textContent =
+    camp.subtitle ||
+    `Board-ratified corporate pre-order campaign issued by ${camp.companyName}.`;
+
+  const heroImg = document.getElementById('projHeroImg');
+  const nextSrc = resolveCampaignHero(camp);
+  if (heroImg && heroImg.getAttribute('src') !== nextSrc) {
+    heroImg.setAttribute('src', nextSrc);
+  }
+  heroImg.setAttribute('alt', `${camp.companyName} — ${s.title}`);
+
+  const stBadge = document.getElementById('projStateBadge');
+  stBadge.textContent = stateMeta.label.toUpperCase();
+  stBadge.dataset.tone = stateMeta.tone;
+  document.getElementById('projModeBadge').textContent = modeMeta.shortLabel;
+
+  document.getElementById('projCompanyAvatar').textContent = companyInitials(camp.companyName);
+  document.getElementById('projCompanyName').textContent = camp.companyName;
+  document.getElementById('projCharterLinks').innerHTML = `
+    <span class="ks-addr-chip" title="CorporateCharter HFS">Charter ${shortAddr(s.corporateCharter)}</span>
+    <span class="ks-addr-chip" title="IFRS AccountingLedger HFS">IFRS ${shortAddr(s.accountingLedger)}</span>
+    <span class="ks-addr-chip" title="Segregated Escrow Identity HFS">Escrow ${shortAddr(s.escrowIdentity)}</span>
+    <span class="ks-addr-chip" title="Crowdfunding HFS">Campaign ${shortAddr(camp.crowdfundingAddr)}</span>
+  `;
+
+  document.getElementById('projProgressFill').style.width = `${barW.toFixed(1)}%`;
+  document.getElementById('projPledgedUsd').textContent = fmtUsd(s.totalCommitted);
+  document.getElementById('projGoalText').textContent = `pledged of ${fmtUsd(s.baseTarget)} ${camp.bankMeta.symbol} goal`;
+  document.getElementById('projBackersCount').textContent = fmtInt(s.pledgeCount);
+
+  const blocksEl = document.getElementById('projBlocksLeft');
+  const blocksSub = document.getElementById('projBlocksSublabel');
+  if (s.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
+    blocksEl.textContent = fmtInt(s.durationBlocks);
+    blocksSub.textContent = 'blocks window (upon Board enactment)';
+  } else if (s.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED) {
+    blocksEl.textContent = '✓ Settled';
+    blocksSub.textContent = 'swept to IFRS Ledger (2300)';
   } else {
-    qBadge.className = 'cf-badge cf-badge-ok';
-    qBadge.textContent = 'Enacted → STATE_LIVE';
+    blocksEl.textContent = fmtInt(camp.blocksLeft);
+    blocksSub.textContent = `blocks to go (until #${fmtInt(s.deadlineBlock)})`;
   }
 
-  document.getElementById('formalResolutionBox').textContent = buildBoardResolutionScrollText();
+  document.getElementById('projPctPill').textContent = `${pct}% funded`;
+  document.getElementById('projRuleNotice').innerHTML = `<strong>${escHtml(
+    modeMeta.shortLabel
+  )}.</strong> ${escHtml(modeMeta.notice)}`;
+  document.getElementById('projEscrowPart').textContent = fmtUsd(s.totalEscrowedOnChain);
+  document.getElementById('projHoldPart').textContent = fmtUsd(
+    s.totalPreauthOracle + s.totalCapturedOracle
+  );
+  document.getElementById('lblHeadBlock').textContent = `Subnet 1 Block #${fmtInt(camp.headBlock)}`;
 
-  document.getElementById('btnSignBoardRes').disabled =
-    busy || app.state !== CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION || app.boardAuthStatus >= 2;
-  document.getElementById('btnActivateLive').disabled =
-    busy || app.state !== CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION || app.boardAuthStatus !== 2;
-  document.getElementById('btnTestPreLiveGuard').disabled =
-    busy || app.state !== CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION;
-
-  // Checkout & Live Controls Gating
-  const isLive = app.state === CROWDFUNDING_STATE.LIVE;
-  const chkTag = document.getElementById('checkoutGateTag');
-  if (isLive) {
-    chkTag.className = 'cf-badge cf-badge-ok';
-    chkTag.textContent = '🟢 STATE_LIVE • PRE-ORDERS OPEN';
-  } else if (app.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
-    chkTag.className = 'cf-badge cf-badge-hold';
-    chkTag.textContent = '🔒 BLOCKED UNTIL BOARD ENACTS (-26)';
+  // Pending Multi-Director Board Resolution Box
+  const pendBox = document.getElementById('projPendingBoardBox');
+  const backBtn = document.getElementById('btnHeroBackProject');
+  if (s.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
+    pendBox.hidden = false;
+    const ba = camp.boardAuth;
+    document.getElementById('projPendingBoardCopy').textContent =
+      ba.status === 2
+        ? `Board Quorum Passed (${ba.accumulatedWeight}/${ba.requiredWeight} Directors signed)! Click "Enact Live" to open pre-orders.`
+        : `Board Signatures: ${ba.accumulatedWeight} of ${ba.requiredWeight} required on Authorization ${shortAddr(
+            ba.addr
+          )}. Pre-orders revert with -26 until enacted.`;
+    backBtn.textContent = 'Awaiting Board Enactment';
+  } else if (s.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED) {
+    pendBox.hidden = true;
+    backBtn.textContent = 'Campaign Funded & Settled';
   } else {
-    chkTag.className = 'cf-badge cf-badge-lock';
-    chkTag.textContent = '🔒 LOCKED UNTIL STEP 3 LIVE';
+    pendBox.hidden = true;
+    backBtn.textContent = 'Back this project';
   }
 
-  const quickBanner = document.getElementById('quickEnableBanner');
-  if (quickBanner) {
-    quickBanner.style.display =
-      !isLive && app.state !== CROWDFUNDING_STATE.SETTLED_SUCCEEDED ? 'flex' : 'none';
-  }
+  document.getElementById('tabTierCount').textContent = String(camp.tiers.length);
+  document.getElementById('tabBackerCount').textContent = String(s.pledgeCount);
+}
 
-  const idBadge = document.getElementById('buyerIdBadge');
-  if (idBadge && session.wallet) {
-    const idRec = session.wallet.getIdentityRecord();
-    if (idRec?.identityAddr) {
-      idBadge.className = 'cf-badge cf-badge-ok mono';
-      idBadge.textContent = `${idRec.nickname || 'Identity'} • ${shortAddr(idRec.identityAddr)}`;
-    } else {
-      idBadge.className = 'cf-badge cf-badge-hold mono';
-      idBadge.textContent = 'Auto-Deploys on Save / Order';
-    }
-  }
+function renderRewardsSidebar(camp) {
+  const wrap = document.getElementById('ksRewardsList');
+  if (!wrap || !camp) return;
+  const s = camp.summary;
 
-  document.getElementById('btnSubmitPledge').disabled = busy || !isLive;
-  document.getElementById('btnSimWave').disabled = busy || !isLive;
-  document.getElementById('btnFinalizeSuccess').disabled = busy || !isLive;
-  document.getElementById('btnSimMissedDeadline').disabled = busy || !isLive;
-  document.getElementById('btnDisburseBudget').disabled =
-    busy || app.state !== CROWDFUNDING_STATE.SETTLED_SUCCEEDED;
+  wrap.innerHTML = camp.skus
+    .map((sku, idx) => {
+      const isSel = idx === state.selectedSkuIdx;
+      const rem = Math.max(0, sku.maxUnits - sku.soldUnits);
+      const soldOut = rem === 0;
+      const voucherPct = sku.voucherTierBps ? (sku.voucherTierBps / 100).toFixed(0) : 0;
+      const totalAmt = sku.unitPrice * state.pledgeQty;
 
-  // KPIs
-  const pct = app.baseTarget > 0 ? ((d.totalCommitted / app.baseTarget) * 100).toFixed(1) : '0.0';
-  document.getElementById('kpiCommitted').textContent = fmtUsd(d.totalCommitted);
-  document.getElementById('kpiCommittedSub').textContent =
-    app.mode === CROWDFUNDING_MODE.SINGLE_HARD_CAP
-      ? `Hard Cap: ${fmtUsd(app.baseTarget)} (${pct}% filled)`
-      : `Base Target: ${fmtUsd(app.baseTarget)} (${pct}%)`;
+      const shipOpts = SHIPPING_DESTS.map(
+        (d) =>
+          `<option value="${d.code}" ${d.code === state.pledgeShipCode ? 'selected' : ''}>${escHtml(
+            d.label
+          )}</option>`
+      ).join('');
 
-  document.getElementById('kpiRailSplit').textContent = `${fmtUsd(d.realizedCash)} / ${fmtUsd(d.totalHold)}`;
-  document.getElementById('kpiRailSub').textContent = 'Realized Cash vs. Uncharged Card Holds';
+      return `
+        <div class="ks-reward-card ${isSel ? 'selected' : ''}" data-sku-card="${idx}">
+          <div class="ks-reward-price">Pledge ${fmtUsd(sku.unitPrice)} or more</div>
+          <div class="ks-reward-name">${escHtml(sku.name)}</div>
+          <div class="ks-reward-desc">
+            Includes 1× <strong>${escHtml(sku.name)}</strong> directly from <strong>${escHtml(
+              camp.companyName
+            )}</strong> with serialized warranty &amp; on-chain pre-order receipt.
+          </div>
 
-  const unlCnt = app.tiers.filter((t) => t.unlocked).length;
-  document.getElementById('kpiBudgetUnlocked').textContent = fmtUsd(d.totalUnlockedBudget);
-  document.getElementById('kpiBudgetSub').textContent = `${unlCnt} / ${app.tiers.length} IFRS budget lines unlocked • ${fmtUsd(
-    d.totalSpentBudget
-  )} spent`;
+          <div class="ks-reward-meta-grid">
+            <div>
+              ESTIMATED DELIVERY
+              <strong>Batch Wave 1</strong>
+            </div>
+            <div>
+              SHIPS TO
+              <strong>Worldwide</strong>
+            </div>
+          </div>
 
-  if (app.activatedAtBlock > 0) {
-    document.getElementById('kpiDeadline').textContent = `Blk #${fmtNum(app.currentBlock)} / #${fmtNum(
-      app.deadlineBlock
-    )}`;
-    document.getElementById('kpiBackersSub').textContent = `Enacted @ #${fmtNum(
-      app.activatedAtBlock
-    )} • ${app.pledges.length} pledge(s)`;
-  } else {
-    document.getElementById('kpiDeadline').textContent = `${fmtNum(app.durationBlocks)} Blks Post-Board`;
-    document.getElementById('kpiBackersSub').textContent = 'Clock starts only when Board Resolution activates!';
-  }
+          <div class="ks-reward-pills">
+            <span class="ks-rpill">${fmtInt(sku.soldUnits)} reserved</span>
+            <span class="ks-rpill ${rem <= 25 ? 'highlight' : ''}">${fmtInt(rem)} left of ${fmtInt(
+              sku.maxUnits
+            )}</span>
+            ${
+              Number(voucherPct) > 0
+                ? `<span class="ks-rpill highlight">+${voucherPct}% Loyalty Bonus</span>`
+                : ''
+            }
+          </div>
 
-  const sweepBadge = document.getElementById('ifrsSweepBadge');
-  if (app.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED) {
-    sweepBadge.className = 'cf-badge cf-badge-ok';
-    sweepBadge.textContent = `2300 Contract Liabilities: ${fmtUsd(d.realizedCash)} Booked`;
-  } else {
-    sweepBadge.className = 'cf-badge cf-badge-lock';
-    sweepBadge.textContent = '2300 Contract Liabilities: $0 (Sweeps on Step 4)';
-  }
+          ${
+            !isSel
+              ? `<button type="button" class="ks-select-reward-btn" data-select-sku="${idx}" ${
+                  soldOut ? 'disabled' : ''
+                }>${soldOut ? 'Sold Out' : 'Select this reward'}</button>`
+              : `
+                <div class="ks-pledge-drawer">
+                  <div class="ks-drawer-row">
+                    <div>
+                      <label class="ks-field-label">Quantity</label>
+                      <input
+                        type="number"
+                        class="ks-input"
+                        id="inPledgeQty"
+                        min="1"
+                        max="${Math.max(1, rem)}"
+                        value="${state.pledgeQty}"
+                      />
+                    </div>
+                    <div>
+                      <label class="ks-field-label">Shipping Region</label>
+                      <select class="ks-input" id="selPledgeShip">${shipOpts}</select>
+                    </div>
+                  </div>
 
-  // Thermometer
-  const maxAxis = Math.max(app.baseTarget, ...app.tiers.map((t) => t.threshold), d.totalCommitted || 1);
-  document.getElementById('thermoFill').style.width = `${Math.min(100, (d.totalCommitted / maxAxis) * 100)}%`;
-  document.getElementById('thermoPins').innerHTML = app.tiers
-    .map((t, idx) => {
-      const leftPct = Math.min(97, Math.max(3, (t.threshold / maxAxis) * 100));
-      return `<div class="cf-pin ${t.unlocked ? 'unlocked' : ''}" style="left:${leftPct}%;">
-        <span>${t.unlocked ? '🔓' : '🔒'} T${idx}: ${fmtUsd(t.threshold)}</span>
-        <span style="font-size:0.6rem;opacity:0.85;">+${fmtUsd(t.budgetAllocation)} IFRS</span>
-      </div>`;
-    })
-    .join('');
+                  <div>
+                    <label class="ks-field-label">Payment &amp; Escrow Method</label>
+                    <div class="ks-rail-toggle">
+                      <button
+                        type="button"
+                        class="ks-rail-opt ${state.pledgeRail === 'escrow' ? 'active' : ''}"
+                        data-rail="escrow"
+                      >
+                        💎 PUSD Escrow
+                      </button>
+                      <button
+                        type="button"
+                        class="ks-rail-opt ${state.pledgeRail === 'preauth' ? 'active' : ''}"
+                        data-rail="preauth"
+                      >
+                        💳 $0-Upfront Hold
+                      </button>
+                    </div>
+                  </div>
 
-  // SKU Selector
-  const selSku = document.getElementById('selRewardSku');
-  const prevSku = selSku.value || '0';
-  selSku.innerHTML = app.skus
-    .map(
-      (s) =>
-        `<option value="${s.skuIndex}">${s.name} — $${s.unitPrice.toLocaleString()} (${s.soldUnits}/${s.maxUnits} reserved)</option>`
-    )
-    .join('');
-  if ([...selSku.options].some((o) => o.value === prevSku)) selSku.value = prevSku;
-  renderOrderPreview();
-
-  // Budget Tiers Table
-  document.getElementById('budgetTiersTbody').innerHTML = app.tiers
-    .map((t) => {
-      const meta = GROWTH_BUDGET_CATEGORY_META[t.ifrsCategory] || GROWTH_BUDGET_CATEGORY_META[1];
-      const rem = t.unlocked ? Math.max(0, t.budgetAllocation - t.spent) : 0;
-      return `<tr>
-        <td><strong>Tier ${t.tierIndex}</strong><br/><span style="color:#94a3b8;">@ ${fmtUsd(t.threshold)}</span></td>
-        <td><strong>${t.title}</strong><br/><span style="color:#64748b;font-size:0.66rem;">Remaining: ${fmtUsd(rem)}</span></td>
-        <td><span class="cf-badge cf-badge-sky">${meta.code}</span><br/><span style="font-size:0.62rem;color:#94a3b8;">${meta.ifrsAccount}</span></td>
-        <td>${fmtUsd(t.budgetAllocation)}</td>
-        <td>${fmtUsd(t.spent)}</td>
-        <td>${
-          t.unlocked
-            ? '<span class="cf-badge cf-badge-ok">🔓 UNLOCKED</span>'
-            : '<span class="cf-badge cf-badge-lock">🔒 LOCKED</span>'
-        }</td>
-      </tr>`;
-    })
-    .join('');
-
-  const selDisb = document.getElementById('selDisburseTier');
-  const prevDisb = selDisb.value || '0';
-  selDisb.innerHTML = app.tiers
-    .map(
-      (t) =>
-        `<option value="${t.tierIndex}">Tier ${t.tierIndex} (${t.unlocked ? 'UNLOCKED' : 'LOCKED'}): ${
-          t.title
-        } — Avail ${fmtUsd(t.unlocked ? t.budgetAllocation - t.spent : 0)}</option>`
-    )
-    .join('');
-  if ([...selDisb.options].some((o) => o.value === prevDisb)) selDisb.value = prevDisb;
-
-  // Pledges Table
-  document.getElementById('pledgeSummaryTag').textContent = `${app.pledges.length} Pre-Order(s)`;
-  const plgBody = document.getElementById('pledgesTbody');
-  if (!app.pledges.length) {
-    plgBody.innerHTML = `<tr><td colspan="6" style="color:#64748b;text-align:center;padding:16px;">${
-      isLive
-        ? 'Campaign is STATE_LIVE — review the Pre-Order Agreement & submit a credit authorization on the left.'
-        : 'Pre-orders are locked until Step 1 (Proposal) → Step 2 (Board Vote) → Step 3 (Activate Resolution → LIVE) complete!'
-    }</td></tr>`;
-  } else {
-    plgBody.innerHTML = app.pledges
-      .slice()
-      .reverse()
-      .map((p) => {
-        const sku = app.skus[p.skuIndex];
-        let badge = '';
-        if (p.status === PLEDGE_STATUS.ESCROWED_ONCHAIN) {
-          badge = '<span class="cf-badge cf-badge-ok">ESCROWED L1</span>';
-        } else if (p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE) {
-          badge = '<span class="cf-badge cf-badge-hold">CREDIT AUTH ($0 CHARGED)</span>';
-        } else if (p.status === PLEDGE_STATUS.FINALIZED_CAPTURED) {
-          badge = '<span class="cf-badge cf-badge-ok">CHARGED • COMMITTED TO EMS</span>';
-        } else {
-          badge = '<span class="cf-badge cf-badge-void">CANCELED / REFUNDED</span>';
-        }
-
-        const actions = [];
-        if (
-          app.state === CROWDFUNDING_STATE.LIVE &&
-          p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE
-        ) {
-          actions.push(
-            `<button type="button" class="cf-btn cf-btn-rose" style="padding:4px 8px;font-size:0.64rem;" data-cancel-hold-id="${p.id}">✕ Cancel Auth ($0)</button>`
-          );
-        } else if (
-          app.state === CROWDFUNDING_STATE.FAILED_REFUNDABLE &&
-          (p.status === PLEDGE_STATUS.ESCROWED_ONCHAIN || p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE)
-        ) {
-          actions.push(
-            `<button type="button" class="cf-btn cf-btn-rose" style="padding:4px 8px;font-size:0.64rem;" data-refund-id="${p.id}">↩ Refund / Release Hold</button>`
-          );
-        } else if (p.status === PLEDGE_STATUS.FINALIZED_CAPTURED) {
-          actions.push(
-            `<span style="color:#94a3b8;font-size:0.64rem;" title="User self-cancellation is disabled after card capture">🔒 Non-Cancelable</span>`
-          );
-          if (!p.voucherIssued && app.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED) {
-            actions.push(
-              `<button type="button" class="cf-btn cf-btn-emerald" style="padding:3px 7px;font-size:0.63rem;" data-voucher-id="${p.id}">🎁 SLXR</button>`
-            );
+                  <button
+                    type="button"
+                    class="ks-pledge-submit-btn"
+                    id="btnConfirmPledge"
+                    ${state.busy || s.state !== CROWDFUNDING_STATE.LIVE || soldOut ? 'disabled' : ''}
+                  >
+                    ${
+                      s.state !== CROWDFUNDING_STATE.LIVE
+                        ? 'Campaign Not Live'
+                        : state.pledgeRail === 'preauth'
+                          ? `Authorize ${fmtUsd(totalAmt)} Hold ($0 Charged Now)`
+                          : `Pledge ${fmtUsd(totalAmt)} ${camp.bankMeta.symbol}`
+                    }
+                  </button>
+                </div>
+              `
           }
-          if (companyCtx.myIsDirector || !app.isOnChain) {
-            actions.push(
-              `<button type="button" class="cf-btn cf-btn-amber" style="padding:3px 7px;font-size:0.62rem;" data-discretionary-refund-id="${p.id}" title="Sole Discretion of Superlexicon Pte. Ltd.">⚖️ Co. Refund</button>`
-            );
-          }
-        } else if (
-          app.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED &&
-          p.status === PLEDGE_STATUS.ESCROWED_ONCHAIN &&
-          !p.voucherIssued
-        ) {
-          actions.push(
-            `<button type="button" class="cf-btn cf-btn-emerald" style="padding:4px 8px;font-size:0.64rem;" data-voucher-id="${p.id}">🎁 Issue SLXR Voucher</button>`
-          );
-        } else if (p.voucherIssued) {
-          actions.push(`<span style="color:#6ee7b7;font-size:0.67rem;">✓ Voucher Issued</span>`);
-        }
+        </div>
+      `;
+    })
+    .join('');
 
-        const actionHtml = actions.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">${actions.join('')}</div>` : '—';
-        const shortSku = sku ? sku.name.replace(/^Lexicon\s+/i, '') : 'SKU';
+  wrap.querySelectorAll('[data-select-sku]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      state.selectedSkuIdx = Number(btn.getAttribute('data-select-sku') || 0);
+      state.pledgeQty = 1;
+      renderRewardsSidebar(camp);
+    });
+  });
 
-        return `<tr>
-          <td>#${p.id}</td>
-          <td>${shortSku} × ${p.quantity}</td>
-          <td>${fmtUsd(p.amount)}</td>
-          <td>${p.railLabel}</td>
-          <td>${badge}</td>
-          <td>${actionHtml}</td>
-        </tr>`;
+  const qtyInp = document.getElementById('inPledgeQty');
+  if (qtyInp) {
+    qtyInp.addEventListener('input', () => {
+      state.pledgeQty = Math.max(1, Math.min(50, Math.round(Number(qtyInp.value || 1))));
+      renderRewardsSidebar(camp);
+    });
+  }
+
+  const shipSel = document.getElementById('selPledgeShip');
+  if (shipSel) {
+    shipSel.addEventListener('change', () => {
+      state.pledgeShipCode = shipSel.value;
+    });
+  }
+
+  wrap.querySelectorAll('[data-rail]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.pledgeRail = btn.getAttribute('data-rail');
+      renderRewardsSidebar(camp);
+    });
+  });
+
+  const confirmBtn = document.getElementById('btnConfirmPledge');
+  if (confirmBtn) {
+    confirmBtn.addEventListener('click', () => handleConfirmPledge());
+  }
+}
+
+function renderMilestonesAndGovernance(camp) {
+  const stretchEl = document.getElementById('ksStretchList');
+  const govEl = document.getElementById('ksGovernanceProofCard');
+  const settleBtn = document.getElementById('btnFinalizeCampaign');
+  if (!stretchEl || !govEl || !camp) return;
+
+  const s = camp.summary;
+  if (settleBtn) {
+    const canSettle = s.state === CROWDFUNDING_STATE.LIVE && s.totalCommitted >= s.baseTarget;
+    settleBtn.disabled = !canSettle || state.busy;
+    settleBtn.textContent =
+      s.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED
+        ? '✓ Settled to IFRS 2300 Contract Liabilities'
+        : canSettle
+          ? '✓ Goal Reached — Settle Escrow to IFRS Ledger'
+          : `Settle Unlocks at ${fmtUsd(s.baseTarget)} Goal`;
+  }
+
+  if (!camp.tiers.length) {
+    stretchEl.innerHTML = `<div class="ks-muted-p">This campaign uses a single All-or-Nothing target (${fmtUsd(
+      s.baseTarget
+    )}) with no multi-tier stretch budget lines.</div>`;
+  } else {
+    stretchEl.innerHTML = camp.tiers
+      .map((t) => {
+        const meta = t.ifrsMeta || GROWTH_BUDGET_CATEGORY_META[1];
+        return `
+          <div class="ks-stretch-item ${t.unlocked ? 'unlocked' : ''}">
+            <div>
+              <div style="font-weight:700;font-size:15px;">
+                Milestone ${t.tierIndex + 1}: ${fmtUsd(t.threshold)} — ${escHtml(t.title)}
+              </div>
+              <div style="font-size:12.5px;color:var(--ks-ink-muted);margin-top:2px;">
+                IFRS Account: <code>${escHtml(meta.ifrsAccount)}</code> · Ring-Fenced Budget Cap:
+                <strong>${fmtUsd(t.budgetAllocation)}</strong>
+              </div>
+            </div>
+            <span class="ks-stretch-badge ${t.unlocked ? 'unlocked' : 'locked'}">
+              ${t.unlocked ? `✓ UNLOCKED (Block #${fmtInt(t.unlockedAtBlock)})` : 'LOCKED'}
+            </span>
+          </div>
+        `;
       })
       .join('');
   }
 
-  document.getElementById('lastCalldataBox').innerHTML =
-    `<strong style="color:#7dd3fc;">${app.lastCalldataLabel}</strong><br/>` +
-    `<span>${app.lastCalldataHex}</span>`;
+  govEl.innerHTML = `
+    <span class="ks-eyebrow">ON-CHAIN CONSTITUTIONAL GRAPH</span>
+    <h3 style="margin:0 0 12px;font-size:19px;">CorporateCharter &amp; IFRS Audit Trail</h3>
+    <div class="ks-spec-grid">
+      <div class="ks-spec-box">
+        <span>CorporateCharter HFS</span>
+        <strong><code>${escHtml(s.corporateCharter)}</code></strong>
+      </div>
+      <div class="ks-spec-box">
+        <span>IFRS AccountingLedger HFS</span>
+        <strong><code>${escHtml(s.accountingLedger)}</code></strong>
+      </div>
+      <div class="ks-spec-box">
+        <span>Board Resolution Authorization</span>
+        <strong><code>${escHtml(s.boardResolutionAuth)}</code></strong>
+      </div>
+      <div class="ks-spec-box">
+        <span>Segregated Escrow Identity</span>
+        <strong><code>${escHtml(s.escrowIdentity)}</code></strong>
+      </div>
+    </div>
+    <div style="font-size:12px;color:var(--ks-ink-muted);font-family:var(--ks-font-mono);word-break:break-all;">
+      SpecHash: ${escHtml(s.specHash)}
+    </div>
+  `;
 }
 
-function renderOrderPreview() {
-  const skuIdx = Number(document.getElementById('selRewardSku').value || 0);
-  const qty = Math.max(1, Number(document.getElementById('inQty').value || 1));
-  const rail = document.getElementById('selPaymentRail').value;
-  const sku = app.skus[skuIdx] || app.skus[0];
-  const total = sku.unitPrice * qty;
-  const slxr = computeExpectedSlxrEntitlement(sku.skuCode, sku.voucherTierBps, total);
-  const bonusPct = Math.round((sku.voucherTierBps || 2_000) / 100);
-  const estEta = sku.estTimeline || DEFAULT_REWARD_SKUS[skuIdx]?.estTimeline || 'Best-Efforts Indication (≤12m post-campaign)';
+function renderBackersTab(camp) {
+  const listEl = document.getElementById('ksBackersList');
+  if (!listEl || !camp) return;
 
-  const railNote =
-    rail === 'onchain_escrow'
-      ? 'Escrowed on Subnet 1 ($0.00 gas); sweeps to AccountingLedger 2300 ONLY if minimum target met.'
-      : 'Airwallex Credit Authorization ONLY ($0.00 charged upfront) — charged ONLY when minimum target is reached. Cancel anytime before charge; non-cancelable once charged (refunds at sole company discretion).';
-
-  document.getElementById('orderCalcBox').innerHTML =
-    `Device Subtotal (Excl. Ship &amp; Tax): <strong style="color:#f8fafc;">${fmtUsd(total)}</strong> (${qty} × $${sku.unitPrice.toLocaleString()})<br/>` +
-    `Target Delivery Window: <strong style="color:#7dd3fc;">${estEta}</strong><br/>` +
-    `90-Day Validator Allocation: <strong style="color:#6ee7b7;">${slxr.toLocaleString()} SLXR</strong> (+${bonusPct}% Early-Backer)<br/>` +
-    `<span style="color:#fde68a;">${railNote}</span>`;
-}
-
-function syncInputsIntoDraft() {
-  if (app.state !== CROWDFUNDING_STATE.UNINITIALIZED) return;
-  const newTitle = document.getElementById('inCampTitle').value.trim() || 'SuperLexicon Wave 1 Hardware';
-  const newTarget = Math.max(1_000, Math.round(Number(document.getElementById('inBaseTarget').value || 150_000)));
-  const newDur = Math.max(20, Math.round(Number(document.getElementById('inDurationBlocks').value || 600)));
-  app.title = newTitle;
-  if (newTarget !== app.baseTarget) {
-    app.baseTarget = newTarget;
-    app.tiers = defaultBudgetTiersForMode(app.mode, newTarget);
-  }
-  app.durationBlocks = newDur;
-  refreshProposalCalldataPreview();
-  renderAll();
-}
-
-// ---------------------------------------------------------------------------
-// Step 1A: Live On-Chain Subnet 1 Deployment & Board Resolution Trigger
-// ---------------------------------------------------------------------------
-async function proposeCampaignOnChain() {
-  if (busy) return;
-  syncInputsIntoDraft();
-
-  if (!session.online || companyCtx.accountingLedger === ZERO_ADDR || companyCtx.corporateCharter === ZERO_ADDR) {
-    showToast(
-      'Subnet 1 RPC not connected yet — launching Guided Sandbox mode instead (or connect to Subnet 1)!',
-      'info'
-    );
-    proposeCampaignSandbox();
+  const myId = (wallet.getIdentityRecord()?.identityAddr || '').toLowerCase();
+  if (!camp.recentPledges.length) {
+    listEl.innerHTML = `<div class="ks-muted-p">No pledges recorded yet — be the first backer of <strong>${escHtml(
+      camp.summary.title
+    )}</strong>!</div>`;
     return;
   }
 
-  busy = true;
-  renderAll();
+  listEl.innerHTML = camp.recentPledges
+    .map((p) => {
+      const sku = camp.skus[p.skuIndex];
+      const skuName = sku ? sku.name : `Reward Tier #${p.skuIndex + 1}`;
+      const isMine = myId && p.backer === myId;
+      const whoLabel =
+        p.backer && p.backer !== ZERO_ADDR
+          ? idDirectory.labelFor(p.backer)
+          : 'Card Pre-Auth Backer';
+      const railLabel =
+        p.rail === 2 ? '💳 $0-Upfront Pre-Auth Hold' : `💎 ${camp.bankMeta.symbol} Escrow`;
+      const statusText =
+        p.status === PLEDGE_STATUS.REFUNDED_OR_VOIDED
+          ? 'Voided / Refunded'
+          : p.status === PLEDGE_STATUS.FINALIZED_CAPTURED
+            ? 'Captured'
+            : p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE
+              ? 'Authorized ($0 Charged)'
+              : 'Escrowed On-Chain';
+
+      const canCancelHold =
+        isMine && p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE;
+
+      return `
+        <div class="ks-backer-row">
+          <div>
+            <div class="ks-backer-who">
+              Pledge #${p.pledgeId} · ${escHtml(whoLabel)}
+              ${isMine ? '<span class="ks-verified-tag">You</span>' : ''}
+            </div>
+            <div class="ks-backer-sub">
+              ${p.quantity}× ${escHtml(skuName)} · ${escHtml(railLabel)} · <strong>${escHtml(
+                statusText
+              )}</strong>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="ks-backer-amt">${fmtUsd(p.amount)}</span>
+            ${
+              canCancelHold
+                ? `<button type="button" class="ks-ghost-btn" data-cancel-hold="${p.pledgeId}">Cancel Hold</button>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  listEl.querySelectorAll('[data-cancel-hold]').forEach((btn) => {
+    btn.addEventListener('click', () =>
+      handleCancelPreauthHold(Number(btn.getAttribute('data-cancel-hold')))
+    );
+  });
+}
+
+function renderTabs() {
+  document.querySelectorAll('.ks-tab[data-tab]').forEach((btn) => {
+    const t = btn.getAttribute('data-tab');
+    btn.classList.toggle('active', t === state.activeTab);
+  });
+  ['campaign', 'milestones', 'backers', 'faq'].forEach((t) => {
+    const panel = document.getElementById(`panel-${t}`);
+    if (panel) panel.hidden = t !== state.activeTab;
+  });
+}
+
+function renderAll() {
+  renderTopSelector();
+  renderDiscoverGrid();
+  renderTabs();
+  const camp = state.activeCampaign;
+  if (!camp) return;
+  renderActiveHero(camp);
+  document.getElementById('projStoryContainer').innerHTML = buildEditorialStoryHtml(camp);
+  renderRewardsSidebar(camp);
+  renderMilestonesAndGovernance(camp);
+  renderBackersTab(camp);
+}
+
+// ---------------------------------------------------------------------------
+// Live Actions: Pledge, Cancel Pre-Auth Hold, Board Sign/Enact & Finalize
+// ---------------------------------------------------------------------------
+async function handleConfirmPledge() {
+  const camp = state.activeCampaign;
+  if (!camp || state.busy) return;
+  state.busy = true;
+  renderRewardsSidebar(camp);
+
   try {
-    const myId = await session.ensureMyIdentity((m) => showToast(m, 'info'));
-    if (!companyCtx.myIsDirector) {
-      throw new Error(
-        `Your wallet Identity (${shortAddr(myId)}) is not a Board Director of ${
-          companyCtx.companyName
-        }. Click "+ New" in the top IFRS Ledger selector to incorporate your own 1-Founder company in 3 blocks, or click "Trigger Board Resolution (Guided Sandbox)"!`
-      );
-    }
-
-    showToast('Step 1.1: Uploading crowdfunding.wasm (40 KB) to Subnet 1 BYTECODE_STORE…', 'info');
-    let resp = await fetch('/contracts/crowdfunding.wasm', { cache: 'no-store' });
-    if (!resp.ok) resp = await fetch('/public/contracts/crowdfunding.wasm', { cache: 'no-store' });
-    if (!resp.ok) throw new Error('Could not fetch /contracts/crowdfunding.wasm');
-    const wasmBytes = new Uint8Array(await resp.arrayBuffer());
-    const cfCodeHash = keccak256Hex(wasmBytes);
-
-    await session.sendRawSigned({
-      privateKey: session.wallet.keypair.privateKey,
-      to: BYTECODE_STORE_ADDR,
-      dataHex: cfCodeHash + bytesToHex(wasmBytes, false),
-      label: 'storeBytecode(crowdfunding.wasm)',
-      contractLabel: 'BytecodeStore',
-      gasLimit: 9_000_000n,
+    const commitment = keccak256Hex(
+      utf8ToBytes(`SLX_VOUCHER:${camp.crowdfundingAddr}:${Date.now()}:${Math.random()}`)
+    );
+    const res = await pledgeToCrowdfundingCampaign({
+      wallet,
+      rpcUrl,
+      manifest: state.manifest,
+      crowdfundingAddr: camp.crowdfundingAddr,
+      skuIndex: state.selectedSkuIdx,
+      quantity: state.pledgeQty,
+      rail: state.pledgeRail,
+      voucherCommitment: commitment,
+      onStatus: (m) => showToast(m, 'ok'),
     });
 
-    showToast('Step 1.2: Instantiating Crowdfunding HFS + Board Resolution Authorization HFS…', 'info');
-    const cfRcpt = await session.sendRawSigned({
-      privateKey: session.wallet.keypair.privateKey,
-      to: null,
-      dataHex: cfCodeHash,
-      label: 'instantiate(Crowdfunding)',
-      contractLabel: 'Crowdfunding',
-      gasLimit: 4_800_000n,
-    });
-    const newCfAddr = cfRcpt.contractAddress.toLowerCase();
-
-    const authCodeHash = session.codeHashes?.authorization;
-    if (!authCodeHash) throw new Error('Missing authorization.wasm codeHash in Subnet 1 manifest');
-    const authRcpt = await session.sendRawSigned({
-      privateKey: session.wallet.keypair.privateKey,
-      to: null,
-      dataHex: authCodeHash,
-      label: 'instantiate(Authorization)',
-      contractLabel: 'Authorization',
-      gasLimit: 4_800_000n,
-    });
-    const newAuthAddr = authRcpt.contractAddress.toLowerCase();
-
+    await reloadSingleCampaign(camp.crowdfundingAddr);
+    await refreshWalletPusdBalance();
     showToast(
-      `Step 1.3: Linking Crowdfunding (${shortAddr(newCfAddr)}) -> AccountingLedger (${shortAddr(
-        companyCtx.accountingLedger
-      )}) -> CorporateCharter…`,
-      'info'
-    );
-    const propInner = CrowdfundingAbi.proposeCampaign({
-      accountingLedger: companyCtx.accountingLedger,
-      escrowIdentity: ZERO_ADDR,
-      rewardVoucherHfs: ZERO_ADDR,
-      bankingOracle: myId,
-      campaignMode: app.mode,
-      baseTarget: app.baseTarget,
-      durationBlocks: app.durationBlocks,
-      title: app.title,
-      rewardSkus: app.skus,
-      budgetTiers: app.tiers,
-    });
-    await session.sendAsMyIdentity(
-      encodeAbi('execute(address,bytes)', [
-        ['address', newCfAddr],
-        ['bytes', hexToBytes(propInner)],
-      ]),
-      'Crowdfunding.proposeCampaign',
-      'Crowdfunding',
-      [newCfAddr, companyCtx.accountingLedger, companyCtx.corporateCharter]
-    );
-
-    // Fetch deterministic activation hash & initialize Board Resolution Authorization on CorporateCharter
-    const useAccAct = companyCtx.supportsAccountingCfActivate;
-    let actHashHex = '';
-    let targetForAuth = newCfAddr;
-    if (useAccAct) {
-      const spHex = await session.ethCall(newCfAddr, CrowdfundingAbi.specHash());
-      actHashHex = await session.ethCall(
-        companyCtx.accountingLedger,
-        AccountingCrowdfundingAbi.hashActivateCrowdfundingCampaign(newCfAddr, spHex.slice(0, 66))
-      );
-      targetForAuth = companyCtx.accountingLedger;
-    } else {
-      actHashHex = await session.ethCall(newCfAddr, CrowdfundingAbi.hashActivateCampaign());
-      targetForAuth = newCfAddr;
-    }
-
-    showToast(
-      `Step 1.4: Triggering BOARD_RESOLUTION (${shortAddr(newAuthAddr)}) on CorporateCharter…`,
-      'info'
-    );
-    await session.sendAsMyIdentity(
-      encodeAbi('initCharterAuth(address,address,address,address,bytes32,bytes32)', [
-        ['address', newAuthAddr],
-        ['address', session.inst.registry],
-        ['address', companyCtx.corporateCharter],
-        ['address', targetForAuth],
-        ['bytes32', GOV_CONSTANTS.POLICY_BOARD_RESOLUTION],
-        ['bytes32', actHashHex.slice(0, 66)],
-      ]),
-      'initCharterAuth(BOARD_RESOLUTION)',
-      'Authorization',
-      [newAuthAddr, companyCtx.corporateCharter, targetForAuth]
-    );
-
-    const bindInner = CrowdfundingAbi.bindBoardResolution(newAuthAddr);
-    await session.sendAsMyIdentity(
-      encodeAbi('execute(address,bytes)', [
-        ['address', newCfAddr],
-        ['bytes', hexToBytes(bindInner)],
-      ]),
-      'Crowdfunding.bindBoardResolution',
-      'Crowdfunding',
-      [newCfAddr, newAuthAddr, companyCtx.corporateCharter]
-    );
-
-    const savedRec = {
-      crowdfundingAddr: newCfAddr,
-      boardAuthAddr: newAuthAddr,
-      viaAccountingActivate: useAccAct,
-    };
-    saveCampaignForLedger(companyCtx.accountingLedger, savedRec);
-
-    registerResolutionInCharterStore(companyCtx.corporateCharter, {
-      id: `cf_res_${Date.now()}`,
-      authAddr: newAuthAddr,
-      title: `Board Resolution: Activate Crowdfunding "${app.title}" (${fmtUsd(app.baseTarget)})`,
-      summary: `Transitions Crowdfunding HFS ${shortAddr(newCfAddr)} (linked to AccountingLedger ${shortAddr(
-        companyCtx.accountingLedger
-      )}) into STATE_LIVE (${app.durationBlocks} blocks) and ratifies ${app.tiers.length} IFRS stretch budget tier(s).`,
-      category: 'Board Resolution • Pre-Order Crowdfunding',
-      policyId: GOV_CONSTANTS.POLICY_BOARD_RESOLUTION,
-      targetHps: targetForAuth,
-      actionHash: actHashHex.slice(0, 66),
-      execKind: 'crowdfundingCampaign',
-      crowdfundingHps: newCfAddr,
-      accountingLedger: companyCtx.accountingLedger,
-      viaAccountingActivate: useAccAct,
-      campaignMode: app.mode,
-      baseTarget: app.baseTarget,
-      durationBlocks: app.durationBlocks,
-    });
-
-    await syncFromOnChainCampaign(newCfAddr, { quiet: true, savedMeta: savedRec });
-    showToast(
-      `📜 Step 1 Complete on Subnet 1! Crowdfunding ${shortAddr(
-        newCfAddr
-      )} is in STATE_PENDING_BOARD_RESOLUTION (1) and Board Resolution ${shortAddr(
-        newAuthAddr
-      )} is live on CorporateCharter! Proceed to Step 2 to sign.`,
+      res.rail === 'preauth'
+        ? `✓ Authorized ${fmtUsd(res.totalUsd)} Pre-Auth Hold ($0 charged upfront) for ${camp.companyName}!`
+        : `🎉 Pledged ${fmtUsd(res.totalUsd)} ${camp.bankMeta.symbol} to ${camp.companyName} — ${camp.summary.title}!`,
       'ok'
     );
   } catch (err) {
-    showToast(`On-chain Step 1 note: ${err.message || err}`, 'err');
+    showToast(`${err.message || err}`, 'err');
   } finally {
-    busy = false;
-    renderAll();
+    state.busy = false;
+    if (state.activeCampaign) renderRewardsSidebar(state.activeCampaign);
   }
 }
 
-// ---------------------------------------------------------------------------
-// Step 1B: Guided Sandbox Board Resolution Trigger
-// ---------------------------------------------------------------------------
-function proposeCampaignSandbox() {
-  syncInputsIntoDraft();
-  const nonceSeed = Date.now().toString();
-  app.isOnChain = false;
-  app.crowdfundingAddr = '0x' + keccak256Hex(utf8ToBytes('cf:' + nonceSeed)).slice(26);
-  app.boardAuthAddr = '0x' + keccak256Hex(utf8ToBytes('auth:' + nonceSeed)).slice(26);
-  app.specHash = keccak256Hex(utf8ToBytes(`spec:${app.title}:${app.mode}:${app.baseTarget}`));
-  app.activateActionHash = keccak256Hex(utf8ToBytes(`act:${app.crowdfundingAddr}:${app.specHash}`));
-  app.state = CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION;
-  app.boardAuthStatus = 1;
-  app.signedDirectors = new Set();
-  app.accumBoardWeight = 0;
-  app.requiredBoardWeight = Math.max(1, Math.ceil(companyCtx.directors.length / 2));
-  document.getElementById('inCrowdfundAddr').value = app.crowdfundingAddr;
-
-  app.lastCalldataLabel = `Step 1 Triggered — Crowdfunding.proposeCampaign + bindBoardResolution(${shortAddr(
-    app.boardAuthAddr
-  )})`;
-  app.lastCalldataHex = CrowdfundingAbi.bindBoardResolution(app.boardAuthAddr);
-
-  showToast(
-    `📜 Step 1 Complete! Campaign locked in STATE_PENDING_BOARD_RESOLUTION (1) linked to AccountingLedger -> CorporateCharter, and Board Resolution ${shortAddr(
-      app.boardAuthAddr
-    )} triggered! Now sign as Director(s) in Step 2 (or test the -26 guard).`,
-    'ok'
-  );
-  renderAll();
+async function handleCancelPreauthHold(pledgeId) {
+  const camp = state.activeCampaign;
+  if (!camp || state.busy) return;
+  state.busy = true;
+  try {
+    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'Pre-Order Launchpad' });
+    const myId = idRec.identityAddr.toLowerCase();
+    const myEoa = wallet.keypair.address.toLowerCase();
+    const n0 = BigInt(await slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']));
+    const inner = CrowdfundingAbi.cancelPreorderAuthorization(pledgeId);
+    const signed = signOrderedLexiconTx({
+      privateKey: wallet.keypair.privateKey,
+      nonce: n0,
+      to: myId,
+      data: encodeAbi('execute(address,bytes)', [
+        ['address', camp.crowdfundingAddr],
+        ['bytes', hexToBytes(inner)],
+      ]),
+      gasLimit: 5_500_000n,
+      extraTargets: [myId, camp.crowdfundingAddr],
+    });
+    const txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
+    await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, { timeoutMs: 35_000 });
+    await reloadSingleCampaign(camp.crowdfundingAddr);
+    showToast(`✓ Voided Pre-Auth Hold #${pledgeId} ($0 charged)!`, 'ok');
+  } catch (err) {
+    showToast(`Cancel hold failed: ${err.message || err}`, 'err');
+  } finally {
+    state.busy = false;
+  }
 }
 
-// ---------------------------------------------------------------------------
-// Step 2: Board of Directors Quorum Signing & Pre-Activation Guard (-26) Test
-// ---------------------------------------------------------------------------
-async function signBoardResolutionStep2() {
-  if (busy || app.state !== CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) return;
-
-  if (app.isOnChain && session.online) {
-    busy = true;
-    renderAll();
-    try {
-      await session.ensureMyIdentity((m) => showToast(m, 'info'));
-      showToast(`Signing Board Resolution ${shortAddr(app.boardAuthAddr)} on CorporateCharter…`, 'info');
-      await session.sendAsMyIdentity(
-        encodeAbi('approveAndFinalizeAuth(address)', [['address', app.boardAuthAddr]]),
-        'approveAndFinalizeAuth(BOARD_RESOLUTION)',
-        'Authorization',
-        [app.boardAuthAddr, companyCtx.corporateCharter]
-      );
-      await syncFromOnChainCampaign(app.crowdfundingAddr, { quiet: true });
-      showToast(
-        app.boardAuthStatus === 2
-          ? `✅ Board Quorum Reached on ${shortAddr(
-              app.boardAuthAddr
-            )}! Click "Step 3: Enact Passed Resolution → Set Campaign LIVE" to open pre-orders!`
-          : `✍️ Director signature recorded (${app.accumBoardWeight}/${app.requiredBoardWeight})! Awaiting remaining Board signatory.`,
-        'ok'
-      );
-    } catch (err) {
-      showToast(`Board signature error: ${err.message || err}`, 'err');
-    } finally {
-      busy = false;
-      renderAll();
-    }
-    return;
+async function handleSignBoardResolution() {
+  const camp = state.activeCampaign;
+  if (!camp || state.busy) return;
+  state.busy = true;
+  try {
+    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'Charter Board Vote' });
+    const myId = idRec.identityAddr.toLowerCase();
+    const myEoa = wallet.keypair.address.toLowerCase();
+    const n0 = BigInt(await slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']));
+    const signed = signOrderedLexiconTx({
+      privateKey: wallet.keypair.privateKey,
+      nonce: n0,
+      to: myId,
+      data: encodeAbi('approveAndFinalizeAuth(address)', [
+        ['address', camp.summary.boardResolutionAuth],
+      ]),
+      gasLimit: 5_500_000n,
+      extraTargets: [myId, camp.summary.boardResolutionAuth, camp.summary.corporateCharter],
+    });
+    const txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
+    await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, { timeoutMs: 35_000 });
+    await reloadSingleCampaign(camp.crowdfundingAddr);
+    showToast('✓ Director signature recorded on Board Resolution!', 'ok');
+  } catch (err) {
+    showToast(`Director sign error: ${err.message || err}`, 'err');
+  } finally {
+    state.busy = false;
   }
+}
 
-  // Sandbox signing
-  const nextUnsigned = companyCtx.directors.find((d) => !app.signedDirectors.has(d.addr.toLowerCase()));
-  if (nextUnsigned) {
-    app.signedDirectors.add(nextUnsigned.addr.toLowerCase());
-    app.accumBoardWeight = app.signedDirectors.size;
+async function handleEnactBoardResolution() {
+  const camp = state.activeCampaign;
+  if (!camp || state.busy) return;
+  state.busy = true;
+  try {
+    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'Charter Enactment' });
+    const myId = idRec.identityAddr.toLowerCase();
+    const myEoa = wallet.keypair.address.toLowerCase();
+    const n0 = BigInt(await slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']));
+    const inner = camp.viaAccountingActivate
+      ? AccountingCrowdfundingAbi.activateCrowdfundingCampaign(
+          camp.crowdfundingAddr,
+          camp.summary.boardResolutionAuth
+        )
+      : CrowdfundingAbi.activateCampaign(camp.summary.boardResolutionAuth);
+    const target = camp.viaAccountingActivate
+      ? camp.summary.accountingLedger
+      : camp.crowdfundingAddr;
+
+    const signed = signOrderedLexiconTx({
+      privateKey: wallet.keypair.privateKey,
+      nonce: n0,
+      to: myId,
+      data: encodeAbi('execute(address,bytes)', [
+        ['address', target],
+        ['bytes', hexToBytes(inner)],
+      ]),
+      gasLimit: 6_800_000n,
+      extraTargets: [
+        myId,
+        target,
+        camp.crowdfundingAddr,
+        camp.summary.boardResolutionAuth,
+        camp.summary.corporateCharter,
+      ],
+    });
+    const txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
+    await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, { timeoutMs: 35_000 });
+    await reloadSingleCampaign(camp.crowdfundingAddr);
+    showToast('🟢 Board Resolution enacted! Campaign is now LIVE for pre-orders.', 'ok');
+  } catch (err) {
+    showToast(`Enactment error: ${err.message || err}`, 'err');
+  } finally {
+    state.busy = false;
   }
-  if (app.accumBoardWeight >= app.requiredBoardWeight) {
-    app.boardAuthStatus = 2;
-    app.lastCalldataLabel = `Step 2 Passed — Authorization.approveAndFinalize() on ${shortAddr(app.boardAuthAddr)}`;
-    app.lastCalldataHex = encodeAbi('approveAndFinalizeAuth(address)', [['address', app.boardAuthAddr]]);
+}
+
+async function handleFinalizeCampaign() {
+  const camp = state.activeCampaign;
+  if (!camp || state.busy) return;
+  state.busy = true;
+  try {
+    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'IFRS Settlement' });
+    const myId = idRec.identityAddr.toLowerCase();
+    const myEoa = wallet.keypair.address.toLowerCase();
+    const n0 = BigInt(await slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']));
+    const inner = CrowdfundingAbi.finalizeCampaign();
+    const signed = signOrderedLexiconTx({
+      privateKey: wallet.keypair.privateKey,
+      nonce: n0,
+      to: myId,
+      data: encodeAbi('execute(address,bytes)', [
+        ['address', camp.crowdfundingAddr],
+        ['bytes', hexToBytes(inner)],
+      ]),
+      gasLimit: 7_500_000n,
+      extraTargets: [
+        myId,
+        camp.crowdfundingAddr,
+        camp.summary.escrowIdentity,
+        camp.summary.accountingLedger,
+        camp.bankMeta.bankLedger,
+      ],
+    });
+    const txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
+    await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, { timeoutMs: 35_000 });
+    await reloadSingleCampaign(camp.crowdfundingAddr);
     showToast(
-      `✅ Step 2 Board Quorum Reached (${app.accumBoardWeight}/${app.requiredBoardWeight} Directors signed)! Now click "Step 3: Enact Passed Resolution → Set Campaign LIVE"!`,
+      `✓ Campaign finalized! Escrowed PUSD swept into ${camp.companyName}'s IFRS AccountingLedger (Account 2300).`,
       'ok'
     );
-  } else {
-    showToast(
-      `✍️ Signed by ${nextUnsigned?.label || 'Director'} (${app.accumBoardWeight}/${
-        app.requiredBoardWeight
-      }) — click Sign again for next Director to reach quorum.`,
-      'info'
-    );
+  } catch (err) {
+    showToast(`Settlement error: ${err.message || err}`, 'err');
+  } finally {
+    state.busy = false;
   }
-  renderAll();
-}
-
-async function testPreActivationGuard() {
-  if (app.state !== CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) return;
-  const cd = CrowdfundingAbi.pledgeOnChain({
-    skuIndex: 0,
-    quantity: 1,
-    voucherCommitment: activeBundle.voucherCommitment,
-  });
-  app.lastCalldataLabel = 'Guard Check — Crowdfunding.pledgeOnChain(...) BEFORE Board Enactment';
-  app.lastCalldataHex = cd;
-
-  if (app.isOnChain && session.online) {
-    busy = true;
-    renderAll();
-    try {
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', app.crowdfundingAddr],
-          ['bytes', hexToBytes(cd)],
-        ]),
-        'guardCheck:pledgeBeforeBoardActivation',
-        'Crowdfunding',
-        [app.crowdfundingAddr]
-      );
-    } catch (err) {
-      showToast(
-        `🛡️ Verified Wasmtime Guard (-26 ERR_AWAITING_BOARD_ACTIVATION)! Crowdfunding HFS rejected pre-orders prior to Board Resolution enactment (${err.message}).`,
-        'ok'
-      );
-    } finally {
-      busy = false;
-      renderAll();
-    }
-    return;
-  }
-
-  showToast(
-    '🛡️ Verified Guard ERR_AWAITING_BOARD_ACTIVATION (-26): Crowdfunding HFS is in STATE_PENDING_BOARD_RESOLUTION (1) and blocks all pre-orders until the Board Resolution is enacted in Step 3!',
-    'ok'
-  );
-  renderAll();
 }
 
 // ---------------------------------------------------------------------------
-// Step 3: Enact Passed Board Resolution -> Transition Crowdfunding to STATE_LIVE (2)
+// "Start a Project" Multi-Company Creator Modal
 // ---------------------------------------------------------------------------
-async function activatePassedResolutionStep3() {
-  if (busy || app.state !== CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION || app.boardAuthStatus !== 2) return;
+async function openLaunchModal() {
+  const modal = document.getElementById('ksLaunchModal');
+  if (!modal) return;
+  modal.hidden = false;
 
-  if (app.isOnChain && session.online) {
-    busy = true;
-    renderAll();
-    try {
-      await session.ensureMyIdentity((m) => showToast(m, 'info'));
-      const saved = loadSavedCampaignForLedger(companyCtx.accountingLedger);
-      if (saved?.viaAccountingActivate) {
-        showToast(
-          `Enacting Board Resolution via AccountingLedger.activateCrowdfundingCampaign(${shortAddr(
-            app.crowdfundingAddr
-          )}, ${shortAddr(app.boardAuthAddr)})…`,
-          'info'
-        );
-        const inner = AccountingCrowdfundingAbi.activateCrowdfundingCampaign(
-          app.crowdfundingAddr,
-          app.boardAuthAddr
-        );
-        await session.sendAsMyIdentity(
-          encodeAbi('execute(address,bytes)', [
-            ['address', companyCtx.accountingLedger],
-            ['bytes', hexToBytes(inner)],
-          ]),
-          'AccountingLedger.activateCrowdfundingCampaign',
-          'AccountingLedger',
-          [companyCtx.accountingLedger, companyCtx.corporateCharter, app.crowdfundingAddr, app.boardAuthAddr]
-        );
-      } else {
-        showToast(
-          `Enacting Board Resolution via Crowdfunding.activateCampaign(${shortAddr(app.boardAuthAddr)})…`,
-          'info'
-        );
-        const inner = CrowdfundingAbi.activateCampaign(app.boardAuthAddr);
-        await session.sendAsMyIdentity(
-          encodeAbi('execute(address,bytes)', [
-            ['address', app.crowdfundingAddr],
-            ['bytes', hexToBytes(inner)],
-          ]),
-          'Crowdfunding.activateCampaign',
-          'Crowdfunding',
-          [app.crowdfundingAddr, companyCtx.corporateCharter, app.boardAuthAddr]
-        );
-      }
-      await syncFromOnChainCampaign(app.crowdfundingAddr, { quiet: true, savedMeta: saved });
-      showToast(
-        `🟢 Step 3 Enacted on Subnet 1! Board Authorization consumed and Crowdfunding HFS is now STATE_LIVE (2) through Block #${fmtNum(
-          app.deadlineBlock
-        )}!`,
-        'ok'
-      );
-    } catch (err) {
-      showToast(`Activation error: ${err.message || err}`, 'err');
-    } finally {
-      busy = false;
-      renderAll();
-    }
-    return;
-  }
-
-  // Sandbox activation
-  app.boardAuthStatus = 4; // CONSUMED
-  app.state = CROWDFUNDING_STATE.LIVE;
-  app.activatedAtBlock = app.currentBlock;
-  app.deadlineBlock = app.activatedAtBlock + app.durationBlocks;
-  app.lastCalldataLabel = `Step 3 Enacted — AccountingLedger.activateCrowdfundingCampaign(${shortAddr(
-    app.crowdfundingAddr
-  )}, ${shortAddr(app.boardAuthAddr)}) -> STATE_LIVE (2)`;
-  app.lastCalldataHex = AccountingCrowdfundingAbi.activateCrowdfundingCampaign(
-    app.crowdfundingAddr,
-    app.boardAuthAddr
-  );
-  showToast(
-    `🟢 Step 3 Enacted! Consumed Board Resolution ${shortAddr(
-      app.boardAuthAddr
-    )} and transitioned Crowdfunding HFS to STATE_LIVE (2) (Window: Block #${fmtNum(
-      app.activatedAtBlock
-    )} → #${fmtNum(app.deadlineBlock)})! Pre-orders are now open.`,
-    'ok'
-  );
-  renderAll();
-}
-
-// ---------------------------------------------------------------------------
-// Identity HFS Customer Profile, Shipping/Tax Estimator & Pre-Order Agreement
-// ---------------------------------------------------------------------------
-function loadPreorderTokenMap() {
-  if (typeof localStorage === 'undefined') return {};
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_PREORDER_TOKENS_KEY) || '{}');
-  } catch (_) {
-    return {};
-  }
-}
-
-function savePreorderTokenMeta(key, meta) {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    const map = loadPreorderTokenMap();
-    map[String(key)] = meta;
-    localStorage.setItem(STORAGE_PREORDER_TOKENS_KEY, JSON.stringify(map));
-  } catch (_) {}
-}
-
-function getConfiguredOracleUrl() {
-  const inp = document.getElementById('inOracleApiUrl');
-  return String(inp?.value || '').trim().replace(/\/+$/, '');
-}
-
-function hydrateBuyerIdentityInputs({ overwriteClean = false } = {}) {
-  const rec = session.wallet?.getIdentityRecord?.() || null;
-  const nickInp = document.getElementById('inBuyerNickname');
-  const fnInp = document.getElementById('inBuyerFullName');
-  const billInp = document.getElementById('inBuyerBillingAddr');
-  const shipInp = document.getElementById('inBuyerShippingAddr');
-  const sameChk = document.getElementById('chkSameShipping');
-  const shipWrap = document.getElementById('buyerShippingWrap');
-  if (!nickInp || !fnInp || !billInp || !shipInp) return;
-
-  const fallbackNick =
-    rec?.nickname ||
-    session.wallet?.getPreferredNickname?.() ||
-    (session.wallet?.keypair?.address ? `Backer_${session.wallet.keypair.address.slice(-4)}` : '');
-
-  if (overwriteClean || !nickInp.value) nickInp.value = fallbackNick;
-  if ((overwriteClean || !fnInp.value) && rec?.fullName) fnInp.value = rec.fullName;
-  if ((overwriteClean || !billInp.value) && rec?.billingAddress) billInp.value = rec.billingAddress;
-  if ((overwriteClean || !shipInp.value) && rec?.shippingAddress) {
-    shipInp.value = rec.shippingAddress;
-    if (sameChk && rec.billingAddress && rec.shippingAddress !== rec.billingAddress) {
-      sameChk.checked = false;
-      if (shipWrap) shipWrap.style.display = 'block';
-    }
-  }
-}
-
-function readCheckoutBuyerProfile() {
-  const nickname = String(document.getElementById('inBuyerNickname')?.value || '').trim().slice(0, 24);
-  const fullName = String(document.getElementById('inBuyerFullName')?.value || '').trim().slice(0, 160);
-  const billingAddress = String(document.getElementById('inBuyerBillingAddr')?.value || '').trim().slice(0, 480);
-  const sameAsBill = Boolean(document.getElementById('chkSameShipping')?.checked);
-  const shippingAddress = sameAsBill
-    ? billingAddress
-    : String(document.getElementById('inBuyerShippingAddr')?.value || '').trim().slice(0, 480);
-  return { nickname, fullName, billingAddress, shippingAddress, sameAsBill };
-}
-
-async function saveBuyerProfileToIdentityHfs({ requireAllOrderFields = false } = {}) {
-  const prof = readCheckoutBuyerProfile();
-  if (!prof.nickname) {
-    throw new Error('Please enter a Nickname (1–24 characters) for your Identity HFS.');
-  }
-  if (requireAllOrderFields && (!prof.fullName || !prof.billingAddress || !prof.shippingAddress)) {
-    throw new Error(
-      'Full Legal Name (as per credit card), Billing Address, and Shipping Address are required for every pre-order.'
+  const sel = document.getElementById('selExistingCharter');
+  if (sel) {
+    sel.innerHTML = `<option value="">Scanning CorporateCharters on Subnet 1…</option>`;
+    const myId = wallet.getIdentityRecord()?.identityAddr || '';
+    const companies = await discoverLaunchableCompanies({ rpcUrl, myIdentityAddr: myId }).catch(
+      () => []
     );
-  }
-
-  const existing = session.wallet.getIdentityRecord();
-  const unchanged =
-    existing?.identityAddr &&
-    existing.nickname === prof.nickname &&
-    existing.fullName === prof.fullName &&
-    existing.billingAddress === prof.billingAddress &&
-    existing.shippingAddress === prof.shippingAddress;
-
-  if (unchanged) return existing;
-
-  if (session.online) {
-    const updated = await session.wallet.updateIdentityProfile(
-      {
-        nickname: prof.nickname,
-        fullName: prof.fullName,
-        billingAddress: prof.billingAddress,
-        shippingAddress: prof.shippingAddress,
-      },
-      { rpcUrl: session.rpcUrl }
-    );
-    return updated;
-  }
-
-  // Offline / Guided Sandbox fallback: seal locally to Identity record so checkout & tests work seamlessly
-  const fallbackIdAddr =
-    existing?.identityAddr ||
-    '0x' + keccak256Hex(utf8ToBytes('id:' + session.wallet.keypair.address)).slice(26);
-  return session.wallet.saveIdentityRecord({
-    identityAddr: fallbackIdAddr,
-    nickname: prof.nickname,
-    handle: prof.nickname.toLowerCase(),
-    fullName: prof.fullName,
-    billingAddress: prof.billingAddress,
-    shippingAddress: prof.shippingAddress,
-  });
-}
-
-// Shipping & Import Duty Estimator Modal
-function renderShippingTaxEstimate() {
-  const regKey = document.getElementById('selShipEstRegion')?.value || 'SG';
-  const reg = SHIPPING_REGIONS[regKey] || SHIPPING_REGIONS.US;
-  const skuIdx = Number(document.getElementById('selShipEstSku')?.value || 0);
-  const qty = Math.max(1, Number(document.getElementById('inShipEstQty')?.value || 1));
-  const sku = app.skus[skuIdx] || DEFAULT_REWARD_SKUS[skuIdx] || DEFAULT_REWARD_SKUS[0];
-  const baseShip = DEFAULT_REWARD_SKUS[skuIdx]?.shipBaseUsd || 24;
-  const addlShip = DEFAULT_REWARD_SKUS[skuIdx]?.shipAddlUsd || 9;
-
-  const subtotal = sku.unitPrice * qty;
-  const estShipping = Math.round((baseShip + Math.max(0, qty - 1) * addlShip) * reg.shipMult);
-  const cifValue = subtotal + estShipping;
-  const estDuty = Math.round(cifValue * reg.dutyPct);
-  const estVat = Math.round((cifValue + estDuty) * reg.vatPct);
-  const estShipAndTaxTotal = estShipping + estDuty + estVat;
-
-  const box = document.getElementById('shipEstBreakdownBox');
-  if (!box) return;
-  box.innerHTML =
-    `Destination: <strong style="color:#f8fafc;">${reg.label}</strong><br/>` +
-    `Order Item: <strong style="color:#7dd3fc;">${qty} × ${sku.name}</strong> ($${sku.unitPrice.toLocaleString()}/unit)<br/>` +
-    `──────────────────────────────────────────────────────────<br/>` +
-    `Pre-Order Credit Auth Today: <strong style="color:#fde68a;">${fmtUsd(subtotal)}</strong> ($0.00 charged until min target)<br/>` +
-    `Est. Tracked Air Express Shipping: <strong style="color:#e2e8f0;">~${fmtUsd(estShipping)}</strong><br/>` +
-    `Est. Customs Tariff (HS 8517.62): <strong style="color:#e2e8f0;">~${fmtUsd(estDuty)}</strong> (${(reg.dutyPct * 100).toFixed(1)}%)<br/>` +
-    `Est. Import GST / VAT (${reg.vatName}): <strong style="color:#e2e8f0;">~${fmtUsd(estVat)}</strong><br/>` +
-    `──────────────────────────────────────────────────────────<br/>` +
-    `Indicative Shipping + Taxes Due at Dispatch: <strong style="color:#6ee7b7;">~${fmtUsd(estShipAndTaxTotal)}</strong><br/>` +
-    `<span style="color:#93c5fd;">⚡ Dispatch SLA: Ships within 48 hours of payment of final shipping &amp; tax invoice.</span>`;
-}
-
-function openShippingTaxEstimateModal() {
-  const modal = document.getElementById('shippingTaxEstimateModal');
-  const selEstSku = document.getElementById('selShipEstSku');
-  const curSku = document.getElementById('selRewardSku')?.value || '0';
-  const curQty = document.getElementById('inQty')?.value || '1';
-  if (selEstSku) {
-    selEstSku.innerHTML = app.skus
-      .map((s) => `<option value="${s.skuIndex}">${s.name} ($${s.unitPrice.toLocaleString()})</option>`)
-      .join('');
-    selEstSku.value = curSku;
-  }
-  const qtyEl = document.getElementById('inShipEstQty');
-  if (qtyEl) qtyEl.value = curQty;
-  renderShippingTaxEstimate();
-  modal?.classList.add('open');
-}
-
-function closeShippingTaxEstimateModal() {
-  document.getElementById('shippingTaxEstimateModal')?.classList.remove('open');
-}
-
-// Mandatory Pre-Order Agreement Flow (Displayed BEFORE Airwallex API Call)
-let pendingAgreementOrder = null;
-
-async function openPreorderAgreementFlow(skuIdx, qty, rail) {
-  if (app.state !== CROWDFUNDING_STATE.LIVE) {
-    showToast('ERR_CAMPAIGN_NOT_LIVE (-20): Campaign must be in STATE_LIVE (2) before placing a pre-order.', 'err');
-    return;
-  }
-  const sku = app.skus[skuIdx];
-  if (!sku || sku.soldUnits + qty > sku.maxUnits) {
-    showToast(`ERR_SKU_SOLD_OUT (-32): Exceeds ${sku?.maxUnits} max units for ${sku?.name}.`, 'err');
-    return;
-  }
-  const amount = sku.unitPrice * qty;
-  const dBefore = recomputeDerived();
-  if (
-    app.mode === CROWDFUNDING_MODE.SINGLE_HARD_CAP &&
-    dBefore.totalCommitted + amount > app.baseTarget
-  ) {
-    showToast(
-      `ERR_TARGET_CAP_EXCEEDED (-31): Hard-Cap Mode strictly blocks pre-orders above ${fmtUsd(
-        app.baseTarget
-      )} (remaining capacity: ${fmtUsd(app.baseTarget - dBefore.totalCommitted)}).`,
-      'err'
-    );
-    return;
-  }
-
-  let prof = readCheckoutBuyerProfile();
-  if (!prof.fullName || !prof.billingAddress || !prof.shippingAddress) {
-    try {
-      await session.wallet.ensureIdentityWithPrompt({
-        rpcUrl: session.rpcUrl,
-        appName: 'Superlexicon Hardware Pre-Order',
-        requireOrderProfile: true,
-      });
-      hydrateBuyerIdentityInputs({ overwriteClean: true });
-      prof = readCheckoutBuyerProfile();
-    } catch (_) {}
-  }
-
-  if (!prof.nickname || !prof.fullName || !prof.billingAddress || !prof.shippingAddress) {
-    showToast(
-      'Please enter your Nickname, Full Legal Name (as per credit card), Billing Address, and Shipping Address in your Identity HFS profile before continuing.',
-      'err'
-    );
-    document.getElementById('inBuyerFullName')?.focus();
-    return;
-  }
-
-  const idRec = session.wallet.getIdentityRecord();
-  const idDisplay = idRec?.identityAddr ? shortAddr(idRec.identityAddr) : 'Will deploy & seal upon confirmation';
-  const slxr = computeExpectedSlxrEntitlement(sku.skuCode, sku.voucherTierBps, amount);
-  const estEta = sku.estTimeline || DEFAULT_REWARD_SKUS[skuIdx]?.estTimeline || 'Best-Efforts Indication (≤12m post-campaign)';
-
-  pendingAgreementOrder = { skuIdx, qty, rail, amount, sku, prof, slxr, estEta };
-
-  const sumBox = document.getElementById('preorderSummaryBox');
-  if (sumBox) {
-    sumBox.innerHTML =
-      `Seller Entity: <strong style="color:#f8fafc;">Superlexicon Pte. Ltd.</strong> (Singapore)<br/>` +
-      `Buyer Cardholder Name: <strong style="color:#fde68a;">${prof.fullName.replace(/</g, '&lt;')}</strong> (${prof.nickname.replace(/</g, '&lt;')} • Identity HFS: <code>${idDisplay}</code>)<br/>` +
-      `Billing Address: <span style="color:#e2e8f0;">${prof.billingAddress.replace(/</g, '&lt;')}</span><br/>` +
-      `Shipping Address: <span style="color:#e2e8f0;">${prof.shippingAddress.replace(/</g, '&lt;')}</span><br/>` +
-      `Order Item: <strong style="color:#7dd3fc;">${qty} × ${sku.name}</strong> — <strong style="color:#f8fafc;">${fmtUsd(amount)} PUSD</strong> (Excl. Shipping &amp; Taxes) • Est: ${estEta}<br/>` +
-      `Payment Terms: <strong style="color:#6ee7b7;">Airwallex Credit Authorization ONLY ($0.00 Charged Upfront)</strong> • Charged ONLY at ${fmtUsd(app.baseTarget)} Min Target`;
-  }
-
-  const chk = document.getElementById('chkAcceptPreorderAgreement');
-  const confirmBtn = document.getElementById('btnConfirmPreorderAgreement');
-  if (chk) chk.checked = false;
-  if (confirmBtn) confirmBtn.disabled = true;
-
-  document.getElementById('preorderAgreementModal')?.classList.add('open');
-}
-
-function closePreorderAgreementModal() {
-  document.getElementById('preorderAgreementModal')?.classList.remove('open');
-}
-
-// ---------------------------------------------------------------------------
-// Step 3 Live Pre-Order Execution (Called ONLY After Agreement Acceptance!)
-// ---------------------------------------------------------------------------
-async function submitPledge(skuIdx, qty, rail, { skipAgreementForSim = false, buyerProfile = null } = {}) {
-  if (!skipAgreementForSim && !buyerProfile) {
-    await openPreorderAgreementFlow(skuIdx, qty, rail);
-    return;
-  }
-
-  if (app.state !== CROWDFUNDING_STATE.LIVE) {
-    showToast('ERR_CAMPAIGN_NOT_LIVE (-20): Campaign must be in STATE_LIVE (2).', 'err');
-    return;
-  }
-  const sku = app.skus[skuIdx];
-  if (sku.soldUnits + qty > sku.maxUnits) {
-    showToast(`ERR_SKU_SOLD_OUT (-32): Exceeds ${sku.maxUnits} max units for ${sku.name}.`, 'err');
-    return;
-  }
-  const amount = sku.unitPrice * qty;
-  const dBefore = recomputeDerived();
-  if (
-    app.mode === CROWDFUNDING_MODE.SINGLE_HARD_CAP &&
-    dBefore.totalCommitted + amount > app.baseTarget
-  ) {
-    showToast(
-      `ERR_TARGET_CAP_EXCEEDED (-31): Hard-Cap Mode strictly blocks pre-orders above ${fmtUsd(
-        app.baseTarget
-      )}.`,
-      'err'
-    );
-    return;
-  }
-
-  busy = true;
-  renderAll();
-  try {
-    let resolvedIdRec = session.wallet.getIdentityRecord();
-    if (!skipAgreementForSim) {
-      showToast('Step 1/2: Sealing Full Name, Billing & Shipping Address to your Identity HFS…', 'info');
-      resolvedIdRec = await saveBuyerProfileToIdentityHfs({ requireAllOrderFields: true });
-      renderAll();
-    }
-
-    const isOnChainEscrow = rail === 'onchain_escrow';
-    const oracleUrl = getConfiguredOracleUrl();
-    let refHash = keccak256Hex(utf8ToBytes(`pledge:${Date.now()}:${Math.random()}`));
-    let oracleAuthMeta = null;
-
-    // Call Airwallex `banking-oracle` (`POST /v1/public/preorders/authorize`) ONLY AFTER agreement acceptance!
-    if (!skipAgreementForSim && !isOnChainEscrow && oracleUrl) {
-      showToast(
-        `Step 2/2: Requesting Airwallex Credit Authorization (${fmtUsd(amount)} • auto_capture=false, $0 charged)…`,
-        'info'
-      );
-      const prof = buyerProfile || readCheckoutBuyerProfile();
-      const resp = await fetch(`${oracleUrl}/v1/public/preorders/authorize`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identity_addr: resolvedIdRec?.identityAddr || session.wallet.keypair.address,
-          nickname: prof.nickname,
-          full_name: prof.fullName,
-          billing_address: prof.billingAddress,
-          shipping_address: prof.shippingAddress,
-          sku_code: sku.skuCode,
-          sku_name: sku.name,
-          quantity: qty,
-          amount_minor: Math.round(amount * 100),
-          currency: 'PUSD',
-          voucher_commitment: activeBundle.voucherCommitment,
-          crowdfunding_hfs: app.crowdfundingAddr || ZERO_ADDR,
-          agreement_accepted: true,
-          agreement_version: 'SLX-PREORDER-TESLA-SIAC-V1',
-          is_dollar_test: false,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(data.error || `Airwallex Banking-Oracle HTTP ${resp.status}`);
-      }
-      if (data.payment_ref_hash) refHash = data.payment_ref_hash;
-      oracleAuthMeta = {
-        paymentIntentId: data.payment_intent_id,
-        cancelToken: data.cancel_token,
-        clientSecretOrUrl: data.client_secret_or_url,
-        oracleUrl,
-        paymentRefHash: refHash,
-      };
-      if (
-        typeof data.client_secret_or_url === 'string' &&
-        /^https?:\/\//i.test(data.client_secret_or_url)
-      ) {
-        window.open(data.client_secret_or_url, '_blank', 'noopener,noreferrer');
-      }
-    }
-
-    if (app.isOnChain && session.online) {
-      await session.ensureMyIdentity((m) => showToast(m, 'info'));
-      const inner = isOnChainEscrow
-        ? CrowdfundingAbi.pledgeOnChain({
-            skuIndex: skuIdx,
-            quantity: qty,
-            voucherCommitment: activeBundle.voucherCommitment,
-          })
-        : CrowdfundingAbi.recordOraclePreorderHold({
-            paymentRefHash: refHash,
-            skuIndex: skuIdx,
-            quantity: qty,
-            voucherCommitment: activeBundle.voucherCommitment,
-          });
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', app.crowdfundingAddr],
-          ['bytes', hexToBytes(inner)],
-        ]),
-        isOnChainEscrow ? 'Crowdfunding.pledgeOnChain' : 'Crowdfunding.recordOraclePreorderHold',
-        'Crowdfunding',
-        [app.crowdfundingAddr]
-      );
-      await syncFromOnChainCampaign(app.crowdfundingAddr, { quiet: true });
-      if (oracleAuthMeta && app.pledges.length) {
-        const newestId = app.pledges[app.pledges.length - 1].id;
-        savePreorderTokenMeta(`${app.crowdfundingAddr}:${newestId}`, oracleAuthMeta);
-      }
-      showToast(
-        `✅ Authorized Pre-Order (${fmtUsd(amount)} • $0.00 charged upfront) & linked to Identity HFS ${shortAddr(
-          resolvedIdRec?.identityAddr || ''
-        )}! You may cancel anytime prior to minimum-target card capture.`,
-        'ok'
-      );
-      return;
-    }
-
-    const prevUnlocked = app.tiers.filter((t) => t.unlocked).length;
-    sku.soldUnits += qty;
-    const id = app.pledges.length + 1;
-    app.pledges.push({
-      id,
-      skuIndex: skuIdx,
-      quantity: qty,
-      amount,
-      railLabel:
-        rail === 'onchain_escrow'
-          ? 'On-Chain Escrow'
-          : rail === 'ocbc_paynow'
-          ? 'OCBC PayNow Pre-Auth'
-          : oracleAuthMeta
-          ? 'Airwallex Live Auth'
-          : 'Airwallex Credit Auth',
-      status: isOnChainEscrow ? PLEDGE_STATUS.ESCROWED_ONCHAIN : PLEDGE_STATUS.PREAUTH_HOLD_ORACLE,
-      paymentRefHash: refHash,
-      voucherCommitment: activeBundle.voucherCommitment,
-      voucherIssued: false,
-      oracleAuthMeta,
-    });
-    if (oracleAuthMeta) {
-      savePreorderTokenMeta(`sandbox:${id}`, oracleAuthMeta);
-    }
-
-    app.lastCalldataLabel = isOnChainEscrow
-      ? `Crowdfunding.pledgeOnChain(sku=${skuIdx}, qty=${qty})`
-      : `Crowdfunding.recordOraclePreorderHold(sku=${skuIdx}, qty=${qty}) • auto_capture=false`;
-    app.lastCalldataHex = isOnChainEscrow
-      ? CrowdfundingAbi.pledgeOnChain({
-          skuIndex: skuIdx,
-          quantity: qty,
-          voucherCommitment: activeBundle.voucherCommitment,
+    state.launchableCompanies = companies;
+    if (!companies.length) {
+      sel.innerHTML = `<option value="">No existing Charters found — use Incorporate New Company</option>`;
+    } else {
+      sel.innerHTML = companies
+        .map((c, idx) => {
+          const badge = c.isMyDirector ? '✓ You are Director' : 'Board Director Required';
+          return `<option value="${idx}">${escHtml(c.companyName)} (${shortAddr(
+            c.corporateCharter
+          )} · ${badge})</option>`;
         })
-      : CrowdfundingAbi.recordOraclePreorderHold({
-          paymentRefHash: refHash,
-          skuIndex: skuIdx,
-          quantity: qty,
-          voucherCommitment: activeBundle.voucherCommitment,
-        });
-
-    const dAfter = recomputeDerived();
-    const nowUnlocked = app.tiers.filter((t) => t.unlocked).length;
-    if (nowUnlocked > prevUnlocked) {
-      const newest = app.tiers.filter((t) => t.unlocked).slice(-1)[0];
-      showToast(
-        `🎉 Pre-Order #${id} (${fmtUsd(amount)} Credit Auth • $0 Charged) UNLOCKED Stretch Tier ${
-          newest.tierIndex
-        }: "${newest.title}" (+${fmtUsd(newest.budgetAllocation)} IFRS growth budget)!`,
-        'ok'
-      );
-    } else {
-      showToast(
-        `✅ Authorized Pre-Order #${id} (${fmtUsd(amount)} • $0.00 charged upfront; cancelable anytime before target capture) — Committed: ${fmtUsd(
-          dAfter.totalCommitted
-        )}.`,
-        'ok'
-      );
+        .join('');
     }
-  } catch (err) {
-    showToast(`Pre-order authorization error: ${err.message || err}`, 'err');
-  } finally {
-    busy = false;
-    renderAll();
   }
 }
 
-// Cancel Pre-Order Credit Authorization ($0 Charged — Allowed Anytime Prior to Card Capture!)
-async function cancelPreorderHoldById(pledgeId) {
-  const p = app.pledges.find((x) => x.id === pledgeId);
-  if (!p) return;
-  if (p.status === PLEDGE_STATUS.FINALIZED_CAPTURED) {
-    showToast(
-      'ERR_ALREADY_CHARGED_NO_USER_CANCEL (-43): Cards have already been charged. Refunds after capture are at the sole discretion of Superlexicon Pte. Ltd.',
-      'err'
-    );
-    return;
-  }
-  if (p.status !== PLEDGE_STATUS.PREAUTH_HOLD_ORACLE) return;
+function closeLaunchModal() {
+  const modal = document.getElementById('ksLaunchModal');
+  if (modal) modal.hidden = true;
+}
 
-  busy = true;
-  renderAll();
+async function handleLaunchSubmit(ev) {
+  ev.preventDefault();
+  if (state.busy) return;
+  state.busy = true;
+
+  const statusBox = document.getElementById('ksModalStatus');
+  const submitBtn = document.getElementById('btnSubmitLaunch');
+  if (submitBtn) submitBtn.disabled = true;
+  const setModalStatus = (msg) => {
+    if (statusBox) {
+      statusBox.hidden = false;
+      statusBox.textContent = msg;
+    }
+  };
+
   try {
-    const tokenMap = loadPreorderTokenMap();
-    const metaKey = app.isOnChain ? `${app.crowdfundingAddr}:${pledgeId}` : `sandbox:${pledgeId}`;
-    const meta = p.oracleAuthMeta || tokenMap[metaKey] || null;
-    if (meta?.oracleUrl && meta?.paymentIntentId && meta?.cancelToken) {
-      const resp = await fetch(`${meta.oracleUrl}/v1/public/preorders/cancel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          payment_intent_id: meta.paymentIntentId,
-          identity_addr: session.wallet.getIdentityRecord()?.identityAddr || session.wallet.keypair.address,
-          cancel_token: meta.cancelToken,
-        }),
+    const entitySource =
+      document.querySelector('input[name="entitySource"]:checked')?.value || 'new';
+    const title = String(document.getElementById('inLaunchTitle')?.value || '').trim();
+    const category = String(document.getElementById('selLaunchCategory')?.value || 'Design & Tech');
+    const subtitle = String(document.getElementById('inLaunchSubtitle')?.value || '').trim();
+    const mode = Number(document.getElementById('selLaunchMode')?.value || 3);
+    const goal = Math.max(1000, Math.round(Number(document.getElementById('inLaunchGoal')?.value || 50000)));
+    const heroImage = String(
+      document.getElementById('selLaunchHero')?.value || '/assets/crowdfunding/solfold_solar.jpg'
+    );
+
+    const skuRows = Array.from(document.querySelectorAll('.ks-sku-row'));
+    const rewardSkus = skuRows
+      .map((row, idx) => ({
+        skuCode: 501 + idx,
+        name: String(row.querySelector('.sku-name')?.value || `Reward Tier ${idx + 1}`).trim(),
+        unitPrice: Math.max(1, Math.round(Number(row.querySelector('.sku-price')?.value || 199))),
+        maxUnits: Math.max(1, Math.round(Number(row.querySelector('.sku-cap')?.value || 100))),
+        voucherTierBps: 1500,
+      }))
+      .filter((s) => s.name);
+
+    const budgetTiers =
+      mode === CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET
+        ? [
+            {
+              threshold: goal,
+              budgetAllocation: Math.round(goal * 0.75),
+              ifrsCategory: 1,
+              title: 'Base Tooling & First Batch MOQ',
+            },
+            {
+              threshold: Math.round(goal * 1.5),
+              budgetAllocation: Math.round(goal * 0.35),
+              ifrsCategory: 4,
+              title: 'Global Safety & EMC Certifications',
+            },
+          ]
+        : [
+            {
+              threshold: goal,
+              budgetAllocation: Math.round(goal * 0.8),
+              ifrsCategory: 1,
+              title: 'Base Manufacturing & Fulfillment MOQ',
+            },
+          ];
+
+    let accountingLedger = '';
+    let corporateCharter = '';
+    let companyName = '';
+    let location = 'Singapore';
+
+    if (entitySource === 'new') {
+      companyName = String(document.getElementById('inNewCompanyName')?.value || '').trim();
+      location = String(document.getElementById('inNewCompanyLoc')?.value || 'Singapore').trim();
+      const inc = await incorporateCanonicalPusdCompany({
+        wallet,
+        companyName,
+        jurisdiction: location,
+        rpcUrl,
+        manifest: state.manifest,
+        onStatus: setModalStatus,
       });
-      const cData = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(cData.error || `Oracle cancel HTTP ${resp.status}`);
-      }
-    }
-
-    const cancelCd = CrowdfundingAbi.cancelPreorderAuthorization(pledgeId);
-    if (app.isOnChain && session.online) {
-      await session.ensureMyIdentity((m) => showToast(m, 'info'));
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', app.crowdfundingAddr],
-          ['bytes', hexToBytes(cancelCd)],
-        ]),
-        `Crowdfunding.cancelPreorderAuthorization(#${pledgeId})`,
-        'Crowdfunding',
-        [app.crowdfundingAddr]
-      );
-      await syncFromOnChainCampaign(app.crowdfundingAddr, { quiet: true });
+      accountingLedger = inc.accountingLedger;
+      corporateCharter = inc.corporateCharter;
+      companyName = inc.companyName;
     } else {
-      p.status = PLEDGE_STATUS.REFUNDED_OR_VOIDED;
-      const sku = app.skus[p.skuIndex];
-      if (sku) sku.soldUnits = Math.max(0, sku.soldUnits - p.quantity);
-      app.lastCalldataLabel = `Crowdfunding.cancelPreorderAuthorization(pledgeId=${pledgeId}) -> Released ($0 Charged)`;
-      app.lastCalldataHex = cancelCd;
+      const idx = Number(document.getElementById('selExistingCharter')?.value || 0);
+      const chosen = state.launchableCompanies[idx];
+      if (!chosen) throw new Error('Please select a CorporateCharter or incorporate a new company.');
+      accountingLedger = chosen.accountingLedger;
+      corporateCharter = chosen.corporateCharter;
+      companyName = chosen.companyName;
     }
 
-    showToast(
-      `✓ Canceled Pre-Order #${pledgeId} credit authorization (${fmtUsd(p.amount)} hold released — $0.00 charged).`,
-      'ok'
-    );
-  } catch (err) {
-    showToast(`Cancel authorization error: ${err.message || err}`, 'err');
-  } finally {
-    busy = false;
-    renderAll();
-  }
-}
-
-// Company-Only Discretionary Post-Capture Refund (`grantDiscretionaryRefund`)
-async function grantCompanyDiscretionaryRefund(pledgeId) {
-  const p = app.pledges.find((x) => x.id === pledgeId);
-  if (!p || p.status !== PLEDGE_STATUS.FINALIZED_CAPTURED) return;
-
-  busy = true;
-  renderAll();
-  try {
-    const cd = CrowdfundingAbi.grantDiscretionaryRefund(pledgeId);
-    if (app.isOnChain && session.online) {
-      await session.ensureMyIdentity((m) => showToast(m, 'info'));
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', app.crowdfundingAddr],
-          ['bytes', hexToBytes(cd)],
-        ]),
-        `Crowdfunding.grantDiscretionaryRefund(#${pledgeId})`,
-        'Crowdfunding',
-        [app.crowdfundingAddr]
-      );
-      await syncFromOnChainCampaign(app.crowdfundingAddr, { quiet: true });
-    } else {
-      p.status = PLEDGE_STATUS.REFUNDED_OR_VOIDED;
-      const sku = app.skus[p.skuIndex];
-      if (sku) sku.soldUnits = Math.max(0, sku.soldUnits - p.quantity);
-      app.lastCalldataLabel = `Crowdfunding.grantDiscretionaryRefund(pledgeId=${pledgeId}) [Company Officer Only]`;
-      app.lastCalldataHex = cd;
-    }
-    showToast(
-      `⚖️ Executed Company Discretionary Refund on Pledge #${pledgeId} (${fmtUsd(
-        p.amount
-      )}) by sole discretion of Superlexicon Pte. Ltd.`,
-      'ok'
-    );
-  } catch (err) {
-    showToast(`Discretionary refund error: ${err.message || err}`, 'err');
-  } finally {
-    busy = false;
-    renderAll();
-  }
-}
-
-// $1.00 Live Airwallex -> Banking-Oracle -> AccountingLedger Smoke Test
-async function runDollarIntegrationTest() {
-  const oracleUrl = getConfiguredOracleUrl();
-  const outBox = document.getElementById('dollarTestResultBox');
-  if (!oracleUrl) {
-    showToast(
-      'Enter your running Banking-Oracle URL (e.g. http://127.0.0.1:9088) to run the live $1.00 Airwallex + AccountingLedger test.',
-      'err'
-    );
-    document.getElementById('inOracleApiUrl')?.focus();
-    return;
-  }
-
-  let prof = readCheckoutBuyerProfile();
-  if (!prof.fullName || !prof.billingAddress || !prof.shippingAddress) {
-    try {
-      await session.wallet.ensureIdentityWithPrompt({
-        rpcUrl: session.rpcUrl,
-        appName: 'Superlexicon $1.00 Airwallex Oracle Test',
-        requireOrderProfile: true,
-      });
-      hydrateBuyerIdentityInputs({ overwriteClean: true });
-      prof = readCheckoutBuyerProfile();
-    } catch (_) {}
-  }
-  if (!prof.nickname || !prof.fullName || !prof.billingAddress || !prof.shippingAddress) {
-    showToast('Fill in Nickname, Full Name, Billing & Shipping Address first to run the $1.00 test.', 'err');
-    return;
-  }
-
-  busy = true;
-  renderAll();
-  try {
-    const idRec = await saveBuyerProfileToIdentityHfs({ requireAllOrderFields: true });
-    showToast('Submitting $1.00 Immediate-Capture Test to Airwallex Banking-Oracle…', 'info');
-    const resp = await fetch(`${oracleUrl}/v1/public/preorders/authorize`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity_addr: idRec.identityAddr,
-        nickname: prof.nickname,
-        full_name: prof.fullName,
-        billing_address: prof.billingAddress,
-        shipping_address: prof.shippingAddress,
-        sku_code: 99,
-        sku_name: 'Superlexicon Pte. Ltd. $1.00 Oracle & AccountingLedger Test',
-        quantity: 1,
-        amount_minor: 100,
-        currency: 'PUSD',
-        voucher_commitment: activeBundle.voucherCommitment,
-        crowdfunding_hfs: app.crowdfundingAddr || ZERO_ADDR,
-        agreement_accepted: true,
-        agreement_version: 'SLX-DOLLAR-SMOKE-TEST-V1',
-        is_dollar_test: true,
-      }),
+    const deployed = await deployAndLaunchCrowdfundingCampaign({
+      wallet,
+      rpcUrl,
+      manifest: state.manifest,
+      accountingLedger,
+      corporateCharter,
+      companyName,
+      category,
+      location,
+      heroImage,
+      subtitle,
+      title,
+      campaignMode: mode,
+      baseTarget: goal,
+      durationBlocks: 48_000,
+      rewardSkus,
+      budgetTiers,
+      onStatus: setModalStatus,
     });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error(data.error || `Banking-Oracle HTTP ${resp.status}`);
-    }
-    if (outBox) {
-      const maybeLink =
-        typeof data.client_secret_or_url === 'string' && /^https?:\/\//i.test(data.client_secret_or_url)
-          ? `<br/><a href="${data.client_secret_or_url}" target="_blank" rel="noopener noreferrer" style="color:#6ee7b7;font-weight:700;">↗ Complete $1.00 Airwallex Card Payment → Triggers Webhook → AccountingLedger</a>`
-          : `<br/>Client Secret / Token: <code>${String(data.client_secret_or_url || '').slice(0, 42)}…</code>`;
-      outBox.style.display = 'block';
-      outBox.innerHTML =
-        `<strong style="color:#6ee7b7;">✓ $1.00 Airwallex PaymentIntent Created (${data.capture_mode})</strong><br/>` +
-        `Intent ID: <code>${data.payment_intent_id}</code><br/>` +
-        `Ref Hash: <code>${data.payment_ref_hash}</code><br/>` +
-        `Linked AccountingLedger: <code>${companyCtx.accountingLedger !== ZERO_ADDR ? shortAddr(companyCtx.accountingLedger) : 'Configured in banking-oracle env'}</code>` +
-        maybeLink;
-    }
+
+    await refreshAllCampaigns(deployed.crowdfundingAddr);
+    closeLaunchModal();
     showToast(
-      `✓ $1.00 Airwallex PaymentIntent (${data.payment_intent_id}) created! Complete payment to verify live webhook posting into AccountingLedger.`,
+      deployed.enactedLive
+        ? `🚀 Launched "${title}" by ${companyName} LIVE on Subnet 1!`
+        : `📜 Proposed "${title}" for ${companyName} — awaiting co-director Board signature.`,
       'ok'
     );
   } catch (err) {
-    if (outBox) {
-      outBox.style.display = 'block';
-      outBox.innerHTML = `<span style="color:#fda4af;">⚠ $1.00 Test Error: ${(err.message || String(err)).replace(/</g, '&lt;')}</span>`;
-    }
-    showToast(`$1.00 Oracle test error: ${err.message || err}`, 'err');
+    setModalStatus(`⚠ ${err.message || err}`);
+    showToast(`${err.message || err}`, 'err');
   } finally {
-    busy = false;
+    state.busy = false;
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Data Loading & Live Block Subscription
+// ---------------------------------------------------------------------------
+async function reloadSingleCampaign(addr) {
+  const idx = state.campaigns.findIndex((c) => c.crowdfundingAddr === addr.toLowerCase());
+  const prevEntry = idx >= 0 ? state.campaigns[idx] : null;
+  const fresh = await hydrateCrowdfundingCampaign(rpcUrl, addr, {
+    regEntry: prevEntry
+      ? {
+          label: prevEntry.label,
+          createdBlock: prevEntry.createdBlock,
+          meta: {
+            co: prevEntry.companyName,
+            cat: prevEntry.category,
+            loc: prevEntry.location,
+            img: prevEntry.heroImage,
+            sub: prevEntry.subtitle,
+            viaAcc: prevEntry.viaAccountingActivate ? 1 : 0,
+          },
+        }
+      : null,
+  });
+  if (fresh) {
+    if (idx >= 0) state.campaigns[idx] = fresh;
+    else state.campaigns.unshift(fresh);
+    if (state.activeAddr === fresh.crowdfundingAddr) {
+      state.activeCampaign = fresh;
+    }
     renderAll();
   }
 }
 
-// Event Listeners
-document.querySelectorAll('.cf-mode-tab').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    if (app.state !== CROWDFUNDING_STATE.UNINITIALIZED) return;
-    const m = Number(btn.dataset.mode);
-    app.mode = m;
-    app.tiers = defaultBudgetTiersForMode(m, app.baseTarget);
-    refreshProposalCalldataPreview();
-    renderAll();
+async function refreshAllCampaigns(preferAddr = '') {
+  const list = await discoverCrowdfundingCampaigns({
+    rpcUrl,
+    registryAddr: state.manifest?.hfsRegistry || null,
   });
-});
-
-document.getElementById('inCampTitle').addEventListener('input', syncInputsIntoDraft);
-document.getElementById('inBaseTarget').addEventListener('input', syncInputsIntoDraft);
-document.getElementById('inDurationBlocks').addEventListener('input', syncInputsIntoDraft);
-
-document.getElementById('btnResetDraft').addEventListener('click', () => {
-  activeBundle = generateCheckoutVoucherBundle();
-  app = createDraftState(app.mode);
-  if (session.blockNumber > 0) app.currentBlock = session.blockNumber;
-  refreshProposalCalldataPreview();
-  showToast('Reset to Step 1 Draft — configure campaign details and trigger a fresh Board Resolution.', 'info');
-  renderAll();
-});
-
-document.getElementById('btnProposeOnChain').addEventListener('click', proposeCampaignOnChain);
-document.getElementById('btnProposeSandbox').addEventListener('click', proposeCampaignSandbox);
-document.getElementById('btnSignBoardRes').addEventListener('click', signBoardResolutionStep2);
-document.getElementById('btnTestPreLiveGuard').addEventListener('click', testPreActivationGuard);
-document.getElementById('btnActivateLive').addEventListener('click', activatePassedResolutionStep3);
-
-document.getElementById('btnQuickEnableLive')?.addEventListener('click', () => {
-  if (app.state === CROWDFUNDING_STATE.UNINITIALIZED) {
-    proposeCampaignSandbox();
+  // Show newest / featured corporate campaigns cleanly
+  state.campaigns = list;
+  const urlAddr = preferAddr || getUrlHfsParam() || state.activeAddr;
+  const target =
+    list.find((c) => c.crowdfundingAddr === String(urlAddr).toLowerCase()) || list[0] || null;
+  if (target) {
+    state.activeAddr = target.crowdfundingAddr;
+    state.activeCampaign = target;
   }
-  app.boardAuthStatus = 2;
-  app.accumBoardWeight = app.requiredBoardWeight;
-  activatePassedResolutionStep3();
-});
-
-document.getElementById('selRewardSku').addEventListener('change', renderOrderPreview);
-document.getElementById('inQty').addEventListener('input', renderOrderPreview);
-document.getElementById('selPaymentRail').addEventListener('change', renderOrderPreview);
-
-document.getElementById('chkSameShipping')?.addEventListener('change', (ev) => {
-  const wrap = document.getElementById('buyerShippingWrap');
-  if (wrap) wrap.style.display = ev.currentTarget.checked ? 'none' : 'block';
-});
-
-document.getElementById('btnSaveBuyerIdentity')?.addEventListener('click', async () => {
-  if (busy) return;
-  busy = true;
   renderAll();
-  try {
-    const saved = await saveBuyerProfileToIdentityHfs({ requireAllOrderFields: false });
-    showToast(
-      `✓ Updated Identity HFS (${shortAddr(saved.identityAddr)}) — Nickname "${saved.nickname}" & encrypted order addresses saved!`,
-      'ok'
-    );
-  } catch (err) {
-    showToast(`Identity profile save error: ${err.message || err}`, 'err');
-  } finally {
-    busy = false;
-    renderAll();
-  }
-});
+  await refreshWalletPusdBalance();
+}
 
-document.getElementById('btnOpenShipEstTop')?.addEventListener('click', openShippingTaxEstimateModal);
-document.getElementById('btnOpenShipEstCheckout')?.addEventListener('click', openShippingTaxEstimateModal);
-document.getElementById('btnOpenShipEstFromLegal')?.addEventListener('click', openShippingTaxEstimateModal);
-document.getElementById('btnCloseShipEst')?.addEventListener('click', closeShippingTaxEstimateModal);
-document.getElementById('btnDoneShipEst')?.addEventListener('click', closeShippingTaxEstimateModal);
-document.getElementById('shippingTaxEstimateModal')?.addEventListener('click', (ev) => {
-  if (ev.target.id === 'shippingTaxEstimateModal') closeShippingTaxEstimateModal();
-});
-document.getElementById('selShipEstRegion')?.addEventListener('change', renderShippingTaxEstimate);
-document.getElementById('selShipEstSku')?.addEventListener('change', renderShippingTaxEstimate);
-document.getElementById('inShipEstQty')?.addEventListener('input', renderShippingTaxEstimate);
-
-document.getElementById('chkAcceptPreorderAgreement')?.addEventListener('change', (ev) => {
-  const btn = document.getElementById('btnConfirmPreorderAgreement');
-  if (btn) btn.disabled = !ev.currentTarget.checked;
-});
-document.getElementById('btnClosePreorderAgreement')?.addEventListener('click', closePreorderAgreementModal);
-document.getElementById('btnCancelPreorderAgreement')?.addEventListener('click', closePreorderAgreementModal);
-document.getElementById('preorderAgreementModal')?.addEventListener('click', (ev) => {
-  if (ev.target.id === 'preorderAgreementModal') closePreorderAgreementModal();
-});
-document.getElementById('btnConfirmPreorderAgreement')?.addEventListener('click', async () => {
-  if (!pendingAgreementOrder) return;
-  const ord = pendingAgreementOrder;
-  pendingAgreementOrder = null;
-  closePreorderAgreementModal();
-  await submitPledge(ord.skuIdx, ord.qty, ord.rail, {
-    skipAgreementForSim: false,
-    buyerProfile: ord.prof,
+function bindDomEvents() {
+  document.getElementById('selActiveCampaign')?.addEventListener('change', (e) => {
+    if (e.target.value) selectCampaign(e.target.value, { scrollHero: false });
   });
-});
 
-document.getElementById('inOracleApiUrl')?.addEventListener('change', (ev) => {
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(STORAGE_ORACLE_URL_KEY, ev.currentTarget.value.trim());
-    } catch (_) {}
-  }
-});
-document.getElementById('btnRunDollarTest')?.addEventListener('click', runDollarIntegrationTest);
-
-document.getElementById('btnSubmitPledge').addEventListener('click', () => {
-  const skuIdx = Number(document.getElementById('selRewardSku').value || 0);
-  const qty = Math.max(1, Number(document.getElementById('inQty').value || 1));
-  const rail = document.getElementById('selPaymentRail').value;
-  openPreorderAgreementFlow(skuIdx, qty, rail);
-});
-
-document.getElementById('btnDownloadVoucher').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(activeBundle, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `slxr-crowdfund-voucher-${activeBundle.voucherCommitment.slice(2, 10)}.json`;
-  a.click();
-  showToast('Downloaded blinded SLXR voucher secret bundle locally.', 'ok');
-});
-
-document.getElementById('btnSimWave').addEventListener('click', () => {
-  if (app.mode === CROWDFUNDING_MODE.SINGLE_HARD_CAP) {
-    const d = recomputeDerived();
-    const rem = app.baseTarget - d.totalCommitted;
-    if (rem <= 0) {
-      showToast(`ERR_TARGET_CAP_EXCEEDED (-31): Hard-Cap target (${fmtUsd(app.baseTarget)}) is 100% full!`, 'err');
-      return;
-    }
-    const unitPrice = app.skus[1].unitPrice;
-    const maxFit = Math.max(1, Math.floor(Math.min(75_000, rem) / unitPrice));
-    submitPledge(1, maxFit, 'oracle_card_hold', { skipAgreementForSim: true });
-  } else {
-    submitPledge(2, 100, 'oracle_card_hold', { skipAgreementForSim: true }); // 100 x $1,288 = $128,800
-  }
-});
-
-document.getElementById('btnFinalizeSuccess').addEventListener('click', async () => {
-  const d = recomputeDerived();
-  if (d.totalCommitted < app.baseTarget) {
-    showToast(
-      `Cannot charge cards or settle yet: ${fmtUsd(d.totalCommitted)} committed < ${fmtUsd(
-        app.baseTarget
-      )} Minimum Target!`,
-      'err'
-    );
-    return;
-  }
-
-  if (app.isOnChain && session.online) {
-    busy = true;
-    renderAll();
-    try {
-      const finInner = CrowdfundingAbi.finalizeCampaign();
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', app.crowdfundingAddr],
-          ['bytes', hexToBytes(finInner)],
-        ]),
-        'Crowdfunding.finalizeCampaign',
-        'Crowdfunding',
-        [app.crowdfundingAddr, companyCtx.accountingLedger]
-      );
-      for (const p of app.pledges) {
-        if (p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE) {
-          const capInner = CrowdfundingAbi.confirmOracleHoldCaptured(p.id);
-          await session.sendAsMyIdentity(
-            encodeAbi('execute(address,bytes)', [
-              ['address', app.crowdfundingAddr],
-              ['bytes', hexToBytes(capInner)],
-            ]),
-            `confirmOracleHoldCaptured(#${p.id})`,
-            'Crowdfunding',
-            [app.crowdfundingAddr]
-          );
-        }
+  document.querySelectorAll('#ksCategoryNav .ks-cat-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document
+        .querySelectorAll('#ksCategoryNav .ks-cat-btn')
+        .forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.categoryFilter = btn.getAttribute('data-cat') || 'ALL';
+      state.discoverOpen = true;
+      renderDiscoverGrid();
+      const filtered = getFilteredCampaigns();
+      if (filtered.length && !filtered.some((c) => c.crowdfundingAddr === state.activeAddr)) {
+        selectCampaign(filtered[0].crowdfundingAddr);
       }
-      await syncFromOnChainCampaign(app.crowdfundingAddr, { quiet: true });
-      showToast(
-        `🏆 Minimum Target Reached & Settled on Subnet 1! Authorized cards captured, proceeds swept to AccountingLedger (2300 Contract Liabilities), and user self-cancellations locked!`,
-        'ok'
-      );
-    } catch (err) {
-      showToast(`Finalize error: ${err.message || err}`, 'err');
-    } finally {
-      busy = false;
-      renderAll();
-    }
-    return;
-  }
-
-  app.state = CROWDFUNDING_STATE.SETTLED_SUCCEEDED;
-  for (const p of app.pledges) {
-    if (p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE) {
-      p.status = PLEDGE_STATUS.FINALIZED_CAPTURED;
-    }
-  }
-  const dAfter = recomputeDerived();
-  app.sweptToIfrs2300 = dAfter.realizedCash;
-  app.lastCalldataLabel =
-    'Step 4A — Minimum Target Reached: Capture Airwallex Pre-Auth Holds & Sweep to IFRS 2300 (User Self-Cancel Locked)';
-  app.lastCalldataHex = CrowdfundingAbi.finalizeCampaign();
-  showToast(
-    `🏆 Minimum Target Reached! Charged all authorized cards (${fmtUsd(
-      dAfter.realizedCash
-    )}), swept to AccountingLedger Account 2300, and locked user self-cancellations (post-charge refunds now solely at Superlexicon Pte. Ltd. discretion).`,
-    'ok'
-  );
-  renderAll();
-});
-
-document.getElementById('btnSimMissedDeadline').addEventListener('click', () => {
-  const d = recomputeDerived();
-  if (d.totalCommitted >= app.baseTarget) {
-    showToast(
-      `Target (${fmtUsd(app.baseTarget)}) is already met (${fmtUsd(
-        d.totalCommitted
-      )})! Click "New Campaign Draft" to test a below-target missed deadline.`,
-      'info'
-    );
-    return;
-  }
-  app.currentBlock = app.deadlineBlock + 1;
-  app.state = CROWDFUNDING_STATE.FAILED_REFUNDABLE;
-  for (const p of app.pledges) {
-    if (p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE) {
-      p.status = PLEDGE_STATUS.REFUNDED_OR_VOIDED;
-    }
-  }
-  app.lastCalldataLabel = 'Step 4B — Crowdfunding.finalizeCampaign() -> STATE_FAILED_REFUNDABLE (4)';
-  app.lastCalldataHex = CrowdfundingAbi.finalizeCampaign();
-  showToast(
-    `🛡️ Deadline passed below ${fmtUsd(
-      app.baseTarget
-    )} target: ZERO credit cards were charged (holds voided), $0 touched AccountingLedger, and 100% of on-chain escrow is refundable!`,
-    'err'
-  );
-  renderAll();
-});
-
-document.getElementById('btnAddStretchTier').addEventListener('click', () => {
-  if (app.state !== CROWDFUNDING_STATE.UNINITIALIZED) {
-    showToast('Budget tiers are locked once the Board Resolution is triggered!', 'err');
-    return;
-  }
-  if (app.mode !== CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET) {
-    showToast('Select Mode 3 (Stretch Budget) to append multi-tier IFRS budget line items.', 'err');
-    return;
-  }
-  const target = Math.round(Number(document.getElementById('inNewTierTarget').value || 0));
-  const alloc = Math.round(Number(document.getElementById('inNewTierAlloc').value || 0));
-  const cat = Number(document.getElementById('selNewTierCat').value || 2);
-  const title = document.getElementById('inNewTierTitle').value.trim() || 'Custom Growth Line';
-  const last = app.tiers[app.tiers.length - 1];
-  const cumAlloc = app.tiers.reduce((a, t) => a + t.budgetAllocation, 0) + alloc;
-
-  if (target <= last.threshold) {
-    showToast(`Stretch target must exceed previous tier (${fmtUsd(last.threshold)}).`, 'err');
-    return;
-  }
-  if (alloc <= 0 || cumAlloc > target) {
-    showToast(`Cumulative budget (${fmtUsd(cumAlloc)}) cannot exceed stretch target (${fmtUsd(target)}).`, 'err');
-    return;
-  }
-
-  app.tiers.push({
-    tierIndex: app.tiers.length,
-    threshold: target,
-    budgetAllocation: alloc,
-    ifrsCategory: cat,
-    title,
-    spent: 0,
-    unlocked: false,
-  });
-  refreshProposalCalldataPreview();
-  showToast(`Appended Stretch Tier ${app.tiers.length - 1} (@ ${fmtUsd(target)} -> +${fmtUsd(alloc)} "${title}").`, 'ok');
-  renderAll();
-});
-
-document.getElementById('btnDisburseBudget').addEventListener('click', async () => {
-  if (app.state !== CROWDFUNDING_STATE.SETTLED_SUCCEEDED) {
-    showToast('ERR_CAMPAIGN_NOT_SUCCEEDED (-24): Settle campaign first!', 'err');
-    return;
-  }
-  const tierIdx = Number(document.getElementById('selDisburseTier').value || 0);
-  const amount = Math.round(Number(document.getElementById('inDisburseUsd').value || 0));
-  const vendor = document.getElementById('inVendorAddr').value.trim();
-  const tier = app.tiers[tierIdx];
-
-  if (!tier || !tier.unlocked) {
-    showToast(
-      `ERR_BUDGET_TIER_LOCKED (-40): Stretch Tier ${tierIdx} ("${tier?.title}") was NOT reached — budget line remains locked!`,
-      'err'
-    );
-    return;
-  }
-  if (amount <= 0 || tier.spent + amount > tier.budgetAllocation) {
-    showToast(
-      `ERR_BUDGET_LINE_EXCEEDED (-41): Requested ${fmtUsd(amount)} exceeds Tier ${tierIdx} remaining allocation (${fmtUsd(
-        tier.budgetAllocation - tier.spent
-      )})!`,
-      'err'
-    );
-    return;
-  }
-  const d = recomputeDerived();
-  if (d.totalSpentBudget + amount > d.realizedCash) {
-    showToast('ERR_INSUFFICIENT_REALIZED_CASH (-42): Exceeds realized cash pool!', 'err');
-    return;
-  }
-
-  const expRef = keccak256Hex(utf8ToBytes(`DISB:${tierIdx}:${Date.now()}`));
-  const cd = CrowdfundingAbi.disburseUnlockedBudgetLine({
-    tierIndex: tierIdx,
-    vendorIdentity: vendor,
-    amount,
-    expenseRefHash: expRef,
-    authHps: ZERO_ADDR,
+    });
   });
 
-  if (app.isOnChain && session.online) {
-    busy = true;
-    renderAll();
-    try {
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', app.crowdfundingAddr],
-          ['bytes', hexToBytes(cd)],
-        ]),
-        'Crowdfunding.disburseUnlockedBudgetLine',
-        'Crowdfunding',
-        [app.crowdfundingAddr, companyCtx.accountingLedger, vendor]
-      );
-      await syncFromOnChainCampaign(app.crowdfundingAddr, { quiet: true });
-      showToast(`✅ Disbursed ${fmtUsd(amount)} from Tier ${tierIdx} on Subnet 1!`, 'ok');
-    } catch (err) {
-      showToast(`Disbursement error: ${err.message || err}`, 'err');
-    } finally {
-      busy = false;
-      renderAll();
-    }
-    return;
-  }
+  document.getElementById('inSearchCampaigns')?.addEventListener('input', (e) => {
+    state.searchQuery = e.target.value || '';
+    state.discoverOpen = true;
+    renderDiscoverGrid();
+  });
 
-  tier.spent += amount;
-  const meta = GROWTH_BUDGET_CATEGORY_META[tier.ifrsCategory] || GROWTH_BUDGET_CATEGORY_META[1];
-  app.lastCalldataLabel = `Crowdfunding.disburseUnlockedBudgetLine(tier=${tierIdx}, amt=${amount}) -> AccountingLedger [${meta.code}]`;
-  app.lastCalldataHex = cd;
-  showToast(
-    `✅ Disbursed ${fmtUsd(amount)} from unlocked Tier ${tierIdx} ("${tier.title}") -> posted [${
-      meta.ifrsAccount
-    }] on AccountingLedger!`,
-    'ok'
+  document.getElementById('btnToggleDiscover')?.addEventListener('click', () => {
+    state.discoverOpen = true;
+    renderDiscoverGrid();
+    document.getElementById('secDiscover')?.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  document.getElementById('btnCollapseDiscover')?.addEventListener('click', () => {
+    state.discoverOpen = !state.discoverOpen;
+    renderDiscoverGrid();
+  });
+
+  document.getElementById('btnRefreshCampaigns')?.addEventListener('click', async () => {
+    await refreshAllCampaigns(state.activeAddr);
+    showToast(`Refreshed ${state.campaigns.length} corporate campaigns from Subnet 1.`, 'ok');
+  });
+
+  document.getElementById('btnTopUpPusd')?.addEventListener('click', () => handleTopUpDemoPusd());
+
+  document.getElementById('btnHeroBackProject')?.addEventListener('click', () => {
+    document.getElementById('ksRewardsSidebar')?.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  document.getElementById('btnSwitchNextCompany')?.addEventListener('click', () => {
+    if (state.campaigns.length < 2) return;
+    const idx = state.campaigns.findIndex((c) => c.crowdfundingAddr === state.activeAddr);
+    const next = state.campaigns[(idx + 1) % state.campaigns.length];
+    if (next) selectCampaign(next.crowdfundingAddr);
+  });
+
+  document.querySelectorAll('.ks-tab[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeTab = btn.getAttribute('data-tab') || 'campaign';
+      renderTabs();
+    });
+  });
+
+  document.getElementById('btnSignBoardRes')?.addEventListener('click', () =>
+    handleSignBoardResolution()
   );
-  renderAll();
-});
+  document.getElementById('btnEnactBoardRes')?.addEventListener('click', () =>
+    handleEnactBoardResolution()
+  );
+  document.getElementById('btnFinalizeCampaign')?.addEventListener('click', () =>
+    handleFinalizeCampaign()
+  );
 
-document.getElementById('pledgesTbody').addEventListener('click', async (e) => {
-  const cancelHoldBtn = e.target.closest('[data-cancel-hold-id]');
-  if (cancelHoldBtn) {
-    const id = Number(cancelHoldBtn.dataset.cancelHoldId);
-    await cancelPreorderHoldById(id);
-    return;
-  }
+  // Start a Project Modal
+  document.getElementById('btnOpenLaunchModal')?.addEventListener('click', () => openLaunchModal());
+  document.getElementById('btnCloseLaunchModal')?.addEventListener('click', () =>
+    closeLaunchModal()
+  );
+  document.getElementById('btnCancelLaunchModal')?.addEventListener('click', () =>
+    closeLaunchModal()
+  );
 
-  const discRefBtn = e.target.closest('[data-discretionary-refund-id]');
-  if (discRefBtn) {
-    const id = Number(discRefBtn.dataset.discretionaryRefundId);
-    await grantCompanyDiscretionaryRefund(id);
-    return;
-  }
+  document.querySelectorAll('input[name="entitySource"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      const val = document.querySelector('input[name="entitySource"]:checked')?.value;
+      document.getElementById('boxNewCompanyFields').hidden = val !== 'new';
+      document.getElementById('boxExistingCompanyFields').hidden = val !== 'existing';
+      document.getElementById('tabEntityNew')?.classList.toggle('active', val === 'new');
+      document.getElementById('tabEntityExisting')?.classList.toggle('active', val === 'existing');
+    });
+  });
 
-  const refBtn = e.target.closest('[data-refund-id]');
-  if (refBtn) {
-    const id = Number(refBtn.dataset.refundId);
-    const p = app.pledges.find((x) => x.id === id);
-    if (p) {
-      p.status = PLEDGE_STATUS.REFUNDED_OR_VOIDED;
-      app.lastCalldataLabel = `Crowdfunding.claimFullRefund(pledgeId=${id})`;
-      app.lastCalldataHex = CrowdfundingAbi.claimFullRefund(id);
-      showToast(`↩ Released / Refunded 100% (${fmtUsd(p.amount)}) on Pledge #${id}.`, 'ok');
-      renderAll();
-    }
-    return;
-  }
+  document
+    .getElementById('formLaunchCampaign')
+    ?.addEventListener('submit', (ev) => handleLaunchSubmit(ev));
+}
 
-  const vchBtn = e.target.closest('[data-voucher-id]');
-  if (vchBtn) {
-    const id = Number(vchBtn.dataset.voucherId);
-    const p = app.pledges.find((x) => x.id === id);
-    if (p) {
-      p.voucherIssued = true;
-      app.lastCalldataLabel = `Crowdfunding.issueBackerVoucher(pledgeId=${id})`;
-      app.lastCalldataHex = CrowdfundingAbi.issueBackerVoucher(id);
-      showToast(`🎁 Issued blinded 90-day SLXR PaidVoucher on RewardVoucher HFS for Pledge #${id}!`, 'ok');
-      renderAll();
-    }
-  }
-});
+async function boot() {
+  mountSlxUnifiedHeader({
+    mountEl: document.getElementById('slxUnifiedHeaderMount'),
+    wallet,
+    activePage: 'crowdfunding',
+    title: 'Pre-Order Launchpad',
+    subtitle: 'Multi-Company Charter Crowdfunding',
+    onWalletChanged: () => {
+      refreshWalletPusdBalance();
+      if (state.activeCampaign) renderBackersTab(state.activeCampaign);
+    },
+    onSubnetChanged: async (nextProfile) => {
+      if (nextProfile?.rpcUrl) rpcUrl = nextProfile.rpcUrl;
+      await refreshAllCampaigns();
+    },
+  });
 
-document.getElementById('btnSyncLiveRpc').addEventListener('click', async () => {
-  const addr = document.getElementById('inCrowdfundAddr').value.trim();
-  if (!addr) {
-    showToast('Enter a deployed Crowdfunding HFS address (or run Step 1 On-Chain Deploy).', 'info');
-    return;
-  }
-  await syncFromOnChainCampaign(addr, { quiet: false });
-});
+  bindDomEvents();
 
-// Restore saved Oracle URL & apply URL query `?sku=1|2|3|dongle|watch|slate` deep-link from Hardware Page
-(function initUrlAndSavedConfig() {
-  if (typeof localStorage !== 'undefined') {
-    const savedOracle = localStorage.getItem(STORAGE_ORACLE_URL_KEY);
-    const inp = document.getElementById('inOracleApiUrl');
-    if (inp) {
-      if (savedOracle !== null) {
-        inp.value = savedOracle;
-      } else if (
-        typeof window !== 'undefined' &&
-        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-      ) {
-        inp.value = 'http://127.0.0.1:9088';
-      }
-    }
-  }
+  const { manifest } = await SlxHfsCache.hydrateWithManifest();
+  state.manifest = manifest;
 
-  if (typeof window !== 'undefined') {
-    const params = new URLSearchParams(window.location.search);
-    const rawSku = (params.get('sku') || '').trim().toLowerCase();
-    let targetSkuIdx = null;
-    if (rawSku === '1' || rawSku === 'dongle') targetSkuIdx = 0;
-    else if (rawSku === '2' || rawSku === 'watch') targetSkuIdx = 1;
-    else if (rawSku === '3' || rawSku === 'slate') targetSkuIdx = 2;
+  await refreshAllCampaigns();
 
-    if (targetSkuIdx !== null) {
-      setTimeout(() => {
-        const sel = document.getElementById('selRewardSku');
-        if (sel) {
-          sel.value = String(targetSkuIdx);
-          renderOrderPreview();
+  slxWatchChainApp({
+    rpcUrl: () => rpcUrl,
+    minIntervalMs: 3500,
+    onTick: async ({ blockNumber }) => {
+      if (blockNumber && state.activeCampaign) {
+        state.activeCampaign.headBlock = blockNumber;
+        if (state.activeCampaign.summary.deadlineBlock > blockNumber) {
+          state.activeCampaign.blocksLeft =
+            state.activeCampaign.summary.deadlineBlock - blockNumber;
         }
-        document.getElementById('preorder-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 120);
-    } else if (window.location.hash === '#preorder-checkout') {
-      setTimeout(() => {
-        document.getElementById('preorder-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 120);
-    }
-  }
-})();
+        const hb = document.getElementById('lblHeadBlock');
+        if (hb) hb.textContent = `Subnet 1 Block #${fmtInt(blockNumber)}`;
+      }
+    },
+  });
+}
 
-refreshProposalCalldataPreview();
-renderAll();
-await session.boot();
-hydrateBuyerIdentityInputs({ overwriteClean: true });
-session.wallet?.onChange?.(() => {
-  hydrateBuyerIdentityInputs({ overwriteClean: true });
-  renderAll();
+boot().catch((err) => {
+  console.error('[Crowdfunding Launchpad] boot error:', err);
+  showToast(`Boot warning: ${err.message || err}`, 'err');
 });
-renderAll();
