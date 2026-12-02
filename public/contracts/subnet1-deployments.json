@@ -1,5 +1,7 @@
 {
   "appStore": "0xd64156efc916f4544ac4bc571f4a2563661619ce",
+  "oracleRegistry": "0x4b6ab5f819a515382b0deb6935d793817bb4af28",
+  "superOracle": "0xd5ac451b0c50b9476107823af206ed814a2e2580",
   "battleship": {
     "aiIdentities": [
       "0x52b4bb31b12d58b4ad1e2c11ce24a6e1c7524616",
