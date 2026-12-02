@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>⛈️ WeatherShield — Parametric Weather Insurance, Reinsurance &amp; Multi-Agency WMO Oracle (SuperLexicon HFS)</title>
+  <title>⛈️ WeatherShield — Markov Trajectory Cat-Bond &amp; Weather Exchange (SuperLexicon HFS)</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/slx-wallet.css" />
 </head>
@@ -14,571 +14,370 @@
     <main class="ws-main">
       <div id="wsBanner" class="ws-banner" style="display:none;"></div>
 
-      <!-- 4 Statutory Insurance & Reserve KPI Cards -->
-      <section class="ws-kpi-row">
-        <div class="ws-kpi-card">
-          <div class="ws-kpi-lbl">UNDERWRITING POOL &amp; WMO ORACLE GATE</div>
-          <div class="ws-kpi-val" id="kpiPoolLabel">WeatherShield Cat-Pool</div>
-          <div class="ws-kpi-sub mono" id="kpiPoolAddrs">Resolving WEATHER_INSURANCE…</div>
-        </div>
-
-        <div class="ws-kpi-card">
-          <div class="ws-kpi-lbl">YOUR PUSD CAPITAL &amp; TREASURY</div>
-          <div class="ws-kpi-val mono ws-cyan" id="kpiMyBalance">$0.00</div>
-          <div class="ws-kpi-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span id="kpiMyIdentity" class="mono">Sovereign Identity on 1st Tx</span>
-            <button type="button" id="btnClaimCapital" class="ws-btn ws-btn-xs ws-btn-cyan">
-              💧 +$2,500 Demo Capital
-            </button>
-          </div>
-        </div>
-
-        <div class="ws-kpi-card">
-          <div class="ws-kpi-lbl">100% STATUTORY RESERVE ESCROW</div>
-          <div class="ws-kpi-val mono ws-emerald" id="kpiStatutoryReserve">$0.00</div>
-          <div class="ws-kpi-sub mono" id="kpiReserveSub">$0 Active Coverage • $0.00 Resting Quotes</div>
-        </div>
-
-        <div class="ws-kpi-card">
-          <div class="ws-kpi-lbl">UNDERWRITTEN COVERAGE &amp; CLAIMS</div>
-          <div class="ws-kpi-val mono ws-amber" id="kpiTotalUnderwritten">$0</div>
-          <div class="ws-kpi-sub" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-            <span id="kpiClaimsPaid" class="mono">$0.00 Claims Paid</span>
-            <div style="display:flex;gap:5px;">
-              <button type="button" id="btnMatchPolicies" class="ws-btn ws-btn-xs ws-btn-amber" title="Clear prior-block Policyholder & Underwriter batch orders">
-                ⚡ Clear Batch
-              </button>
-              <button type="button" id="btnOpenCreatePolicy" class="ws-btn ws-btn-xs ws-btn-violet">
-                + Create Policy
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Top-Level Workspace Switcher: Live Trading Desk vs Technical Architecture & Live Feeds Documentation -->
-      <nav class="ws-view-switcher" id="wsViewSwitcher" aria-label="WeatherShield Workspace Mode">
-        <div class="ws-view-tabs">
-          <button type="button" class="ws-view-tab active" id="btnViewDesk">
-            ⚡ Live Cat-Bond &amp; Weather Trading Desk
-          </button>
-          <button type="button" class="ws-view-tab" id="btnViewDocs">
-            📖 Architecture, Live Feeds &amp; Quantitative Spec
-            <span class="ws-badge ws-badge-emerald mono" style="margin-left:6px;">LIVE ON-CHAIN PROOF</span>
-          </button>
-        </div>
-        <div class="ws-view-meta mono" id="wsDocsJumpPills">
-          <button type="button" class="ws-doc-jump" data-doc-jump="docsSecFeeds">🛰️ Live Feeds</button>
-          <button type="button" class="ws-doc-jump" data-doc-jump="docsSecQModel">🧮 WeatherQModel</button>
-          <button type="button" class="ws-doc-jump" data-doc-jump="docsSecBft">🏛️ 3-of-5 BFT Oracle</button>
-          <button type="button" class="ws-doc-jump" data-doc-jump="docsSecSecondary">🔄 Secondary ΔOI ≤ 0</button>
-        </div>
-      </nav>
-
+      <!-- LIVE 2-COLUMN TRADING DESK -->
       <div id="wsTradingDeskView" class="ws-desk-view">
-      <!-- Peril Domain Filter Bar + Active Global Parametric Perils Strip -->
-      <section class="ws-filter-bar" id="perilDomainFilters">
-        <button type="button" class="ws-filter-pill active" data-domain-filter="all">🌍 All Perils</button>
-        <button type="button" class="ws-filter-pill" data-domain-filter="disaster">🌋 Natural Disasters (Quake • Flood • Wildfire • Surge)</button>
-        <button type="button" class="ws-filter-pill" data-domain-filter="seasonal">🛰️ Seasonal Cat Bonds (ECMWF-SEAS5)</button>
-        <button type="button" class="ws-filter-pill" data-domain-filter="weather">⛈️ Synoptic Weather</button>
-      </section>
-      <section class="ws-perils-strip" id="perilsStrip"></section>
-
-      <!-- Main 3-Column Desk -->
-      <section class="ws-desk-grid">
-        <!-- LEFT COLUMN: Live WMO 4-Sensor Telemetry, Parametric Payout Curve & 5-Agency Quorum -->
-        <div class="ws-panel ws-meteo-panel">
-          <div class="ws-panel-hdr">
-            <div>
-              <div class="ws-eyebrow" id="lblPerilMeta">WMO MULTI-AGENCY SYNOPTIC PERIL</div>
-              <h2 id="lblPerilTitle">Loading Parametric Weather Policy…</h2>
-              <p class="ws-sub mono" id="lblPerilStation">—</p>
-            </div>
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-              <span class="ws-badge ws-badge-cyan mono" id="badgePayoutMode">LINEAR RAMP</span>
-              <span class="ws-badge ws-badge-emerald mono" id="badgeOracleStatus">3-of-5 WMO BFT</span>
-            </div>
-          </div>
-
-          <!-- 4-Sensor Live Multi-Domain Telemetry Strip -->
-          <div class="ws-synop-grid">
-            <div class="ws-synop-cell">
-              <span id="lblSyn0">🌡️ AIR TEMP</span>
-              <strong id="synTemp" class="mono">— °C</strong>
-            </div>
-            <div class="ws-synop-cell">
-              <span id="lblSynPrecip">🌧️ RAINFALL</span>
-              <strong id="synPrecip" class="mono ws-cyan">— mm</strong>
-            </div>
-            <div class="ws-synop-cell">
-              <span id="lblSyn2">💨 PEAK GUST</span>
-              <strong id="synGust" class="mono ws-amber">— km/h</strong>
-            </div>
-            <div class="ws-synop-cell">
-              <span id="lblSyn3">🧭 PRESSURE</span>
-              <strong id="synPress" class="mono">— hPa</strong>
-            </div>
-          </div>
-
-          <!-- Actuarial Trigger & Cutoff Summary -->
-          <div class="ws-trigger-strip">
-            <div class="ws-trig-item">
-              <span>ATTACHMENT (0%)</span>
-              <strong id="trigAttach" class="mono">—</strong>
-            </div>
-            <div class="ws-trig-item">
-              <span>EXHAUSTION (100%)</span>
-              <strong id="trigExhaust" class="mono ws-rose">—</strong>
-            </div>
-            <div class="ws-trig-item">
-              <span>LIVE MEDIAN READING</span>
-              <strong id="trigLiveVal" class="mono ws-cyan">—</strong>
-            </div>
-            <div class="ws-trig-item">
-              <span>ACTUARIAL HAZARD</span>
-              <strong id="trigHazardPct" class="mono ws-amber">—%</strong>
-            </div>
-            <div class="ws-trig-item">
-              <span>CUTOFF / EXPIRY</span>
-              <strong id="trigBlocks" class="mono">#— / #—</strong>
-            </div>
-          </div>
-
-          <!-- On-Chain Multi-Peril Quantitative Pricing & Forward-Regime Prior Breakdown -->
-          <div class="ws-qmodel-box" id="qmodelBox">
-            <div class="ws-qmodel-hdr">
-              <div>
-                <span class="ws-qmodel-title mono" id="qmEngineTitle">🧮 ON-CHAIN MULTI-PERIL QUANTITATIVE ENGINE</span>
-                <small class="mono ws-muted" id="qmRegimeLabel">Köppen-Synoptic / Tectonic Regime —</small>
+        <section class="ws-arena-grid">
+          <!-- LEFT PANEL: Betfair-Style Top-3 Bids x Top-3 Offers Peril Ladder + Inline Order Slip -->
+          <aside class="ws-panel ws-left-col" id="wsExchangePane">
+            <div id="wsBalanceHeader" class="ws-bal-hdr">
+              <div class="ws-bal-hdr-top">
+                <strong class="ws-bal-title">⛈️ Weather &amp; Cat Exchange</strong>
+                <div class="ws-bal-hdr-pills">
+                  <span class="ws-mini-badge mono" id="lblIdentityBadge">Guest Wallet</span>
+                  <button
+                    type="button"
+                    id="btnMatchPolicies"
+                    class="ws-chip-btn ws-chip-amber mono"
+                    title="Clear prior-block Policyholder &amp; Underwriter batch orders"
+                  >
+                    ⚡ Clear
+                  </button>
+                  <button
+                    type="button"
+                    id="btnOpenCreatePolicy"
+                    class="ws-chip-btn ws-chip-violet mono"
+                    title="List a new WMO weather or seismic/flood catastrophe policy"
+                  >
+                    + Policy
+                  </button>
+                </div>
               </div>
-              <span class="ws-badge ws-badge-violet mono" id="qmWeightsBadge" title="Canonical keccak256 over 3,387-byte Multi-Peril ERA5 + 40yr USGS + 40yr GloFAS + Marine Tensor">QModel 0x3414…fc3b</span>
-            </div>
-            <div class="ws-qmodel-grid">
-              <div class="ws-qm-cell">
-                <span id="lblQmPrior">HISTORICAL ARCHIVE PRIOR</span>
-                <strong id="qmClimPrior" class="mono">—</strong>
-              </div>
-              <div class="ws-qm-cell">
-                <span id="lblQmEns">5-AGENCY MEDIAN ± MAD</span>
-                <strong id="qmNwpSpread" class="mono ws-cyan">—</strong>
-              </div>
-              <div class="ws-qm-cell">
-                <span id="lblQmAmp">COVARIATE / ETAS AMP</span>
-                <strong id="qmSynopEffSig" class="mono">—</strong>
-              </div>
-              <div class="ws-qm-cell">
-                <span>PURE LOSS Eᴾ[PAYOUT]</span>
-                <strong id="qmPureLoss" class="mono ws-emerald">—%</strong>
-              </div>
-              <div class="ws-qm-cell">
-                <span>WANG CAT RATE Eℚ[PAYOUT]</span>
-                <strong id="qmWangRate" class="mono ws-amber">—%</strong>
-              </div>
-              <div class="ws-qm-cell">
-                <span>LOCKED FLOOR / WINDOW</span>
-                <strong id="qmFloorHorizon" class="mono">—</strong>
+              <div class="ws-pusd-bar mono">
+                <div>
+                  <div class="ws-pusd-lbl">Available PUSD Capital</div>
+                  <div class="ws-pusd-val" id="kpiMyBalance">$0.00 PUSD</div>
+                </div>
+                <button type="button" id="btnClaimCapital" class="ws-faucet-btn mono">
+                  💧 +$2,500 PUSD
+                </button>
               </div>
             </div>
-            <div class="ws-regime-hook-bar mono" id="qmRegimeHookBar">
-              <span id="qmRegimeHookText">🛰️ Forward Regime Hook: Open ECMWF-SEAS5 • Plug-In Ready for External Institutional Feeds</span>
-              <span class="ws-badge ws-badge-cyan mono" id="qmRegimeSourceBadge">BASELINE</span>
-            </div>
-          </div>
 
-          <!-- Interactive SVG #1: Parametric Payout Schedule Curve (Binary Cliff vs Linear Ramp) -->
-          <div class="ws-chart-box">
-            <div class="ws-chart-hdr">
-              <span class="mono">📐 Parametric Indemnity Payout Schedule (Attachment → Exhaustion)</span>
-              <span class="mono ws-cyan" id="lblImpliedPayout">Live Implied Payout: 0.0%</span>
-            </div>
-            <svg id="payoutCurveSvg" viewBox="0 0 520 155" preserveAspectRatio="none"></svg>
-          </div>
-
-          <!-- Interactive SVG #2: Rolling 32-Block Meteorological Hazard Trajectory -->
-          <div class="ws-chart-box">
-            <div class="ws-chart-hdr">
-              <span class="mono">🛰️ Multi-Agency Hazard Rate &amp; Station Trajectory</span>
-              <span class="mono" id="lblTelemetrySeq">Telemetry #0</span>
-            </div>
-            <svg id="hazardHistorySvg" viewBox="0 0 520 130" preserveAspectRatio="none"></svg>
-          </div>
-
-          <!-- 5-Agency Multi-Domain Quorum Table -->
-          <div class="ws-agencies-hdr">
-            <span class="mono" id="lblAgenciesQuorumTitle">🏛️ 5-Agency Multi-Domain Physical Quorum</span>
-            <div style="display:flex;gap:6px;">
-              <button type="button" id="btnFinalizePeril" class="ws-btn ws-btn-xs ws-btn-amber" style="display:none;">
-                ⚖️ Finalize Quorum
+            <!-- Left Panel 3-Tab Switcher (Matches Lexi World Cup & TransitDEX) -->
+            <div class="ws-tabs-bar">
+              <button type="button" class="ws-left-tab active" data-left-tab="exchange">
+                📊 Bids &amp; Offers
               </button>
-              <button type="button" id="btnSettlePolicy" class="ws-btn ws-btn-xs ws-btn-emerald" style="display:none;">
-                🏆 Settle Statutory Claims
+              <button type="button" class="ws-left-tab" data-left-tab="orders">
+                ⏳ Quotes <span class="ws-tab-cnt mono" id="badgeOrdersCnt">0</span>
+              </button>
+              <button type="button" class="ws-left-tab" data-left-tab="positions">
+                🛡️ Policies <span class="ws-tab-cnt mono" id="badgePoliciesCnt">0</span>
               </button>
             </div>
-          </div>
-          <div class="ws-agencies-list" id="agencyReportersList"></div>
-        </div>
 
-        <!-- CENTER COLUMN: Underwriter Capacity Offers, Policyholder Bids & Reinsurance Book -->
-        <div class="ws-panel ws-book-panel">
-          <div class="ws-panel-hdr">
-            <div>
-              <div class="ws-eyebrow">STATUTORY RESERVE ORDERBOOK</div>
-              <h2>Underwriter Capacity &amp; Policyholder Bids</h2>
-              <p class="ws-sub mono">Every $1 Coverage Lot = Policyholder Premium (R) + Insurer Reserve ($1 − R)</p>
+            <!-- LEFT TAB 1: Peril Top-3 Bids x Top-3 Offers Ladder + Inline Slip -->
+            <div id="leftPaneExchange">
+              <div class="ws-filter-row" id="perilDomainFilters">
+                <div class="ws-filter-pills">
+                  <button type="button" class="ws-filter-pill active" data-domain-filter="all">🌍 All</button>
+                  <button type="button" class="ws-filter-pill" data-domain-filter="weather">⛈️ Weather</button>
+                  <button type="button" class="ws-filter-pill" data-domain-filter="disaster">🌋 Disasters</button>
+                </div>
+                <span class="ws-click-hint">Click <strong>Offer</strong> to Buy or <strong>Bid</strong> to Underwrite</span>
+              </div>
+
+              <!-- Betfair-Style Perils x (3 Bids | 3 Offers) Grid -->
+              <div id="wsDepthGrid" class="ws-bf-wrap"></div>
+
+              <!-- Inline Order Slip -->
+              <div id="wsOrderSlip" class="ws-bf-slip is-buy">
+                <div class="ws-bf-slip-hdr">
+                  <div class="ws-bf-slip-title">
+                    <span class="ws-bf-side-pill buy" id="lblSlipSidePill">BUY COVER</span>
+                    <strong id="lblSlipPerilName">Loading Peril…</strong>
+                  </div>
+                  <div class="ws-bf-side-switch mono">
+                    <button type="button" id="btnPersonaBuy" class="ws-bf-mini-side active-buy">🛡️ Buy Cover</button>
+                    <button type="button" id="btnPersonaUnderwrite" class="ws-bf-mini-side">🏛️ Underwrite</button>
+                  </div>
+                </div>
+
+                <div class="ws-ex-inputs-row">
+                  <div class="ws-ex-inp-box">
+                    <div class="ws-ex-inp-top">
+                      <span id="lblQuoteInput">Premium Rate (%)</span>
+                      <div class="ws-unit-toggle mono">
+                        <button type="button" id="btnModeRate" class="active">%</button>
+                        <button type="button" id="btnModeMultiple">x</button>
+                      </div>
+                    </div>
+                    <div class="ws-ex-inp-inner">
+                      <input
+                        type="number"
+                        id="inpQuoteVal"
+                        step="0.25"
+                        min="1"
+                        max="98"
+                        value="5.50"
+                        class="ws-num-input mono"
+                      />
+                      <span class="ws-muted mono" id="lblQuoteUnit">%</span>
+                    </div>
+                  </div>
+
+                  <div class="ws-ex-inp-box">
+                    <div class="ws-ex-inp-top">
+                      <span id="lblLotsInput">Coverage ($ USD)</span>
+                      <span class="ws-muted mono" id="lblCutoffHint">$1/lot</span>
+                    </div>
+                    <div class="ws-ex-inp-inner">
+                      <span class="ws-muted mono">$</span>
+                      <input
+                        type="number"
+                        id="inpCoverageLots"
+                        step="25"
+                        min="1"
+                        max="100000"
+                        value="250"
+                        class="ws-num-input mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ws-quick-row" id="wsQuickRow">
+                  <button type="button" id="btnSnapBest" class="ws-chip-btn mono">⚡ Best</button>
+                  <button type="button" id="btnSnapMarkov" class="ws-chip-btn ws-chip-cyan mono">🔮 Markov Fair</button>
+                  <button type="button" class="ws-chip-btn mono" data-rate-delta="-100">−1%</button>
+                  <button type="button" class="ws-chip-btn mono" data-rate-delta="100">+1%</button>
+                  <button type="button" class="ws-chip-btn mono" data-lots-preset="100">$100</button>
+                  <button type="button" class="ws-chip-btn mono" data-lots-preset="250">$250</button>
+                  <button type="button" class="ws-chip-btn mono" data-lots-preset="500">$500</button>
+                </div>
+
+                <!-- Clean 3-Line Statutory Reserve & Scenario Summary -->
+                <div class="ws-invoice-box mono" id="wsSlipSummary">
+                  <div class="ws-inv-row">
+                    <span id="bdYourDepositLbl">Your Upfront Premium</span>
+                    <strong class="ws-cyan" id="bdYourDepositVal">$13.75 PUSD</strong>
+                  </div>
+                  <div class="ws-inv-row">
+                    <span id="bdCounterpartyLbl">Insurer Net Reserve</span>
+                    <span><strong id="bdCounterpartyVal">$236.25</strong> <span class="ws-muted">→ Pot</span> <strong class="ws-emerald" id="bdTotalPotVal">$250.00</strong></span>
+                  </div>
+                  <div class="ws-inv-row ws-inv-scen">
+                    <span id="scenOutcomeLbl">100% Trigger vs Safe:</span>
+                    <span id="scenOutcomeVal">Receive $250.00 (+$236.25 net) • Safe: $0 claim</span>
+                  </div>
+                </div>
+
+                <!-- Optional Secondary Exit & Reinsurance ($0 Extra Cash / Live-Cat ΔOI <= 0) -->
+                <details class="ws-sec-details" id="secMarketDetails">
+                  <summary class="mono">
+                    <span>🔄 Secondary Exit &amp; Reinsurance ($0 Extra Cash)</span>
+                    <span class="ws-muted" id="lblSecSummaryState">Primary Active</span>
+                  </summary>
+                  <div class="ws-sec-drawer-body">
+                    <div class="ws-sec-grid" id="secondaryRoleGrid">
+                      <button type="button" class="ws-sec-btn" data-sec-action="assign_policy">
+                        <strong>🔄 Assign Policy</strong>
+                        <small>Sell active cover ($0 cash)</small>
+                      </button>
+                      <button type="button" class="ws-sec-btn" data-sec-action="cede_reinsurance">
+                        <strong>♻️ Cede Reins.</strong>
+                        <small>Offload risk ($0 cash)</small>
+                      </button>
+                      <button type="button" class="ws-sec-btn" data-sec-action="buy_secondary">
+                        <strong>⚡ Buy Assigned</strong>
+                        <small>Live-Cat (ΔOI = 0)</small>
+                      </button>
+                      <button type="button" class="ws-sec-btn" data-sec-action="assume_reinsurance">
+                        <strong>🏛️ Assume Reins.</strong>
+                        <small>Take ceded risk (ΔOI = 0)</small>
+                      </button>
+                    </div>
+                    <button type="button" id="btnResetPrimary" class="ws-chip-btn mono" style="width:100%;margin-top:5px;display:none;">
+                      ↺ Return to Primary Buy / Underwrite
+                    </button>
+                  </div>
+                </details>
+
+                <button type="button" id="btnSubmitOrder" class="ws-submit-btn ws-submit-buy mono">
+                  ✓ Buy $250 Coverage ($13.75 Prem)
+                </button>
+              </div>
             </div>
-            <span class="ws-badge ws-badge-amber mono" id="badgeCutoffState">PRIMARY OPEN</span>
-          </div>
 
-          <!-- Underwriter Capacity Offers (Asks) -->
-          <div class="ws-ladder-section">
-            <div class="ws-ladder-title ws-amber">
-              <span>🏛️ UNDERWRITER CAPACITY OFFERS (INSURERS)</span>
-              <span class="mono">CLICK ROW TO FILL</span>
+            <!-- LEFT TAB 2: Open Resting Quotes -->
+            <div id="leftPaneOrders" style="display:none;">
+              <div class="ws-subpane-hdr mono">
+                <span>OPEN RESTING &amp; BATCH QUOTES</span>
+                <span class="ws-muted">100% Escrowed</span>
+              </div>
+              <div id="ordersListWrap" class="ws-list-stack"></div>
             </div>
-            <div class="ws-ladder-cols mono">
-              <span>PREMIUM %</span>
-              <span>RESERVE / $1</span>
-              <span>YIELD IF SAFE</span>
-              <span>AVAILABLE ($)</span>
+
+            <!-- LEFT TAB 3: Active Policies, Underwriting Book & All-Peril Blotter -->
+            <div id="leftPanePositions" style="display:none;">
+              <div class="ws-subtab-row mono">
+                <button type="button" id="btnSubPosBook" class="ws-subtab-btn active">🛡️ My Policies &amp; Book</button>
+                <button type="button" id="btnSubPosBlotter" class="ws-subtab-btn">📜 Lifecycle Blotter</button>
+              </div>
+              <div id="positionsListWrap" class="ws-list-stack"></div>
             </div>
-            <div class="ws-ladder-rows" id="underwriterAsksRows"></div>
-          </div>
+          </aside>
 
-          <!-- Actuarial Spread & Batch Buffer Bar -->
-          <div class="ws-spread-bar mono" id="spreadBar">
-            <span>Actuarial Hazard: —%</span>
-            <span>Last Clear: —</span>
-            <span>Batch Queue: 0</span>
-          </div>
-
-          <!-- Policyholder Coverage Bids (Bids) -->
-          <div class="ws-ladder-section">
-            <div class="ws-ladder-title ws-cyan">
-              <span>🛡️ POLICYHOLDER COVERAGE BIDS (INSUREDS)</span>
-              <span class="mono">MAX PREMIUM LIMIT</span>
-            </div>
-            <div class="ws-ladder-cols mono">
-              <span>MAX PREM %</span>
-              <span>MULTIPLE</span>
-              <span>NET CLAIM/$1</span>
-              <span>DEMAND ($)</span>
-            </div>
-            <div class="ws-ladder-rows" id="policyholderBidsRows"></div>
-          </div>
-
-          <!-- Portfolio: Active Coverage, Underwriting Book & Reinsurance Ceding -->
-          <div class="ws-port-box" id="blotter">
-            <div class="ws-port-tabs">
-              <button type="button" class="ws-port-tab active" data-port-tab="positions" id="tabPositions">
-                🛡️ My Policies &amp; Underwriting Book (0)
-              </button>
-              <button type="button" class="ws-port-tab" data-port-tab="orders" id="tabOrders">
-                📋 Open Quotes &amp; Cedes (0)
-              </button>
-              <button type="button" class="ws-port-tab" data-port-tab="blotter" id="tabBlotter">
-                📜 All-Peril History (0)
-              </button>
-            </div>
-            <div class="ws-port-body" id="portfolioBody"></div>
-          </div>
-        </div>
-
-        <!-- RIGHT COLUMN: Primary Issuance + Secondary & Live-Cat Reinsurance Desk -->
-        <div class="ws-panel ws-ticket-panel">
-          <div class="ws-panel-hdr">
-            <div>
-              <div class="ws-eyebrow" id="lblTicketEyebrow">100% PREFUNDED STATUTORY TICKET</div>
-              <h2 id="lblTicketHeading">Buy Parametric Protection</h2>
-              <p class="ws-sub" id="lblTicketSub">Lock upfront Premium to hedge against weather loss with instant BFT payout.</p>
-            </div>
-          </div>
-
-          <!-- Primary vs Secondary Market Tier Switcher -->
-          <div class="ws-tier-tabs" id="ticketMarketTier">
-            <button type="button" class="ws-tier-tab active" data-ticket-tier="primary" id="btnTierPrimary">
-              🛡️ Primary Issuance
-            </button>
-            <button type="button" class="ws-tier-tab" data-ticket-tier="secondary" id="btnTierSecondary">
-              🔄 Secondary &amp; Live-Cat
-            </button>
-          </div>
-
-          <!-- Primary Persona Selector -->
-          <div class="ws-persona-switch" id="primaryPersonaSwitch">
-            <button type="button" class="ws-persona-btn active-buy" id="btnPersonaBuy">
-              <span class="ws-p-icon">🛡️</span>
+          <!-- RIGHT PANEL: 5-State Markov Regime-Trajectory Visualiser, Live Sensors, Trajectory Cone & 5-Agency Quorum -->
+          <section class="ws-panel ws-right-col">
+            <div class="ws-peril-hdr">
               <div>
-                <strong>Buy Protection</strong>
-                <small>Policyholder / Hedger</small>
+                <div class="ws-eyebrow" id="lblPerilMeta">WMO MULTI-AGENCY SYNOPTIC PERIL</div>
+                <h2 id="lblPerilTitle">Loading Parametric Weather Policy…</h2>
+                <p class="ws-sub mono" id="lblPerilStation">—</p>
               </div>
-            </button>
-            <button type="button" class="ws-persona-btn" id="btnPersonaUnderwrite">
-              <span class="ws-p-icon">🏛️</span>
-              <div>
-                <strong>Underwrite Risk</strong>
-                <small>Insurer / Syndicate</small>
-              </div>
-            </button>
-          </div>
-
-          <!-- Secondary & Live-Cat 4-Role Grid -->
-          <div class="ws-secondary-grid" id="secondaryRoleGrid" style="display:none;">
-            <button type="button" class="ws-sec-role-btn active" data-sec-action="assign_policy" id="btnSecAssign">
-              <span class="ws-p-icon">🔄</span>
-              <div>
-                <strong>Assign Policy</strong>
-                <small>Sell Cover • $0 Cash</small>
-              </div>
-            </button>
-            <button type="button" class="ws-sec-role-btn" data-sec-action="cede_reinsurance" id="btnSecCede">
-              <span class="ws-p-icon">♻️</span>
-              <div>
-                <strong>Cede Reinsurance</strong>
-                <small>Exit Risk • $0 Cash</small>
-              </div>
-            </button>
-            <button type="button" class="ws-sec-role-btn" data-sec-action="buy_secondary" id="btnSecBuyTakeover">
-              <span class="ws-p-icon">⚡</span>
-              <div>
-                <strong>Buy Assigned</strong>
-                <small>Live-Cat • ΔOI ≤ 0</small>
-              </div>
-            </button>
-            <button type="button" class="ws-sec-role-btn" data-sec-action="assume_reinsurance" id="btnSecAssumeReins">
-              <span class="ws-p-icon">🏛️</span>
-              <div>
-                <strong>Assume Reins.</strong>
-                <small>Take Cede • ΔOI ≤ 0</small>
-              </div>
-            </button>
-          </div>
-
-          <!-- Live Secondary Position & Mark-to-Market PnL Card -->
-          <div class="ws-mtm-card mono" id="secondaryMtmCard" style="display:none;">
-            <div class="ws-mtm-row">
-              <span id="mtmPosLbl">Active Position</span>
-              <strong id="mtmPosVal" class="ws-cyan">—</strong>
-            </div>
-            <div class="ws-mtm-row">
-              <span id="mtmMarkLbl">Est.Mark / Cash Released</span>
-              <strong id="mtmMarkVal" class="ws-emerald">—</strong>
-            </div>
-            <div class="ws-mtm-row">
-              <span id="mtmPnlLbl">Secondary MTM PnL</span>
-              <strong id="mtmPnlVal">—</strong>
-            </div>
-          </div>
-
-          <!-- Quote Mode Toggle -->
-          <div class="ws-mode-row" id="quoteModeRow">
-            <span class="ws-field-lbl">QUOTE BY</span>
-            <div class="ws-seg-group">
-              <button type="button" class="ws-seg-btn active" id="btnModeRate">Premium Rate (%)</button>
-              <button type="button" class="ws-seg-btn" id="btnModeMultiple">Net Claim / $1</button>
-            </div>
-          </div>
-
-          <!-- Rate / Multiple Input -->
-          <div class="ws-field-group">
-            <div class="ws-field-top">
-              <label for="inpQuoteVal" id="lblQuoteInput">MAX PREMIUM RATE (% OF COVERAGE)</label>
-              <button type="button" class="ws-link-btn mono" id="btnSnapActuarial">Use Actuarial Fair</button>
-            </div>
-            <div class="ws-input-wrap">
-              <input type="number" id="inpQuoteVal" step="0.25" min="1.00" max="98.00" value="22.00" class="mono" />
-              <span class="ws-input-unit mono" id="lblQuoteUnit">%</span>
-            </div>
-            <div class="ws-quick-pills" id="rateQuickPills">
-              <button type="button" data-rate-delta="-150">-1.5%</button>
-              <button type="button" data-rate-snap="pure" title="Snap to On-Chain Pure Expected Loss Eᴾ[Payout]">Pure Eᴾ</button>
-              <button type="button" data-rate-snap="fair" title="Snap to On-Chain Wang Technical Rate Eℚ[Payout]">Wang Eℚ</button>
-              <button type="button" data-rate-delta="150">+1.5%</button>
-            </div>
-          </div>
-
-          <!-- Coverage Notional ($) Input -->
-          <div class="ws-field-group">
-            <div class="ws-field-top">
-              <label for="inpCoverageLots" id="lblLotsInput">COVERAGE LIMIT ($1.00 PER LOT)</label>
-              <span class="mono ws-muted" id="lblMaxAffordable">100% Statutory Backed</span>
-            </div>
-            <div class="ws-input-wrap">
-              <input type="number" id="inpCoverageLots" step="10" min="1" max="50000" value="250" class="mono" />
-              <span class="ws-input-unit mono">USD</span>
-            </div>
-            <div class="ws-quick-pills" id="lotsQuickPills">
-              <button type="button" data-lots-preset="50">$50</button>
-              <button type="button" data-lots-preset="100">$100</button>
-              <button type="button" data-lots-preset="250">$250</button>
-              <button type="button" data-lots-preset="500">$500</button>
-              <button type="button" data-lots-preset="1000">$1,000</button>
-            </div>
-          </div>
-
-          <!-- Statutory Reserve & Scenario Breakdown -->
-          <div class="ws-breakdown-box">
-            <div class="ws-bd-hdr mono">STATUTORY RESERVE &amp; SCENARIO MATRIX</div>
-            <div class="ws-bd-row">
-              <span id="bdYourDepositLbl">Your Upfront Premium (R)</span>
-              <strong class="mono ws-cyan" id="bdYourDepositVal">$55.00</strong>
-            </div>
-            <div class="ws-bd-row">
-              <span id="bdCounterpartyLbl">Insurer Net Reserve ($1 − R)</span>
-              <strong class="mono ws-amber" id="bdCounterpartyVal">$195.00</strong>
-            </div>
-            <div class="ws-bd-row ws-bd-total">
-              <span>Locked Virgin Statutory Pot</span>
-              <strong class="mono ws-emerald" id="bdTotalPotVal">$250.0000</strong>
-            </div>
-
-            <div class="ws-scenarios">
-              <div class="ws-scen-row">
-                <span>☀️ Safe / Below Attachment (0% Claim)</span>
-                <strong class="mono" id="scenZero">$0.00</strong>
-              </div>
-              <div class="ws-scen-row" id="scenMidRow">
-                <span>🌦️ Mid-Ramp Trigger (50% Claim)</span>
-                <strong class="mono ws-cyan" id="scenHalf">$125.00</strong>
-              </div>
-              <div class="ws-scen-row">
-                <span>⛈️ Full Exhaustion Trigger (100% Claim)</span>
-                <strong class="mono ws-emerald" id="scenFull">$250.00</strong>
+              <div class="ws-peril-hdr-right">
+                <div class="ws-hdr-badges">
+                  <span class="ws-badge ws-badge-cyan mono" id="badgePayoutMode">LINEAR RAMP</span>
+                  <span class="ws-badge ws-badge-emerald mono" id="badgeOracleStatus">3-of-5 WMO BFT</span>
+                  <span class="ws-badge ws-badge-slate mono" id="badgeCutoffState">OPEN</span>
+                </div>
+                <div class="ws-hdr-actions">
+                  <button type="button" id="btnFinalizePeril" class="ws-chip-btn ws-chip-amber mono" style="display:none;">
+                    ⚖️ Finalize Quorum
+                  </button>
+                  <button type="button" id="btnSettlePolicy" class="ws-chip-btn ws-chip-emerald mono" style="display:none;">
+                    🏆 Settle Claims
+                  </button>
+                  <button type="button" id="btnViewDocs" class="ws-chip-btn mono">
+                    📖 Live Feeds &amp; Markov Spec
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
 
-          <button type="button" id="btnSubmitOrder" class="ws-submit-btn ws-submit-buy">
-            🛡️ Submit Policy Coverage Bid ($0.00 Gas)
-          </button>
+            <!-- HERO CARD: 5-State Non-Homogeneous Markov Regime-Trajectory Process -->
+            <div class="ws-markov-card" id="markovCard">
+              <div class="ws-markov-hdr">
+                <div>
+                  <div class="ws-markov-title mono">
+                    🔮 5-STATE MARKOV REGIME-TRAJECTORY ENGINE
+                    <span class="ws-markov-weight-tag" id="lblMarkovWeight">78% Trajectory • 22% 5-Agency NWP</span>
+                  </div>
+                  <div class="ws-markov-sub" id="lblMarkovDesc">
+                    Models natural disasters via recent velocity (Δx/Δt), acceleration (Δ²x/dt²), &amp; physical precursors rather than static historical averages.
+                  </div>
+                </div>
+                <span class="ws-badge ws-badge-cyan mono" id="badgeMarkovState">S0 · QUIESCENT</span>
+              </div>
 
-          <div class="ws-reinsure-note">
-            <strong>♻️ Secondary Reinsurance &amp; Assignment:</strong> Underwriters can cede active risk via
-            <code>Buy Reinsurance</code> and Policyholders can transfer policies via <code>Assign Policy</code>
-            in the center book with <strong>$0.00 extra cash</strong> from wallet!
-          </div>
-        </div>
-      </section>
+              <!-- Interactive 5-State Markov Chain SVG -->
+              <div class="ws-markov-svg-wrap">
+                <svg id="markovChainSvg" viewBox="0 0 760 150" preserveAspectRatio="xMidYMid meet"></svg>
+              </div>
+
+              <!-- 4-Cell Recent Trajectory & Precursor Readout -->
+              <div class="ws-markov-stats mono">
+                <div class="ws-mkv-cell">
+                  <span>RECENT VELOCITY (Δx/Δt)</span>
+                  <strong id="mkvVelocityVal">—</strong>
+                </div>
+                <div class="ws-mkv-cell">
+                  <span>ACCELERATION (Δ²x/Δt²)</span>
+                  <strong id="mkvAccelVal">—</strong>
+                </div>
+                <div class="ws-mkv-cell">
+                  <span>PRECURSOR COUPLING</span>
+                  <strong id="mkvPrecursorVal">1.00x Calm</strong>
+                </div>
+                <div class="ws-mkv-cell">
+                  <span>MARKOV FAIR (Eᴾ → Eℚ)</span>
+                  <strong class="ws-amber" id="mkvFairVal">—% → —%</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Compact 6-Cell Live Telemetry & Trigger Bar -->
+            <div class="ws-synop-strip">
+              <div class="ws-synop-cell">
+                <span id="lblSyn0">🌡️ AIR TEMP</span>
+                <strong id="synTemp" class="mono">—</strong>
+              </div>
+              <div class="ws-synop-cell">
+                <span id="lblSynPrecip">🌧️ RAINFALL</span>
+                <strong id="synPrecip" class="mono ws-cyan">—</strong>
+              </div>
+              <div class="ws-synop-cell">
+                <span id="lblSyn2">💨 PEAK GUST</span>
+                <strong id="synGust" class="mono ws-amber">—</strong>
+              </div>
+              <div class="ws-synop-cell">
+                <span id="lblSyn3">🧭 PRESSURE</span>
+                <strong id="synPress" class="mono">—</strong>
+              </div>
+              <div class="ws-synop-cell ws-synop-hi">
+                <span>📡 LIVE BFT MEDIAN</span>
+                <strong id="trigLiveVal" class="mono ws-cyan">—</strong>
+              </div>
+              <div class="ws-synop-cell ws-synop-hi">
+                <span>🎯 TRIGGER (0% → 100%)</span>
+                <strong id="trigBand" class="mono ws-rose">—</strong>
+              </div>
+            </div>
+
+            <!-- Side-by-Side 2-Chart Row: [Station Trajectory + Markov Cone] | [Parametric Payout Curve] -->
+            <div class="ws-charts-row">
+              <div class="ws-chart-box">
+                <div class="ws-chart-hdr">
+                  <span class="mono">📈 Station Trajectory &amp; Forward Markov Cone</span>
+                  <span class="mono ws-muted" id="lblTelemetrySeq">Seq #0</span>
+                </div>
+                <svg id="hazardHistorySvg" viewBox="0 0 460 156" preserveAspectRatio="none"></svg>
+              </div>
+
+              <div class="ws-chart-box">
+                <div class="ws-chart-hdr">
+                  <span class="mono">📐 Parametric Payout Curve (Attach → Exhaust)</span>
+                  <span class="mono ws-cyan" id="lblImpliedPayout">Live Payout: 0.0%</span>
+                </div>
+                <svg id="payoutCurveSvg" viewBox="0 0 460 156" preserveAspectRatio="none"></svg>
+              </div>
+            </div>
+
+            <!-- Compact 5-Agency BFT Quorum Strip -->
+            <div class="ws-agencies-box">
+              <div class="ws-agencies-hdr">
+                <span class="mono" id="lblAgenciesQuorumTitle">🏛️ 5-Agency Multi-Domain Physical Quorum</span>
+                <span class="mono ws-muted" id="lblContractPair">100% Statutory Reserve</span>
+              </div>
+              <div class="ws-agencies-grid" id="agencyReportersList"></div>
+            </div>
+          </section>
+        </section>
       </div>
 
-      <!-- =========================================================================
-           DOCUMENTATION & LIVE ON-CHAIN TELEMETRY PROOF PAGE (`#wsDocsView`)
-           ========================================================================= -->
+      <!-- ARCHITECTURE, LIVE FEEDS & MARKOV SPECIFICATION VIEW -->
       <section id="wsDocsView" class="ws-docs-view" style="display:none;">
-        <!-- Hero Banner + End-to-End Architecture Diagram -->
-        <div class="ws-doc-hero">
-          <div class="ws-doc-hero-top">
-            <div>
-              <div class="ws-eyebrow">TECHNICAL SPECIFICATION &amp; LIVE ATTESTATION VERIFIER • WEATHERSHIELD v2.2</div>
-              <h2>How Parametric Weather, Natural Disaster &amp; Cat-Bond Markets Work on SuperLexicon</h2>
-              <p class="ws-doc-lead">
-                WeatherShield is <strong>not</strong> a wrapper around third-party weather derivative prices. It is a fully sovereign,
-                zero-float Rust/WASM catastrophe insurance, reinsurance, and secondary risk-transfer exchange powered by
-                <strong>live multi-agency geophysical/meteorological HTTPS feeds</strong>, an embedded <strong>3,387-byte multi-decade quantitative pricing engine (<code>WeatherQModel</code> v2.0)</strong>,
-                <strong>3-of-5 BFT median settlement with outlier slashing</strong>, and <strong>100% statutory reserve escrow with post-cutoff Live-Cat (<code>ΔOI ≤ 0</code>) secondary trading</strong>.
-              </p>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;flex-shrink:0;">
-              <button type="button" class="ws-btn ws-btn-cyan" id="btnBackToDeskTop">← Return to Live Trading Desk</button>
-              <span class="ws-badge ws-badge-violet mono" id="docsChainHeightBadge">Subnet 1 Block #—</span>
-            </div>
+        <div class="ws-docs-hero">
+          <div>
+            <div class="ws-eyebrow">WEATHERSHIELD TECHNICAL ARCHITECTURE &amp; MARKOV SPECIFICATION</div>
+            <h2>5-State Markov Regime-Trajectory Engine, Live 5-Agency Feeds &amp; 100% Statutory CLOB</h2>
+            <p class="ws-sub">
+              Every weather extreme and natural disaster market settles via 5 sharded validator reporters polling real scientific APIs, priced by a zero-float Rust/WASM non-homogeneous Markov trajectory engine (<code>weather_oracle.wasm</code>).
+            </p>
           </div>
-
-          <!-- Architecture Pipeline Diagram -->
-          <div class="ws-arch-flow">
-            <div class="ws-arch-step">
-              <div class="ws-arch-num mono">STAGE 01 • LIVE PUBLIC FEEDS</div>
-              <strong>20+ Real Agency Endpoints</strong>
-              <p>USGS / EMSC / GFZ / INGV / NRCan FDSNWS seismic catalogs, Copernicus GloFAS v4 flood, ECMWF/GFS/ICON/JMA/GEM NWP, Marine waves, &amp; 51-member SEAS5.</p>
-            </div>
-            <div class="ws-arch-arrow">→</div>
-            <div class="ws-arch-step">
-              <div class="ws-arch-num mono">STAGE 02 • SHARDED REPORTERS</div>
-              <strong>4-Validator Sharded Engine 12</strong>
-              <p>5 bonded Unified Identities (<code>SLX_WEATHER_ORACLE_REP_V1:0..4</code>) map via <code>tail_u64(eoa) % 4</code> across Subnet 1 validators &amp; sign <code>keccak256(body)</code> digests.</p>
-            </div>
-            <div class="ws-arch-arrow">→</div>
-            <div class="ws-arch-step">
-              <div class="ws-arch-num mono">STAGE 03 • ORACLE + QMODEL</div>
-              <strong><code>weather_oracle.wasm</code> v2.0</strong>
-              <p>Computes 3-of-5 BFT median + MAD spread, runs zero-float <code>WeatherQModel</code> (Pure Loss <code>Eᴾ</code> + Wang Cat Rate <code>Eℚ</code>), &amp; slashes outliers at expiry.</p>
-            </div>
-            <div class="ws-arch-arrow">→</div>
-            <div class="ws-arch-step">
-              <div class="ws-arch-num mono">STAGE 04 • STATUTORY CLOB</div>
-              <strong><code>weather_insurance.wasm</code> v2.1</strong>
-              <p>Locks <code>R + ($1 − R) = $1.00</code> statutory escrow, clears uniform prior-block batches, &amp; enables <code>$0</code>-cash secondary exits + post-cutoff <code>ΔOI ≤ 0</code> transfers.</p>
-            </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span class="ws-badge ws-badge-cyan mono" id="docsChainHeightBadge">Subnet 1 Block #—</span>
+            <button type="button" class="ws-chip-btn ws-chip-amber mono" id="btnBackToDeskTop">← Back to Live Desk</button>
           </div>
         </div>
 
-        <!-- SECTION 1: LIVE DATA FEEDS & REAL-TIME ON-CHAIN PROOF -->
+        <!-- SECTION 1: LIVE DATA FEEDS & ON-CHAIN CRYPTOGRAPHIC PROOF -->
         <article class="ws-doc-card" id="docsSecFeeds">
           <div class="ws-doc-hdr">
             <div>
-              <div class="ws-eyebrow">01 • REAL-TIME MULTI-AGENCY TELEMETRY ARCHITECTURE</div>
-              <h3>Are the Weather, Seismic, Flood &amp; Ocean Feeds Really Live? — Yes, Verifiably On-Chain</h3>
+              <div class="ws-eyebrow">01 • REAL-TIME METEOROLOGICAL, SEISMIC, HYDROLOGICAL &amp; MARINE TELEMETRY</div>
+              <h3>Live External Scientific APIs &amp; On-Chain <code>keccak256</code> Attestations</h3>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="ws-btn ws-btn-xs ws-btn-cyan" id="btnRefreshFeedProof">🔄 Refresh On-Chain Proof</button>
-              <button type="button" class="ws-btn ws-btn-xs ws-btn-emerald" id="btnDirectBrowserCheck">🌐 Run Live Browser API Check</button>
+              <button type="button" class="ws-chip-btn mono" id="btnRefreshFeedProof">🔄 Refresh On-Chain Proof</button>
+              <button type="button" class="ws-chip-btn ws-chip-emerald mono" id="btnDirectBrowserCheck">🌐 Run Live Browser API Check</button>
             </div>
           </div>
 
-          <p class="ws-doc-p">
-            Every validator node runs <strong>Engine 12</strong> (<code>src/sim/weather_ai.rs</code>) with asynchronous, non-blocking background HTTPS caches (<code>120s–180s</code> TTL per <code>(lat, lon)</code> coordinate).
-            Zero synthetic random-walk generators exist anywhere in the codebase. Each of the 5 reporter identities hashes the raw HTTP response body via <code>obs_hash = keccak256(raw_http_body)</code> and submits signed physical telemetry transactions onto <code>WeatherOracle</code>:
-          </p>
-
-          <div class="ws-doc-table-wrap">
-            <table class="ws-doc-table">
-              <thead>
-                <tr>
-                  <th>Peril Domain &amp; Metrics</th>
-                  <th>Live External HTTPS Endpoint(s) Polled</th>
-                  <th>5 Independent Agency Models / Networks</th>
-                  <th>Failover &amp; Sampling Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><strong>⛈️ Synoptic Weather &amp; 🔥 Wildfire FWI</strong><br /><span class="ws-muted mono">Metrics 1–6, 9 (mm, km/h, °C, hPa, FWI)</span></td>
-                  <td class="mono">https://api.open-meteo.com/v1/forecast<br />https://air-quality-api.open-meteo.com/v1/air-quality</td>
-                  <td><code>ecmwf_ifs025</code> (ECMWF), <code>gfs_seamless</code> (NOAA), <code>icon_seamless</code> (DWD), <code>jma_seamless</code> (JMA), <code>gem_seamless</code> (ECCC) + CAMS PM<sub>2.5</sub></td>
-                  <td><code>180s</code> cache TTL. Automatic WMO failover to <strong>Norwegian Meteorological Institute</strong> (<code>api.met.no/weatherapi/locationforecast/2.0/complete</code>, ECMWF HRES) if Open-Meteo's free multi-model endpoint HTTP-429 rate-limits.</td>
-                </tr>
-                <tr>
-                  <td><strong>🌋 Earthquake Fault &amp; ETAS</strong><br /><span class="ws-muted mono">Metric 7 (Moment Magnitude Mw)</span></td>
-                  <td class="mono">earthquake.usgs.gov/fdsnws/event/1/query<br />seismicportal.eu/fdsnws/event/1/query<br />geofon.gfz-potsdam.de • webservices.ingv.it • earthquakescanada.nrcan.gc.ca</td>
-                  <td><strong>USGS ComCat NEIC</strong> (USA), <strong>EMSC</strong> (Europe), <strong>GFZ GEOFON</strong> (Germany), <strong>INGV</strong> (Italy), <strong>NRCan</strong> (Canada)</td>
-                  <td><code>120s</code> cache TTL. Queries real 30-day FDSNWS earthquake catalogs within <code>480 km</code> Haversine radius; extracts 24h/7d peak Mw, <code>M ≥ 3.5</code> foreshock swarm count, &amp; hypocenter depth for Omori-Utsu ETAS amplification.</td>
-                </tr>
-                <tr>
-                  <td><strong>🌊 Riverine Flood Discharge</strong><br /><span class="ws-muted mono">Metric 8 (m³/s Discharge)</span></td>
-                  <td class="mono">https://flood-api.open-meteo.com/v1/flood</td>
-                  <td>Copernicus <strong>ECMWF GloFAS v4</strong>: Control, Ensemble Mean, Median, P25, &amp; P75</td>
-                  <td><code>120s</code> cache TTL. Evaluates a 5-point <code>±0.025°</code> thalweg search cross around <code>(lat, lon)</code> to snap onto the mainstem river channel pixel (7d past + 30d forecast).</td>
-                </tr>
-                <tr>
-                  <td><strong>🌀 Coastal Cyclone Wave &amp; Surge</strong><br /><span class="ws-muted mono">Metric 10 (Significant Wave Surge m)</span></td>
-                  <td class="mono">https://marine-api.open-meteo.com/v1/marine</td>
-                  <td><code>ecmwf_wam025</code>, <code>ncep_gfswave025</code> (NOAA), <code>dwd_gwam</code>, <code>meteofrance_currents</code>, <code>ERA5-Ocean</code></td>
-                  <td><code>120s</code> cache TTL. Streams hourly significant wave height (<code>m</code>) plus Sea Surface Temperature (<code>°C</code>) cyclone convective fuel covariate.</td>
-                </tr>
-                <tr>
-                  <td><strong>🛰️ 90-Day Seasonal Cat Bonds</strong><br /><span class="ws-muted mono">Regime Prior (<code>submitRegimePrior</code>)</span></td>
-                  <td class="mono">https://seasonal-api.open-meteo.com/v1/seasonal</td>
-                  <td>Copernicus <strong>ECMWF-SEAS5</strong> 51-Member Daily Ensemble (<code>member01..50</code>)</td>
-                  <td><code>600</code>-block cadence. Computes 90-day ensemble mean shift <code>Δμ</code>, dispersion ratio <code>σ×</code>, &amp; tail stress <code>+Δλ</code> strictly separated from post-event BFT settlement.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <!-- Live On-Chain Attestation Inspector -->
           <div class="ws-live-proof-box">
             <div class="ws-live-proof-hdr">
-              <span class="mono"><strong>⛓️ LIVE SUBNET 1 ON-CHAIN ORACLE ATTESTATIONS</strong> (Read directly from <code id="docsOracleAddrLbl">0xed3c…26aa</code>)</span>
+              <span class="mono"><strong>⛓️ LIVE SUBNET 1 ON-CHAIN ORACLE ATTESTATIONS</strong> (Oracle <code id="docsOracleAddrLbl">—</code>)</span>
               <span class="mono ws-cyan" id="docsProofUpdatedLbl">Syncing live blocks…</span>
             </div>
             <div id="docsBrowserCheckResult" class="ws-browser-check-callout" style="display:none;"></div>
@@ -588,9 +387,9 @@
                   <tr>
                     <th>Market &amp; Coordinates</th>
                     <th>Domain</th>
-                    <th>BFT Median Forecast</th>
-                    <th>On-Chain QModel (Eᴾ → Eℚ)</th>
-                    <th>5 Sharded Reporter Last Sealed Block &amp; <code>keccak256</code> Payload Digest</th>
+                    <th>BFT Median</th>
+                    <th>Markov State &amp; Fair Rate</th>
+                    <th>5 Sharded Agency Last Sealed Block &amp; <code>keccak256</code> Digest</th>
                   </tr>
                 </thead>
                 <tbody id="docsLiveFeedsBody">
@@ -601,150 +400,71 @@
           </div>
         </article>
 
-        <!-- SECTION 2: CUSTOM ON-CHAIN QUANTITATIVE ENGINE (WeatherQModel v2.0) -->
+        <!-- SECTION 2: v3.0 5-STATE MARKOV REGIME-TRAJECTORY ENGINE -->
         <article class="ws-doc-card" id="docsSecQModel">
           <div class="ws-doc-hdr">
             <div>
-              <div class="ws-eyebrow">02 • ZERO-FLOAT ON-CHAIN QUANTITATIVE ENGINE (<code>qmodel.rs</code> • 3,387 BYTES)</div>
-              <h3>Custom Actuarial Pricing Engine: Multi-Decade Archive Distillation + Bayesian Shrinkage + Wang Distortion</h3>
+              <div class="ws-eyebrow">02 • WHY MARKOV TRAJECTORIES OUTPERFORM HISTORICAL CLIMATOLOGY (<code>qmodel.rs</code> v3.0)</div>
+              <h3>Non-Homogeneous 5-State Markov Process: Velocity (<code>Δx/Δt</code>), Acceleration (<code>Δ²x/dt²</code>) &amp; Precursors</h3>
             </div>
-            <span class="ws-badge ws-badge-violet mono">QModel Hash 0x341427…fc3b</span>
+            <span class="ws-badge ws-badge-violet mono">Zero-Float Rust WASM</span>
           </div>
 
           <div class="ws-doc-grid2">
             <div class="ws-doc-subcard">
-              <h4>1. Offline Multi-Decade Scientific Calibration → 3,387-Byte Tensor</h4>
+              <h4>1. Why Static Historical Models Fail on Disasters</h4>
               <p>
-                Storing gigabytes of raw climate reanalysis tables on-chain is unnecessary when parametric pricing depends on sufficient statistical moments and tail shape parameters.
-                An offline calibration pipeline distilled four authoritative global archives into a compact <strong>3,387-byte integer constant tensor</strong> compiled directly into <code>weather_oracle.wasm</code>:
+                Stationary stochastic models fitted primarily to 10–40 year historical averages systematically misprice emerging cyclones, flash floods, and earthquake swarms because extreme events are governed by <strong>non-stationary recent state trajectories</strong>.
               </p>
               <ul class="ws-doc-list">
-                <li><strong>ECMWF ERA5 Reanalysis (2015–2024, 29,224 station-days):</strong> 2-harmonic seasonal Fourier coefficients <code>[a₀, a₁cos, b₁sin, a₂cos, b₂sin]</code> for mean &amp; volatility across 8 Köppen-Synoptic regimes.</li>
-                <li><strong>USGS ComCat 40-Year Earthquake Catalog (1985–2024):</strong> Truncated Aki-Utsu Gutenberg-Richter parameters <code>(a, b, M_max)</code> across 8 global tectonic megathrust/transform provinces.</li>
-                <li><strong>Copernicus GloFAS v4 40-Year River Archive (1985–2024):</strong> Log-Gumbel extreme discharge baselines (<code>m³/s</code>) across major hydrological basins.</li>
-                <li><strong>ERA5-Ocean 10-Year Wave Archive (2015–2024):</strong> Subtropical &amp; typhoon coastal significant wave surge distributions.</li>
+                <li><strong>Exponential Recency Weighting (<code>w = 2ⁱ</code>):</strong> Recent station readings carry exponentially higher weight in computing polarity-aligned velocity <code>v_t = Δx/Δt</code> and acceleration <code>a_t = Δ²x/dt²</code> toward the attachment trigger.</li>
+                <li><strong>Physical Precursor Couplings:</strong> Rapid barometric pressure drops (<code>hPa</code>), Omori-Utsu 7-day foreshock swarm density, antecedent river discharge, and warm SSTs dynamically amplify upward transition rates.</li>
               </ul>
             </div>
 
             <div class="ws-doc-subcard">
-              <h4>2. Deterministic Six-Stage Integer WASM Pricing (<code>#![deny(clippy::float_arithmetic)]</code>)</h4>
-              <p>
-                Every consensus validator must produce bit-identical state roots across x86_64 and RISC-V hardware, so <code>qmodel.rs</code> uses strictly zero IEEE-754 floats:
-              </p>
+              <h4>2. 5-State Chapman-Kolmogorov Rollout (<code>π⁽ᴷ⁾ = π⁽⁰⁾ Pᴷ</code>)</h4>
               <ol class="ws-doc-list">
-                <li><strong>Seasonal / Tectonic Prior:</strong> Evaluates exact day-of-year Fourier harmonics or fault-province annual Poisson exceedance rate.</li>
-                <li><strong>Horizon-Aware Bayesian Shrinkage:</strong> Blends <code>86%</code> live 5-agency NWP at short horizons (<code>≤ 72h</code>), decaying smoothly to <code>12%</code> NWP + <code>88%</code> Climatology &amp; <code>ECMWF-SEAS5</code> regime priors on 30–180 day Cat Bonds.</li>
-                <li><strong>Epistemic Model-Disagreement Penalty:</strong> Inflates uncertainty by <code>2.20 × MAD</code> when the 5 agencies diverge on storm track or intensity.</li>
-                <li><strong>Physical Covariate &amp; ETAS Amplification:</strong> Scales tail sigma via barometric pressure drop, Omori-Utsu 7-day foreshock swarm density, antecedent river saturation, or warm SSTs.</li>
-                <li><strong>17-Point Stratified Quantile Integration:</strong> Integrates exact Binary Cliff or Linear Ramp payoff over heavy-tailed Gamma/Gumbel/Normal Z-knots to obtain <strong>Pure Actuarial Loss <code>Eᴾ[Payout]</code></strong>.</li>
-                <li><strong>Wang Proportional-Hazards Transform:</strong> Applies <code>S*(x) = Φ(Φ⁻¹(S(x)) + λ)</code> via rational Acklam inverse-normal &amp; Abramowitz-Stegun approximations to price catastrophe capital risk load (<strong>Technical Rate <code>Eℚ[Payout]</code></strong>).</li>
+                <li><strong>5 Physical States:</strong> <code>S0 Quiescent</code> → <code>S1 Precursor</code> → <code>S2 Intensifying</code> → <code>S3 Critical Trigger</code> (semi-absorbing for extremum perils) ↔ <code>S4 Decaying</code>.</li>
+                <li><strong>Trajectory-Conditioned Matrix <code>P(v_t, a_t, Φ_synop)</code>:</strong> Row-stochastic <code>5×5</code> basis-point transition probabilities adapt every block to the live slope and curvature of the 32-step telemetry ring buffer.</li>
+                <li><strong>Wang Tail Risk Load:</strong> State-conditioned forward payoffs are distorted across <code>S2/S3</code> to price catastrophe capital reserves cleanly in <code>#![no_std]</code> integer math.</li>
               </ol>
             </div>
           </div>
         </article>
 
-        <!-- SECTION 3: 3-OF-5 BFT ORACLE & VALIDATOR SHARDING -->
-        <article class="ws-doc-card" id="docsSecBft">
-          <div class="ws-doc-hdr">
-            <div>
-              <div class="ws-eyebrow">03 • BYZANTINE FAULT-TOLERANT SETTLEMENT &amp; OUTLIER SLASHING</div>
-              <h3>5 Sovereign Agency Identities, Deterministic Validator Sharding &amp; Automatic Bond Slashing</h3>
-            </div>
-            <span class="ws-badge ws-badge-emerald mono">3-of-5 BFT QUORUM</span>
-          </div>
-
-          <div class="ws-doc-grid3">
-            <div class="ws-doc-subcard">
-              <h4>Collision-Free 4-Validator Sharding</h4>
-              <p>
-                Each of the 5 agency reporters (<code>SLX_WEATHER_ORACLE_REP_V1:0..4</code>) and 4 underwriting syndicates (<code>SLX_WEATHER_SYNDICATE_V1:0..3</code>) is derived such that
-                <code>tail_u64(eoa_addr) % 4 == validator_rank</code>. Every validator signs exclusively for its own shard's identities — guaranteeing <strong>zero mempool nonce conflicts</strong> across the cluster.
-              </p>
-            </div>
-            <div class="ws-doc-subcard">
-              <h4>Bonded Quorum &amp; Challenge Window</h4>
-              <p>
-                Every reporter locks a <code>$20.00 PUSD</code> stake via <code>stakeReporterBond</code>. Once <code>block ≥ coverage_end_block</code>, each reporter submits its observed station/catalog reading via <code>submitFinalMeasurement</code>.
-                Reaching <code>quorum_m = 3</code> computes the sorted BFT median and opens a dispute/challenge window (<code>challenge_blocks</code>).
-              </p>
-            </div>
-            <div class="ws-doc-subcard">
-              <h4>Deterministic Outlier Slashing</h4>
-              <p>
-                When <code>finalizePeril</code> executes after the challenge window, any reporter whose submitted reading deviates from the BFT median by more than <code>max_deviation_x100</code> has <strong>50% of its staked bond automatically slashed</strong>,
-                protecting policyholders and underwriters against faulty or manipulated sensor feeds.
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <!-- SECTION 4: STATUTORY CLOB, SECONDARY DESK & LIVE-CAT ΔOI <= 0 -->
-        <article class="ws-doc-card" id="docsSecSecondary">
-          <div class="ws-doc-hdr">
-            <div>
-              <div class="ws-eyebrow">04 • 100% STATUTORY ESCROW, MEV-PROOF BATCH AUCTION &amp; LIVE-CAT SECONDARY DEX</div>
-              <h3>Primary Issuance, <code>$0</code>-Extra-Cash Reinsurance Cedes &amp; Post-Cutoff Live-Cat Transfers (<code>ΔOI ≤ 0</code>)</h3>
-            </div>
-            <span class="ws-badge ws-badge-amber mono">ZERO COUNTERPARTY DEFAULT</span>
-          </div>
-
-          <div class="ws-doc-grid2">
-            <div class="ws-doc-subcard">
-              <h4>100% Prefunded Statutory Pot &amp; Uniform Batch Clearing</h4>
-              <ul class="ws-doc-list">
-                <li><strong>Exact <code>$1.000000</code> Statutory Conservation:</strong> For every <code>$1</code> coverage lot matched at clearing rate <code>R</code>, the Policyholder locks <code>R</code> and the Underwriter locks <code>$1 − R</code> in the contract's sovereign <code>escrowIdentity</code> (excess limit deposits refund atomically on match).</li>
-                <li><strong>Binary Cliff &amp; Proportional Linear Ramp:</strong> At settlement, <code>claim = lot × payout_bps / 10,000</code> goes to the Policyholder and the exact remainder <code>$1 − claim</code> returns to the Underwriter.</li>
-                <li><strong>MEV-Proof Prior-Block Batching:</strong> Orders placed in block <code>N</code> rest until block <code>≥ N + 1</code> and clear at a single uniform surplus-maximizing rate — eliminating latency sniping around NWP model releases.</li>
-              </ul>
-            </div>
-
-            <div class="ws-doc-subcard">
-              <h4>Secondary Risk Transfer &amp; Post-Cutoff Live-Cat Gate (<code>ΔOI ≤ 0</code>)</h4>
-              <ul class="ws-doc-list">
-                <li><strong><code>$0.00</code> Extra Cash Exits:</strong> Active Policyholders sell protection via <code>assignPolicy</code> (backed by locked long lots); Underwriters offload tail risk via <code>buyReinsurance</code> (collateralized by their already-locked statutory reserve via atomic reserve novation).</li>
-                <li><strong>Why Primary Stops at Cutoff, Yet Secondary Continues:</strong> At <code>trading_cutoff_block</code>, stale primary quotes are auto-pruned &amp; refunded so informed traders cannot dilute the pool as a cyclone makes landfall.</li>
-                <li><strong>Live-Cat Secondary Clearing (<code>ΔOI ≤ 0</code>):</strong> Between <code>trading_cutoff_block</code> and <code>coverage_end_block</code>, <code>assignPolicy</code>, <code>buyReinsurance</code>, <code>buySecondaryPolicy</code>, and <code>underwriteReinsurance</code> remain open under two-cohort clearing
-                  (<code>eff_demand = b_close + min(b_takeover, a_close)</code>, <code>eff_supply = a_close + min(a_takeover, b_close)</code>), ensuring aggregate Open Interest never increases (<code>ΔOI ≤ 0</code>) while providing continuous live-event liquidity!</li>
-              </ul>
-            </div>
-          </div>
-        </article>
-
-        <!-- SECTION 5: DEPLOYED ON-CHAIN MANIFEST & ZERO-REDEPLOY BUNDLE -->
+        <!-- SECTION 3: DEPLOYED ON-CHAIN MANIFEST -->
         <article class="ws-doc-card" id="docsSecManifest">
           <div class="ws-doc-hdr">
             <div>
-              <div class="ws-eyebrow">05 • LIVE SUBNET 1 CONTRACT &amp; BUNDLE MANIFEST</div>
-              <h3>Deployed Sovereign Addresses, Code Hashes &amp; Zero-Redeploy <code>0x0101</code> Verification</h3>
+              <div class="ws-eyebrow">03 • LIVE SUBNET 1 CONTRACT MANIFEST</div>
+              <h3>Deployed Sovereign Addresses &amp; 100% Statutory Reserve Custody</h3>
             </div>
-            <button type="button" class="ws-btn ws-btn-xs ws-btn-violet" id="btnBackToDeskBottom">⚡ Open Live Trading Desk</button>
+            <button type="button" class="ws-chip-btn ws-chip-amber mono" id="btnBackToDeskBottom">← Open Live Trading Desk</button>
           </div>
           <div class="ws-doc-manifest-grid mono" id="docsManifestGrid">
-            <div><span>WeatherInsurance v2.1 (CLOB)</span><strong id="docAddrIns">0x912bd4e4b6e6b72bf37c1aa387be34e454472ffd</strong></div>
-            <div><span>WeatherOracle v2.0 (BFT + QModel)</span><strong id="docAddrOra">0xed3c7b6b1b8eee8eb354ff3cdce67baad37226aa</strong></div>
-            <div><span>Statutory Quote Ledger (PUSD)</span><strong id="docAddrLed">0xf4b41077b20cfcbeb5f269ca4bf4999e46c75bc6</strong></div>
-            <div><span>weather_insurance.wasm codeHash</span><strong>0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316</strong></div>
-            <div><span>weather_oracle.wasm codeHash</span><strong>0x8965f17c6d392784819518bc576a838343154224a782f9d5131441dc2f1b434b</strong></div>
-            <div><span>QModel Weights Digest (keccak256)</span><strong>0x3414277f2fe05ab40a35fd4b99f191e2cf9af031cb2d43a4cc80006a97b2fc3b</strong></div>
+            <div><span>WeatherInsurance (CLOB)</span><strong id="docAddrIns">—</strong></div>
+            <div><span>WeatherOracle (BFT + Markov)</span><strong id="docAddrOra">—</strong></div>
+            <div><span>Statutory Quote Ledger (PUSD)</span><strong id="docAddrLed">—</strong></div>
           </div>
         </article>
       </section>
     </main>
 
-    <!-- Create Parametric Weather Policy Modal -->
+    <!-- Create Parametric Weather / Disaster Policy Modal -->
     <div class="ws-modal-backdrop" id="createPolicyModal" style="display:none;">
       <div class="ws-modal-card">
         <div class="ws-modal-hdr">
           <div>
-            <div class="ws-eyebrow">NEW WMO MULTI-AGENCY PERIL CONTRACT</div>
-            <h3>Create &amp; List Parametric Weather Policy</h3>
+            <div class="ws-eyebrow">NEW WMO / SEISMIC / FLOOD PERIL CONTRACT</div>
+            <h3>Create &amp; List Parametric Policy</h3>
           </div>
-          <button type="button" class="ws-btn ws-btn-xs" id="btnCloseCreateModal">✕</button>
+          <button type="button" class="ws-chip-btn mono" id="btnCloseCreateModal">✕</button>
         </div>
 
         <div class="ws-modal-body">
           <div class="ws-field-group">
-            <label>GLOBAL WMO SYNOPTIC STATION PRESET</label>
+            <label>GLOBAL STATION / FAULT / RIVER PRESET</label>
             <select id="selStationPreset" class="ws-select"></select>
           </div>
 
@@ -769,7 +489,7 @@
               <input type="number" id="inpNewLon" step="0.0001" class="ws-text-inp mono" />
             </div>
             <div class="ws-field-group">
-              <label>PHYSICAL METRIC (WEATHER &amp; CAT-BOND)</label>
+              <label>PHYSICAL METRIC</label>
               <select id="selNewMetric" class="ws-select">
                 <option value="1">🌧️ Cumulative Rainfall (mm)</option>
                 <option value="2">💨 Peak 10m Wind Gust (km/h)</option>
@@ -796,39 +516,35 @@
             <div class="ws-field-group">
               <label>TRIGGER DIRECTION</label>
               <select id="selNewDirection" class="ws-select">
-                <option value="1">≥ Upper Threshold (Flood / Storm / Heat)</option>
-                <option value="2">≤ Lower Threshold (Drought / Wind-Drought / Frost)</option>
+                <option value="1">≥ Upper Threshold (Flood / Storm / Quake)</option>
+                <option value="2">≤ Lower Threshold (Pressure Drop / Drought)</option>
               </select>
             </div>
             <div class="ws-field-group">
               <label>COVERAGE HORIZON (BLOCKS)</label>
-              <input type="number" id="inpNewHorizonBlks" min="16" max="90000" value="60" class="ws-text-inp mono" />
+              <input type="number" id="inpNewHorizonBlks" min="16" max="90000" value="180" class="ws-text-inp mono" />
             </div>
           </div>
 
           <div class="ws-form-row3">
             <div class="ws-field-group">
-              <label>ATTACHMENT THRESHOLD (0% PAYOUT)</label>
+              <label>ATTACHMENT THRESHOLD (0%)</label>
               <input type="number" id="inpNewAttach" step="0.5" value="20.0" class="ws-text-inp mono" />
             </div>
             <div class="ws-field-group">
-              <label id="lblNewExhaust">EXHAUSTION THRESHOLD (100% PAYOUT)</label>
+              <label id="lblNewExhaust">EXHAUSTION THRESHOLD (100%)</label>
               <input type="number" id="inpNewExhaust" step="0.5" value="75.0" class="ws-text-inp mono" />
             </div>
             <div class="ws-field-group">
-              <label>INITIAL ACTUARIAL HAZARD (%)</label>
-              <input type="number" id="inpNewInitHazard" step="0.5" min="2" max="90" value="24.0" class="ws-text-inp mono" />
+              <label>INITIAL HAZARD (%)</label>
+              <input type="number" id="inpNewInitHazard" step="0.5" min="2" max="90" value="12.0" class="ws-text-inp mono" />
             </div>
-          </div>
-
-          <div class="ws-modal-callout">
-            🛰️ Upon listing, all <strong>5 Subnet 1 Meteorological Agency Reporters</strong> (ECMWF, NOAA GFS, DWD ICON, JMA, ECCC GEM) automatically poll <code>api.open-meteo.com</code> for your exact coordinates and stream live synoptic readings!
           </div>
         </div>
 
         <div class="ws-modal-ftr">
-          <button type="button" class="ws-btn" id="btnCancelCreateModal">Cancel</button>
-          <button type="button" class="ws-btn ws-btn-emerald" id="btnConfirmCreatePolicy">
+          <button type="button" class="ws-chip-btn mono" id="btnCancelCreateModal">Cancel</button>
+          <button type="button" class="ws-submit-btn ws-submit-buy mono" style="width:auto;padding:8px 16px;" id="btnConfirmCreatePolicy">
             ⛈️ Register in WeatherOracle &amp; List Policy
           </button>
         </div>

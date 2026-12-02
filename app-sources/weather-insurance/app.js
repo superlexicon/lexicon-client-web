@@ -1,16 +1,16 @@
 /**
- * WeatherShield — Parametric Weather Insurance, Cat-Bond Underwriting & Reinsurance Desk
+ * WeatherShield v3.0 — Simplified 2-Column Top-3 Bids/Offers Exchange & 5-State Markov Trajectory Desk
  * (`app-sources/weather-insurance/app.js`, SuperLexicon HFS)
  *
  * Implements:
- *  - Dual-persona insurance native desk:
- *      • 🛡️ Buy Protection (Policyholder / Hedger): `buyPolicyCoverage` & `buyPolicyByMinMultiple`
- *      • 🏛️ Underwrite Risk (Insurer / Syndicate): `underwritePolicy` & `underwriteByMaxMultiple`
- *  - Both `BINARY_CLIFF` (0% / 100%) and `LINEAR_RAMP` (proportional 0%..100% between Attachment
- *    & Exhaustion) payout curves with live interactive SVG schedule visualization
- *  - `$0`-extra-cash Secondary Reinsurance Cedes (`buyReinsurance`) & Policy Assignment (`assignPolicy`)
- *  - Live 4-sensor WMO synoptic telemetry & 5-agency real-world Open-Meteo quorum (`ECMWF`,
- *    `NOAA GFS`, `DWD ICON`, `JMA GSM`, `ECCC GEM`)
+ *  - Clean 2-column layout (matching Lexi World Cup & TransitDEX):
+ *      • Left Panel: Compact PUSD Capital bar + 3 Tabs (Bids & Offers | Quotes | Policies)
+ *        + Betfair-style Top-3 Policyholder Bids × Top-3 Underwriter Offers Peril Ladder
+ *        + Inline Order Slip (Buy Cover / Underwrite + collapsible $0-cash Secondary & Reinsurance)
+ *      • Right Panel: Interactive 5-State Non-Homogeneous Markov Regime-Trajectory Visualiser
+ *        (velocity Δx/Δt, acceleration Δ²x/dt², physical precursors, K-step probabilities)
+ *        + Live 4-Sensor Telemetry + Station Trajectory & Markov Cone + Parametric Payout Curve
+ *        + Compact 5-Agency BFT Physical Quorum Strip
  */
 
 import {
@@ -37,6 +37,7 @@ const {
   WEATHER_PAYOUT_MODES,
   WEATHER_PERIL_STATUS,
   WEATHER_POLICY_STATUS,
+  WEATHER_MARKOV_STATES,
   WEATHER_SIDE,
   WEATHER_INSURANCE_TOPICS,
   WEATHER_STATION_PRESETS,
@@ -44,9 +45,9 @@ const {
   WeatherInsuranceAbi,
   WeatherInsuranceClient,
   computeParametricPayoutBps,
+  evaluateMarkovTrajectoryModel,
   unpackSynopCellsForMetric,
   formatWeatherMetricValue,
-  formatPolicyRateAndMultiple,
   bidPriceFromMinReturnBps,
   askPriceFromMaxReturnBps,
   netReturnBpsFromPrice,
@@ -64,24 +65,41 @@ if (typeof window !== 'undefined') {
   window.__SLX_WALLET__ = wallet;
   window.__E2E_ERRORS__ = window.__E2E_ERRORS__ || [];
   window.addEventListener('error', (e) => window.__E2E_ERRORS__.push(String(e?.message || e)));
-  window.addEventListener('unhandledrejection', (e) => window.__E2E_ERRORS__.push(String(e?.reason?.message || e?.reason || e)));
+  window.addEventListener('unhandledrejection', (e) =>
+    window.__E2E_ERRORS__.push(String(e?.reason?.message || e?.reason || e))
+  );
 }
 
 const handleCache = new Map();
 
 const REGION_FLAGS = {
   'SG-CHANGI': '🇸🇬',
-  'SG-LIVE-WMO': '🛰️',
+  'SG-LIVE-WMO': '🇸🇬',
   'JP-TOKYO': '🇯🇵',
   'JP-SAGAMI-EQ': '🌋',
   'VN-MEKONG': '🇻🇳',
   'VN-SEAS5-CAT': '🛰️',
   'DE-NORTHSEA': '🇩🇪',
+  'DE-RHINE': '🇩🇪',
   'US-MIAMI': '🇺🇸',
   'US-MIAMI-SURGE': '🌀',
   'US-FL-LIVECAT': '⚡',
   'US-MISS-FLOOD': '🌊',
   'US-LA-WILDFIRE': '🔥',
+};
+
+const SHORT_REGION_NAMES = {
+  'SG-CHANGI': 'SG Monsoon Rain',
+  'SG-LIVE-WMO': 'SG Downpour',
+  'US-FL-LIVECAT': 'Miami Peak Gust',
+  'US-MIAMI-SURGE': 'Miami Wave Surge',
+  'JP-TOKYO': 'Tokyo Bay Low-P',
+  'JP-SAGAMI-EQ': 'Tokyo Quake Mw6+',
+  'DE-RHINE': 'Rhine Heatwave',
+  'DE-NORTHSEA': 'North Sea Wind',
+  'US-MISS-FLOOD': 'Mississippi Flood',
+  'US-LA-WILDFIRE': 'SoCal Wildfire',
+  'VN-SEAS5-CAT': 'Mekong Monsoon',
 };
 
 const state = {
@@ -91,14 +109,21 @@ const state = {
     (window.location.hash === '#docs' ||
       new URLSearchParams(window.location.search).get('tab') === 'docs')
       ? 'docs'
-      : 'desk', // 'desk' | 'docs'
+      : 'desk',
+  leftTab:
+    typeof window !== 'undefined' && window.location.hash === '#blotter'
+      ? 'positions'
+      : 'exchange', // 'exchange' | 'orders' | 'positions'
+  positionsSubTab:
+    typeof window !== 'undefined' && window.location.hash === '#blotter'
+      ? 'blotter'
+      : 'book', // 'book' | 'blotter'
   selectedPerilId: '',
-  domainFilter: 'all', // 'all' | 'disaster' | 'seasonal' | 'weather'
+  domainFilter: 'all', // 'all' | 'weather' | 'disaster'
   ticketTier: 'primary', // 'primary' | 'secondary'
   persona: WEATHER_SIDE.BUY_COVERAGE, // 1 = Policyholder Buy, 2 = Insurer Underwrite
   secAction: 'assign_policy', // 'assign_policy' | 'cede_reinsurance' | 'buy_secondary' | 'assume_reinsurance'
-  quoteMode: 'rate', // 'rate' (% of coverage) | 'multiple' (net claim / $1)
-  portfolioTab: typeof window !== 'undefined' && window.location.hash === '#blotter' ? 'blotter' : 'positions',
+  quoteMode: 'rate', // 'rate' | 'multiple'
   full: null,
   blotter: { items: [], counts: { all: 0, order: 0, fulfilment: 0, subscription: 0, redemption: 0 }, scopes: [] },
   blotterScope: 'all',
@@ -137,15 +162,6 @@ async function resolveHandle(identityAddr) {
   }
 }
 
-function getSelectedPolicy() {
-  if (!state.full?.policies?.length) return null;
-  return (
-    state.full.policies.find((p) => p.perilId === state.selectedPerilId) ||
-    state.full.policies[0] ||
-    null
-  );
-}
-
 function flagForRegion(regionCode) {
   const code = String(regionCode || '').toUpperCase();
   if (REGION_FLAGS[code]) return REGION_FLAGS[code];
@@ -157,35 +173,59 @@ function flagForRegion(regionCode) {
   return '🌍';
 }
 
+function shortPerilLabel(pol) {
+  const reg = String(pol?.perilDetails?.regionCode || '').toUpperCase();
+  if (SHORT_REGION_NAMES[reg]) return SHORT_REGION_NAMES[reg];
+  const rawTitle = String(pol?.perilDetails?.title || reg || `Peril #${pol?.marketIdx || 0}`);
+  return rawTitle.length > 20 ? `${rawTitle.slice(0, 19)}…` : rawTitle;
+}
+
+function getSelectedPolicy() {
+  if (!state.full?.policies?.length) return null;
+  return (
+    state.full.policies.find((p) => p.perilId === state.selectedPerilId) ||
+    state.full.policies[0] ||
+    null
+  );
+}
+
+function getPolicyMarkov(pol) {
+  if (!pol) return null;
+  if (pol.markov) return pol.markov;
+  if (typeof evaluateMarkovTrajectoryModel === 'function') {
+    return evaluateMarkovTrajectoryModel(
+      pol,
+      pol.perilDetails,
+      pol.actuarialPricing,
+      state.full?.overview?.blockNumber || 0
+    );
+  }
+  return null;
+}
+
 function formatTriggerRange(pol) {
   const mk = Number(pol.metricKind || 1);
   const spec = WEATHER_METRICS[mk] || WEATHER_METRICS[1];
   const dirSym = pol.direction === WEATHER_DIRECTIONS.LTE_LOWER ? '≤' : '≥';
   const fmtN = (x100) => {
     const v = x100 / 100;
-    if (mk === 8) return Math.round(v).toLocaleString();
-    if (mk === 7 || mk === 10) return v.toFixed(2);
-    return v.toFixed(1);
+    if (mk === 8) return `${Math.round(v / 100) / 10}k`;
+    if (mk === 7 || mk === 10) return v.toFixed(1);
+    return v.toFixed(0);
   };
   const att = fmtN(pol.attachValX100);
   const exh = fmtN(pol.exhaustValX100);
-  if (pol.payoutMode === WEATHER_PAYOUT_MODES.BINARY_CLIFF) {
-    return `${dirSym} ${att} ${spec.unit}`;
+  if (pol.payoutMode === WEATHER_PAYOUT_MODES.BINARY_CLIFF || pol.attachValX100 === pol.exhaustValX100) {
+    return `${dirSym}${att}${spec.unit}`;
   }
-  return `${att} → ${exh} ${spec.unit}`;
+  return `${att}→${exh}${spec.unit}`;
 }
 
 function policyMatchesFilter(p, filt) {
   if (!filt || filt === 'all') return true;
   const mk = Number(p.metricKind || 1);
-  const reg = String(p.perilDetails?.regionCode || '').toUpperCase();
   const isDisaster = mk >= 7 || (mk === 6 && p.direction === WEATHER_DIRECTIONS.LTE_LOWER);
-  const isSeasonal =
-    reg.includes('SEAS') ||
-    reg.includes('CAT') ||
-    (p.coverageEndBlock - p.tradingCutoffBlock > 0 && p.coverageEndBlock > 250_000);
   if (filt === 'disaster') return isDisaster;
-  if (filt === 'seasonal') return isSeasonal;
   if (filt === 'weather') return !isDisaster;
   return true;
 }
@@ -203,7 +243,7 @@ function isEffectiveBuySide() {
 }
 
 function currentEffectiveRateBps() {
-  const rawVal = Number(document.getElementById('inpQuoteVal')?.value || 20);
+  const rawVal = Number(document.getElementById('inpQuoteVal')?.value || 5.5);
   if (state.quoteMode === 'rate') {
     return Math.max(100, Math.min(9800, Math.round(rawVal * 100)));
   }
@@ -213,78 +253,88 @@ function currentEffectiveRateBps() {
     : askPriceFromMaxReturnBps(netBps);
 }
 
-function renderLotsQuickPills(isCloseMode, maxCloseLots) {
-  const wrap = document.getElementById('lotsQuickPills');
-  if (!wrap) return;
-  const modeKey = isCloseMode ? `close:${maxCloseLots}` : 'open';
-  if (wrap.getAttribute('data-mode-key') === modeKey) return;
-  wrap.setAttribute('data-mode-key', modeKey);
-
-  if (isCloseMode) {
-    wrap.innerHTML = [25, 50, 75, 100]
-      .map((pct) => {
-        const calc = Math.max(1, Math.round((Math.max(0, maxCloseLots) * pct) / 100));
-        const lbl = pct === 100 ? `100% ($${maxCloseLots})` : `${pct}%`;
-        return `<button type="button" data-lots-preset="${maxCloseLots > 0 ? calc : pct}">${lbl}</button>`;
-      })
-      .join('');
+function applyRateToTicket(rateBps) {
+  const inp = document.getElementById('inpQuoteVal');
+  if (!inp) return;
+  const clamped = Math.max(100, Math.min(9800, Math.round(Number(rateBps || 500))));
+  if (state.quoteMode === 'rate') {
+    inp.value = (clamped / 100).toFixed(2);
   } else {
-    wrap.innerHTML = [50, 100, 250, 500, 1000]
-      .map((v) => `<button type="button" data-lots-preset="${v}">$${v.toLocaleString()}</button>`)
-      .join('');
+    const netBps = netReturnBpsFromPrice(clamped);
+    inp.value = (netBps / 10_000).toFixed(2);
   }
+  updateTicketPreview();
+}
+
+function setLeftTab(tab) {
+  state.leftTab = tab;
+  document.querySelectorAll('[data-left-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-left-tab') === tab);
+  });
+  const ex = document.getElementById('leftPaneExchange');
+  const ords = document.getElementById('leftPaneOrders');
+  const pos = document.getElementById('leftPanePositions');
+  if (ex) ex.style.display = tab === 'exchange' ? '' : 'none';
+  if (ords) ords.style.display = tab === 'orders' ? '' : 'none';
+  if (pos) pos.style.display = tab === 'positions' ? '' : 'none';
 }
 
 function updateTicketPreview() {
   const pol = getSelectedPolicy();
-  const snap = state.full?.snapshot;
   const myPos = getMyPositionForPeril(pol?.perilId);
   const curBlk = state.full?.overview?.blockNumber || 0;
   const cutoffPassed = Boolean(pol && curBlk > 0 && curBlk >= pol.tradingCutoffBlock);
   const closed = Boolean(pol && pol.status !== WEATHER_POLICY_STATUS.ACTIVE);
 
   const isSec = state.ticketTier === 'secondary';
-  document.getElementById('btnTierPrimary')?.classList.toggle('active', !isSec);
-  document.getElementById('btnTierSecondary')?.classList.toggle('active', isSec);
+  const isBuy = state.persona === WEATHER_SIDE.BUY_COVERAGE;
 
-  const primWrap = document.getElementById('primaryPersonaSwitch');
-  const secGrid = document.getElementById('secondaryRoleGrid');
-  const mtmCard = document.getElementById('secondaryMtmCard');
-  if (primWrap) primWrap.style.display = isSec ? 'none' : 'grid';
-  if (secGrid) secGrid.style.display = isSec ? 'grid' : 'none';
-  if (mtmCard) mtmCard.style.display = isSec ? 'flex' : 'none';
+  const slipEl = document.getElementById('wsOrderSlip');
+  const sidePill = document.getElementById('lblSlipSidePill');
+  const slipName = document.getElementById('lblSlipPerilName');
+  if (slipName && pol) {
+    slipName.textContent = `${flagForRegion(pol.perilDetails?.regionCode)} ${shortPerilLabel(pol)}`;
+  }
+
+  document.getElementById('btnPersonaBuy')?.classList.toggle('active-buy', !isSec && isBuy);
+  document.getElementById('btnPersonaUnderwrite')?.classList.toggle('active-uw', !isSec && !isBuy);
+  document.getElementById('btnModeRate')?.classList.toggle('active', state.quoteMode === 'rate');
+  document.getElementById('btnModeMultiple')?.classList.toggle('active', state.quoteMode === 'multiple');
 
   document.querySelectorAll('[data-sec-action]').forEach((btn) => {
-    btn.classList.toggle('active', btn.getAttribute('data-sec-action') === state.secAction);
+    btn.classList.toggle('active', isSec && btn.getAttribute('data-sec-action') === state.secAction);
   });
+  const resetBtn = document.getElementById('btnResetPrimary');
+  if (resetBtn) resetBtn.style.display = isSec ? 'block' : 'none';
+  const secStateLbl = document.getElementById('lblSecSummaryState');
+  if (secStateLbl) {
+    secStateLbl.textContent = isSec
+      ? 'ACTIVE IN SLIP'
+      : cutoffPassed
+      ? '⚡ Live-Cat Open'
+      : 'Primary Active';
+  }
 
   const rateBps = currentEffectiveRateBps();
-  const lots = Math.max(1, Math.floor(Number(document.getElementById('inpCoverageLots')?.value || 100)));
+  const lots = Math.max(1, Math.floor(Number(document.getElementById('inpCoverageLots')?.value || 250)));
   const reserveBps = COVERAGE_LOT_UNITS - rateBps;
-
   const premiumUnits = lots * rateBps;
   const uwReserveUnits = lots * reserveBps;
   const totalPotUnits = lots * COVERAGE_LOT_UNITS;
 
-  const isBuy = state.persona === WEATHER_SIDE.BUY_COVERAGE;
-  document.getElementById('btnPersonaBuy')?.classList.toggle('active-buy', isBuy);
-  document.getElementById('btnPersonaUnderwrite')?.classList.toggle('active-uw', !isBuy);
-
-  document.getElementById('btnModeRate')?.classList.toggle('active', state.quoteMode === 'rate');
-  document.getElementById('btnModeMultiple')?.classList.toggle('active', state.quoteMode === 'multiple');
-
-  const eye = document.getElementById('lblTicketEyebrow');
-  const hdg = document.getElementById('lblTicketHeading');
-  const sub = document.getElementById('lblTicketSub');
   const lblInp = document.getElementById('lblQuoteInput');
   const lblUnit = document.getElementById('lblQuoteUnit');
   const lblLots = document.getElementById('lblLotsInput');
-  const lblAff = document.getElementById('lblMaxAffordable');
+  const lblCut = document.getElementById('lblCutoffHint');
   const depLbl = document.getElementById('bdYourDepositLbl');
   const depVal = document.getElementById('bdYourDepositVal');
   const cpLbl = document.getElementById('bdCounterpartyLbl');
   const cpVal = document.getElementById('bdCounterpartyVal');
   const potVal = document.getElementById('bdTotalPotVal');
+  const scenVal = document.getElementById('scenOutcomeVal');
+
+  if (lblUnit) lblUnit.textContent = state.quoteMode === 'rate' ? '%' : 'x';
+  if (potVal) potVal.textContent = formatUsdUnits(totalPotUnits);
 
   const isCloseMode = isSec && (state.secAction === 'assign_policy' || state.secAction === 'cede_reinsurance');
   const maxCloseLots =
@@ -293,158 +343,78 @@ function updateTicketPreview() {
       : state.secAction === 'cede_reinsurance'
       ? myPos?.underwrittenLots || 0
       : 0;
-  renderLotsQuickPills(isCloseMode, maxCloseLots);
 
   if (!isSec) {
-    if (eye) eye.textContent = '100% PREFUNDED STATUTORY TICKET';
-    if (lblAff) lblAff.textContent = cutoffPassed ? '🔒 Primary Cutoff Passed' : '100% Statutory Backed';
+    if (slipEl) slipEl.className = `ws-bf-slip ${isBuy ? 'is-buy' : 'is-uw'}`;
+    if (sidePill) {
+      sidePill.className = `ws-bf-side-pill ${isBuy ? 'buy' : 'uw'}`;
+      sidePill.textContent = isBuy ? 'BUY COVER' : 'UNDERWRITE';
+    }
+    if (lblCut) lblCut.textContent = cutoffPassed ? '🔒 Cutoff' : '$1/lot';
     if (isBuy) {
-      if (hdg) hdg.textContent = '🛡️ Buy Parametric Protection';
-      if (sub) sub.textContent = 'Lock upfront Premium to insure against loss; receive automatic BFT payout or sell later on Secondary.';
-      if (lblLots) lblLots.textContent = 'COVERAGE LIMIT ($1.00 PER LOT)';
-      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MAX PREMIUM RATE (% OF COVERAGE)' : 'MIN NET CLAIM PER $1 PREMIUM';
-      if (depLbl) depLbl.textContent = `Your Upfront Premium (${(rateBps / 100).toFixed(2)}%)`;
-      if (depVal) depVal.textContent = formatUsdUnits(premiumUnits);
-      if (cpLbl) cpLbl.textContent = `Insurer Net Reserve (${(reserveBps / 100).toFixed(2)}%)`;
+      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'Max Premium (%)' : 'Min Multiple';
+      if (lblLots) lblLots.textContent = 'Coverage ($ USD)';
+      if (depLbl) depLbl.textContent = `Your Premium (${(rateBps / 100).toFixed(2)}%)`;
+      if (depVal) depVal.textContent = `${formatUsdUnits(premiumUnits)} PUSD`;
+      if (cpLbl) cpLbl.textContent = `Insurer Reserve (${(reserveBps / 100).toFixed(2)}%)`;
       if (cpVal) cpVal.textContent = formatUsdUnits(uwReserveUnits);
+      if (scenVal) {
+        scenVal.textContent = `100% Claim: +${formatUsdUnits(uwReserveUnits)} net • Safe: −${formatUsdUnits(premiumUnits)}`;
+      }
     } else {
-      if (hdg) hdg.textContent = '🏛️ Underwrite Weather Risk';
-      if (sub) sub.textContent = 'Earn Policyholder Premiums by backing statutory coverage reserves based on on-chain hazard odds.';
-      if (lblLots) lblLots.textContent = 'UNDERWRITING CAPACITY ($1.00 PER LOT)';
-      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MIN PREMIUM RATE REQUIRED (%)' : 'MAX NET CLAIM LIABILITY PER $1';
-      if (depLbl) depLbl.textContent = `Your Net Statutory Reserve (${(reserveBps / 100).toFixed(2)}%)`;
-      if (depVal) depVal.textContent = formatUsdUnits(uwReserveUnits);
-      if (cpLbl) cpLbl.textContent = `Policyholder Premium Yield (${(rateBps / 100).toFixed(2)}%)`;
+      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'Min Premium (%)' : 'Max Multiple';
+      if (lblLots) lblLots.textContent = 'Capacity ($ USD)';
+      if (depLbl) depLbl.textContent = `Your Statutory Reserve (${(reserveBps / 100).toFixed(2)}%)`;
+      if (depVal) depVal.textContent = `${formatUsdUnits(uwReserveUnits)} PUSD`;
+      if (cpLbl) cpLbl.textContent = `Premium Yield (${(rateBps / 100).toFixed(2)}%)`;
       if (cpVal) cpVal.textContent = formatUsdUnits(premiumUnits);
+      if (scenVal) {
+        scenVal.textContent = `Safe: +${formatUsdUnits(premiumUnits)} yield • 100% Trigger: −${formatUsdUnits(uwReserveUnits)}`;
+      }
     }
   } else {
-    if (eye) eye.textContent = cutoffPassed ? '⚡ LIVE-CAT SECONDARY DESK (ΔOI ≤ 0)' : '🔄 SECONDARY & REINSURANCE CLOB DESK';
-    const mtmPosLbl = document.getElementById('mtmPosLbl');
-    const mtmPosVal = document.getElementById('mtmPosVal');
-    const mtmMarkLbl = document.getElementById('mtmMarkLbl');
-    const mtmMarkVal = document.getElementById('mtmMarkVal');
-    const mtmPnlLbl = document.getElementById('mtmPnlLbl');
-    const mtmPnlVal = document.getElementById('mtmPnlVal');
-
+    if (slipEl) slipEl.className = 'ws-bf-slip is-buy';
+    if (sidePill) {
+      sidePill.className = 'ws-bf-side-pill sec';
+      sidePill.textContent = 'SECONDARY';
+    }
     if (state.secAction === 'assign_policy') {
-      const held = myPos?.insuredLots || 0;
-      const entryBps = myPos?.avgEntryLongRateBps || 0;
-      const effLots = Math.min(lots, Math.max(lots, 0));
-      const saleCashUnits = effLots * rateBps;
-      const entryCostUnits = effLots * entryBps;
-      const pnlUnits = saleCashUnits - entryCostUnits;
-      if (hdg) hdg.textContent = '🔄 Assign Active Policy ($0 Cash)';
-      if (sub) sub.textContent = 'Sell/assign active Policyholder coverage on the secondary CLOB with $0.00 extra cash to lock in MTM gains.';
-      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MIN ASSIGNMENT SALE RATE (%)' : 'MAX BUYER MULTIPLE OFFERED';
-      if (lblLots) lblLots.textContent = 'LOTS TO ASSIGN ($0.00 WALLET CASH)';
-      if (lblAff) lblAff.textContent = `Held: $${held.toLocaleString()} Cover`;
-      if (mtmPosLbl) mtmPosLbl.textContent = 'Held Coverage Position';
-      if (mtmPosVal) mtmPosVal.textContent = held > 0 ? `$${held.toLocaleString()} @ ${(entryBps / 100).toFixed(2)}% avg` : '$0 Held (Buy cover first)';
-      if (mtmMarkLbl) mtmMarkLbl.textContent = `Cash Proceeds @ ${(rateBps / 100).toFixed(2)}%`;
-      if (mtmMarkVal) mtmMarkVal.textContent = `+${formatUsdUnits(saleCashUnits)} PUSD`;
-      if (mtmPnlLbl) mtmPnlLbl.textContent = 'Est. Realized MTM PnL';
-      if (mtmPnlVal) {
-        mtmPnlVal.textContent = held > 0 ? `${pnlUnits >= 0 ? '+' : '−'}${formatUsdUnits(Math.abs(pnlUnits))}` : '—';
-        mtmPnlVal.className = pnlUnits >= 0 ? 'ws-emerald' : 'ws-rose';
-      }
-      if (depLbl) depLbl.textContent = 'Extra Wallet Cash Required';
-      if (depVal) depVal.textContent = '$0.00 (Funded by Policy)';
-      if (cpLbl) cpLbl.textContent = `Immediate Cash Proceeds (${(rateBps / 100).toFixed(2)}%)`;
-      if (cpVal) cpVal.textContent = `+${formatUsdUnits(saleCashUnits)}`;
+      if (lblInp) lblInp.textContent = 'Min Sale Rate (%)';
+      if (lblLots) lblLots.textContent = 'Lots to Assign';
+      if (lblCut) lblCut.textContent = `Held: $${maxCloseLots}`;
+      if (depLbl) depLbl.textContent = 'Extra Wallet Cash';
+      if (depVal) depVal.textContent = '$0.00 (Policy-Backed)';
+      if (cpLbl) cpLbl.textContent = `Cash Proceeds (${(rateBps / 100).toFixed(2)}%)`;
+      if (cpVal) cpVal.textContent = `+${formatUsdUnits(premiumUnits)}`;
+      if (scenVal) scenVal.textContent = `Locks in +${formatUsdUnits(premiumUnits)} cash with ΔOI = 0`;
     } else if (state.secAction === 'cede_reinsurance') {
-      const held = myPos?.underwrittenLots || 0;
-      const entryBps = myPos?.avgEntryShortRateBps || 0;
-      const releaseCashUnits = lots * reserveBps;
-      const pnlUnits = lots * (entryBps - rateBps);
-      if (hdg) hdg.textContent = '♻️ Cede Risk via Reinsurance ($0 Cash)';
-      if (sub) sub.textContent = 'Transfer active Underwriter liability to an incoming Reinsurer using locked pot reserves ($0.00 extra cash).';
-      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MAX REINSURANCE PREMIUM RATE (%)' : 'MIN REINSURER MULTIPLE';
-      if (lblLots) lblLots.textContent = 'LIABILITY LOTS TO CEDE ($0.00 CASH)';
-      if (lblAff) lblAff.textContent = `Held: $${held.toLocaleString()} Risk`;
-      if (mtmPosLbl) mtmPosLbl.textContent = 'Underwritten Liability';
-      if (mtmPosVal) mtmPosVal.textContent = held > 0 ? `$${held.toLocaleString()} @ ${(entryBps / 100).toFixed(2)}% avg` : '$0 Held (Underwrite first)';
-      if (mtmMarkLbl) mtmMarkLbl.textContent = `Reserve Unlocked @ ${(rateBps / 100).toFixed(2)}%`;
-      if (mtmMarkVal) mtmMarkVal.textContent = `+${formatUsdUnits(releaseCashUnits)} Released`;
-      if (mtmPnlLbl) mtmPnlLbl.textContent = 'Net Underwriting PnL';
-      if (mtmPnlVal) {
-        mtmPnlVal.textContent = held > 0 ? `${pnlUnits >= 0 ? '+' : '−'}${formatUsdUnits(Math.abs(pnlUnits))}` : '—';
-        mtmPnlVal.className = pnlUnits >= 0 ? 'ws-emerald' : 'ws-rose';
-      }
-      if (depLbl) depLbl.textContent = 'Extra Wallet Cash Required';
-      if (depVal) depVal.textContent = '$0.00 (Paid from Pot)';
-      if (cpLbl) cpLbl.textContent = `Unlocked Statutory Reserve (${(reserveBps / 100).toFixed(2)}%)`;
-      if (cpVal) cpVal.textContent = `+${formatUsdUnits(releaseCashUnits)}`;
+      if (lblInp) lblInp.textContent = 'Max Cede Rate (%)';
+      if (lblLots) lblLots.textContent = 'Liability to Cede';
+      if (lblCut) lblCut.textContent = `Held: $${maxCloseLots}`;
+      if (depLbl) depLbl.textContent = 'Extra Wallet Cash';
+      if (depVal) depVal.textContent = '$0.00 (Pot-Backed)';
+      if (cpLbl) cpLbl.textContent = `Reserve Released (${(reserveBps / 100).toFixed(2)}%)`;
+      if (cpVal) cpVal.textContent = `+${formatUsdUnits(uwReserveUnits)}`;
+      if (scenVal) scenVal.textContent = 'Reinsurer assumes 100% of ceded catastrophe tail risk';
     } else if (state.secAction === 'buy_secondary') {
-      const assignAvail = (snap?.asks || []).reduce((s, a) => s + (a.closeLots || 0), 0);
-      if (hdg) hdg.textContent = '⚡ Buy Assigned Policy (Live-Cat)';
-      if (sub) sub.textContent = 'Step into an already-issued policy offered via Assign Policy — open even post-cutoff with Δ Open Interest = 0!';
-      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MAX SECONDARY PURCHASE RATE (%)' : 'MIN NET CLAIM PER $1';
-      if (lblLots) lblLots.textContent = 'SECONDARY LOTS TO ACQUIRE (ΔOI ≤ 0)';
-      if (lblAff) lblAff.textContent = `Assign Depth: $${assignAvail.toLocaleString()}`;
-      if (mtmPosLbl) mtmPosLbl.textContent = 'Resting Policy Assignments';
-      if (mtmPosVal) mtmPosVal.textContent = `$${assignAvail.toLocaleString()} Secondary Offers`;
-      if (mtmMarkLbl) mtmMarkLbl.textContent = 'Open Interest Impact';
-      if (mtmMarkVal) mtmMarkVal.textContent = 'ΔOI = 0 (Ownership Transfer)';
-      if (mtmPnlLbl) mtmPnlLbl.textContent = 'Live-Cat Post-Cutoff Gate';
-      if (mtmPnlVal) {
-        mtmPnlVal.textContent = 'OPEN UP TO COVERAGE END';
-        mtmPnlVal.className = 'ws-emerald';
-      }
-      if (depLbl) depLbl.textContent = `Your Purchase Cost (${(rateBps / 100).toFixed(2)}%)`;
-      if (depVal) depVal.textContent = formatUsdUnits(premiumUnits);
-      if (cpLbl) cpLbl.textContent = 'Existing Reserve Backing Policy';
+      if (lblInp) lblInp.textContent = 'Max Buy Rate (%)';
+      if (lblLots) lblLots.textContent = 'Secondary Lots';
+      if (lblCut) lblCut.textContent = 'ΔOI = 0';
+      if (depLbl) depLbl.textContent = `Purchase Cost (${(rateBps / 100).toFixed(2)}%)`;
+      if (depVal) depVal.textContent = `${formatUsdUnits(premiumUnits)} PUSD`;
+      if (cpLbl) cpLbl.textContent = 'Existing Pot Reserve';
       if (cpVal) cpVal.textContent = formatUsdUnits(uwReserveUnits);
+      if (scenVal) scenVal.textContent = 'Steps into active Policyholder cover (open post-cutoff)';
     } else {
-      const cedeAvail = (snap?.bids || []).reduce((s, b) => s + (b.closeLots || 0), 0);
-      if (hdg) hdg.textContent = '🏛️ Assume Ceded Reinsurance';
-      if (sub) sub.textContent = 'Earn secondary reinsurance premiums by assuming liability from ceding insurers (Δ Open Interest = 0).';
-      if (lblInp) lblInp.textContent = state.quoteMode === 'rate' ? 'MIN REINSURANCE RATE REQUIRED (%)' : 'MAX NET CLAIM LIABILITY / $1';
-      if (lblLots) lblLots.textContent = 'REINSURANCE CAPACITY TO ASSUME';
-      if (lblAff) lblAff.textContent = `Cede Depth: $${cedeAvail.toLocaleString()}`;
-      if (mtmPosLbl) mtmPosLbl.textContent = 'Resting Reinsurance Cedes';
-      if (mtmPosVal) mtmPosVal.textContent = `$${cedeAvail.toLocaleString()} Cede Demand`;
-      if (mtmMarkLbl) mtmMarkLbl.textContent = 'Open Interest Impact';
-      if (mtmMarkVal) mtmMarkVal.textContent = 'ΔOI = 0 (Liability Transfer)';
-      if (mtmPnlLbl) mtmPnlLbl.textContent = 'Live-Cat Post-Cutoff Gate';
-      if (mtmPnlVal) {
-        mtmPnlVal.textContent = 'OPEN UP TO COVERAGE END';
-        mtmPnlVal.className = 'ws-emerald';
-      }
-      if (depLbl) depLbl.textContent = `Your Reinsurance Reserve (${(reserveBps / 100).toFixed(2)}%)`;
-      if (depVal) depVal.textContent = formatUsdUnits(uwReserveUnits);
-      if (cpLbl) cpLbl.textContent = `Reinsurance Premium Earned (${(rateBps / 100).toFixed(2)}%)`;
+      if (lblInp) lblInp.textContent = 'Min Reins Rate (%)';
+      if (lblLots) lblLots.textContent = 'Reins Capacity';
+      if (lblCut) lblCut.textContent = 'ΔOI = 0';
+      if (depLbl) depLbl.textContent = `Reinsurance Reserve (${(reserveBps / 100).toFixed(2)}%)`;
+      if (depVal) depVal.textContent = `${formatUsdUnits(uwReserveUnits)} PUSD`;
+      if (cpLbl) cpLbl.textContent = `Premium Earned (${(rateBps / 100).toFixed(2)}%)`;
       if (cpVal) cpVal.textContent = formatUsdUnits(premiumUnits);
+      if (scenVal) scenVal.textContent = 'Assumes ceded insurer liability for reinsurance yield';
     }
-  }
-
-  if (lblUnit) lblUnit.textContent = state.quoteMode === 'rate' ? '%' : '$/$1';
-  if (potVal) potVal.textContent = `$${(totalPotUnits / 10_000).toFixed(4)}`;
-
-  const scenZero = document.getElementById('scenZero');
-  const scenHalf = document.getElementById('scenHalf');
-  const scenFull = document.getElementById('scenFull');
-  const scenMidRow = document.getElementById('scenMidRow');
-
-  const isRamp = !pol || pol.payoutMode === WEATHER_PAYOUT_MODES.LINEAR_RAMP;
-  if (scenMidRow) scenMidRow.style.display = isRamp ? 'flex' : 'none';
-
-  const buyerLike = (!isSec && isBuy) || (isSec && state.secAction === 'buy_secondary');
-  if (isSec && state.secAction === 'assign_policy') {
-    if (scenZero) scenZero.textContent = `Keep +${formatUsdUnits(premiumUnits)} cash regardless of weather!`;
-    if (scenHalf) scenHalf.textContent = `Assigned buyer receives ${formatUsdUnits(totalPotUnits / 2)}`;
-    if (scenFull) scenFull.textContent = `Assigned buyer receives ${formatUsdUnits(totalPotUnits)}`;
-  } else if (isSec && state.secAction === 'cede_reinsurance') {
-    if (scenZero) scenZero.textContent = `Unlock +${formatUsdUnits(uwReserveUnits)} reserve immediately!`;
-    if (scenHalf) scenHalf.textContent = 'Zero remaining storm exposure on ceded lots';
-    if (scenFull) scenFull.textContent = 'Reinsurer pays 100% of ceded claim';
-  } else if (buyerLike) {
-    if (scenZero) scenZero.textContent = `$0.00 claim (Net −${formatUsdUnits(premiumUnits)})`;
-    if (scenHalf) scenHalf.textContent = `${formatUsdUnits(totalPotUnits / 2)} claim`;
-    if (scenFull) scenFull.textContent = `${formatUsdUnits(totalPotUnits)} full payout (+${formatUsdUnits(uwReserveUnits)} net)`;
-  } else {
-    if (scenZero) scenZero.textContent = `Keep ${formatUsdUnits(totalPotUnits)} (+${formatUsdUnits(premiumUnits)} profit!)`;
-    if (scenHalf) scenHalf.textContent = `Retain ${formatUsdUnits(totalPotUnits / 2)} reserve`;
-    if (scenFull) scenFull.textContent = `$0.00 retained (−${formatUsdUnits(uwReserveUnits)} max loss)`;
   }
 
   const subBtn = document.getElementById('btnSubmitOrder');
@@ -452,29 +422,379 @@ function updateTicketPreview() {
     const missingHeld = isCloseMode && maxCloseLots <= 0;
     const blockedPrimary = !isSec && cutoffPassed;
     subBtn.disabled = state.busy || closed || blockedPrimary || missingHeld;
-    const buyStyle = (!isSec && isBuy) || (isSec && (state.secAction === 'assign_policy' || state.secAction === 'buy_secondary'));
-    subBtn.className = `ws-submit-btn ${buyStyle ? 'ws-submit-buy' : 'ws-submit-uw'}`;
+    const buyStyle =
+      (!isSec && isBuy) ||
+      (isSec && (state.secAction === 'assign_policy' || state.secAction === 'buy_secondary'));
+    subBtn.className = `ws-submit-btn mono ${buyStyle ? 'ws-submit-buy' : 'ws-submit-uw'}`;
 
     if (closed) {
       subBtn.textContent = 'Policy Settled';
     } else if (blockedPrimary) {
-      subBtn.textContent = '🔒 Primary Cutoff Reached — Switch to Secondary & Live-Cat Tab';
+      subBtn.textContent = '🔒 Primary Cutoff — Open Secondary Below';
     } else if (missingHeld) {
-      subBtn.textContent = state.secAction === 'assign_policy' ? 'No Active Policy Held on This Peril' : 'No Underwritten Liability Held on This Peril';
+      subBtn.textContent =
+        state.secAction === 'assign_policy'
+          ? 'No Active Policy Held to Assign'
+          : 'No Underwritten Risk Held to Cede';
     } else if (!isSec) {
       subBtn.textContent = isBuy
-        ? `🛡️ Buy $${lots.toLocaleString()} Coverage (${formatUsdUnits(premiumUnits)} Prem)`
-        : `🏛️ Underwrite $${lots.toLocaleString()} Risk (${formatUsdUnits(uwReserveUnits)} Reserve)`;
+        ? `✓ Buy $${lots.toLocaleString()} Coverage (${formatUsdUnits(premiumUnits)} Prem)`
+        : `✓ Underwrite $${lots.toLocaleString()} Risk (${formatUsdUnits(uwReserveUnits)} Reserve)`;
     } else if (state.secAction === 'assign_policy') {
-      subBtn.textContent = `🔄 Assign $${Math.min(lots, maxCloseLots).toLocaleString()} Policy ($0.00 Extra Cash)`;
+      subBtn.textContent = `🔄 Assign $${Math.min(lots, maxCloseLots).toLocaleString()} Policy ($0 Cash)`;
     } else if (state.secAction === 'cede_reinsurance') {
-      subBtn.textContent = `♻️ Cede $${Math.min(lots, maxCloseLots).toLocaleString()} Reinsurance ($0.00 Extra Cash)`;
+      subBtn.textContent = `♻️ Cede $${Math.min(lots, maxCloseLots).toLocaleString()} Reinsurance ($0 Cash)`;
     } else if (state.secAction === 'buy_secondary') {
       subBtn.textContent = `⚡ Buy $${lots.toLocaleString()} Assigned Policy (${formatUsdUnits(premiumUnits)})`;
     } else {
-      subBtn.textContent = `🏛️ Assume $${lots.toLocaleString()} Reinsurance (${formatUsdUnits(uwReserveUnits)} Reserve)`;
+      subBtn.textContent = `🏛️ Assume $${lots.toLocaleString()} Reinsurance (${formatUsdUnits(uwReserveUnits)})`;
     }
   }
+}
+
+function renderDepthGrid(policies, selectedPerilId) {
+  const wrap = document.getElementById('wsDepthGrid');
+  if (!wrap) return;
+
+  const filtered = policies.filter((p) => policyMatchesFilter(p, state.domainFilter));
+  const list = filtered.length ? filtered : policies;
+
+  if (!list.length) {
+    wrap.innerHTML = `<div class="mono ws-muted" style="padding:12px;font-size:11px;">Loading live Subnet 1 weather &amp; catastrophe perils…</div>`;
+    return;
+  }
+
+  const fmtCellRate = (bps) => `${(bps / 100).toFixed(1)}%`;
+  const fmtCellSz = (lots) => (lots >= 1000 ? `$${(lots / 1000).toFixed(1)}k` : `$${lots}`);
+
+  const rowsHtml = list
+    .map((p) => {
+      const pd = p.perilDetails;
+      const isSel = p.perilId === selectedPerilId;
+      const flag = flagForRegion(pd?.regionCode);
+      const shortName = shortPerilLabel(p);
+      const mkv = getPolicyMarkov(p);
+      const stSpec = mkv?.stateSpec || WEATHER_MARKOV_STATES?.[0] || { colorHex: '#64748b', id: 0 };
+      const fairPct = mkv?.markovFairQuote?.premiumRatePct || p.fairQuote?.premiumRatePct || '—';
+      const trigTxt = formatTriggerRange(p);
+
+      const bids = p.snapshot?.bids || []; // [0]=Best Bid, [1]=2nd, [2]=3rd
+      const asks = p.snapshot?.asks || []; // [0]=Best Ask, [1]=2nd, [2]=3rd
+
+      // Betfair order: [Bid3, Bid2, BestBid] | [BestOffer, Offer2, Offer3]
+      const bidSlots = [bids[2] || null, bids[1] || null, bids[0] || null];
+      const askSlots = [asks[0] || null, asks[1] || null, asks[2] || null];
+
+      const bidCellsHtml = bidSlots
+        .map((b, idx) => {
+          const lv = 2 - idx; // lv2, lv1, lv0 (Best)
+          if (!b) {
+            return `<button type="button" class="ws-bf-cell bid-lv${lv} is-empty mono" data-cell-peril="${escapeHtml(p.perilId)}" data-cell-side="uw" data-cell-rate="${mkv?.blendedTechnicalBps || p.liveHazardBps || 500}">
+              <span class="ws-bf-rate">—</span>
+              <span class="ws-bf-sz">$0</span>
+            </button>`;
+          }
+          return `<button type="button" class="ws-bf-cell bid-lv${lv} mono" data-cell-peril="${escapeHtml(p.perilId)}" data-cell-side="uw" data-cell-rate="${b.rateBps}" title="Policyholder Bid: ${(b.rateBps / 100).toFixed(2)}% ($${b.lots} demand) — Click to Underwrite">
+            <span class="ws-bf-rate">${fmtCellRate(b.rateBps)}</span>
+            <span class="ws-bf-sz">${fmtCellSz(b.lots)}</span>
+          </button>`;
+        })
+        .join('');
+
+      const askCellsHtml = askSlots
+        .map((a, idx) => {
+          const lv = idx; // lv0 (Best), lv1, lv2
+          if (!a) {
+            return `<button type="button" class="ws-bf-cell ask-lv${lv} is-empty mono" data-cell-peril="${escapeHtml(p.perilId)}" data-cell-side="buy" data-cell-rate="${mkv?.blendedTechnicalBps || p.liveHazardBps || 600}">
+              <span class="ws-bf-rate">—</span>
+              <span class="ws-bf-sz">$0</span>
+            </button>`;
+          }
+          return `<button type="button" class="ws-bf-cell ask-lv${lv} mono" data-cell-peril="${escapeHtml(p.perilId)}" data-cell-side="buy" data-cell-rate="${a.rateBps}" title="Underwriter Offer: ${(a.rateBps / 100).toFixed(2)}% ($${a.lots} capacity) — Click to Buy Cover">
+            <span class="ws-bf-rate">${fmtCellRate(a.rateBps)}</span>
+            <span class="ws-bf-sz">${fmtCellSz(a.lots)}</span>
+          </button>`;
+        })
+        .join('');
+
+      return `
+        <div class="ws-bf-row ${isSel ? 'is-selected' : ''}" data-row-peril="${escapeHtml(p.perilId)}">
+          <div class="ws-bf-peril" data-pick-peril="${escapeHtml(p.perilId)}" title="${escapeHtml(pd?.title || shortName)}">
+            <div class="ws-bf-peril-name">${flag} ${escapeHtml(shortName)}</div>
+            <div class="ws-bf-peril-sub mono">
+              <span class="ws-mkv-dot" style="background:${stSpec.colorHex};"></span>
+              <span>S${stSpec.id ?? 0}·${escapeHtml(fairPct)}</span>
+              <span>· ${escapeHtml(trigTxt)}</span>
+            </div>
+          </div>
+          ${bidCellsHtml}
+          ${askCellsHtml}
+        </div>
+      `;
+    })
+    .join('');
+
+  wrap.innerHTML = `
+    <div class="ws-bf-hdr mono">
+      <span>PERIL &amp; MARKOV</span>
+      <span class="ws-bf-hdr-bids">POLICYHOLDER BIDS (3·2·BEST)</span>
+      <span class="ws-bf-hdr-asks">INSURER OFFERS (BEST·2·3)</span>
+    </div>
+    ${rowsHtml}
+  `;
+}
+
+function renderMarkovChainSvg(pol, mkv) {
+  const svg = document.getElementById('markovChainSvg');
+  if (!svg || !pol || !mkv) return;
+
+  const P = mkv.transitionMatrixBps || [
+    [9730, 240, 30, 0, 0],
+    [1200, 7290, 550, 60, 900],
+    [0, 650, 7400, 1400, 550],
+    [0, 0, 400, 9400, 200],
+    [2800, 600, 0, 0, 6600],
+  ];
+  const probs = mkv.horizonProbsBps || [8000, 1000, 500, 300, 200];
+  const cur = mkv.currentState ?? 0;
+
+  const nodes = [
+    { id: 0, code: 'S0 QUIESCENT', sub: 'Calm Baseline', x: 84, y: 42, w: 132, h: 52, col: '#94a3b8', bg: '#0f172a' },
+    { id: 1, code: 'S1 PRECURSOR', sub: 'Drift / Coupling', x: 268, y: 42, w: 132, h: 52, col: '#38bdf8', bg: '#082f49' },
+    { id: 2, code: 'S2 INTENSIFYING', sub: 'Δx/Δt > 0 Surge', x: 454, y: 42, w: 136, h: 52, col: '#f59e0b', bg: '#451a03' },
+    { id: 3, code: 'S3 CRITICAL', sub: 'Trigger Zone', x: 648, y: 42, w: 138, h: 52, col: '#f43f5e', bg: '#4c0519' },
+    { id: 4, code: 'S4 DECAYING', sub: 'Receding Post-Peak', x: 268, y: 120, w: 168, h: 36, col: '#10b981', bg: '#064e3b' },
+  ];
+
+  const pct = (bps) => `${(Number(bps || 0) / 100).toFixed(1)}%`;
+
+  const arrowPill = (x, y, txt, strokeCol) => `
+    <g>
+      <rect x="${x - 21}" y="${y - 8}" width="42" height="15" rx="4" fill="#070d19" stroke="${strokeCol}" stroke-opacity="0.55" stroke-width="1"/>
+      <text x="${x}" y="${y + 3}" text-anchor="middle" fill="${strokeCol}" font-size="8.6" font-family="monospace" font-weight="bold">${txt}</text>
+    </g>
+  `;
+
+  const nodesSvg = nodes
+    .map((n) => {
+      const active = cur === n.id;
+      const x0 = n.x - n.w / 2;
+      const y0 = n.y - n.h / 2;
+      const strokeW = active ? 2.4 : 1.2;
+      const glow = active ? `filter="url(#mkvGlow)"` : '';
+      const nowTag = active
+        ? `<rect x="${x0 + n.w - 40}" y="${y0 + 4}" width="35" height="12" rx="6" fill="${n.col}" fill-opacity="0.24" stroke="${n.col}" stroke-width="0.9"/>
+           <text x="${x0 + n.w - 22.5}" y="${y0 + 12.6}" text-anchor="middle" fill="#ffffff" font-size="7.4" font-family="monospace" font-weight="bold">NOW</text>`
+        : '';
+
+      if (n.id === 4) {
+        return `
+          <g ${glow}>
+            <rect x="${x0}" y="${y0}" width="${n.w}" height="${n.h}" rx="9" fill="${active ? n.bg : '#0b1324'}" stroke="${n.col}" stroke-opacity="${active ? '1' : '0.42'}" stroke-width="${strokeW}"/>
+            <text x="${x0 + 10}" y="${y0 + 14}" fill="${n.col}" font-size="8.6" font-family="monospace" font-weight="bold">${n.code}</text>
+            <text x="${x0 + 10}" y="${y0 + 27}" fill="#94a3b8" font-size="8" font-family="sans-serif">${n.sub}</text>
+            <text x="${x0 + n.w - 10}" y="${y0 + 23}" text-anchor="end" fill="#f8fafc" font-size="12" font-family="monospace" font-weight="bold">${pct(probs[4])}</text>
+          </g>
+        `;
+      }
+
+      return `
+        <g ${glow}>
+          <rect x="${x0}" y="${y0}" width="${n.w}" height="${n.h}" rx="10" fill="${active ? n.bg : '#0b1324'}" stroke="${n.col}" stroke-opacity="${active ? '1' : '0.42'}" stroke-width="${strokeW}"/>
+          <text x="${x0 + 9}" y="${y0 + 14}" fill="${n.col}" font-size="8.5" font-family="monospace" font-weight="bold">${n.code}</text>
+          ${nowTag}
+          <text x="${x0 + 9}" y="${y0 + 34}" fill="#f8fafc" font-size="14.5" font-family="monospace" font-weight="bold">${pct(probs[n.id])}</text>
+          <text x="${x0 + n.w - 8}" y="${y0 + 44}" text-anchor="end" fill="#94a3b8" font-size="7.8" font-family="sans-serif">${n.sub}</text>
+        </g>
+      `;
+    })
+    .join('');
+
+  svg.innerHTML = `
+    <defs>
+      <filter id="mkvGlow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="0" dy="0" stdDeviation="3.5" flood-color="#38bdf8" flood-opacity="0.45"/>
+      </filter>
+      <marker id="arrSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+      </marker>
+      <marker id="arrAmb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+      </marker>
+      <marker id="arrRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e"/>
+      </marker>
+      <marker id="arrEm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
+      </marker>
+    </defs>
+
+    <!-- Forward Intensification Spine: S0 -> S1 -> S2 -> S3 -->
+    <line x1="150" y1="42" x2="200" y2="42" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrSky)"/>
+    <line x1="334" y1="42" x2="384" y2="42" stroke="#f59e0b" stroke-width="1.9" marker-end="url(#arrAmb)"/>
+    <line x1="522" y1="42" x2="577" y2="42" stroke="#f43f5e" stroke-width="2.1" marker-end="url(#arrRose)"/>
+
+    <!-- Relaxation / Decay Arcs via S4 -->
+    <path d="M 454 68 Q 454 120 356 120" fill="none" stroke="#10b981" stroke-width="1.4" stroke-dasharray="3,2" marker-end="url(#arrEm)"/>
+    <line x1="268" y1="68" x2="268" y2="100" stroke="#10b981" stroke-width="1.3" stroke-dasharray="3,2" marker-end="url(#arrEm)"/>
+    <path d="M 184 120 Q 84 120 84 70" fill="none" stroke="#10b981" stroke-width="1.5" marker-end="url(#arrEm)"/>
+
+    ${nodesSvg}
+
+    <!-- Live Dynamic Transition Probability Pills -->
+    ${arrowPill(175, 22, pct(P[0][1]), '#38bdf8')}
+    ${arrowPill(359, 22, pct(P[1][2]), '#f59e0b')}
+    ${arrowPill(550, 22, pct(P[2][3]), '#f43f5e')}
+    ${arrowPill(424, 108, pct(P[2][4]), '#10b981')}
+    ${arrowPill(116, 110, pct(P[4][0]), '#10b981')}
+  `;
+
+  // Update Markov Header Badge & 4-Cell Readout
+  const badgeEl = document.getElementById('badgeMarkovState');
+  if (badgeEl) {
+    const toneMap = { slate: 'ws-badge-slate', cyan: 'ws-badge-cyan', amber: 'ws-badge-amber', rose: 'ws-badge-rose', emerald: 'ws-badge-emerald' };
+    badgeEl.className = `ws-badge mono ${toneMap[mkv.stateSpec?.badgeTone] || 'ws-badge-cyan'}`;
+    badgeEl.textContent = mkv.stateSpec?.label?.toUpperCase() || 'S0 · QUIESCENT';
+  }
+  const descEl = document.getElementById('lblMarkovDesc');
+  if (descEl && mkv.stateSpec?.desc) {
+    descEl.textContent = `${mkv.stateSpec.desc} (${mkv.kSteps}-step forward horizon rollout).`;
+  }
+  const wLbl = document.getElementById('lblMarkovWeight');
+  if (wLbl) {
+    const wPct = Math.round((mkv.markovWeightBps || 7800) / 100);
+    wLbl.textContent = `${wPct}% Markov Trajectory • ${100 - wPct}% 5-Agency Ensemble`;
+  }
+
+  const mk = Number(pol.metricKind || 1);
+  const spec = WEATHER_METRICS[mk] || WEATHER_METRICS[1];
+  const dec = typeof spec.decimals === 'number' ? spec.decimals : 1;
+  const rawStepUnit = (mkv.velocityPerStepX100 || 0) / 100;
+  const rawSign = rawStepUnit >= 0 ? '+' : '';
+  const velStr = `${rawSign}${rawStepUnit.toFixed(dec)} ${spec.unit}/step (${mkv.velocityBps >= 0 ? '+' : ''}${mkv.velocityBps} bps)`;
+
+  const velEl = document.getElementById('mkvVelocityVal');
+  if (velEl) {
+    velEl.textContent = velStr;
+    velEl.className = mkv.velocityBps > 80 ? 'ws-amber' : mkv.velocityBps < -80 ? 'ws-emerald' : 'ws-cyan';
+  }
+
+  const accEl = document.getElementById('mkvAccelVal');
+  if (accEl) {
+    const tag = mkv.accelBps > 60 ? 'Accelerating' : mkv.accelBps < -60 ? 'Decelerating' : 'Steady';
+    accEl.textContent = `${mkv.accelBps >= 0 ? '+' : ''}${mkv.accelBps} bps (${tag})`;
+    accEl.className = mkv.accelBps > 60 ? 'ws-rose' : mkv.accelBps < -60 ? 'ws-emerald' : '';
+  }
+
+  const precEl = document.getElementById('mkvPrecursorVal');
+  if (precEl) {
+    const mult = ((mkv.synopAmpBps || 10_000) / 10_000).toFixed(2);
+    precEl.textContent =
+      mkv.precursorBoostBps >= 800 ? `${mult}x Active Coupling` : `${mult}x Baseline`;
+    precEl.className = mkv.precursorBoostBps >= 800 ? 'ws-amber' : '';
+  }
+
+  const fairEl = document.getElementById('mkvFairVal');
+  if (fairEl) {
+    fairEl.textContent = `${(mkv.blendedPureBps / 100).toFixed(2)}% → ${(mkv.blendedTechnicalBps / 100).toFixed(2)}%`;
+  }
+}
+
+function renderTrajectoryAndConeSvg(pol, det, mkv) {
+  const svg = document.getElementById('hazardHistorySvg');
+  const lblSeq = document.getElementById('lblTelemetrySeq');
+  if (!svg || !pol) return;
+  if (lblSeq) lblSeq.textContent = `Seq #${det?.telemetrySeq || 0} + ${mkv?.kSteps || 4}d Cone`;
+
+  const hist = det?.history || [];
+  const proj = mkv?.projectedTrajectory || [];
+  const W = 460;
+  const H = 156;
+  const padL = 44;
+  const padR = 14;
+  const padT = 16;
+  const padB = 24;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  if (!hist.length) {
+    svg.innerHTML = `<text x="230" y="82" text-anchor="middle" fill="#64748b" font-size="11" font-family="monospace">Streaming 5-Agency Physical Telemetry…</text>`;
+    return;
+  }
+
+  const spec = WEATHER_METRICS[pol.metricKind] || WEATHER_METRICS[1];
+  const att = pol.attachValX100 / 100;
+  const obsVals = hist.map((h) => h.metricValX100 / 100);
+  const coneVals = proj.flatMap((c) => [
+    c.expectedValX100 / 100,
+    c.upperIntensifyingX100 / 100,
+    c.lowerRelaxingX100 / 100,
+  ]);
+  const allVals = [...obsVals, ...coneVals, att];
+  const vMinRaw = Math.min(...allVals);
+  const vMaxRaw = Math.max(...allVals);
+  const vSpan = Math.max(1, vMaxRaw - vMinRaw);
+  const yMin = vMinRaw - vSpan * 0.14;
+  const yMax = vMaxRaw + vSpan * 0.16;
+
+  const xSplit = proj.length ? padL + plotW * 0.72 : padL + plotW;
+  const yOf = (v) => padT + (1 - (v - yMin) / Math.max(0.001, yMax - yMin)) * plotH;
+
+  const obsPts = hist.map((pt, idx) => {
+    const x = hist.length === 1 ? padL + (xSplit - padL) / 2 : padL + (idx / (hist.length - 1)) * (xSplit - padL);
+    const val = pt.metricValX100 / 100;
+    return { x, y: yOf(val), val, block: pt.block };
+  });
+
+  const obsLine = obsPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const lastObs = obsPts[obsPts.length - 1];
+
+  let coneSvg = '';
+  if (proj.length && lastObs) {
+    const coneW = padL + plotW - xSplit;
+    const expPts = [`${lastObs.x.toFixed(1)},${lastObs.y.toFixed(1)}`];
+    const upPts = [`${lastObs.x.toFixed(1)},${lastObs.y.toFixed(1)}`];
+    const dnPts = [`${lastObs.x.toFixed(1)},${lastObs.y.toFixed(1)}`];
+
+    proj.forEach((c, idx) => {
+      const cx = xSplit + ((idx + 1) / proj.length) * coneW;
+      expPts.push(`${cx.toFixed(1)},${yOf(c.expectedValX100 / 100).toFixed(1)}`);
+      upPts.push(`${cx.toFixed(1)},${yOf(c.upperIntensifyingX100 / 100).toFixed(1)}`);
+      dnPts.push(`${cx.toFixed(1)},${yOf(c.lowerRelaxingX100 / 100).toFixed(1)}`);
+    });
+
+    const fanPoly = [...upPts, ...dnPts.reverse()].join(' ');
+    coneSvg = `
+      <line x1="${xSplit.toFixed(1)}" y1="${padT}" x2="${xSplit.toFixed(1)}" y2="${padT + plotH}" stroke="rgba(168,85,247,0.4)" stroke-dasharray="2,2"/>
+      <polygon points="${fanPoly}" fill="rgba(168,85,247,0.20)" stroke="rgba(168,85,247,0.35)" stroke-width="0.8"/>
+      <polyline points="${expPts.join(' ')}" fill="none" stroke="#c084fc" stroke-width="2" stroke-dasharray="4,3"/>
+      <text x="${((xSplit + W - padR) / 2).toFixed(1)}" y="${padT + 10}" text-anchor="middle" fill="#d8b4fe" font-size="8.4" font-family="monospace">MARKOV CONE</text>
+    `;
+  }
+
+  const yAtt = Math.max(padT, Math.min(padT + plotH, yOf(att)));
+  const fmtAxis = (v) => (pol.metricKind === 8 ? `${Math.round(v / 100) / 10}k` : v.toFixed(pol.metricKind === 7 ? 1 : 0));
+
+  svg.innerHTML = `
+    <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3,3"/>
+    <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="rgba(148,163,184,0.26)"/>
+    <text x="5" y="${padT + 5}" fill="#94a3b8" font-size="8.6" font-family="monospace">${fmtAxis(yMax)}</text>
+    <text x="5" y="${padT + plotH}" fill="#94a3b8" font-size="8.6" font-family="monospace">${fmtAxis(yMin)}</text>
+
+    <!-- Attachment Trigger Line -->
+    <line x1="${padL}" y1="${yAtt.toFixed(1)}" x2="${W - padR}" y2="${yAtt.toFixed(1)}" stroke="rgba(244,63,94,0.7)" stroke-width="1.3" stroke-dasharray="4,3"/>
+    <text x="${padL + 4}" y="${Math.max(padT + 10, yAtt - 4).toFixed(1)}" fill="#fda4af" font-size="8.5" font-family="monospace">Trigger ${fmtAxis(att)}${spec.unit}</text>
+
+    <!-- Observed 32-Block Trajectory -->
+    <polyline points="${obsLine}" fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round"/>
+    <circle cx="${lastObs.x.toFixed(1)}" cy="${lastObs.y.toFixed(1)}" r="4" fill="#38bdf8" stroke="#082f49" stroke-width="1.8"/>
+
+    ${coneSvg}
+
+    <text x="${padL}" y="${H - 6}" fill="#64748b" font-size="8.6" font-family="monospace">Blk #${obsPts[0].block}</text>
+    <text x="${xSplit.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="#7dd3fc" font-size="8.6" font-family="monospace">Now #${lastObs.block}</text>
+    <text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#d8b4fe" font-size="8.6" font-family="monospace">+${proj.length} Steps</text>
+  `;
 }
 
 function renderPayoutCurveSvg(pol, det) {
@@ -482,12 +802,12 @@ function renderPayoutCurveSvg(pol, det) {
   const lblImp = document.getElementById('lblImpliedPayout');
   if (!svg || !pol) return;
 
-  const W = 520;
-  const H = 155;
-  const padL = 44;
-  const padR = 20;
-  const padT = 18;
-  const padB = 28;
+  const W = 460;
+  const H = 156;
+  const padL = 40;
+  const padR = 16;
+  const padT = 16;
+  const padB = 24;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
@@ -495,23 +815,23 @@ function renderPayoutCurveSvg(pol, det) {
   const att = pol.attachValX100 / 100;
   const exh = pol.exhaustValX100 / 100;
   const liveVal = (det ? det.medianLiveMetricX100 : 0) / 100;
-  const settledVal = det && det.status === WEATHER_PERIL_STATUS.FINALIZED ? det.finalMetricValX100 / 100 : null;
+  const settledVal =
+    det && det.status === WEATHER_PERIL_STATUS.FINALIZED ? det.finalMetricValX100 / 100 : null;
 
   const vals = [att, exh, liveVal];
   if (settledVal !== null) vals.push(settledVal);
   const rawMin = Math.min(...vals);
   const rawMax = Math.max(...vals);
-  const span = Math.max(10, rawMax - rawMin);
-  const xMin = rawMin - span * 0.28;
-  const xMax = rawMax + span * 0.28;
+  const span = Math.max(4, rawMax - rawMin);
+  const xMin = rawMin - span * 0.25;
+  const xMax = rawMax + span * 0.25;
 
   const xOf = (v) => padL + ((v - xMin) / Math.max(0.001, xMax - xMin)) * plotW;
   const yOfBps = (bps) => padT + (1 - bps / 10_000) * plotH;
 
-  // Sample 90 points across [xMin, xMax] to draw exact payout schedule curve
   const pts = [];
-  for (let i = 0; i <= 90; i++) {
-    const xv = xMin + ((xMax - xMin) * i) / 90;
+  for (let i = 0; i <= 80; i++) {
+    const xv = xMin + ((xMax - xMin) * i) / 80;
     const bps = computeParametricPayoutBps(
       Math.round(xv * 100),
       pol.direction,
@@ -536,116 +856,170 @@ function renderPayoutCurveSvg(pol, det) {
   const yLive = yOfBps(liveBps);
 
   if (lblImp) {
-    if (settledVal !== null) {
-      lblImp.textContent = `Settled Final Payout: ${(det.finalPayoutBps / 100).toFixed(2)}%`;
-    } else {
-      lblImp.textContent = `Live Station Implied Payout: ${(liveBps / 100).toFixed(1)}%`;
-    }
+    lblImp.textContent =
+      settledVal !== null
+        ? `Settled: ${(det.finalPayoutBps / 100).toFixed(1)}%`
+        : `Live Payout: ${(liveBps / 100).toFixed(1)}%`;
   }
 
-  let settledMarker = '';
-  if (settledVal !== null) {
-    const xSet = Math.max(padL, Math.min(padL + plotW, xOf(settledVal)));
-    const ySet = yOfBps(det.finalPayoutBps);
-    settledMarker = `
-      <line x1="${xSet.toFixed(1)}" y1="${padT}" x2="${xSet.toFixed(1)}" y2="${padT + plotH}" stroke="#34d399" stroke-width="2" stroke-dasharray="3,2"/>
-      <circle cx="${xSet.toFixed(1)}" cy="${ySet.toFixed(1)}" r="5.5" fill="#34d399" stroke="#052e16" stroke-width="2"/>
-      <text x="${Math.min(W - 88, Math.max(padL + 4, xSet + 6)).toFixed(1)}" y="${Math.max(padT + 12, ySet - 6).toFixed(1)}" fill="#6ee7b7" font-size="10" font-family="monospace" font-weight="bold">FINAL ${settledVal.toFixed(1)}${spec.unit}</text>
-    `;
-  }
+  const fmtX = (v) => (pol.metricKind === 8 ? `${Math.round(v / 100) / 10}k` : v.toFixed(pol.metricKind === 7 ? 1 : 1));
 
   svg.innerHTML = `
     <defs>
       <linearGradient id="wsCurveFill" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
+        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32"/>
         <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
       </linearGradient>
     </defs>
-    <!-- Horizontal grid lines (0%, 50%, 100%) -->
-    <line x1="${padL}" y1="${yOfBps(10_000)}" x2="${W - padR}" y2="${yOfBps(10_000)}" stroke="rgba(148,163,184,0.18)" stroke-dasharray="3,3"/>
-    <line x1="${padL}" y1="${yOfBps(5_000)}" x2="${W - padR}" y2="${yOfBps(5_000)}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3,3"/>
+    <line x1="${padL}" y1="${yOfBps(10_000)}" x2="${W - padR}" y2="${yOfBps(10_000)}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="3,3"/>
+    <line x1="${padL}" y1="${yOfBps(5_000)}" x2="${W - padR}" y2="${yOfBps(5_000)}" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3,3"/>
     <line x1="${padL}" y1="${yOfBps(0)}" x2="${W - padR}" y2="${yOfBps(0)}" stroke="rgba(148,163,184,0.28)"/>
-    <text x="6" y="${yOfBps(10_000) + 4}" fill="#94a3b8" font-size="9.5" font-family="monospace">100%</text>
-    <text x="12" y="${yOfBps(5_000) + 4}" fill="#94a3b8" font-size="9.5" font-family="monospace">50%</text>
-    <text x="18" y="${yOfBps(0) + 4}" fill="#94a3b8" font-size="9.5" font-family="monospace">0%</text>
+    <text x="5" y="${yOfBps(10_000) + 4}" fill="#94a3b8" font-size="8.8" font-family="monospace">100%</text>
+    <text x="10" y="${yOfBps(5_000) + 4}" fill="#94a3b8" font-size="8.8" font-family="monospace">50%</text>
+    <text x="16" y="${yOfBps(0) + 4}" fill="#94a3b8" font-size="8.8" font-family="monospace">0%</text>
 
-    <!-- Attachment & Exhaustion Guides -->
     <line x1="${xAtt.toFixed(1)}" y1="${padT}" x2="${xAtt.toFixed(1)}" y2="${padT + plotH}" stroke="rgba(251,191,36,0.55)" stroke-dasharray="4,3"/>
-    <text x="${xAtt.toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-family="monospace">Attach ${att.toFixed(1)}${spec.unit}</text>
+    <text x="${xAtt.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="#fbbf24" font-size="8.6" font-family="monospace">Att ${fmtX(att)}${spec.unit}</text>
     ${
-      pol.payoutMode === WEATHER_PAYOUT_MODES.LINEAR_RAMP
+      pol.payoutMode === WEATHER_PAYOUT_MODES.LINEAR_RAMP && pol.attachValX100 !== pol.exhaustValX100
         ? `<line x1="${xExh.toFixed(1)}" y1="${padT}" x2="${xExh.toFixed(1)}" y2="${padT + plotH}" stroke="rgba(251,113,133,0.6)" stroke-dasharray="4,3"/>
-           <text x="${xExh.toFixed(1)}" y="${H - 17}" text-anchor="middle" fill="#fb7185" font-size="9.5" font-family="monospace">Exhaust ${exh.toFixed(1)}${spec.unit}</text>`
+           <text x="${xExh.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="#fb7185" font-size="8.6" font-family="monospace">Exh ${fmtX(exh)}${spec.unit}</text>`
         : ''
     }
 
-    <!-- Payout Schedule Curve -->
     <polygon points="${areaPts}" fill="url(#wsCurveFill)"/>
-    <polyline points="${pts.join(' ')}" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linejoin="round"/>
+    <polyline points="${pts.join(' ')}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round"/>
 
-    ${
-      settledVal === null
-        ? `<!-- Live WMO Station Marker -->
-    <line x1="${xLive.toFixed(1)}" y1="${padT}" x2="${xLive.toFixed(1)}" y2="${padT + plotH}" stroke="#22d3ee" stroke-width="1.6"/>
-    <circle cx="${xLive.toFixed(1)}" cy="${yLive.toFixed(1)}" r="5" fill="#22d3ee" stroke="#083344" stroke-width="2"/>
-    <text x="${Math.min(W - 88, Math.max(padL + 4, xLive + 6)).toFixed(1)}" y="${Math.max(padT + 12, yLive - 7).toFixed(1)}" fill="#bae6fd" font-size="9.8" font-family="monospace" font-weight="bold">LIVE ${liveVal.toFixed(1)}${spec.unit}</text>`
-        : ''
-    }
-    ${settledMarker}
+    <line x1="${xLive.toFixed(1)}" y1="${padT}" x2="${xLive.toFixed(1)}" y2="${padT + plotH}" stroke="#22d3ee" stroke-width="1.5"/>
+    <circle cx="${xLive.toFixed(1)}" cy="${yLive.toFixed(1)}" r="4.5" fill="#22d3ee" stroke="#083344" stroke-width="1.8"/>
+    <text x="${Math.min(W - 76, Math.max(padL + 4, xLive + 5)).toFixed(1)}" y="${Math.max(padT + 12, yLive - 6).toFixed(1)}" fill="#bae6fd" font-size="8.8" font-family="monospace" font-weight="bold">LIVE ${fmtX(liveVal)}${spec.unit}</text>
   `;
 }
 
-function renderHazardHistorySvg(det) {
-  const svg = document.getElementById('hazardHistorySvg');
-  const lblSeq = document.getElementById('lblTelemetrySeq');
-  if (!svg) return;
-  if (lblSeq) lblSeq.textContent = `Telemetry Seq #${det?.telemetrySeq || 0}`;
+function renderOrdersAndPositionsPanes(policies, port) {
+  const activePos = (port.positions || []).filter(
+    (x) =>
+      x.insuredLots + x.reservedInsuredLots + x.underwrittenLots + x.reservedUnderwrittenLots > 0 ||
+      !x.settledClaimed
+  );
+  const openOrds = port.openOrders || [];
 
-  const hist = det?.history || [];
-  const W = 520;
-  const H = 130;
-  const padL = 42;
-  const padR = 16;
-  const padT = 14;
-  const padB = 22;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
+  const bOrds = document.getElementById('badgeOrdersCnt');
+  const bPos = document.getElementById('badgePoliciesCnt');
+  if (bOrds) bOrds.textContent = String(openOrds.length);
+  if (bPos) bPos.textContent = String(activePos.length);
 
-  if (!hist.length) {
-    svg.innerHTML = `<text x="260" y="68" text-anchor="middle" fill="#64748b" font-size="11" font-family="monospace">Awaiting Multi-Agency Station Telemetry…</text>`;
+  // Quotes Tab
+  const ordsEl = document.getElementById('ordersListWrap');
+  if (ordsEl) {
+    ordsEl.innerHTML = openOrds.length
+      ? openOrds
+          .map((ord) => {
+            const pInfo = policies.find((x) => x.perilId === ord.perilId);
+            const reg = pInfo ? shortPerilLabel(pInfo) : shortAddr(ord.perilId);
+            const isBuy = ord.side === WEATHER_SIDE.BUY_COVERAGE;
+            const roleTxt =
+              ord.remCloseLots > 0
+                ? isBuy
+                  ? '♻️ REINS. CEDE'
+                  : '🔄 ASSIGN'
+                : isBuy
+                ? '🛡️ COVER BID'
+                : '🏛️ UNDERWRITE';
+
+            return `
+              <div class="ws-pos-card">
+                <div class="ws-pos-hdr mono">
+                  <span class="${isBuy ? 'ws-cyan' : 'ws-rose'}">${roleTxt} · ${escapeHtml(reg)}</span>
+                  <button type="button" class="ws-chip-btn mono" data-cancel-oid="${ord.orderId}">✕ Cancel</button>
+                </div>
+                <div class="mono ws-muted" style="display:flex;justify-content:space-between;font-size:10px;">
+                  <span>Rate <strong class="ws-emerald">${escapeHtml(ord.quote.premiumRatePct)}</strong></span>
+                  <span>$${ord.remLots}/$${ord.origLots} · Escrow ${formatUsdUnits(ord.escrowedUnits)}</span>
+                </div>
+              </div>
+            `;
+          })
+          .join('')
+      : `<div class="mono ws-muted" style="padding:10px;font-size:11px;">No resting quotes. Submit a Buy Cover or Underwrite quote from the Bids &amp; Offers tab.</div>`;
+  }
+
+  // Policies Tab
+  document.getElementById('btnSubPosBook')?.classList.toggle('active', state.positionsSubTab === 'book');
+  document.getElementById('btnSubPosBlotter')?.classList.toggle('active', state.positionsSubTab === 'blotter');
+
+  const posEl = document.getElementById('positionsListWrap');
+  if (!posEl) return;
+
+  if (state.positionsSubTab === 'blotter') {
+    const selPol = getSelectedPolicy();
+    posEl.innerHTML = renderDomainLifecycleBlotterHtml({
+      blotter: state.blotter,
+      title: '⛈️ All-Peril Lifecycle Blotter',
+      subtitle: 'Quotes, underwritten policies, secondary transfers & settled claims.',
+      allScopesLabel: '🌍 All Perils',
+      currentScopeKey: state.selectedPerilId || '',
+      currentScopeLabel: selPol?.perilDetails?.regionCode || '',
+      selectedScope: state.blotterScope,
+      selectedStage: state.blotterStage,
+      myIdentityAddr: wallet.getIdentityRecord()?.identityAddr || '',
+      emptyText: 'No policy activity recorded for this wallet yet.',
+      loading: state.blotterLoading,
+      busy: state.busy,
+    });
     return;
   }
 
-  const pts = hist.map((pt, idx) => {
-    const x = hist.length === 1 ? padL + plotW / 2 : padL + (idx / (hist.length - 1)) * plotW;
-    const y = padT + (1 - Math.max(0, Math.min(10_000, pt.hazardBps)) / 10_000) * plotH;
-    return { x, y, ...pt };
-  });
+  posEl.innerHTML = activePos.length
+    ? activePos
+        .map((pos) => {
+          const pInfo = policies.find((x) => x.perilId === pos.perilId);
+          const reg = pInfo ? shortPerilLabel(pInfo) : shortAddr(pos.perilId);
+          const totLong = pos.insuredLots + pos.reservedInsuredLots;
+          const totShort = pos.underwrittenLots + pos.reservedUnderwrittenLots;
+          const isSettled = pos.marketStatus === WEATHER_POLICY_STATUS.SETTLED;
 
-  const lineStr = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const areaStr = `${pts[0].x.toFixed(1)},${padT + plotH} ${lineStr} ${pts[pts.length - 1].x.toFixed(1)},${padT + plotH}`;
-  const firstBlk = pts[0].block;
-  const lastBlk = pts[pts.length - 1].block;
+          const btns = [];
+          if (!isSettled && pos.insuredLots > 0) {
+            btns.push(
+              `<button type="button" class="ws-chip-btn ws-chip-cyan mono" data-assign-pid="${escapeHtml(pos.perilId)}" data-assign-lots="${pos.insuredLots}">🔄 Assign ($0 Cash)</button>`
+            );
+          }
+          if (!isSettled && pos.underwrittenLots > 0) {
+            btns.push(
+              `<button type="button" class="ws-chip-btn ws-chip-amber mono" data-reinsure-pid="${escapeHtml(pos.perilId)}" data-reinsure-lots="${pos.underwrittenLots}">♻️ Cede Reins ($0)</button>`
+            );
+          }
+          if (isSettled && !pos.settledClaimed && (totLong > 0 || totShort > 0)) {
+            btns.push(
+              `<button type="button" class="ws-chip-btn ws-chip-emerald mono" data-claim-pid="${escapeHtml(pos.perilId)}">🏆 Claim Payout</button>`
+            );
+          }
 
-  svg.innerHTML = `
-    <defs>
-      <linearGradient id="wsHazFill" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.30"/>
-        <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.02"/>
-      </linearGradient>
-    </defs>
-    <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3,3"/>
-    <line x1="${padL}" y1="${padT + plotH / 2}" x2="${W - padR}" y2="${padT + plotH / 2}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3,3"/>
-    <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="rgba(148,163,184,0.25)"/>
-    <text x="6" y="${padT + 4}" fill="#94a3b8" font-size="9" font-family="monospace">100%</text>
-    <text x="12" y="${padT + plotH / 2 + 4}" fill="#94a3b8" font-size="9" font-family="monospace">50%</text>
-    <text x="18" y="${padT + plotH + 4}" fill="#94a3b8" font-size="9" font-family="monospace">0%</text>
-    <polygon points="${areaStr}" fill="url(#wsHazFill)"/>
-    <polyline points="${lineStr}" fill="none" stroke="#fbbf24" stroke-width="2.3" stroke-linejoin="round"/>
-    ${pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.8" fill="#fde68a"/>`).join('')}
-    <text x="${padL}" y="${H - 5}" fill="#64748b" font-size="9" font-family="monospace">Blk #${firstBlk}</text>
-    <text x="${W - padR}" y="${H - 5}" text-anchor="end" fill="#fbbf24" font-size="9.5" font-family="monospace">Blk #${lastBlk} (${(pts[pts.length - 1].hazardBps / 100).toFixed(2)}%)</text>
-  `;
+          return `
+            <div class="ws-pos-card">
+              <div class="ws-pos-hdr mono">
+                <span>${flagForRegion(pInfo?.perilDetails?.regionCode)} ${escapeHtml(reg)}</span>
+                <span class="ws-badge ${isSettled ? 'ws-badge-emerald' : 'ws-badge-cyan'} mono">
+                  ${isSettled ? `SETTLED ${(pos.settledPayoutBps / 100).toFixed(0)}%` : 'ACTIVE'}
+                </span>
+              </div>
+              ${
+                totLong > 0
+                  ? `<div class="mono" style="font-size:10.3px;">🛡️ Insured Cover: <strong class="ws-cyan">$${totLong.toLocaleString()}</strong> @ ${(pos.avgEntryLongRateBps / 100).toFixed(2)}%</div>`
+                  : ''
+              }
+              ${
+                totShort > 0
+                  ? `<div class="mono" style="font-size:10.3px;">🏛️ Underwritten Risk: <strong class="ws-rose">$${totShort.toLocaleString()}</strong> @ ${(pos.avgEntryShortRateBps / 100).toFixed(2)}%</div>`
+                  : ''
+              }
+              ${btns.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;">${btns.join('')}</div>` : ''}
+            </div>
+          `;
+        })
+        .join('')
+    : `<div class="mono ws-muted" style="padding:10px;font-size:11px;">No active policies or underwriting positions yet.</div>`;
 }
 
 async function renderAll() {
@@ -656,225 +1030,89 @@ async function renderAll() {
   const policies = full.policies || [];
   const pol = getSelectedPolicy();
   const det = pol?.perilDetails || null;
-  const snap = full.snapshot;
   const port = full.portfolio || { walletBalanceUnits: 0, positions: [], openOrders: [] };
 
-  // 1. KPI Cards
-  document.getElementById('kpiPoolAddrs').textContent = `Pool ${shortAddr(full.exchangeAddr)} • WMO ${shortAddr(pol?.oracleAddr || '')}`;
-  document.getElementById('kpiMyBalance').textContent = formatUsdUnits(port.walletBalanceUnits);
+  // 1. Left Header Balance & Identity
+  const balEl = document.getElementById('kpiMyBalance');
+  if (balEl) balEl.textContent = `${formatUsdUnits(port.walletBalanceUnits)} PUSD`;
 
   const cachedId = wallet.getIdentityRecord();
-  if (cachedId?.identityAddr) {
-    const h = await resolveHandle(cachedId.identityAddr);
-    document.getElementById('kpiMyIdentity').textContent = h;
+  const idBadge = document.getElementById('lblIdentityBadge');
+  if (idBadge) {
+    if (cachedId?.identityAddr) {
+      idBadge.textContent = await resolveHandle(cachedId.identityAddr);
+    } else {
+      idBadge.textContent = 'Guest Wallet';
+    }
   }
 
-  const totalActiveCoverage = policies.reduce((s, p) => s + (p.status === WEATHER_POLICY_STATUS.ACTIVE ? p.openPolicyLots : 0), 0);
-  const totalRestingUnits = policies.reduce((s, p) => s + p.restingEscrowUnits, 0);
-  const totalUnderwritten = policies.reduce((s, p) => s + p.totalUnderwrittenLots, 0);
-  const totalPaidClaims = policies.reduce((s, p) => s + p.totalSettledPayout, 0);
-
-  document.getElementById('kpiStatutoryReserve').textContent = formatUsdUnits(ov.lockedReserveUnits);
-  document.getElementById('kpiReserveSub').textContent = `$${totalActiveCoverage.toLocaleString()} Active Cover • ${formatUsdUnits(totalRestingUnits)} Resting`;
-  document.getElementById('kpiTotalUnderwritten').textContent = `$${totalUnderwritten.toLocaleString()}`;
-  document.getElementById('kpiClaimsPaid').textContent = `${formatUsdUnits(totalPaidClaims)} Claims Paid`;
-
-  // 2. Domain Filter Pills + Perils Strip
+  // 2. Domain Filter Pills + Top-3 Bids/Offers Grid + Orders/Positions
   document.querySelectorAll('[data-domain-filter]').forEach((btn) => {
     btn.classList.toggle('active', btn.getAttribute('data-domain-filter') === state.domainFilter);
   });
 
-  const stripEl = document.getElementById('perilsStrip');
-  const visiblePolicies = policies.filter((p) => policyMatchesFilter(p, state.domainFilter));
-  const listToRender = visiblePolicies.length ? visiblePolicies : policies;
-  if (stripEl) {
-    stripEl.innerHTML = listToRender
-      .map((p) => {
-        const pd = p.perilDetails;
-        const isSel = p.perilId === pol?.perilId;
-        const flag = flagForRegion(pd?.regionCode);
-        const domId = WEATHER_METRICS[p.metricKind]?.domain || 1;
-        const domBadge = domId >= 2 ? WEATHER_PERIL_DOMAINS[domId]?.badge : '';
-        const modeLbl = domBadge || (p.payoutMode === WEATHER_PAYOUT_MODES.LINEAR_RAMP ? 'LINEAR RAMP' : 'BINARY CLIFF');
-        const modeCls = domId >= 2 ? 'ws-badge-violet' : p.payoutMode === WEATHER_PAYOUT_MODES.LINEAR_RAMP ? 'ws-badge-cyan' : 'ws-badge-amber';
-        const liveReading = pd ? formatWeatherMetricValue(pd.medianLiveMetricX100, p.metricKind) : '—';
-        const isLiveCat = p.status === WEATHER_POLICY_STATUS.ACTIVE && ov.blockNumber > 0 && ov.blockNumber >= p.tradingCutoffBlock;
-        const statusBadge =
-          p.status === WEATHER_POLICY_STATUS.SETTLED
-            ? `<span class="ws-badge ws-badge-emerald mono">SETTLED ${(p.settledPayoutBps / 100).toFixed(0)}%</span>`
-            : isLiveCat
-            ? `<span class="ws-badge ws-badge-violet mono">⚡ LIVE-CAT 2NDARY</span>`
-            : `<span class="ws-badge ${modeCls} mono">${escapeHtml(modeLbl)}</span>`;
-
-        return `
-          <div class="ws-peril-card ${isSel ? 'active' : ''}" data-select-peril="${escapeHtml(p.perilId)}">
-            <div class="ws-pc-top">
-              <span class="ws-pc-region mono">${flag} ${escapeHtml(pd?.regionCode || `PERIL #${p.marketIdx}`)}</span>
-              ${statusBadge}
-            </div>
-            <div class="ws-pc-title">${escapeHtml(pd?.title || p.perilId)}</div>
-            <div class="ws-pc-metrics mono">
-              <span class="ws-cyan" title="Live Multi-Agency Median">${escapeHtml(liveReading)}</span>
-              <span class="ws-muted">${escapeHtml(formatTriggerRange(p))}</span>
-              <span class="ws-amber">${escapeHtml(p.fairQuote.premiumRatePct)} (${escapeHtml(p.fairQuote.grossMultipleStr)})</span>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-
-    stripEl.querySelectorAll('[data-select-peril]').forEach((card) => {
-      card.addEventListener('click', async () => {
-        const pid = card.getAttribute('data-select-peril');
-        if (!pid || pid === state.selectedPerilId) return;
-        state.selectedPerilId = pid;
-        await refreshState();
-        const nextPol = getSelectedPolicy();
-        const blkNow = state.full?.overview?.blockNumber || 0;
-        if (nextPol && nextPol.status === WEATHER_POLICY_STATUS.ACTIVE && blkNow >= nextPol.tradingCutoffBlock) {
-          const myP = getMyPositionForPeril(nextPol.perilId);
-          state.ticketTier = 'secondary';
-          state.secAction = myP?.insuredLots > 0 ? 'assign_policy' : myP?.underwrittenLots > 0 ? 'cede_reinsurance' : 'buy_secondary';
-          updateTicketPreview();
-        }
-      });
-    });
-  }
+  renderDepthGrid(policies, pol?.perilId || '');
+  renderOrdersAndPositionsPanes(policies, port);
 
   if (!pol) return;
+  const mkv = getPolicyMarkov(pol);
 
-  // 3. Left Column: Multi-Domain Telemetry + Payout Curve + 5-Agency Quorum
+  // 3. Right Panel: Selected Peril Header
   const domSpec = WEATHER_PERIL_DOMAINS[WEATHER_METRICS[pol.metricKind]?.domain || 1];
-  document.getElementById('lblPerilMeta').textContent = `${flagForRegion(det?.regionCode)} ${det?.regionCode || 'ORACLE'} • ${domSpec.label.toUpperCase()} • ${pol.metricSpec.icon} ${pol.metricSpec.label.toUpperCase()}`;
-  document.getElementById('lblPerilTitle').textContent = det?.title || pol.perilId;
-  document.getElementById('lblPerilStation').textContent = det
-    ? `${det.stationSource} • (${det.coords.lat.toFixed(3)}°, ${det.coords.lon.toFixed(3)}°)`
-    : pol.perilId;
+  const metaEl = document.getElementById('lblPerilMeta');
+  if (metaEl) {
+    metaEl.textContent = `${flagForRegion(det?.regionCode)} ${det?.regionCode || 'ORACLE'} • ${domSpec.label.toUpperCase()} • ${pol.metricSpec.icon} ${pol.metricSpec.label.toUpperCase()}`;
+  }
+  const titleEl = document.getElementById('lblPerilTitle');
+  if (titleEl) titleEl.textContent = det?.title || pol.perilId;
+  const stnEl = document.getElementById('lblPerilStation');
+  if (stnEl) {
+    stnEl.textContent = det
+      ? `${det.stationSource} • (${det.coords.lat.toFixed(3)}°, ${det.coords.lon.toFixed(3)}°)`
+      : pol.perilId;
+  }
 
   const badgeMode = document.getElementById('badgePayoutMode');
   if (badgeMode) {
     const isRamp = pol.payoutMode === WEATHER_PAYOUT_MODES.LINEAR_RAMP;
-    badgeMode.textContent = isRamp ? '📐 PROPORTIONAL LINEAR RAMP' : '⚡ BINARY CLIFF TRIGGER';
+    badgeMode.textContent = isRamp ? '📐 LINEAR RAMP' : '⚡ BINARY CLIFF';
     badgeMode.className = `ws-badge mono ${isRamp ? 'ws-badge-cyan' : 'ws-badge-amber'}`;
   }
 
   const badgeOra = document.getElementById('badgeOracleStatus');
   if (badgeOra && det) {
-    const netTag = pol.metricKind === 7 ? 'FDSN BFT' : pol.metricKind === 8 ? 'GLOFAS BFT' : pol.metricKind === 10 ? 'MARINE BFT' : 'WMO BFT';
-    const stText =
+    const netTag =
+      pol.metricKind === 7
+        ? 'FDSN BFT'
+        : pol.metricKind === 8
+        ? 'GLOFAS BFT'
+        : pol.metricKind === 10
+        ? 'MARINE BFT'
+        : 'WMO BFT';
+    badgeOra.textContent =
       det.status === WEATHER_PERIL_STATUS.FINALIZED
         ? `FINALIZED ${(det.finalPayoutBps / 100).toFixed(1)}%`
-        : det.status === WEATHER_PERIL_STATUS.QUORUM_REACHED
-        ? 'QUORUM REACHED'
         : `${det.quorumM}-of-${det.reporterCount} ${netTag}`;
-    badgeOra.textContent = stText;
   }
 
-  const synCells = unpackSynopCellsForMetric(det?.synop?.rawU64 || 0n, pol.metricKind, det?.regionCode);
-  const idsLbl = ['lblSyn0', 'lblSynPrecip', 'lblSyn2', 'lblSyn3'];
-  const idsVal = ['synTemp', 'synPrecip', 'synGust', 'synPress'];
-  synCells.forEach((c, idx) => {
-    const lEl = document.getElementById(idsLbl[idx]);
-    const vEl = document.getElementById(idsVal[idx]);
-    if (lEl) lEl.textContent = c.label;
-    if (vEl) vEl.textContent = c.value;
-  });
-
-  document.getElementById('trigAttach').textContent = formatWeatherMetricValue(pol.attachValX100, pol.metricKind);
-  document.getElementById('trigExhaust').textContent = formatWeatherMetricValue(pol.exhaustValX100, pol.metricKind);
-  document.getElementById('trigLiveVal').textContent = det
-    ? formatWeatherMetricValue(
-        det.status === WEATHER_PERIL_STATUS.FINALIZED ? det.finalMetricValX100 : det.medianLiveMetricX100,
-        pol.metricKind
-      )
-    : '—';
-  document.getElementById('trigHazardPct').textContent = `${(pol.liveHazardBps / 100).toFixed(2)}%`;
-  document.getElementById('trigBlocks').textContent = `#${pol.tradingCutoffBlock} / #${pol.coverageEndBlock}`;
-
-  // On-Chain Multi-Peril Quantitative Pricing & Forward-Regime Prior Breakdown
-  const ap = full.actuarialPricing;
-  const rp = full.regimePrior;
-  const qHash = full.qmodelWeightsHash || '';
-  const unitStr = pol.metricSpec?.unit || '';
-  if (qHash.length >= 14) {
-    const qBadge = document.getElementById('qmWeightsBadge');
-    if (qBadge) {
-      qBadge.textContent = `QModel ${qHash.slice(0, 8)}…${qHash.slice(-4)}`;
-      qBadge.title = `On-Chain Multi-Peril Tensor keccak256: ${qHash}`;
+  const curBlk = ov.blockNumber || 0;
+  const cutoffBadge = document.getElementById('badgeCutoffState');
+  if (cutoffBadge) {
+    if (pol.status === WEATHER_POLICY_STATUS.SETTLED) {
+      cutoffBadge.textContent = `SETTLED ${(pol.settledPayoutBps / 100).toFixed(0)}%`;
+      cutoffBadge.className = 'ws-badge ws-badge-emerald mono';
+    } else if (curBlk >= pol.tradingCutoffBlock) {
+      cutoffBadge.textContent = '⚡ LIVE-CAT 2NDARY';
+      cutoffBadge.className = 'ws-badge ws-badge-violet mono';
+    } else {
+      cutoffBadge.textContent = `OPEN · ${Math.max(0, pol.tradingCutoffBlock - curBlk)}b`;
+      cutoffBadge.className = 'ws-badge ws-badge-slate mono';
     }
   }
-  if (ap && ap.exists) {
-    const isEq = pol.metricKind === 7;
-    const isFlood = pol.metricKind === 8;
-    const engTitle = document.getElementById('qmEngineTitle');
-    const lblPrior = document.getElementById('lblQmPrior');
-    const lblEns = document.getElementById('lblQmEns');
-    const lblAmp = document.getElementById('lblQmAmp');
-    if (engTitle) {
-      engTitle.textContent = isEq
-        ? '🌋 ON-CHAIN USGS GUTENBERG-RICHTER + ETAS ENGINE'
-        : isFlood
-        ? '🌊 ON-CHAIN 40YR ECMWF GLOFAS RIVERINE FLOOD ENGINE'
-        : pol.metricKind === 9
-        ? '🔥 ON-CHAIN ERA5 FIRE-WEATHER & CAMS SMOKE ENGINE'
-        : pol.metricKind === 10
-        ? '🌀 ON-CHAIN ERA5-OCEAN CYCLONE SURGE ENGINE'
-        : '🧮 ON-CHAIN ERA5 & SEAS5 QUANTITATIVE PRICING ENGINE';
-    }
-    if (lblPrior) lblPrior.textContent = isEq ? '40YR TECTONIC MODAL Mw' : isFlood ? '40YR GLOFAS SEASONAL PRIOR' : 'ARCHIVE SEASONAL PRIOR';
-    if (lblEns) lblEns.textContent = isEq ? '5-FDSN CATALOG ± MAD' : isFlood ? 'GLOFAS 5-QUANTILE ± MAD' : '5-AGENCY ENSEMBLE ± MAD';
-    if (lblAmp) lblAmp.textContent = isEq ? 'ETAS SWARM AMP & σ' : 'COVARIATE AMP & EFF. σ';
-
-    document.getElementById('qmRegimeLabel').textContent = isEq
-      ? `${ap.regimeSpec.label} (${ap.regimeSpec.ref})`
-      : `${ap.regimeSpec.label} (${ap.regimeSpec.ref} • DOY #${ap.doy})`;
-
-    const fmtStat = (v100) => (pol.metricKind === 8 ? Math.round(v100 / 100).toLocaleString() : (v100 / 100).toFixed(pol.metricKind === 7 ? 2 : 1));
-    document.getElementById('qmClimPrior').textContent = `${fmtStat(ap.climPriorMeanX100)} ± ${fmtStat(ap.climPriorSigX100)} ${unitStr}`;
-    document.getElementById('qmNwpSpread').textContent = `${fmtStat(ap.nwpMedianRemX100)} ± ${fmtStat(ap.ensembleSpreadX100)} ${unitStr}`;
-    document.getElementById('qmSynopEffSig').textContent = `${(ap.synopAmpBps / 10_000).toFixed(2)}x • σ=${fmtStat(ap.effectiveSigmaX100)} ${unitStr}`;
-    document.getElementById('qmPureLoss').textContent = `${(ap.pureLossBps / 100).toFixed(2)}%`;
-    document.getElementById('qmWangRate').textContent = `${(ap.wangTechnicalBps / 100).toFixed(2)}% (+${(ap.riskLoadSpreadBps / 100).toFixed(2)}%)`;
-    document.getElementById('qmFloorHorizon').textContent = `${(ap.lockedFloorBps / 100).toFixed(1)}% Floor • ${ap.windowDays || 3}d Win`;
-
-    const hookTxt = document.getElementById('qmRegimeHookText');
-    const hookBdg = document.getElementById('qmRegimeSourceBadge');
-    if (hookTxt && hookBdg) {
-      if (ap.regimeSourceKind > 0) {
-        const sign = ap.regimeMuDeltaX100 >= 0 ? '+' : '';
-        const deltaStr = `${sign}${fmtStat(ap.regimeMuDeltaX100)} ${unitStr}`;
-        const sigMult = (ap.regimeSigmaScaleBps / 10_000).toFixed(2);
-        const attTag = rp?.attestationHash ? ` • Hash ${rp.attestationHash.slice(0, 8)}…` : '';
-        hookTxt.textContent = `🛰️ Active Forward Regime Prior (${ap.regimeSourceSpec.label}): Δμ=${deltaStr}, σ×${sigMult}${attTag}`;
-        hookBdg.textContent = ap.regimeSourceSpec.short.toUpperCase();
-        hookBdg.className = 'ws-badge ws-badge-emerald mono';
-      } else {
-        hookTxt.textContent = '🔌 Forward Regime Prior Hook: Open ECMWF-SEAS5 Active • Plug-In Ready for External Institutional Cat-Feeds';
-        hookBdg.textContent = 'PLUG-IN READY';
-        hookBdg.className = 'ws-badge ws-badge-violet mono';
-      }
-    }
-  }
-
-  const agHdrEl = document.getElementById('lblAgenciesQuorumTitle');
-  if (agHdrEl) {
-    agHdrEl.textContent =
-      pol.metricKind === 7
-        ? '🏛️ 5-Network FDSNWS Seismological Quorum (USGS • EMSC • GFZ • INGV • NRCan)'
-        : pol.metricKind === 8
-        ? '🏛️ 5-Quantile ECMWF GloFAS v4 Riverine Flood Quorum (Copernicus)'
-        : pol.metricKind === 10
-        ? '🏛️ 5-Model Ocean Wave & Surge Quorum (ECMWF WAM • NOAA Wave • DWD • MF)'
-        : '🏛️ 5-Agency Meteorological & Wildfire Quorum (ECMWF • GFS • ICON • JMA • GEM)';
-  }
-
-  renderPayoutCurveSvg(pol, det);
-  renderHazardHistorySvg(det);
 
   // Finalize / Settle buttons
   const btnFin = document.getElementById('btnFinalizePeril');
   const btnSettle = document.getElementById('btnSettlePolicy');
-  const curBlk = ov.blockNumber || 0;
   if (btnFin) {
     const canFin =
       det &&
@@ -890,289 +1128,84 @@ async function renderAll() {
     btnSettle.style.display = canSettle ? 'inline-flex' : 'none';
   }
 
-  // 5-Agency Quorum List
+  // 4. Hero Markov Chain SVG & Trajectory Bar
+  renderMarkovChainSvg(pol, mkv);
+
+  // 5. Compact 6-Cell Synoptic + Trigger Strip
+  const synCells = unpackSynopCellsForMetric(det?.synop?.rawU64 || 0n, pol.metricKind, det?.regionCode);
+  const idsLbl = ['lblSyn0', 'lblSynPrecip', 'lblSyn2', 'lblSyn3'];
+  const idsVal = ['synTemp', 'synPrecip', 'synGust', 'synPress'];
+  synCells.forEach((c, idx) => {
+    const lEl = document.getElementById(idsLbl[idx]);
+    const vEl = document.getElementById(idsVal[idx]);
+    if (lEl) lEl.textContent = c.label;
+    if (vEl) vEl.textContent = c.value;
+  });
+
+  const liveEl = document.getElementById('trigLiveVal');
+  if (liveEl) {
+    liveEl.textContent = det
+      ? formatWeatherMetricValue(
+          det.status === WEATHER_PERIL_STATUS.FINALIZED
+            ? det.finalMetricValX100
+            : det.medianLiveMetricX100,
+          pol.metricKind
+        )
+      : '—';
+  }
+  const bandEl = document.getElementById('trigBand');
+  if (bandEl) bandEl.textContent = formatTriggerRange(pol);
+
+  // 6. Side-by-Side Charts: Trajectory + Markov Cone | Payout Curve
+  renderTrajectoryAndConeSvg(pol, det, mkv);
+  renderPayoutCurveSvg(pol, det);
+
+  // 7. Compact 5-Agency BFT Strip
+  const agHdrEl = document.getElementById('lblAgenciesQuorumTitle');
+  if (agHdrEl) {
+    agHdrEl.textContent =
+      pol.metricKind === 7
+        ? '🏛️ 5-Network FDSN Seismological Quorum (USGS • EMSC • GFZ • INGV • NRCan)'
+        : pol.metricKind === 8
+        ? '🏛️ 5-Quantile Copernicus ECMWF GloFAS v4 Riverine Flood Quorum'
+        : pol.metricKind === 10
+        ? '🏛️ 5-Model Marine Wave & Surge Quorum (ECMWF WAM • NOAA • DWD • MF)'
+        : '🏛️ 5-Agency WMO Synoptic Quorum (ECMWF • NOAA GFS • DWD ICON • JMA • ECCC)';
+  }
+  const pairEl = document.getElementById('lblContractPair');
+  if (pairEl) {
+    pairEl.textContent = `Escrow ${formatUsdUnits(ov.lockedReserveUnits)} • Pool ${shortAddr(full.exchangeAddr)}`;
+  }
+
   const agListEl = document.getElementById('agencyReportersList');
   if (agListEl && det) {
-    const handles = await Promise.all(det.reporters.map((r) => resolveHandle(r.identityAddr)));
     agListEl.innerHTML = det.reporters
-      .map((r, i) => {
+      .map((r) => {
         const liveStr = formatWeatherMetricValue(r.liveMetricX100, pol.metricKind);
-        const hazStr = `${(r.hazardBps / 100).toFixed(2)}%`;
-        const rightStatus = r.slashed
-          ? `<span class="ws-badge ws-badge-rose mono">SLASHED</span>`
+        const statusMeta = r.slashed
+          ? 'SLASHED'
           : r.hasFinal
-          ? `<span class="ws-badge ws-badge-emerald mono">FINAL ${escapeHtml(formatWeatherMetricValue(r.finalMetricX100, pol.metricKind))}</span>`
+          ? `FINAL ${formatWeatherMetricValue(r.finalMetricX100, pol.metricKind)}`
           : r.telemetryBlock > 0
-          ? `<span class="mono ws-muted" title="Obs Hash: ${escapeHtml(r.obsHash)}">Blk #${r.telemetryBlock} • ${escapeHtml(r.obsHash.slice(0, 8))}…</span>`
-          : `<span class="mono ws-muted">Polling API…</span>`;
+          ? `#${r.telemetryBlock} · ${r.obsHash.slice(0, 8)}…`
+          : 'Polling API…';
 
         return `
-          <div class="ws-agency-row">
-            <div class="ws-agency-name">
-              <strong>🛰️ ${escapeHtml(r.agencyName)}</strong>
-              <small class="mono">${escapeHtml(handles[i])}</small>
+          <div class="ws-agency-card" title="${escapeHtml(r.agencyName)} (${escapeHtml(r.obsHash || '')})">
+            <div class="ws-agency-top mono">
+              <span>🛰️ ${escapeHtml(r.agencyCode)}</span>
+              <span class="ws-amber">${(r.hazardBps / 100).toFixed(1)}%</span>
             </div>
-            <div class="mono ws-cyan" title="Agency Live Physical Reading">${escapeHtml(liveStr)}</div>
-            <div class="mono ws-amber" title="Agency Actuarial Expected Payout">${escapeHtml(hazStr)}</div>
-            <div style="text-align:right;">${rightStatus}</div>
+            <div class="ws-agency-val mono">${escapeHtml(liveStr)}</div>
+            <div class="ws-agency-meta mono">${escapeHtml(statusMeta)}</div>
           </div>
         `;
       })
       .join('');
   }
 
-  // 4. Center Column: Orderbook Ladder & Portfolio
-  const cutoffBadge = document.getElementById('badgeCutoffState');
-  if (cutoffBadge) {
-    if (pol.status === WEATHER_POLICY_STATUS.SETTLED) {
-      cutoffBadge.textContent = `SETTLED ${(pol.settledPayoutBps / 100).toFixed(1)}%`;
-      cutoffBadge.className = 'ws-badge ws-badge-emerald mono';
-    } else if (curBlk >= pol.tradingCutoffBlock) {
-      cutoffBadge.textContent = '⚡ LIVE-CAT SECONDARY (ΔOI ≤ 0)';
-      cutoffBadge.className = 'ws-badge ws-badge-violet mono';
-    } else {
-      cutoffBadge.textContent = `OPEN (${Math.max(0, pol.tradingCutoffBlock - curBlk)} BLKS TO CUTOFF)`;
-      cutoffBadge.className = 'ws-badge ws-badge-emerald mono';
-    }
-  }
-
-  const asks = [...(snap?.asks || [])].sort((a, b) => b.rateBps - a.rateBps); // highest top, best (lowest) ask near spread
-  const bids = snap?.bids || []; // already highest bid first
-  const maxLots = Math.max(100, ...asks.map((a) => a.lots), ...bids.map((b) => b.lots));
-
-  const asksEl = document.getElementById('underwriterAsksRows');
-  if (asksEl) {
-    asksEl.innerHTML = asks.length
-      ? asks
-          .map((a) => {
-            const wPct = Math.min(100, Math.round((a.lots / maxLots) * 100));
-            const secTag =
-              a.closeLots > 0
-                ? `<span class="ws-sec-pill assign" title="Secondary Policy Assignment ($0-cash seller)">🔄 $${a.closeLots}</span>`
-                : a.takeoverLots > 0
-                ? `<span class="ws-sec-pill cede" title="Secondary Reinsurer Offer">🏛️ $${a.takeoverLots}</span>`
-                : '';
-            return `
-              <div class="ws-book-row ask mono" data-fill-rate="${a.rateBps}" data-close-lots="${a.closeLots || 0}">
-                <div class="ws-depth-fill" style="width:${wPct}%;"></div>
-                <span class="ws-amber">${escapeHtml(a.quote.premiumRatePct)}</span>
-                <span>${escapeHtml(a.quote.underwriterReserveStr)}</span>
-                <span class="ws-emerald">${escapeHtml(a.quote.underwriterYieldIfSafeStr)}</span>
-                <span>$${a.lots.toLocaleString()}${secTag}</span>
-              </div>
-            `;
-          })
-          .join('')
-      : `<div class="mono ws-muted" style="padding:0.7rem;font-size:0.73rem;">No resting Underwriter / Assignment offers yet</div>`;
-
-    asksEl.querySelectorAll('[data-fill-rate]').forEach((row) => {
-      row.addEventListener('click', () => {
-        const rBps = Number(row.getAttribute('data-fill-rate'));
-        const closeL = Number(row.getAttribute('data-close-lots') || 0);
-        if (curBlk >= pol.tradingCutoffBlock && closeL > 0) {
-          state.ticketTier = 'secondary';
-          const myP = getMyPositionForPeril(pol.perilId);
-          state.secAction = myP?.underwrittenLots > 0 ? 'cede_reinsurance' : 'buy_secondary';
-        }
-        applyRateToTicket(rBps);
-      });
-    });
-  }
-
-  const spreadEl = document.getElementById('spreadBar');
-  if (spreadEl) {
-    const lastClr = pol.lastClearingRateBps ? `${(pol.lastClearingRateBps / 100).toFixed(2)}%` : '—';
-    const pendCnt = snap?.pendingOrders?.length || pol.pendingCount || 0;
-    const secVol = snap?.secondaryMatchedLots || snap?.summary?.secondaryMatchedLots || 0;
-    spreadEl.innerHTML = `
-      <span>Actuarial: <strong class="ws-amber">${(pol.liveHazardBps / 100).toFixed(2)}%</strong></span>
-      <span>Last Clear: <strong class="ws-cyan">${lastClr}</strong></span>
-      <span>2ndary Vol: <strong class="ws-emerald">$${secVol.toLocaleString()}</strong></span>
-      <span>Queue: <strong>${pendCnt}</strong></span>
-    `;
-  }
-
-  const bidsEl = document.getElementById('policyholderBidsRows');
-  if (bidsEl) {
-    bidsEl.innerHTML = bids.length
-      ? bids
-          .map((b) => {
-            const wPct = Math.min(100, Math.round((b.lots / maxLots) * 100));
-            const secTag =
-              b.closeLots > 0
-                ? `<span class="ws-sec-pill cede" title="Secondary Reinsurance Cede ($0-cash cedent)">♻️ $${b.closeLots}</span>`
-                : b.takeoverLots > 0
-                ? `<span class="ws-sec-pill assign" title="Live-Cat Secondary Policy Buyer">⚡ $${b.takeoverLots}</span>`
-                : '';
-            return `
-              <div class="ws-book-row bid mono" data-fill-rate="${b.rateBps}" data-close-lots="${b.closeLots || 0}">
-                <div class="ws-depth-fill" style="width:${wPct}%;"></div>
-                <span class="ws-cyan">${escapeHtml(b.quote.premiumRatePct)}</span>
-                <span>${escapeHtml(b.quote.grossMultipleStr)}</span>
-                <span class="ws-emerald">${escapeHtml(b.quote.netClaimPerDollarStr)}</span>
-                <span>$${b.lots.toLocaleString()}${secTag}</span>
-              </div>
-            `;
-          })
-          .join('')
-      : `<div class="mono ws-muted" style="padding:0.7rem;font-size:0.73rem;">No resting Policyholder / Reinsurance bids yet</div>`;
-
-    bidsEl.querySelectorAll('[data-fill-rate]').forEach((row) => {
-      row.addEventListener('click', () => {
-        const rBps = Number(row.getAttribute('data-fill-rate'));
-        const closeL = Number(row.getAttribute('data-close-lots') || 0);
-        if (curBlk >= pol.tradingCutoffBlock && closeL > 0) {
-          state.ticketTier = 'secondary';
-          const myP = getMyPositionForPeril(pol.perilId);
-          state.secAction = myP?.insuredLots > 0 ? 'assign_policy' : 'assume_reinsurance';
-        }
-        applyRateToTicket(rBps);
-      });
-    });
-  }
-
-  // Portfolio Section
-  const activePositions = port.positions.filter(
-    (p) => p.insuredLots > 0 || p.underwrittenLots > 0 || p.reservedInsuredLots > 0 || p.reservedUnderwrittenLots > 0 || p.realizedProceedsUnits > 0
-  );
-  const blotterCnt = state.blotter?.counts?.all || 0;
-  document.getElementById('tabPositions').textContent = `🛡️ My Policies & Underwriting Book (${activePositions.length})`;
-  document.getElementById('tabOrders').textContent = `📋 Open Quotes & Cedes (${port.openOrders.length})`;
-  if (document.getElementById('tabBlotter')) {
-    document.getElementById('tabBlotter').textContent = `📜 All-Peril History (${blotterCnt})`;
-    document.getElementById('tabBlotter').classList.toggle('active', state.portfolioTab === 'blotter');
-  }
-  document.getElementById('tabPositions').classList.toggle('active', state.portfolioTab === 'positions');
-  document.getElementById('tabOrders').classList.toggle('active', state.portfolioTab === 'orders');
-
-  const portBody = document.getElementById('portfolioBody');
-  if (portBody) {
-    if (state.portfolioTab === 'positions') {
-      portBody.innerHTML = activePositions.length
-        ? activePositions
-            .map((pos) => {
-              const pInfo = policies.find((x) => x.perilId === pos.perilId);
-              const title = pInfo?.perilDetails?.title || shortAddr(pos.perilId);
-              const reg = pInfo?.perilDetails?.regionCode || `MKT #${pos.marketIdx}`;
-              const isSettled = pos.marketStatus === WEATHER_POLICY_STATUS.SETTLED;
-
-              let actionBtns = '';
-              if (!isSettled) {
-                if (pos.underwrittenLots > 0) {
-                  actionBtns += `<button type="button" class="ws-btn ws-btn-xs ws-btn-violet" data-desk-cede-pid="${escapeHtml(pos.perilId)}" data-desk-lots="${pos.underwrittenLots}">🎛️ Custom Cede in Desk</button>`;
-                  actionBtns += `<button type="button" class="ws-btn ws-btn-xs ws-btn-amber" data-reinsure-pid="${escapeHtml(pos.perilId)}" data-reinsure-lots="${pos.underwrittenLots}">🛡️ Buy Reinsurance ($0 Extra Cash)</button>`;
-                }
-                if (pos.insuredLots > 0) {
-                  actionBtns += `<button type="button" class="ws-btn ws-btn-xs ws-btn-violet" data-desk-assign-pid="${escapeHtml(pos.perilId)}" data-desk-lots="${pos.insuredLots}">🎛️ Custom Assign in Desk</button>`;
-                  actionBtns += `<button type="button" class="ws-btn ws-btn-xs ws-btn-cyan" data-assign-pid="${escapeHtml(pos.perilId)}" data-assign-lots="${pos.insuredLots}">🔄 Assign Policy ($0 Extra Cash)</button>`;
-                }
-              } else if (!pos.settledClaimed) {
-                actionBtns += `<button type="button" class="ws-btn ws-btn-xs ws-btn-emerald" data-claim-pid="${escapeHtml(pos.perilId)}">💰 Claim Settled Indemnity</button>`;
-              }
-
-              return `
-                <div class="ws-pos-card">
-                  <div class="ws-pos-hdr">
-                    <span>${flagForRegion(reg)} ${escapeHtml(title)}</span>
-                    <span class="ws-badge ${isSettled ? 'ws-badge-emerald' : 'ws-badge-cyan'} mono">
-                      ${isSettled ? `SETTLED ${(pos.settledPayoutBps / 100).toFixed(1)}%` : 'ACTIVE STATUTORY'}
-                    </span>
-                  </div>
-                  <div class="mono ws-muted" style="display:flex;gap:12px;flex-wrap:wrap;">
-                    ${pos.insuredLots > 0 ? `<span class="ws-cyan">🛡️ Insured: $${pos.insuredLots} (Prem ${formatUsdUnits(pos.premiumPaidUnits)} • ${(pos.avgEntryLongRateBps / 100).toFixed(2)}% entry)</span>` : ''}
-                    ${pos.underwrittenLots > 0 ? `<span class="ws-amber">🏛️ Underwritten: $${pos.underwrittenLots} (Reserve ${formatUsdUnits(pos.reserveLockedUnits)} • ${(pos.avgEntryShortRateBps / 100).toFixed(2)}% entry)</span>` : ''}
-                    ${pos.realizedProceedsUnits > 0 ? `<span class="ws-emerald">Paid/Realized: ${formatUsdUnits(pos.realizedProceedsUnits)}</span>` : ''}
-                  </div>
-                  ${actionBtns ? `<div class="ws-pos-actions">${actionBtns}</div>` : ''}
-                </div>
-              `;
-            })
-            .join('')
-        : `<div class="mono ws-muted" style="padding:0.65rem;">No active policies or underwritten risk yet. Claim +$2,500 Demo Capital above and Buy Protection or Underwrite Risk!</div>`;
-
-      portBody.querySelectorAll('[data-desk-cede-pid]').forEach((btn) => {
-        btn.addEventListener('click', () =>
-          openSecondaryDeskForPeril(btn.getAttribute('data-desk-cede-pid'), 'cede_reinsurance', Number(btn.getAttribute('data-desk-lots')))
-        );
-      });
-      portBody.querySelectorAll('[data-desk-assign-pid]').forEach((btn) => {
-        btn.addEventListener('click', () =>
-          openSecondaryDeskForPeril(btn.getAttribute('data-desk-assign-pid'), 'assign_policy', Number(btn.getAttribute('data-desk-lots')))
-        );
-      });
-      portBody.querySelectorAll('[data-reinsure-pid]').forEach((btn) => {
-        btn.addEventListener('click', () => handleBuyReinsurance(btn.getAttribute('data-reinsure-pid'), Number(btn.getAttribute('data-reinsure-lots'))));
-      });
-      portBody.querySelectorAll('[data-assign-pid]').forEach((btn) => {
-        btn.addEventListener('click', () => handleAssignPolicy(btn.getAttribute('data-assign-pid'), Number(btn.getAttribute('data-assign-lots'))));
-      });
-      portBody.querySelectorAll('[data-claim-pid]').forEach((btn) => {
-        btn.addEventListener('click', () => handleClaimIndemnity(btn.getAttribute('data-claim-pid')));
-      });
-    } else if (state.portfolioTab === 'blotter') {
-      const selPol = getSelectedPolicy();
-      portBody.innerHTML = renderDomainLifecycleBlotterHtml({
-        blotter: state.blotter,
-        title: '⛈️ All-Peril Lifecycle History — Quotes • Subscriptions • Secondary Fills • Claims',
-        subtitle:
-          'Complete audit trail across all global meteorological, seismic, flood, wildfire & seasonal cat-bond perils.',
-        allScopesLabel: '🌍 All Global Perils',
-        currentScopeKey: state.selectedPerilId || '',
-        currentScopeLabel: selPol?.perilDetails?.regionCode || '',
-        selectedScope: state.blotterScope,
-        selectedStage: state.blotterStage,
-        myIdentityAddr: wallet.getIdentityRecord()?.identityAddr || '',
-        emptyText: 'No policy quotes, subscriptions, secondary cedes, or statutory claims recorded yet.',
-        loading: state.blotterLoading,
-        busy: state.busy,
-      });
-      portBody.querySelectorAll('[data-cancel-oid]').forEach((btn) => {
-        btn.addEventListener('click', () => handleCancelOrder(Number(btn.getAttribute('data-cancel-oid'))));
-      });
-    } else {
-      portBody.innerHTML = port.openOrders.length
-        ? port.openOrders
-            .map((ord) => {
-              const pInfo = policies.find((x) => x.perilId === ord.perilId);
-              const reg = pInfo?.perilDetails?.regionCode || shortAddr(ord.perilId);
-              const isBuy = ord.side === WEATHER_SIDE.BUY_COVERAGE;
-              const roleTxt =
-                ord.remCloseLots > 0
-                  ? isBuy
-                    ? '♻️ REINSURANCE CEDE'
-                    : '🔄 POLICY ASSIGN'
-                  : ord.isTakeover
-                  ? isBuy
-                    ? '⚡ LIVE-CAT BUY'
-                    : '🏛️ ASSUME REINS.'
-                  : isBuy
-                  ? '🛡️ COVERAGE BID'
-                  : '🏛️ UNDERWRITE OFFER';
-
-              return `
-                <div class="ws-pos-card">
-                  <div class="ws-pos-hdr mono">
-                    <span class="${isBuy ? 'ws-cyan' : 'ws-amber'}">${roleTxt} • ${escapeHtml(reg)}</span>
-                    <button type="button" class="ws-btn ws-btn-xs" data-cancel-oid="${ord.orderId}">✕ Cancel (Last-Look)</button>
-                  </div>
-                  <div class="mono ws-muted" style="display:flex;justify-content:space-between;">
-                    <span>Rate: <strong class="ws-emerald">${escapeHtml(ord.quote.premiumRatePct)}</strong> (${escapeHtml(ord.quote.grossMultipleStr)})</span>
-                    <span>Rem: $${ord.remLots} / $${ord.origLots} • Escrow ${formatUsdUnits(ord.escrowedUnits)}</span>
-                  </div>
-                </div>
-              `;
-            })
-            .join('')
-        : `<div class="mono ws-muted" style="padding:0.65rem;">No open resting orders or pending batch quotes.</div>`;
-
-      portBody.querySelectorAll('[data-cancel-oid]').forEach((btn) => {
-        btn.addEventListener('click', () => handleCancelOrder(Number(btn.getAttribute('data-cancel-oid'))));
-      });
-    }
-  }
-
   updateTicketPreview();
-  renderDocsLiveFeeds();
+  if (state.viewMode === 'docs') renderDocsLiveFeeds();
 }
 
 function agencyShortTagsForMetric(metricKind) {
@@ -1188,20 +1221,7 @@ function setWorkspaceView(mode) {
   const docsEl = document.getElementById('wsDocsView');
   if (deskEl) deskEl.style.display = state.viewMode === 'desk' ? '' : 'none';
   if (docsEl) docsEl.style.display = state.viewMode === 'docs' ? 'flex' : 'none';
-  document.getElementById('btnViewDesk')?.classList.toggle('active', state.viewMode === 'desk');
-  document.getElementById('btnViewDocs')?.classList.toggle('active', state.viewMode === 'docs');
-  try {
-    const url = new URL(window.location.href);
-    if (state.viewMode === 'docs') {
-      url.hash = 'docs';
-    } else if (url.hash === '#docs') {
-      url.hash = '';
-    }
-    window.history.replaceState(null, '', url.toString());
-  } catch (_) {}
-  if (state.viewMode === 'docs') {
-    renderDocsLiveFeeds();
-  }
+  if (state.viewMode === 'docs') renderDocsLiveFeeds();
 }
 
 function renderDocsLiveFeeds() {
@@ -1222,9 +1242,9 @@ function renderDocsLiveFeeds() {
     const oraHdrEl = document.getElementById('docsOracleAddrLbl');
     if (oraHdrEl) oraHdrEl.textContent = shortAddr(firstOra);
   }
-  if (full.quoteLedgerAddr && full.quoteLedgerAddr !== ZERO_ADDR) {
+  if (full.quoteLedger && full.quoteLedger !== ZERO_ADDR) {
     const ledEl = document.getElementById('docAddrLed');
-    if (ledEl) ledEl.textContent = full.quoteLedgerAddr;
+    if (ledEl) ledEl.textContent = full.quoteLedger;
   }
 
   const updEl = document.getElementById('docsProofUpdatedLbl');
@@ -1238,49 +1258,38 @@ function renderDocsLiveFeeds() {
   tbody.innerHTML = full.policies
     .map((p) => {
       const det = p.perilDetails;
-      const ap = p.actuarialPricing;
+      const mkv = getPolicyMarkov(p);
       const mk = Number(p.metricKind || 1);
       const mSpec = WEATHER_METRICS[mk] || WEATHER_METRICS[1];
       const domSpec = WEATHER_PERIL_DOMAINS[mSpec.domain || 1] || WEATHER_PERIL_DOMAINS[1];
       const tags = agencyShortTagsForMetric(mk);
       const reps = det?.reporters || [];
-      const vals = reps
-        .filter((r) => r.telemetryBlock > 0)
-        .map((r) => (det.status === WEATHER_PERIL_STATUS.FINALIZED ? r.finalValX100 : r.remForecastX100))
-        .sort((a, b) => a - b);
-      const medX100 = vals.length ? vals[Math.floor(vals.length / 2)] : 0;
-      const medStr = formatWeatherMetricValue(medX100, mk);
-      const qmStr = ap?.exists
-        ? `${(ap.pureLossBps / 100).toFixed(2)}% → ${(ap.wangTechnicalBps / 100).toFixed(2)}%${
-            ap.regimeSourceKind > 0 ? ` (${ap.regimeSourceSpec.short})` : ''
-          }`
+      const medStr = det ? formatWeatherMetricValue(det.medianLiveMetricX100, mk) : '—';
+      const mkvStr = mkv
+        ? `${mkv.stateSpec.short} · ${(mkv.blendedTechnicalBps / 100).toFixed(2)}%`
         : `${(p.liveHazardBps / 100).toFixed(2)}%`;
 
       const pillsHtml = reps
         .map((r, idx) => {
-          const v = det.status === WEATHER_PERIL_STATUS.FINALIZED ? r.finalValX100 : r.remForecastX100;
-          const ageBlks = r.telemetryBlock > 0 && blkNow >= r.telemetryBlock ? blkNow - r.telemetryBlock : 0;
           const hashShort = r.obsHash ? `${r.obsHash.slice(0, 8)}…` : '—';
-          return `<span class="ws-rep-proof-pill mono" title="Full keccak256 payload digest: ${escapeHtml(r.obsHash || '')}">
+          return `<span class="ws-rep-proof-pill mono">
             <strong>${escapeHtml(tags[idx] || `R${idx + 1}`)}</strong>
-            <span class="ws-cyan">${escapeHtml(formatWeatherMetricValue(v, mk))}</span>
-            <span class="ws-muted">#${r.telemetryBlock || 0} (${ageBlks}b)</span>
+            <span class="ws-cyan">${escapeHtml(formatWeatherMetricValue(r.liveMetricX100, mk))}</span>
+            <span class="ws-muted">#${r.telemetryBlock || 0}</span>
             <span class="ws-emerald">${escapeHtml(hashShort)}</span>
           </span>`;
         })
         .join('');
 
-      const coordsStr = det?.coords ? `(${det.coords.lat.toFixed(2)}°, ${det.coords.lon.toFixed(2)}°)` : '';
       return `
         <tr>
           <td>
             <strong>${flagForRegion(det?.regionCode)} ${escapeHtml(det?.regionCode || `MKT-${p.marketIdx}`)}</strong>
-            <div class="ws-muted" style="font-size:0.7rem;">${escapeHtml(det?.title || p.perilId)}</div>
-            <div class="mono ws-muted" style="font-size:0.67rem;">${escapeHtml(coordsStr)}</div>
+            <div class="ws-muted" style="font-size:10px;">${escapeHtml(det?.title || p.perilId)}</div>
           </td>
           <td class="mono">${escapeHtml(domSpec.badge)}</td>
           <td class="mono"><strong class="ws-cyan">${escapeHtml(medStr)}</strong></td>
-          <td class="mono ws-amber">${escapeHtml(qmStr)}</td>
+          <td class="mono ws-amber">${escapeHtml(mkvStr)}</td>
           <td><div class="ws-rep-pill-row">${pillsHtml}</div></td>
         </tr>
       `;
@@ -1292,100 +1301,22 @@ async function runDirectBrowserFeedCheck() {
   const callout = document.getElementById('docsBrowserCheckResult');
   if (!callout) return;
   callout.style.display = 'block';
-  callout.textContent = '⏳ Querying live public scientific HTTPS endpoints directly from your browser and comparing against Subnet 1 WeatherOracle…';
-
+  callout.textContent = '⏳ Querying live public scientific HTTPS endpoints directly from your browser…';
   try {
-    const pol =
-      state.full?.policies?.find((p) => p.metricKind === 8) ||
-      getSelectedPolicy() ||
-      state.full?.policies?.[0];
+    const pol = getSelectedPolicy() || state.full?.policies?.[0];
     const det = pol?.perilDetails;
     if (!pol || !det) throw new Error('Policies still syncing from Subnet 1.');
-
     const { lat, lon } = det.coords;
-    let url = '';
-    let parsedSummary = '';
-    if (pol.metricKind === 8) {
-      const lats = [lat, lat + 0.025, lat - 0.025, lat, lat].map((v) => v.toFixed(4)).join(',');
-      const lons = [lon, lon, lon, lon + 0.025, lon - 0.025].map((v) => v.toFixed(4)).join(',');
-      url = `https://flood-api.open-meteo.com/v1/flood?latitude=${lats}&longitude=${lons}&daily=river_discharge,river_discharge_mean,river_discharge_median&past_days=7&forecast_days=30`;
-      const resp = await fetch(url);
-      const rawText = await resp.text();
-      const digest = keccak256Hex(utf8ToBytes(rawText));
-      const j = JSON.parse(rawText);
-      const pts = Array.isArray(j) ? j : [j];
-      const best = pts.reduce((acc, item) => {
-        const mAcc = Math.max(0, ...(acc?.daily?.river_discharge_mean || [0]).filter((x) => typeof x === 'number'));
-        const mCur = Math.max(0, ...(item?.daily?.river_discharge_mean || [0]).filter((x) => typeof x === 'number'));
-        return mCur > mAcc ? item : acc;
-      }, pts[0]);
-      const medArr = (best?.daily?.river_discharge_median || best?.daily?.river_discharge || []).slice(7);
-      const peak = Math.max(...medArr.filter((x) => typeof x === 'number'));
-      parsedSummary = `Copernicus GloFAS v4 live 5-pt thalweg peak median discharge = ${Math.round(peak).toLocaleString()} m³/s • Browser HTTP keccak256 = ${digest.slice(0, 14)}…`;
-    } else {
-      url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,wind_gusts_10m,precipitation,surface_pressure`;
-      const resp = await fetch(url);
-      const rawText = await resp.text();
-      const digest = keccak256Hex(utf8ToBytes(rawText));
-      const j = JSON.parse(rawText);
-      const c = j?.current || {};
-      parsedSummary = `Open-Meteo live HTTP current = ${c.temperature_2m ?? '—'} °C, gust ${c.wind_gusts_10m ?? '—'} km/h, pressure ${c.surface_pressure ?? '—'} hPa • Browser HTTP keccak256 = ${digest.slice(0, 14)}…`;
-    }
-
-    const reps = det.reporters.filter((r) => r.telemetryBlock > 0);
-    const medOnChain = reps.length
-      ? formatWeatherMetricValue(
-          reps.map((r) => r.remForecastX100).sort((a, b) => a - b)[Math.floor(reps.length / 2)],
-          pol.metricKind
-        )
-      : '—';
-
-    callout.innerHTML = `✅ <strong>Direct Browser Cross-Check Passed (${escapeHtml(det.regionCode)} @ ${lat.toFixed(2)}°, ${lon.toFixed(2)}°):</strong> ${escapeHtml(
-      parsedSummary
-    )} | <strong>On-Chain 3-of-5 BFT Median = ${escapeHtml(medOnChain)}</strong> (attested by ${reps.length}/5 sharded agency reporters).`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,wind_gusts_10m,precipitation,surface_pressure`;
+    const resp = await fetch(url);
+    const rawText = await resp.text();
+    const digest = keccak256Hex(utf8ToBytes(rawText));
+    const j = JSON.parse(rawText);
+    const c = j?.current || {};
+    callout.innerHTML = `✅ <strong>Live Cross-Check (${escapeHtml(det.regionCode)} @ ${lat.toFixed(2)}°, ${lon.toFixed(2)}°):</strong> ${c.temperature_2m ?? '—'} °C, gust ${c.wind_gusts_10m ?? '—'} km/h, ${c.surface_pressure ?? '—'} hPa • Digest <code>${digest.slice(0, 14)}…</code>`;
   } catch (err) {
-    callout.innerHTML = `⚠️ Browser direct fetch note: ${escapeHtml(err?.message || String(err))} (On-chain Subnet 1 validator attestations remain active below).`;
+    callout.innerHTML = `⚠️ Browser check note: ${escapeHtml(err?.message || String(err))}`;
   }
-}
-
-async function openSecondaryDeskForPeril(perilId, secAction, heldLots) {
-  if (!perilId) return;
-  if (state.selectedPerilId !== perilId) {
-    state.selectedPerilId = perilId;
-    await refreshState();
-  }
-  state.ticketTier = 'secondary';
-  state.secAction = secAction;
-  const pol = getSelectedPolicy();
-  if (pol) {
-    const snapRate =
-      secAction === 'assign_policy'
-        ? pol.bestBidRateBps > 0
-          ? pol.bestBidRateBps
-          : Math.max(150, pol.liveHazardBps)
-        : pol.bestAskRateBps > 0
-        ? pol.bestAskRateBps
-        : Math.min(9600, pol.liveHazardBps + 120);
-    applyRateToTicket(snapRate);
-  }
-  const lotsInp = document.getElementById('inpCoverageLots');
-  if (lotsInp && heldLots > 0) {
-    lotsInp.value = String(heldLots);
-  }
-  updateTicketPreview();
-  document.querySelector('.ws-ticket-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
-function applyRateToTicket(rateBps) {
-  const inp = document.getElementById('inpQuoteVal');
-  if (!inp) return;
-  if (state.quoteMode === 'rate') {
-    inp.value = (rateBps / 100).toFixed(2);
-  } else {
-    const netBps = netReturnBpsFromPrice(rateBps);
-    inp.value = (netBps / 10_000).toFixed(2);
-  }
-  updateTicketPreview();
 }
 
 async function refreshState(opts = {}) {
@@ -1408,7 +1339,8 @@ async function refreshState(opts = {}) {
           portfolio: full.portfolio,
           scanOlderBlocks: Number(opts?.scanOlderBlocks || 0),
         });
-      } catch (_) {} finally {
+      } catch (_) {
+      } finally {
         state.blotterLoading = false;
       }
     }
@@ -1441,22 +1373,15 @@ async function handleBuyReinsurance(perilId, maxLots) {
   if (!pol) return;
   const cedeRateBps = pol.bestAskRateBps > 0 ? pol.bestAskRateBps : Math.min(9500, pol.liveHazardBps + 250);
   const lotsToCede = Math.max(1, Math.min(maxLots, Math.ceil(maxLots / 2)));
-
-  await runTxAction(
-    `Ceding $${lotsToCede} Underwritten Liability via Reinsurance ($0.00 extra wallet cash)`,
-    async () => {
-      await wsClient.executeViaIdentity(
-        wallet,
-        wsClient.exchangeAddr,
-        WeatherInsuranceAbi.buyReinsurance(perilId, cedeRateBps, lotsToCede),
-        { extraTargets: [pol.oracleAddr] }
-      );
-      showBanner(
-        `✅ Submitted Reinsurance Cede for <strong>$${lotsToCede}</strong> @ max ${(cedeRateBps / 100).toFixed(2)}% with <strong>$0.00 extra cash</strong>! Clears in next block.`,
-        'ok'
-      );
-    }
-  );
+  await runTxAction(`Ceding $${lotsToCede} Underwritten Risk via Reinsurance ($0 cash)`, async () => {
+    await wsClient.executeViaIdentity(
+      wallet,
+      wsClient.exchangeAddr,
+      WeatherInsuranceAbi.buyReinsurance(perilId, cedeRateBps, lotsToCede),
+      { extraTargets: [pol.oracleAddr] }
+    );
+    showBanner(`✅ Submitted Reinsurance Cede for <strong>$${lotsToCede}</strong> with $0.00 extra cash!`, 'ok');
+  });
 }
 
 async function handleAssignPolicy(perilId, maxLots) {
@@ -1464,34 +1389,27 @@ async function handleAssignPolicy(perilId, maxLots) {
   if (!pol) return;
   const saleRateBps = pol.bestBidRateBps > 0 ? pol.bestBidRateBps : Math.max(200, pol.liveHazardBps - 150);
   const lotsToAssign = Math.max(1, Math.min(maxLots, Math.ceil(maxLots / 2)));
-
-  await runTxAction(
-    `Assigning $${lotsToAssign} Policy Coverage on Secondary CLOB ($0.00 extra wallet cash)`,
-    async () => {
-      await wsClient.executeViaIdentity(
-        wallet,
-        wsClient.exchangeAddr,
-        WeatherInsuranceAbi.assignPolicy(perilId, saleRateBps, lotsToAssign),
-        { extraTargets: [pol.oracleAddr] }
-      );
-      showBanner(
-        `✅ Submitted Policy Assignment for <strong>$${lotsToAssign}</strong> @ min ${(saleRateBps / 100).toFixed(2)}%! Clears in next block.`,
-        'ok'
-      );
-    }
-  );
+  await runTxAction(`Assigning $${lotsToAssign} Policy Coverage ($0 cash)`, async () => {
+    await wsClient.executeViaIdentity(
+      wallet,
+      wsClient.exchangeAddr,
+      WeatherInsuranceAbi.assignPolicy(perilId, saleRateBps, lotsToAssign),
+      { extraTargets: [pol.oracleAddr] }
+    );
+    showBanner(`✅ Submitted Policy Assignment for <strong>$${lotsToAssign}</strong> with $0.00 extra cash!`, 'ok');
+  });
 }
 
 async function handleCancelOrder(orderId) {
   const pol = getSelectedPolicy();
-  await runTxAction(`Cancelling Order #${orderId} & returning statutory escrow`, async () => {
+  await runTxAction(`Cancelling Order #${orderId}`, async () => {
     await wsClient.executeViaIdentity(
       wallet,
       wsClient.exchangeAddr,
       WeatherInsuranceAbi.cancelOrder(orderId),
       { extraTargets: pol ? [pol.oracleAddr] : [] }
     );
-    showBanner(`✅ Order #${orderId} cancelled — statutory reserve returned immediately.`, 'ok');
+    showBanner(`✅ Order #${orderId} cancelled — statutory reserve refunded.`, 'ok');
   });
 }
 
@@ -1515,7 +1433,7 @@ function initCreatePolicyModal() {
   const inpAtt = document.getElementById('inpNewAttach');
   const inpExh = document.getElementById('inpNewExhaust');
 
-  if (selPreset) {
+  if (selPreset && WEATHER_STATION_PRESETS?.length) {
     selPreset.innerHTML = WEATHER_STATION_PRESETS.map(
       (p, i) => `<option value="${i}">${escapeHtml(p.flag)} ${escapeHtml(p.name)} (${p.lat.toFixed(2)}°, ${p.lon.toFixed(2)}°)</option>`
     ).join('');
@@ -1574,13 +1492,13 @@ function initCreatePolicyModal() {
     const metricKind = Number(document.getElementById('selNewMetric')?.value || 1);
     const payoutMode = Number(document.getElementById('selNewPayoutMode')?.value || 2);
     const direction = Number(document.getElementById('selNewDirection')?.value || 1);
-    const horizonBlks = Math.max(16, Math.floor(Number(document.getElementById('inpNewHorizonBlks')?.value || 60)));
+    const horizonBlks = Math.max(16, Math.floor(Number(document.getElementById('inpNewHorizonBlks')?.value || 180)));
     const attachValX100 = Math.round(Number(inpAtt?.value || 20) * 100);
     const exhaustValX100 =
       payoutMode === WEATHER_PAYOUT_MODES.BINARY_CLIFF
         ? attachValX100
         : Math.round(Number(inpExh?.value || 75) * 100);
-    const initHazardBps = Math.max(200, Math.min(9000, Math.round(Number(document.getElementById('inpNewInitHazard')?.value || 24) * 100)));
+    const initHazardBps = Math.max(200, Math.min(9000, Math.round(Number(document.getElementById('inpNewInitHazard')?.value || 12) * 100)));
 
     if (!title) {
       showBanner('⚠️ Enter a descriptive Parametric Policy title.', 'err');
@@ -1593,16 +1511,15 @@ function initCreatePolicyModal() {
       const cutoffBlk = curBlk + Math.max(8, Math.floor(horizonBlks * 0.8));
       const endBlk = curBlk + horizonBlks;
       const perilId = keccak256Hex(utf8ToBytes(`CUSTOM_PERIL:${regionCode}:${title}:${Date.now()}`)).toLowerCase();
-
       const srcPrefix =
         metricKind === 7
           ? '5-Network FDSNWS USGS/EMSC/GFZ/INGV/NRCan'
           : metricKind === 8
           ? 'ECMWF GloFAS v4 Mainstem River Gauge'
           : metricKind === 9
-          ? '5-Agency Fire-Weather VPD + Copernicus CAMS Smoke'
+          ? '5-Agency Fire-Weather VPD + CAMS Smoke'
           : metricKind === 10
-          ? '5-Model Ocean Wave & Surge (WAM/GFSWave/GWAM)'
+          ? '5-Model Ocean Wave & Surge'
           : 'Open-Meteo 5-Agency WMO Grid';
 
       await wsClient.executeViaIdentity(
@@ -1640,32 +1557,25 @@ function initCreatePolicyModal() {
       );
 
       state.selectedPerilId = perilId;
-      showBanner(
-        `✅ Listed <strong>${escapeHtml(title)}</strong>! All 5 meteorological agency nodes will stream real-world Open-Meteo telemetry within ~1 block.`,
-        'ok'
-      );
+      showBanner(`✅ Listed <strong>${escapeHtml(title)}</strong>! 5 agency nodes will stream telemetry automatically.`, 'ok');
     });
   });
 }
 
 function wireEvents() {
-  document.getElementById('btnViewDesk')?.addEventListener('click', () => setWorkspaceView('desk'));
+  // Left Panel 3-Tab Switcher
+  document.querySelectorAll('[data-left-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => setLeftTab(btn.getAttribute('data-left-tab') || 'exchange'));
+  });
+
+  // Docs Toggle
   document.getElementById('btnViewDocs')?.addEventListener('click', () => setWorkspaceView('docs'));
   document.getElementById('btnBackToDeskTop')?.addEventListener('click', () => setWorkspaceView('desk'));
   document.getElementById('btnBackToDeskBottom')?.addEventListener('click', () => setWorkspaceView('desk'));
   document.getElementById('btnRefreshFeedProof')?.addEventListener('click', () => refreshState());
   document.getElementById('btnDirectBrowserCheck')?.addEventListener('click', () => runDirectBrowserFeedCheck());
 
-  document.getElementById('wsDocsJumpPills')?.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('[data-doc-jump]');
-    if (!btn) return;
-    const secId = btn.getAttribute('data-doc-jump');
-    setWorkspaceView('docs');
-    setTimeout(() => {
-      document.getElementById(secId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-  });
-
+  // Domain Filters
   document.getElementById('perilDomainFilters')?.addEventListener('click', async (ev) => {
     const btn = ev.target.closest('[data-domain-filter]');
     if (!btn) return;
@@ -1681,8 +1591,39 @@ function wireEvents() {
     await renderAll();
   });
 
+  // Top-3 Bids x Top-3 Offers Ladder Clicks
+  document.getElementById('wsDepthGrid')?.addEventListener('click', async (ev) => {
+    const cell = ev.target.closest('[data-cell-peril]');
+    if (cell) {
+      const pid = cell.getAttribute('data-cell-peril');
+      const side = cell.getAttribute('data-cell-side');
+      const rateBps = Number(cell.getAttribute('data-cell-rate') || 500);
+      state.ticketTier = 'primary';
+      state.persona = side === 'uw' ? WEATHER_SIDE.UNDERWRITE : WEATHER_SIDE.BUY_COVERAGE;
+      if (pid && pid !== state.selectedPerilId) {
+        state.selectedPerilId = pid;
+        await renderAll();
+      }
+      applyRateToTicket(rateBps);
+      return;
+    }
+
+    const pick = ev.target.closest('[data-pick-peril]');
+    if (pick) {
+      const pid = pick.getAttribute('data-pick-peril');
+      if (pid && pid !== state.selectedPerilId) {
+        state.selectedPerilId = pid;
+        await renderAll();
+        const pol = getSelectedPolicy();
+        const mkv = getPolicyMarkov(pol);
+        if (mkv?.blendedTechnicalBps) applyRateToTicket(mkv.blendedTechnicalBps);
+      }
+    }
+  });
+
+  // Faucet & Batch Clear
   document.getElementById('btnClaimCapital')?.addEventListener('click', () =>
-    runTxAction('Claiming +$2,500.00 PUSD Demo Underwriting & Hedging Capital', async () => {
+    runTxAction('Claiming +$2,500.00 PUSD Statutory Capital', async () => {
       await wsClient.executeViaIdentity(wallet, wsClient.exchangeAddr, WeatherInsuranceAbi.claimDemoTreasury());
       showBanner('✅ Credited <strong>+$2,500.00 PUSD</strong> from Statutory Demo Treasury!', 'ok');
     })
@@ -1699,56 +1640,29 @@ function wireEvents() {
   document.getElementById('btnFinalizePeril')?.addEventListener('click', () => {
     const pol = getSelectedPolicy();
     if (!pol) return;
-    runTxAction('Finalizing 3-of-5 WMO BFT median station measurement', async () => {
+    runTxAction('Finalizing 3-of-5 BFT median station measurement', async () => {
       await wsClient.executeViaIdentity(wallet, pol.oracleAddr, WeatherOracleAbi.finalizePeril(pol.perilId), {
         extraTargets: [pol.oracleAddr],
       });
-      showBanner('✅ WMO station measurement finalized on-chain!', 'ok');
+      showBanner('✅ Station measurement finalized on-chain!', 'ok');
     });
   });
 
   document.getElementById('btnSettlePolicy')?.addEventListener('click', () => {
     const pol = getSelectedPolicy();
     if (!pol) return;
-    runTxAction('Settling statutory insurance & underwriter reserves', async () => {
-      await wsClient.executeViaIdentity(wallet, wsClient.exchangeAddr, WeatherInsuranceAbi.settlePolicyMarket(pol.perilId), {
-        extraTargets: [pol.oracleAddr],
-      });
-      showBanner('✅ Policy market settled — Policyholder claims & Underwriter reserves distributed!', 'ok');
+    runTxAction('Settling statutory claims & underwriter reserves', async () => {
+      await wsClient.executeViaIdentity(
+        wallet,
+        wsClient.exchangeAddr,
+        WeatherInsuranceAbi.settlePolicyMarket(pol.perilId),
+        { extraTargets: [pol.oracleAddr] }
+      );
+      showBanner('✅ Policy market settled — claims & reserves distributed!', 'ok');
     });
   });
 
-  document.getElementById('ticketMarketTier')?.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('[data-ticket-tier]');
-    if (!btn) return;
-    state.ticketTier = btn.getAttribute('data-ticket-tier') === 'secondary' ? 'secondary' : 'primary';
-    if (state.ticketTier === 'secondary') {
-      const pol = getSelectedPolicy();
-      const myP = getMyPositionForPeril(pol?.perilId);
-      if (myP?.insuredLots > 0) state.secAction = 'assign_policy';
-      else if (myP?.underwrittenLots > 0) state.secAction = 'cede_reinsurance';
-    }
-    updateTicketPreview();
-  });
-
-  document.getElementById('secondaryRoleGrid')?.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('[data-sec-action]');
-    if (!btn) return;
-    state.ticketTier = 'secondary';
-    state.secAction = btn.getAttribute('data-sec-action') || 'assign_policy';
-    const pol = getSelectedPolicy();
-    const myP = getMyPositionForPeril(pol?.perilId);
-    const lotsInp = document.getElementById('inpCoverageLots');
-    if (lotsInp) {
-      if (state.secAction === 'assign_policy' && myP?.insuredLots > 0) {
-        lotsInp.value = String(myP.insuredLots);
-      } else if (state.secAction === 'cede_reinsurance' && myP?.underwrittenLots > 0) {
-        lotsInp.value = String(myP.underwrittenLots);
-      }
-    }
-    updateTicketPreview();
-  });
-
+  // Persona & Mode Toggles
   document.getElementById('btnPersonaBuy')?.addEventListener('click', () => {
     state.ticketTier = 'primary';
     state.persona = WEATHER_SIDE.BUY_COVERAGE;
@@ -1773,54 +1687,107 @@ function wireEvents() {
     updateTicketPreview();
   });
 
-  document.getElementById('btnSnapActuarial')?.addEventListener('click', () => {
-    const pol = getSelectedPolicy();
-    if (pol) applyRateToTicket(pol.liveHazardBps);
-  });
-
-  document.getElementById('rateQuickPills')?.addEventListener('click', (ev) => {
+  // Quick-Fill Chips
+  document.getElementById('wsQuickRow')?.addEventListener('click', (ev) => {
     const btn = ev.target.closest('button');
     if (!btn) return;
     const pol = getSelectedPolicy();
-    const snapKind = btn.getAttribute('data-rate-snap');
-    if (snapKind && pol) {
-      const ap = state.full?.actuarialPricing;
-      if (snapKind === 'pure' && ap?.pureLossBps) {
-        applyRateToTicket(ap.pureLossBps);
-      } else {
-        applyRateToTicket(ap?.wangTechnicalBps || pol.liveHazardBps);
+    const mkv = getPolicyMarkov(pol);
+
+    if (btn.id === 'btnSnapBest' && pol) {
+      const asks = pol.snapshot?.asks || [];
+      const bids = pol.snapshot?.bids || [];
+      if (isEffectiveBuySide() && asks.length) {
+        applyRateToTicket(asks[0].rateBps);
+      } else if (!isEffectiveBuySide() && bids.length) {
+        applyRateToTicket(bids[0].rateBps);
+      } else if (mkv?.blendedTechnicalBps) {
+        applyRateToTicket(mkv.blendedTechnicalBps);
       }
       return;
     }
-    const delta = Number(btn.getAttribute('data-rate-delta') || 0);
-    const nextBps = Math.max(100, Math.min(9800, currentEffectiveRateBps() + delta));
-    applyRateToTicket(nextBps);
+
+    if (btn.id === 'btnSnapMarkov' && mkv?.blendedTechnicalBps) {
+      applyRateToTicket(mkv.blendedTechnicalBps);
+      return;
+    }
+
+    const delta = btn.getAttribute('data-rate-delta');
+    if (delta !== null) {
+      applyRateToTicket(currentEffectiveRateBps() + Number(delta));
+      return;
+    }
+
+    const presetLots = btn.getAttribute('data-lots-preset');
+    if (presetLots) {
+      document.getElementById('inpCoverageLots').value = presetLots;
+      updateTicketPreview();
+    }
   });
 
-  document.getElementById('lotsQuickPills')?.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('[data-lots-preset]');
+  // Secondary Drawer
+  document.getElementById('secondaryRoleGrid')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-sec-action]');
     if (!btn) return;
-    document.getElementById('inpCoverageLots').value = btn.getAttribute('data-lots-preset');
+    state.ticketTier = 'secondary';
+    state.secAction = btn.getAttribute('data-sec-action') || 'assign_policy';
+    const pol = getSelectedPolicy();
+    const myP = getMyPositionForPeril(pol?.perilId);
+    const lotsInp = document.getElementById('inpCoverageLots');
+    if (lotsInp) {
+      if (state.secAction === 'assign_policy' && myP?.insuredLots > 0) {
+        lotsInp.value = String(myP.insuredLots);
+      } else if (state.secAction === 'cede_reinsurance' && myP?.underwrittenLots > 0) {
+        lotsInp.value = String(myP.underwrittenLots);
+      }
+    }
+    updateTicketPreview();
+  });
+
+  document.getElementById('btnResetPrimary')?.addEventListener('click', () => {
+    state.ticketTier = 'primary';
     updateTicketPreview();
   });
 
   document.getElementById('inpQuoteVal')?.addEventListener('input', updateTicketPreview);
   document.getElementById('inpCoverageLots')?.addEventListener('input', updateTicketPreview);
 
-  document.getElementById('tabPositions')?.addEventListener('click', () => {
-    state.portfolioTab = 'positions';
+  // Quotes & Policies Actions
+  document.getElementById('ordersListWrap')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-cancel-oid]');
+    if (btn) handleCancelOrder(Number(btn.getAttribute('data-cancel-oid')));
+  });
+
+  document.getElementById('btnSubPosBook')?.addEventListener('click', () => {
+    state.positionsSubTab = 'book';
     renderAll();
   });
-  document.getElementById('tabOrders')?.addEventListener('click', () => {
-    state.portfolioTab = 'orders';
-    renderAll();
-  });
-  document.getElementById('tabBlotter')?.addEventListener('click', () => {
-    state.portfolioTab = 'blotter';
+  document.getElementById('btnSubPosBlotter')?.addEventListener('click', () => {
+    state.positionsSubTab = 'blotter';
     renderAll();
   });
 
-  document.getElementById('portfolioBody')?.addEventListener('click', async (ev) => {
+  document.getElementById('positionsListWrap')?.addEventListener('click', async (ev) => {
+    const assignBtn = ev.target.closest('[data-assign-pid]');
+    if (assignBtn) {
+      handleAssignPolicy(assignBtn.getAttribute('data-assign-pid'), Number(assignBtn.getAttribute('data-assign-lots')));
+      return;
+    }
+    const cedeBtn = ev.target.closest('[data-reinsure-pid]');
+    if (cedeBtn) {
+      handleBuyReinsurance(cedeBtn.getAttribute('data-reinsure-pid'), Number(cedeBtn.getAttribute('data-reinsure-lots')));
+      return;
+    }
+    const claimBtn = ev.target.closest('[data-claim-pid]');
+    if (claimBtn) {
+      handleClaimIndemnity(claimBtn.getAttribute('data-claim-pid'));
+      return;
+    }
+    const cancelBtn = ev.target.closest('[data-cancel-oid]');
+    if (cancelBtn) {
+      handleCancelOrder(Number(cancelBtn.getAttribute('data-cancel-oid')));
+      return;
+    }
     const sc = ev.target.closest('[data-blotter-scope]');
     if (sc) {
       state.blotterScope = sc.getAttribute('data-blotter-scope') || 'all';
@@ -1842,11 +1809,12 @@ function wireEvents() {
     }
   });
 
+  // Submit Order
   document.getElementById('btnSubmitOrder')?.addEventListener('click', () => {
     const pol = getSelectedPolicy();
     if (!pol) return;
     const myPos = getMyPositionForPeril(pol.perilId);
-    const rawLots = Math.max(1, Math.floor(Number(document.getElementById('inpCoverageLots')?.value || 100)));
+    const rawLots = Math.max(1, Math.floor(Number(document.getElementById('inpCoverageLots')?.value || 250)));
     const rateBps = currentEffectiveRateBps();
 
     if (state.ticketTier === 'secondary') {
@@ -1858,16 +1826,7 @@ function wireEvents() {
           ? Math.max(1, Math.min(rawLots, myPos?.underwrittenLots || 0))
           : rawLots;
 
-      const actionLabel =
-        act === 'assign_policy'
-          ? `Assigning $${effLots} Policy Coverage @ min ${(rateBps / 100).toFixed(2)}% ($0.00 extra cash)`
-          : act === 'cede_reinsurance'
-          ? `Ceding $${effLots} Underwritten Liability @ max ${(rateBps / 100).toFixed(2)}% ($0.00 extra cash)`
-          : act === 'buy_secondary'
-          ? `Buying $${effLots} Assigned Policy @ max ${(rateBps / 100).toFixed(2)}% (ΔOI ≤ 0)`
-          : `Assuming $${effLots} Ceded Reinsurance @ min ${(rateBps / 100).toFixed(2)}% (ΔOI ≤ 0)`;
-
-      runTxAction(actionLabel, async () => {
+      runTxAction(`Submitting Secondary ${act} ($${effLots})`, async () => {
         const calldata =
           act === 'assign_policy'
             ? WeatherInsuranceAbi.assignPolicy(pol.perilId, rateBps, effLots)
@@ -1880,16 +1839,7 @@ function wireEvents() {
         await wsClient.executeViaIdentity(wallet, wsClient.exchangeAddr, calldata, {
           extraTargets: [pol.oracleAddr],
         });
-
-        const confirmHtml =
-          act === 'assign_policy'
-            ? `✅ Submitted Policy Assignment for <strong>$${effLots.toLocaleString()}</strong> @ min ${(rateBps / 100).toFixed(2)}% with <strong>$0.00 extra cash</strong>! Clears in next block.`
-            : act === 'cede_reinsurance'
-            ? `✅ Submitted Reinsurance Cede for <strong>$${effLots.toLocaleString()}</strong> @ max ${(rateBps / 100).toFixed(2)}% with <strong>$0.00 extra cash</strong>! Clears in next block.`
-            : act === 'buy_secondary'
-            ? `✅ Submitted Secondary Policy Buy for <strong>$${effLots.toLocaleString()}</strong> @ max ${(rateBps / 100).toFixed(2)}% (Live-Cat ΔOI ≤ 0)!`
-            : `✅ Submitted Secondary Reinsurance Takeover for <strong>$${effLots.toLocaleString()}</strong> @ min ${(rateBps / 100).toFixed(2)}% (ΔOI ≤ 0)!`;
-        showBanner(confirmHtml, 'ok');
+        showBanner(`✅ Submitted Secondary order for <strong>$${effLots.toLocaleString()}</strong> @ ${(rateBps / 100).toFixed(2)}%!`, 'ok');
       });
       return;
     }
@@ -1899,8 +1849,8 @@ function wireEvents() {
 
     runTxAction(
       isBuy
-        ? `Submitting $${lots} Policy Coverage Bid @ max ${(rateBps / 100).toFixed(2)}%`
-        : `Underwriting $${lots} Risk @ min ${(rateBps / 100).toFixed(2)}%`,
+        ? `Submitting $${lots} Coverage Bid @ ${(rateBps / 100).toFixed(2)}%`
+        : `Underwriting $${lots} Risk @ ${(rateBps / 100).toFixed(2)}%`,
       async () => {
         let calldata;
         if (state.quoteMode === 'rate') {
@@ -1920,8 +1870,8 @@ function wireEvents() {
 
         showBanner(
           isBuy
-            ? `✅ Policyholder Coverage Bid for <strong>$${lots.toLocaleString()}</strong> placed in Statutory Escrow! Batch clears on next block.`
-            : `✅ Underwriter Capacity Offer for <strong>$${lots.toLocaleString()}</strong> placed in Statutory Escrow! Batch clears on next block.`,
+            ? `✅ Policyholder Coverage Bid for <strong>$${lots.toLocaleString()}</strong> locked in Statutory Escrow!`
+            : `✅ Underwriter Capacity Offer for <strong>$${lots.toLocaleString()}</strong> locked in Statutory Escrow!`,
           'ok'
         );
       }
@@ -1933,8 +1883,8 @@ async function boot() {
   const headerApi = mountSlxUnifiedHeader({
     wallet,
     activeAppId: 'weather-insurance',
-    title: 'WeatherShield — Parametric Weather Insurance & Reinsurance',
-    subtitle: 'Binary Cliff & Linear Ramp Payouts • 100% Statutory Reserve Custody • 5-Agency WMO BFT Oracle',
+    title: 'WeatherShield — Markov Trajectory Cat-Bond & Weather Exchange',
+    subtitle: 'Top-3 Bids/Offers CLOB • 5-State Markov Trajectory Engine • 3-of-5 BFT Multi-Agency Oracle',
     rpcUrlFn: () => rpcUrl,
     getContractAddr: () => wsClient.exchangeAddr || '',
     getContractLabel: () => 'WeatherInsurance',
@@ -1943,6 +1893,7 @@ async function boot() {
 
   wireEvents();
   initCreatePolicyModal();
+  setLeftTab(state.leftTab);
   setWorkspaceView(state.viewMode);
 
   await wsClient.resolveAddress();
@@ -1957,7 +1908,6 @@ async function boot() {
         wsClient.exchangeAddr = inst.primaryAddr.toLowerCase();
         wsClient.staticCfg = null;
         state.selectedPerilId = '';
-        document.getElementById('kpiPoolLabel').textContent = inst.label || 'WeatherShield Cat-Pool';
         await refreshState();
       },
     });
@@ -1966,7 +1916,12 @@ async function boot() {
   updateTicketPreview();
   await refreshState();
   const selPol = getSelectedPolicy();
-  if (selPol) applyRateToTicket(selPol.liveHazardBps + 120);
+  const mkv = getPolicyMarkov(selPol);
+  if (mkv?.blendedTechnicalBps) {
+    applyRateToTicket(mkv.blendedTechnicalBps);
+  } else if (selPol) {
+    applyRateToTicket(selPol.liveHazardBps || 550);
+  }
 
   slxWatchChainApp({
     rpcUrl: () => rpcUrl,
