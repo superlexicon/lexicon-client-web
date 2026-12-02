@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🚖 TransitDEX — Multi-Regime Ride Service Futures Exchange (SuperLexicon HFS)</title>
+  <title>🚖 TransitDEX — 6-Zone Ride Service Futures Exchange (SuperLexicon HFS)</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/rides.css" />
   <link rel="stylesheet" href="/src/slx-wallet.css" />
@@ -13,269 +13,320 @@
     <div id="slxUnifiedHeaderMount"></div>
 
     <main class="rx-main">
-      <!-- Top Status Banner -->
+      <!-- Top Status Toast -->
       <div id="rxBanner" class="rx-banner" style="display:none;"></div>
 
-      <!-- KPI & Margin Bar -->
-      <section class="rx-kpi-row">
-        <div class="rx-kpi-card">
-          <div class="rx-kpi-lbl">METRO EXCHANGE HFS</div>
-          <div class="rx-kpi-val" id="kpiMetroName">Singapore Metro</div>
-          <div class="rx-kpi-sub mono" id="kpiExchAddr">Resolving RIDE_EXCHANGE…</div>
-        </div>
-        <div class="rx-kpi-card">
-          <div class="rx-kpi-lbl">YOUR VERIFIED IDENTITY MARGIN</div>
-          <div class="rx-kpi-val mono" id="kpiMyBalance">$0.00 PUSD</div>
-          <div class="rx-kpi-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span id="kpiMyIdentity" class="mono">Deploy Identity on 1st Order</span>
-            <button type="button" id="btnClaimMargin" class="rx-btn rx-btn-xs rx-btn-cyan">💧 +$250 Demo Margin</button>
-          </div>
-        </div>
-        <div class="rx-kpi-card">
-          <div class="rx-kpi-lbl">SEGREGATED FUTURES ESCROW</div>
-          <div class="rx-kpi-val mono rx-amber" id="kpiLockedEscrow">$0.00 PUSD</div>
-          <div class="rx-kpi-sub mono" id="kpiBookCounts">0 Active Bids • 0 Active Cars</div>
-        </div>
-        <div class="rx-kpi-card">
-          <div class="rx-kpi-lbl">DELIVERED SERVICE FUTURES</div>
-          <div class="rx-kpi-val mono rx-emerald" id="kpiSettledVol">$0.00 PUSD</div>
-          <div class="rx-kpi-sub" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span id="kpiFuturesStats" class="mono">0 Settled / 0 Matched</span>
-            <button type="button" id="btnMatchBlock" class="rx-btn rx-btn-xs rx-btn-amber" title="Execute discrete-time MEV-proof batch matching across all 6 Singapore Price Regimes">
-              ⚡ Clear Batch (matchBlock)
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 6-Regime Live Ticker Strip -->
-      <section class="rx-regime-strip" id="regimeTickerStrip"></section>
-
-      <!-- Active Position / Matched Ride Service Futures Settlement Banner -->
+      <!-- Active Matched / In-Progress Ride Action Strip (Visible only when user has an active trip) -->
       <section id="myActiveFuturesWrap" style="display:none;"></section>
 
-      <!-- Workspace Grid: Interactive Singapore Radar Map (Left) + Dual-Mode Exchange Ticket (Right) -->
-      <section class="rx-workspace">
-        <!-- Left: Interactive Singapore 6-Regime Radar & Orderbook Map -->
-        <div class="rx-panel rx-map-panel">
-          <div class="rx-panel-hdr">
-            <div>
-              <h2>🗺️ Live 6-Regime Singapore Spatial Orderbook &amp; Futures Radar</h2>
-              <p class="rx-sub">Meter starts at pickup (<code>Q_billed = L_trip</code>) • Click landmarks or map to set coordinates</p>
+      <!-- 2-Column Arena Grid: [Left: Top-3 Bids/Asks Ladder + Slip + Orders/Trips Tabs] | [Right: 6-Zone Singapore Map] -->
+      <section class="rx-arena-grid">
+        <!-- LEFT PANEL: Lexi-World-Cup-Style Top-3 Bids & Top-3 Asks Exchange + Inline Order Slip -->
+        <aside class="rx-panel rx-left-col" id="rxExchangePane">
+          <!-- Compact Balance & Batch Header -->
+          <div id="rxBalanceHeader" class="rx-bal-hdr">
+            <div class="rx-bal-hdr-top">
+              <strong class="rx-bal-title">🚖 Ride Futures Exchange</strong>
+              <div class="rx-bal-hdr-pills">
+                <span class="rx-mini-badge mono" id="lblIdentityBadge">Guest Wallet</span>
+                <button
+                  type="button"
+                  id="btnMatchBlock"
+                  class="rx-chip-btn rx-chip-amber mono"
+                  title="Execute discrete-time MEV-proof batch matching across all 6 Singapore Pickup Zones"
+                >
+                  ⚡ Clear Batch
+                </button>
+              </div>
             </div>
-            <div class="rx-map-mode-pills">
-              <span class="mono" style="font-size:11px;color:#94a3b8;">Map Click:</span>
-              <button type="button" class="rx-pill active" data-map-click-mode="from">📍 Pickup</button>
-              <button type="button" class="rx-pill" data-map-click-mode="to">🏁 Dropoff</button>
-              <button type="button" class="rx-pill" data-map-click-mode="driver">🚖 Car GPS</button>
+            <div class="rx-pusd-bar mono">
+              <div>
+                <div class="rx-pusd-lbl">Available PUSD Margin</div>
+                <div class="rx-pusd-val" id="kpiMyBalance">$0.00 PUSD</div>
+              </div>
+              <button type="button" id="btnClaimMargin" class="rx-faucet-btn mono">
+                💧 +$250 PUSD
+              </button>
+            </div>
+          </div>
+
+          <!-- Left Panel 3-Tab Switcher (Matches Lexi World Cup) -->
+          <div class="rx-tabs-bar">
+            <button type="button" class="rx-left-tab active" data-left-tab="exchange">
+              📊 Bids &amp; Asks
+            </button>
+            <button type="button" class="rx-left-tab" data-left-tab="pending">
+              ⏳ Orders <span class="rx-tab-cnt mono" id="badgeOpenCnt">0</span>
+            </button>
+            <button type="button" class="rx-left-tab" data-left-tab="positions">
+              🚕 Trips <span class="rx-tab-cnt mono" id="badgeTripsCnt">0</span>
+            </button>
+          </div>
+
+          <!-- LEFT TAB 1: 6-Zone Top-3 Bids x Top-3 Asks Grid + Inline Order Slip -->
+          <div id="leftPaneExchange">
+            <div class="rx-zone-guide">
+              <span>Click any <strong>Bid</strong> or <strong>Ask</strong> cell to autofill rate &amp; zone, or pick landmarks below:</span>
+            </div>
+
+            <!-- Betfair-Style 6-Zone x (3 Bids | 3 Asks) Ladder -->
+            <div id="rxDepthGrid" class="rx-bf-wrap"></div>
+
+            <!-- Inline Order Slip (Rider Bid / Driver Ask) -->
+            <div id="rxOrderSlip" class="rx-bf-slip is-bid">
+              <div class="rx-bf-slip-hdr">
+                <div class="rx-bf-slip-title">
+                  <span class="rx-bf-side-pill bid" id="lblSlipSidePill">RIDER BID</span>
+                  <strong id="lblSlipZoneName">🏙️ Downtown CBD</strong>
+                </div>
+                <div class="rx-bf-side-switch mono">
+                  <button type="button" id="tabRiderMode" class="rx-bf-mini-side active-bid">🙋 Book Ride</button>
+                  <button type="button" id="tabDriverMode" class="rx-bf-mini-side">🚖 List Car</button>
+                </div>
+              </div>
+
+              <!-- RIDER BID FORM -->
+              <form id="formRiderBid" class="rx-form">
+                <div class="rx-field-row">
+                  <div class="rx-field">
+                    <label>📍 Pickup (Sets Zone)</label>
+                    <select id="selRiderFrom"></select>
+                    <div class="rx-coord-readout mono" id="lblRiderFromMeta"></div>
+                  </div>
+                  <button type="button" id="btnSwapRoute" class="rx-swap-btn" title="Swap Pickup &amp; Dropoff">⇄</button>
+                  <div class="rx-field">
+                    <label>🏁 Dropoff</label>
+                    <select id="selRiderTo"></select>
+                    <div class="rx-coord-readout mono" id="lblRiderToMeta"></div>
+                  </div>
+                </div>
+
+                <div class="rx-ex-inputs-row">
+                  <label class="rx-ex-inp-box">
+                    <span>Bid Rate (PUSD / km)</span>
+                    <div class="rx-ex-inp-inner">
+                      <span class="rx-muted mono">$</span>
+                      <input
+                        type="number"
+                        id="inpBidPerKm"
+                        step="0.05"
+                        min="0.50"
+                        max="25.00"
+                        value="1.80"
+                        class="rx-num-input mono"
+                        required
+                      />
+                      <span class="rx-muted mono">/km</span>
+                    </div>
+                  </label>
+                  <label class="rx-ex-inp-box">
+                    <span>Max Pickup Wait</span>
+                    <div class="rx-ex-inp-inner">
+                      <input
+                        type="number"
+                        id="inpRiderMaxPickupKm"
+                        step="0.5"
+                        min="0.5"
+                        max="15.0"
+                        value="5.0"
+                        class="rx-num-input mono"
+                        required
+                      />
+                      <span class="rx-muted mono">km</span>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="rx-quick-row">
+                  <button type="button" id="btnBidCrossBest" class="rx-chip-btn mono">⚡ Match Best Ask</button>
+                  <button type="button" id="btnBidPlus15" class="rx-chip-btn mono">+10% Priority</button>
+                  <button type="button" class="rx-chip-btn mono" data-quick-bid="1.50">$1.50</button>
+                  <button type="button" class="rx-chip-btn mono" data-quick-bid="1.80">$1.80</button>
+                  <button type="button" class="rx-chip-btn mono" data-quick-bid="2.10">$2.10</button>
+                </div>
+
+                <div class="rx-invoice-box mono" id="riderInvoiceBox"></div>
+
+                <label class="rx-check-line mono">
+                  <input type="checkbox" id="chkAutoTopUp" checked />
+                  <span>Auto-top-up +$250 Demo Margin if balance is low</span>
+                </label>
+
+                <button type="submit" id="btnSubmitBid" class="rx-btn rx-bf-confirm-btn is-bid mono">
+                  ✓ Confirm Rider Bid
+                </button>
+              </form>
+
+              <!-- DRIVER ASK FORM -->
+              <form id="formDriverAsk" class="rx-form" style="display:none;">
+                <div class="rx-field">
+                  <label>🚖 Car GPS Location (Sets Pickup Zone)</label>
+                  <div class="rx-driver-loc-row">
+                    <select id="selDriverLoc"></select>
+                    <button
+                      type="button"
+                      id="btnDriverGpsPing"
+                      class="rx-chip-btn rx-chip-cyan mono"
+                      title="O(1) updateDriverLocation() keeping price &amp; queue seniority"
+                    >
+                      📡 Ping GPS
+                    </button>
+                  </div>
+                  <div class="rx-coord-readout mono" id="lblDriverLocMeta"></div>
+                </div>
+
+                <div class="rx-ex-inputs-row">
+                  <label class="rx-ex-inp-box">
+                    <span>Ask Rate (PUSD / km)</span>
+                    <div class="rx-ex-inp-inner">
+                      <span class="rx-muted mono">$</span>
+                      <input
+                        type="number"
+                        id="inpAskPerKm"
+                        step="0.05"
+                        min="0.50"
+                        max="25.00"
+                        value="1.75"
+                        class="rx-num-input mono"
+                        required
+                      />
+                      <span class="rx-muted mono">/km</span>
+                    </div>
+                  </label>
+                  <label class="rx-ex-inp-box">
+                    <span>Max Trip Range</span>
+                    <div class="rx-ex-inp-inner">
+                      <input
+                        type="number"
+                        id="inpDriverMaxDistKm"
+                        step="1"
+                        min="2"
+                        max="80"
+                        value="32"
+                        class="rx-num-input mono"
+                        required
+                      />
+                      <span class="rx-muted mono">km</span>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="rx-quick-row">
+                  <button type="button" id="btnAskHitBestBid" class="rx-chip-btn mono">⚡ Match Best Bid</button>
+                  <button type="button" class="rx-chip-btn mono" data-quick-ask="1.65">$1.65</button>
+                  <button type="button" class="rx-chip-btn mono" data-quick-ask="1.80">$1.80</button>
+                  <button type="button" class="rx-chip-btn mono" data-quick-ask="2.00">$2.00</button>
+                  <button type="button" class="rx-chip-btn mono" data-quick-ask="2.25">$2.25</button>
+                </div>
+
+                <details class="rx-adv-details">
+                  <summary class="mono">⚙️ Optional Approach &amp; Destination Zone Rules</summary>
+                  <div class="rx-adv-body">
+                    <div class="rx-ex-inputs-row">
+                      <label class="rx-ex-inp-box">
+                        <span>Max Unpaid Pickup</span>
+                        <div class="rx-ex-inp-inner">
+                          <input
+                            type="number"
+                            id="inpDriverMaxPickupKm"
+                            step="0.5"
+                            min="0.5"
+                            max="15"
+                            value="5.0"
+                            class="rx-num-input mono"
+                            required
+                          />
+                          <span class="rx-muted mono">km</span>
+                        </div>
+                      </label>
+                      <label class="rx-ex-inp-box">
+                        <span>Tuas/Sentosa +$/km</span>
+                        <div class="rx-ex-inp-inner">
+                          <span class="rx-muted mono">+$</span>
+                          <input
+                            type="number"
+                            id="inpRemoteBasis"
+                            step="0.05"
+                            min="0.00"
+                            max="10.00"
+                            value="0.40"
+                            class="rx-num-input mono"
+                            required
+                          />
+                        </div>
+                      </label>
+                    </div>
+
+                    <div class="rx-field">
+                      <label>Accepted Dropoff Zones</label>
+                      <div id="driverDestMaskGroup" class="rx-dest-mask-grid"></div>
+                    </div>
+
+                    <label class="rx-check-line mono">
+                      <input type="checkbox" id="chkCrossBorder" checked />
+                      <span>Also serve riders in adjacent zones within Max Pickup</span>
+                    </label>
+                  </div>
+                </details>
+
+                <button type="submit" id="btnSubmitAsk" class="rx-btn rx-bf-confirm-btn is-ask mono">
+                  ✓ Confirm Driver Ask
+                </button>
+                <button type="button" id="btnCancelMyAsk" class="rx-btn rx-btn-ghost mono" style="display:none;">
+                  ✕ Cancel My Active Car Ask
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <!-- LEFT TAB 2: Open Orders (User's Orders + Active Zone Book Depth) -->
+          <div id="leftPanePending" style="display:none;">
+            <div id="rxOpenOrdersList" class="rx-orders-tab-list mono"></div>
+          </div>
+
+          <!-- LEFT TAB 3: Active & Settled Ride Trips -->
+          <div id="leftPanePositions" style="display:none;">
+            <div id="rxTripsList" class="rx-orders-tab-list mono"></div>
+          </div>
+        </aside>
+
+        <!-- RIGHT PANEL: Full-Width Interactive 6-District Singapore Map (No Panel to Its Right!) -->
+        <section class="rx-panel rx-map-col">
+          <div class="rx-map-toolbar">
+            <div>
+              <h2>🗺️ Singapore 6-Zone Spatial Orderbook</h2>
+              <p class="rx-sub" id="lblMapZoneSummary">
+                6 mutually-exclusive pickup zones — <strong>Downtown CBD</strong> is the inner ERP core; <strong>City Fringe Ring</strong> wraps outside it
+              </p>
+            </div>
+            <div class="rx-map-controls">
+              <button type="button" id="btnShowAllZones" class="rx-pill active" title="Show orders across all 6 Singapore zones">
+                🌐 All 6 Zones
+              </button>
+              <div class="rx-map-mode-pills">
+                <span class="mono rx-click-lbl">Map Click:</span>
+                <button type="button" class="rx-pill active" data-map-click-mode="from">📍 Pickup</button>
+                <button type="button" class="rx-pill" data-map-click-mode="to">🏁 Dropoff</button>
+                <button type="button" class="rx-pill" data-map-click-mode="driver">🚖 Car GPS</button>
+              </div>
             </div>
           </div>
 
           <div class="rx-map-canvas-wrap">
-            <svg id="sgRadarSvg" viewBox="0 0 920 500" preserveAspectRatio="xMidYMid meet"></svg>
+            <svg id="sgRadarSvg" viewBox="0 0 920 556" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Singapore 6-Zone Non-Overlapping Ride Exchange Map"></svg>
             <div id="mapHoverTooltip" class="rx-map-tooltip" style="display:none;"></div>
           </div>
 
-          <div class="rx-map-legend">
-            <span><i class="rx-dot" style="background:#34d399;"></i> Idle Driver Ask (<code>$/km ASC</code>)</span>
-            <span><i class="rx-dot" style="background:#38bdf8;"></i> Open Customer Bid (<code>From &rarr; To</code>)</span>
-            <span><i class="rx-dot" style="background:#fbbf24;"></i> Matched Ride Futures (Escrowed)</span>
-            <span><i class="rx-dot" style="background:#a855f7;"></i> Selected Ticket Route</span>
+          <div class="rx-map-footer">
+            <div class="rx-map-legend">
+              <span><i class="rx-dot" style="background:#38bdf8;"></i> Rider Bid (<code>From &rarr; To</code>)</span>
+              <span><i class="rx-dot" style="background:#34d399;"></i> Idle Car Ask (click to copy rate)</span>
+              <span><i class="rx-dot" style="background:#fbbf24;"></i> Active Escrowed Trip</span>
+              <span><i class="rx-dot" style="background:#c084fc;"></i> Your Selected Route</span>
+            </div>
+            <span class="mono rx-hfs-foot" id="lblExchFootMeta">Resolving RIDE_EXCHANGE…</span>
           </div>
-        </div>
-
-        <!-- Right: Exchange Order Entry Ticket (Rider Bid | Driver Ask) -->
-        <div class="rx-panel rx-ticket-panel">
-          <div class="rx-ticket-tabs">
-            <button type="button" id="tabRiderMode" class="rx-ticket-tab active">
-              🙋 Request Ride (Bid)
-            </button>
-            <button type="button" id="tabDriverMode" class="rx-ticket-tab">
-              🚖 List / Update Car (Ask)
-            </button>
-          </div>
-
-          <!-- RIDER BID FORM -->
-          <form id="formRiderBid" class="rx-form">
-            <div class="rx-field-row">
-              <div class="rx-field">
-                <label>📍 Pickup Location (Origin)</label>
-                <select id="selRiderFrom"></select>
-                <div class="rx-coord-readout mono" id="lblRiderFromMeta"></div>
-              </div>
-              <button type="button" id="btnSwapRoute" class="rx-swap-btn" title="Swap Pickup &amp; Dropoff">⇄</button>
-              <div class="rx-field">
-                <label>🏁 Destination (Dropoff)</label>
-                <select id="selRiderTo"></select>
-                <div class="rx-coord-readout mono" id="lblRiderToMeta"></div>
-              </div>
-            </div>
-
-            <div class="rx-route-metrics" id="riderRouteMetrics"></div>
-
-            <div class="rx-field-grid2">
-              <div class="rx-field">
-                <label>Offer Rate ($ PUSD / Trip km)</label>
-                <input type="number" id="inpBidPerKm" step="0.05" min="0.50" max="25.00" value="1.80" required />
-                <div class="rx-quick-btns">
-                  <button type="button" id="btnBidCrossBest" class="rx-chip-btn">Cross Best Ask</button>
-                  <button type="button" id="btnBidPlus15" class="rx-chip-btn">+15% Priority</button>
-                </div>
-              </div>
-              <div class="rx-field">
-                <label>Max Pickup Radius (km)</label>
-                <input type="number" id="inpRiderMaxPickupKm" step="0.5" min="0.5" max="15.0" value="4.5" required />
-                <span class="rx-hint">Bounds wait time; unbilled</span>
-              </div>
-            </div>
-
-            <div class="rx-invoice-box" id="riderInvoiceBox"></div>
-
-            <label class="rx-check-line">
-              <input type="checkbox" id="chkAutoTopUp" checked />
-              <span>Auto-claim +$250 Demo Margin if Identity balance is insufficient</span>
-            </label>
-
-            <div class="rx-submit-stack">
-              <button type="submit" id="btnSubmitBid" class="rx-btn rx-btn-emerald rx-btn-lg">
-                🔒 Escrow Margin &amp; Post Ride Bid
-              </button>
-            </div>
-          </form>
-
-          <!-- DRIVER ASK FORM -->
-          <form id="formDriverAsk" class="rx-form" style="display:none;">
-            <div class="rx-field">
-              <label>🚖 Current Vehicle Location</label>
-              <div style="display:flex;gap:8px;">
-                <select id="selDriverLoc" style="flex:1;"></select>
-                <button type="button" id="btnDriverGpsPing" class="rx-btn rx-btn-cyan" title="Send O(1) updateDriverLocation() keeping existing price &amp; block seniority!">
-                  📡 Update GPS Only
-                </button>
-              </div>
-              <div class="rx-coord-readout mono" id="lblDriverLocMeta"></div>
-            </div>
-
-            <div class="rx-field-grid3">
-              <div class="rx-field">
-                <label>Clean Ask ($/km)</label>
-                <input type="number" id="inpAskPerKm" step="0.05" min="0.50" max="25.00" value="1.35" required />
-              </div>
-              <div class="rx-field">
-                <label>AON Max Range (km)</label>
-                <input type="number" id="inpDriverMaxDistKm" step="1" min="2" max="80" value="28" required />
-                <span class="rx-hint">Pickup + Trip cap</span>
-              </div>
-              <div class="rx-field">
-                <label>Max Approach (km)</label>
-                <input type="number" id="inpDriverMaxPickupKm" step="0.5" min="0.5" max="15" value="4.5" required />
-                <span class="rx-hint">Max unpaid pickup</span>
-              </div>
-            </div>
-
-            <div class="rx-field">
-              <label>Accepted Destination Regimes (Prevent Dead-End Lemon-Picking)</label>
-              <div id="driverDestMaskGroup" class="rx-dest-mask-grid"></div>
-            </div>
-
-            <div class="rx-field-grid2">
-              <div class="rx-field">
-                <label>Remote Dropoff Basis (+$/km)</label>
-                <input type="number" id="inpRemoteBasis" step="0.05" min="0.00" max="10.00" value="0.45" required />
-                <span class="rx-hint">Added when Dest = Tuas/Sentosa</span>
-              </div>
-              <div class="rx-field" style="justify-content:center;">
-                <label class="rx-check-line" style="margin-top:16px;">
-                  <input type="checkbox" id="chkCrossBorder" checked />
-                  <span>Match adjacent regimes within Max Approach</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="rx-submit-stack">
-              <button type="submit" id="btnSubmitAsk" class="rx-btn rx-btn-amber rx-btn-lg">
-                🚖 Post / Update Driver Ask Order
-              </button>
-              <button type="button" id="btnCancelMyAsk" class="rx-btn rx-btn-ghost" style="display:none;">
-                ✕ Cancel My Active Driver Ask
-              </button>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      <!-- Bottom: 2-Column Price-Sorted Order Book Ladder + Service Futures Tape -->
-      <section class="rx-bottom-grid">
-        <div class="rx-panel">
-          <div class="rx-panel-hdr">
-            <div>
-              <h2 id="lblOrderbookTitle">📊 Multi-Regime Order Book Ladder (Clean $/km)</h2>
-              <p class="rx-sub">Bids sorted <code>$/trip_km DESC</code> • Asks sorted <code>$/km ASC</code> • All-Or-Nothing (AON) matching</p>
-            </div>
-            <span class="mono rx-badge-cyan" id="lblSelectedRegimeBadge">ALL 6 REGIMES</span>
-          </div>
-
-          <div class="rx-books-split">
-            <div>
-              <div class="rx-book-col-hdr rx-emerald">🙋 RIDER BIDS (HIGHEST $/KM TOP)</div>
-              <div class="rx-table-scroll">
-                <table class="rx-table">
-                  <thead>
-                    <tr>
-                      <th>Bid $/km</th>
-                      <th>Route &amp; Trip</th>
-                      <th>Escrow</th>
-                      <th>Rider</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tbodyBids"></tbody>
-                </table>
-              </div>
-            </div>
-
-            <div>
-              <div class="rx-book-col-hdr rx-rose">🚖 DRIVER ASKS (LOWEST $/KM TOP)</div>
-              <div class="rx-table-scroll">
-                <table class="rx-table">
-                  <thead>
-                    <tr>
-                      <th>Ask $/km</th>
-                      <th>Regime &amp; Range</th>
-                      <th>Pickup Cap</th>
-                      <th>Driver</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tbodyAsks"></tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="rx-panel">
-          <div class="rx-panel-hdr">
-            <div>
-              <h2>📜 Physically-Settled Ride Service Futures Tape</h2>
-              <p class="rx-sub">Escrow releases to Driver Identity only when Customer signs <code>completeRide</code></p>
-            </div>
-            <span class="mono rx-badge-amber" id="lblFuturesCountBadge">0 Contracts</span>
-          </div>
-
-          <div class="rx-table-scroll">
-            <table class="rx-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Route &amp; Parties</th>
-                  <th>Maker Rate</th>
-                  <th>Clean + Toll</th>
-                  <th>Status / Action</th>
-                </tr>
-              </thead>
-              <tbody id="tbodyFutures"></tbody>
-            </table>
-          </div>
-        </div>
+        </section>
       </section>
     </main>
   </div>
