@@ -1,5 +1,5 @@
 /**
- * SuperOracle — 15-Domain BFT Data Sources, Categories & Live Line-Item Explorer
+ * SuperOracle — 21-Domain BFT Data Sources, Categories & Live Line-Item Explorer
  * (`app-sources/super-oracle/app.js`, SuperLexicon HFS)
  *
  * Visualizes:
@@ -1428,7 +1428,7 @@ const headerCtrl = mountSlxUnifiedHeader({
   mountContainer: document.getElementById('slxUnifiedHeaderMount'),
   wallet,
   activeAppId: 'super-oracle',
-  title: 'SuperOracle — Universal 15-Domain BFT Data & Banking Gateway',
+  title: 'SuperOracle — Universal 21-Domain BFT Data & Banking Gateway',
   subtitle:
     'Stateless OracleRegistry · Bonded M-of-N SuperOracle HFS · 45+ Public Data Sources + Banking Rails',
   rpcUrlFn: () => rpcUrl,

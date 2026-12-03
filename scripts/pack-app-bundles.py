@@ -197,7 +197,7 @@ CORE_APPS = [
         "title": "SuperOracle — 21-Domain BFT Data & Banking Explorer",
         "icon": "🛰️",
         "category": 1,
-        "version": "1.2.0",
+        "version": "1.2.1",
         "summary": "Visualizes all 21 public API & scraped BFT data domains (Yahoo Finance, SOFR/€STR, Suez/Malacca Maritime, Scraped AAA Fuel/EPEX Power, RIPE BGP/Cloud SLA, drand/BTC, CISA KEV/NASA Hazards, ADS-B Flights, WMO Weather) + Banking rails.",
         "wasmKey": "super_oracle",
         "wasmFile": "super_oracle.wasm",
