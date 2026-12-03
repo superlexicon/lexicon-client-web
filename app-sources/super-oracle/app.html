@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🛰️ SuperOracle — 15-Domain BFT Data Sources, Categories &amp; Live Line-Item Explorer</title>
+  <title>🛰️ SuperOracle — 21-Domain BFT Data Sources, Categories &amp; Live Line-Item Explorer</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/slx-wallet.css" />
 </head>
@@ -24,7 +24,7 @@
               <span class="so-live-pill mono" id="lblChainBlock">Block #—</span>
             </div>
             <p class="so-top-sub">
-              Single Stateless External-Systems Gateway &amp; Bonded <em>M</em>-of-<em>N</em> Halt-Free Subroutine — 15 Public Data Domains + Enterprise Banking &amp; Acquiring
+              Single Stateless External-Systems Gateway &amp; Bonded <em>M</em>-of-<em>N</em> Halt-Free Subroutine — 21 Public API &amp; Scraped Domains + Enterprise Banking &amp; Acquiring
             </p>
           </div>
         </div>
@@ -32,15 +32,15 @@
         <div class="so-top-metrics mono">
           <div class="so-stat-chip">
             <span class="so-stat-lbl">Domains</span>
-            <strong id="kpiDomainsCount">15 + Banking</strong>
+            <strong id="kpiDomainsCount">21 + Banking</strong>
           </div>
           <div class="so-stat-chip">
             <span class="so-stat-lbl">Live Feeds</span>
-            <strong id="kpiFeedsCount">30</strong>
+            <strong id="kpiFeedsCount">42</strong>
           </div>
           <div class="so-stat-chip">
             <span class="so-stat-lbl">Quorum Ready</span>
-            <strong id="kpiQuorumReady" class="text-emerald">30 / 30</strong>
+            <strong id="kpiQuorumReady" class="text-emerald">42 / 42</strong>
           </div>
           <div class="so-stat-chip">
             <span class="so-stat-lbl">Bonded Reporters</span>
@@ -55,12 +55,12 @@
       <!-- Pillar Filter Tabs + Search Input -->
       <section class="so-filter-bar">
         <div class="so-pillar-tabs" id="soPillarTabs">
-          <button type="button" class="so-pillar-btn active" data-pillar="all">🌐 All 15 Domains + Banking</button>
-          <button type="button" class="so-pillar-btn" data-pillar="markets">💹 Markets, FX &amp; Macro</button>
-          <button type="button" class="so-pillar-btn" data-pillar="earth">⛈️ Weather, Earth &amp; Ocean</button>
-          <button type="button" class="so-pillar-btn" data-pillar="mobility">✈️ Flights, Transit &amp; Port</button>
-          <button type="button" class="so-pillar-btn" data-pillar="energy">⚡ Energy, Air &amp; Space RF</button>
-          <button type="button" class="so-pillar-btn" data-pillar="enterprise">🏦 Sports, Webhooks &amp; Banking</button>
+          <button type="button" class="so-pillar-btn active" data-pillar="all">🌐 All 21 Domains + Banking</button>
+          <button type="button" class="so-pillar-btn" data-pillar="markets">💹 Markets, FX &amp; Sovereign Rates</button>
+          <button type="button" class="so-pillar-btn" data-pillar="earth">⛈️ Weather, Earth &amp; Hazards</button>
+          <button type="button" class="so-pillar-btn" data-pillar="mobility">✈️ Flights, Canals &amp; Maritime</button>
+          <button type="button" class="so-pillar-btn" data-pillar="energy">⚡ Power, Fuel, Air &amp; Space RF</button>
+          <button type="button" class="so-pillar-btn" data-pillar="enterprise">🏦 Cloud SLA, Cyber, Beacons &amp; Banking</button>
         </div>
 
         <div class="so-search-wrap">
@@ -68,7 +68,7 @@
             type="search"
             id="inpFeedSearch"
             class="so-search-inp"
-            placeholder="Filter by source (Yahoo, OpenSky, NOAA, Binance, OCBC…), category, or line item…"
+            placeholder="Filter by source (SOFR, Suez, AAA Fuel, drand, CISA KEV, RIPE BGP, Yahoo…), category, or line item…"
           />
           <button type="button" id="btnRefreshNow" class="so-ghost-btn mono" title="Refresh live on-chain SuperOracle state">
             ↻ Sync
@@ -80,7 +80,7 @@
       <section class="so-arena-grid">
         <!-- LEFT COLUMN: Hierarchical Data Source -> Category -> Line-Item Directory -->
         <div class="so-catalog-col" id="soCatalogContainer">
-          <div class="so-empty-loading mono">Loading live 15-domain SuperOracle feeds from Subnet 1…</div>
+          <div class="so-empty-loading mono">Loading live 21-domain SuperOracle feeds from Subnet 1…</div>
         </div>
 
         <!-- RIGHT STICKY INSPECTOR: Selected Line-Item BFT Quorum, Covariates, Per-Agency Slots & 32-Step History -->
@@ -130,6 +130,12 @@
                 <option value="13">13 · ENERGY_GRID_CARBON (Grid Carbon &amp; Solar)</option>
                 <option value="14">14 · SPACE_WEATHER_RF (NOAA SWPC + GFZ Kp)</option>
                 <option value="15">15 · SHIPPING_TRANSIT (LTA Fleet &amp; CO-OPS Tide)</option>
+                <option value="16">16 · NET_CLOUD_SLA (RIPE BGP + AWS/CF/GCP SLA)</option>
+                <option value="17">17 · MARITIME_FREIGHT (IMF PortWatch Chokepoints)</option>
+                <option value="18">18 · POWER_COMMODITIES (EPEX Power + Scraped AAA Fuel)</option>
+                <option value="19">19 · SOVEREIGN_RATES (NY Fed SOFR + ECB €STR)</option>
+                <option value="20">20 · BEACON_ANCHORS (drand BLS + BTC Mempool)</option>
+                <option value="21">21 · CIVIL_CYBER_ALERTS (CISA KEV + NASA Hazards)</option>
                 <option value="2">2 · SEISMIC_FDSN (5-Network Earthquake)</option>
                 <option value="3">3 · HYDRO_GLOFAS (GloFAS + USGS Water)</option>
                 <option value="4">4 · MARINE_SURGE (5-Model Ocean Wave)</option>

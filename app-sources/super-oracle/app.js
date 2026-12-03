@@ -236,9 +236,102 @@ const DOMAIN_META = {
     sources: ['GitHub Status API', 'Arbitrary HTTPS / IoT JSON-Pointer Endpoints'],
     slotSources: ['WEBHOOK-S0', 'WEBHOOK-S1', 'WEBHOOK-S2', 'WEBHOOK-S3', 'WEBHOOK-S4'],
   },
+  16: {
+    id: 16,
+    code: 'NET_CLOUD_SLA',
+    emoji: '🌐',
+    pillar: 'enterprise',
+    title: 'Internet BGP Routing & Hyperscale Cloud Status SLA',
+    schemaLabel: 'SCALAR_I64_STREAM',
+    useCases: 'Cloud & Telecom Outage SLA Insurance · RF Mesh Failover Triggers',
+    sources: [
+      'RIPE Stat RIS BGP Peers',
+      'AWS Service Health RSS (Scraped XML)',
+      'Cloudflare Edge Status',
+      'Google Cloud Incidents',
+      'GitHub & NPM Registry Status',
+    ],
+    slotSources: ['RIPE-RIS / MULTICLOUD-S0', 'RIPE-RIS / MULTICLOUD-S1', 'RIPE-RIS / MULTICLOUD-S2', 'MULTICLOUD-S3', 'MULTICLOUD-S4'],
+  },
+  17: {
+    id: 17,
+    code: 'MARITIME_FREIGHT',
+    emoji: '⚓',
+    pillar: 'mobility',
+    title: 'Global Maritime Chokepoints & Canal Vessel Transits',
+    schemaLabel: 'SCALAR_I64_STREAM',
+    useCases: 'Supply-Chain Demurrage Escrows · Canal Queue Trade Finance',
+    sources: [
+      'IMF PortWatch Chokepoints (Malacca Strait)',
+      'IMF PortWatch Suez Canal Transits',
+      'IMF PortWatch Panama Canal Transits',
+    ],
+    slotSources: ['IMF-PORTWATCH-S0', 'IMF-PORTWATCH-S1', 'IMF-PORTWATCH-S2', 'IMF-PORTWATCH-S3', 'IMF-PORTWATCH-S4'],
+  },
+  18: {
+    id: 18,
+    code: 'POWER_COMMODITIES',
+    emoji: '⛽',
+    pillar: 'energy',
+    title: 'Wholesale Electricity Spot & Scraped Retail Fuel / Crude',
+    schemaLabel: 'SCALAR_I64_STREAM',
+    useCases: 'TransitDEX Dynamic Fuel Surcharges · AI Compute $/MWh Hosting',
+    sources: [
+      'Fraunhofer ISE Energy-Charts (EPEX DE-LU & FR)',
+      'AAA National Fuel Gauge (Scraped HTML)',
+      'CNBC ICE Brent Crude (@LCO.1) & RBOB',
+    ],
+    slotSources: ['EPEX / AAA-SCRAPE-S0', 'EPEX / AAA-SCRAPE-S1', 'EPEX / AAA-SCRAPE-S2', 'EPEX-FR', 'CNBC-ICE'],
+  },
+  19: {
+    id: 19,
+    code: 'SOVEREIGN_RATES',
+    emoji: '🏦',
+    pillar: 'markets',
+    title: 'Global Central Bank Overnight Benchmark Rates (SOFR, €STR, CORRA)',
+    schemaLabel: 'SCALAR_I64_STREAM',
+    useCases: 'Floating-Rate Corporate Bonds (SOFR + bps) · PUSD Money-Market Yield',
+    sources: [
+      'Federal Reserve Bank of New York (SOFR & EFFR)',
+      'European Central Bank Data Portal (€STR)',
+      'Bank of Canada Valet API (CORRA)',
+    ],
+    slotSources: ['NYFED-SOFR / ECB-ESTR', 'NYFED-EFFR / BOC-CORRA', 'NYFED-SOFR / ECB-ESTR', 'ECB-ESTR', 'BOC-CORRA'],
+  },
+  20: {
+    id: 20,
+    code: 'BEACON_ANCHORS',
+    emoji: '🎲',
+    pillar: 'enterprise',
+    title: 'League of Entropy drand Randomness & Bitcoin Mainnet Anchors',
+    schemaLabel: 'BYTES32_DIGEST + SCALAR_I64',
+    useCases: 'Unbiasable Game/Jury Randomness · BTC Mempool Fee Hedging',
+    sources: [
+      'drand Protocol Labs Relays (api.drand.sh)',
+      'Cloudflare drand Relay',
+      'mempool.space & mempool.emzy.de',
+      'Blockstream Bitcoin Indexer',
+    ],
+    slotSources: ['DRAND-PL1 / MEMPOOL', 'DRAND-CF / EMZY', 'DRAND-PL2 / BLOCKSTREAM', 'DRAND-PL3', 'DRAND-CF'],
+  },
+  21: {
+    id: 21,
+    code: 'CIVIL_CYBER_ALERTS',
+    emoji: '🛡️',
+    pillar: 'earth',
+    title: 'CISA Zero-Day KEV Cyber Catalog & NASA/USGS Natural Hazards',
+    schemaLabel: 'SCALAR_I64_STREAM',
+    useCases: 'Zero-Day Patch-SLA Bounties · Humanitarian Emergency Charter Unlocks',
+    sources: [
+      'US CISA Known Exploited Vulnerabilities (KEV)',
+      'NASA Earth Observatory EONET (Wildfires & Storms)',
+      'USGS Volcano Hazards Program (VHP Alerts)',
+    ],
+    slotSources: ['CISA-KEV / NASA-EONET', 'CISA-KEV / USGS-VHP', 'CISA-KEV / NASA-EONET', 'NASA-EONET', 'USGS-VHP'],
+  },
 };
 
-const DISPLAY_DOMAIN_ORDER = [8, 9, 10, 5, 11, 1, 2, 3, 4, 12, 13, 14, 15, 6, 7];
+const DISPLAY_DOMAIN_ORDER = [8, 5, 19, 11, 10, 9, 17, 15, 18, 13, 12, 14, 1, 2, 3, 4, 21, 16, 20, 6, 7];
 
 const ENTERPRISE_BANKING_SPEC = {
   pillar: 'enterprise',
@@ -375,6 +468,42 @@ const REGISTER_PRESETS = {
     cadence: 24,
     params: '{"kind":"noaa_port_tide","station":"9414290"}',
   },
+  16: {
+    key: 'GLOBAL-BGP-PEERS',
+    label: 'Global BGP RIS Active IPv4/IPv6 Peers (RIPE Stat)',
+    cadence: 20,
+    params: '{"kind":"bgp_ris_peers"}',
+  },
+  17: {
+    key: 'HORMUZ-CHOKEPOINT',
+    label: 'Strait of Hormuz Daily Ship Transits (IMF PortWatch)',
+    cadence: 24,
+    params: '{"kind":"chokepoint_malacca","portname":"Strait of Hormuz"}',
+  },
+  18: {
+    key: 'FR-EPEX-POWER',
+    label: 'France EPEX Day-Ahead Wholesale Power (EUR/MWh x100)',
+    cadence: 16,
+    params: '{"kind":"epex_eu_power","bzn":"FR"}',
+  },
+  19: {
+    key: 'US-NYFED-SOFR',
+    label: 'NY Fed Secured Overnight Financing Rate (SOFR, bps)',
+    cadence: 24,
+    params: '{"kind":"nyfed_sofr"}',
+  },
+  20: {
+    key: 'BTC-MEMPOOL-FEES',
+    label: 'Bitcoin Mainnet Priority Fee & Tip Height (sat/vB)',
+    cadence: 10,
+    params: '{"kind":"btc_mempool_fees"}',
+  },
+  21: {
+    key: 'US-CISA-KEV',
+    label: 'CISA Known Exploited Zero-Day Catalog (CVE Count)',
+    cadence: 24,
+    params: '{"kind":"cisa_kev_catalog"}',
+  },
 };
 
 // ============================================================================
@@ -430,6 +559,18 @@ function classifyFeedCategory(feed) {
       return String(p.sport_path || '').includes('nba') ? 'Basketball Scoreboard' : 'Football Match Result';
     case 7:
       return 'Cloud / Webhook State Digest';
+    case 16:
+      return p.kind === 'bgp_ris_peers' ? 'Global BGP Routing Table' : 'Multi-Cloud & Scraped AWS SLA';
+    case 17:
+      return p.kind === 'suez_panama_canals' ? 'Suez & Panama Canal Queues' : 'Maritime Trade Chokepoint';
+    case 18:
+      return p.kind === 'us_fuel_brent' ? 'Scraped AAA Retail Fuel & Brent' : 'EPEX Day-Ahead Power Spot';
+    case 19:
+      return p.kind === 'ecb_estr' ? 'Eurozone €STR & BoC CORRA' : 'US Repo Benchmark (NY Fed SOFR)';
+    case 20:
+      return p.kind === 'drand_bls_beacon' ? 'Threshold BLS Randomness Root' : 'Bitcoin L1 Mempool & Tip';
+    case 21:
+      return p.kind === 'nasa_usgs_hazards' ? 'NASA EONET & USGS Volcano Watch' : 'CISA Active Zero-Day KEV';
     default:
       return 'On-Chain Feed';
   }
@@ -457,6 +598,7 @@ function formatScalarValue(feed, rawValX100) {
     case 10:
       return `$${(v / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     case 11:
+    case 19:
       return `${(v / 100).toFixed(2)}% (${v} bps)`;
     case 1: {
       const mk = Number(p.metric_kind || 1);
@@ -481,6 +623,22 @@ function formatScalarValue(feed, rawValX100) {
       return p.kind === 'noaa_port_tide'
         ? `${(v / 100).toFixed(2)} m MLLW`
         : `${Math.round(v / 100).toLocaleString('en-US')} taxis`;
+    case 16:
+      return p.kind === 'bgp_ris_peers'
+        ? `${Math.round(v / 100).toLocaleString('en-US')} BGP peers`
+        : `${(v / 100).toFixed(2)}% SLA`;
+    case 17:
+      return `${Math.round(v / 100).toLocaleString('en-US')} ships/day`;
+    case 18:
+      return p.kind === 'us_fuel_brent'
+        ? `$${(v / 100).toFixed(2)} / gal`
+        : `€${(v / 100).toFixed(2)} / MWh`;
+    case 20:
+      return `${(v / 100).toFixed(1)} sat/vB`;
+    case 21:
+      return p.kind === 'nasa_usgs_hazards'
+        ? `${Math.round(v / 100).toLocaleString('en-US')} active hazards`
+        : `${Math.round(v / 100).toLocaleString('en-US')} KEV CVEs`;
     default:
       return (v / 100).toFixed(2);
   }
@@ -517,6 +675,13 @@ function unpackFeedSubLineItems(feed, covBig) {
     ];
   }
   if (feed.schemaKind === SUPER_ORACLE_SCHEMAS.BYTES32_DIGEST) {
+    if (feed.connectorKind === 20 || p.kind === 'drand_bls_beacon') {
+      return [
+        ['Scheme', 'BLS12-381 Threshold'],
+        ['Epoch Step', `${p.epoch_rounds || 6} rounds (3m)`],
+        ['Relays', 'Protocol Labs + Cloudflare'],
+      ];
+    }
     return [
       ['JSON Pointer', String(p.json_pointer || '/')],
       ['Hash Algo', 'Keccak-256 (32B)'],
@@ -654,6 +819,84 @@ function unpackFeedSubLineItems(feed, covBig) {
         ['Active Taxis', `${w0.toLocaleString('en-US')} vehicles`],
         ['Authority', 'Singapore LTA Data.gov.sg'],
       ];
+    case 16:
+      if (p.kind === 'bgp_ris_peers') {
+        return [
+          ['IPv4 Full-Feed', `${w0} peers`],
+          ['IPv6 Total', `${w1} peers`],
+          ['IPv6 Full-Feed', `${w2} peers`],
+        ];
+      }
+      return [
+        ['Clouds Polled', `${w0} hyperscalers`],
+        ['Components', `${w1} checked`],
+        ['Degraded', String(w2)],
+        ['Open Incidents', String(w3)],
+      ];
+    case 17:
+      if (p.kind === 'suez_panama_canals') {
+        return [
+          ['Suez Boxships', `${w0}/d`],
+          ['Suez Tankers', `${w1}/d`],
+          ['Panama Total', `${w2} ships/d`],
+          ['Combined DWT', `${w3.toLocaleString('en-US')} kt`],
+        ];
+      }
+      return [
+        ['Container Ships', `${w0}/d`],
+        ['Tankers', `${w1}/d`],
+        ['Cargo Tonnage', `${w2.toLocaleString('en-US')} kt DWT`],
+        ['Bulk / Other', `${w3}/d`],
+      ];
+    case 18:
+      if (p.kind === 'us_fuel_brent') {
+        return [
+          ['Diesel Avg', `$${(w0 / 100).toFixed(2)}/gal`],
+          ['Premium Avg', `$${(w1 / 100).toFixed(2)}/gal`],
+          ['ICE Brent', w2 > 0 ? `$${(w2 / 10).toFixed(1)}/bbl` : '—'],
+          ['E85 Flex', `$${(w3 / 100).toFixed(2)}/gal`],
+        ];
+      }
+      return [
+        ['Clean Grid Share', `${(w0 / 10).toFixed(1)}%`],
+        ['24h Peak', `€${w1}/MWh`],
+        ['FR Interconnect', `€${w2}/MWh`],
+        ['24h Mean', `€${w3}/MWh`],
+      ];
+    case 19:
+      if (p.kind === 'ecb_estr') {
+        return [
+          ['Exact €STR', `${(w0 / 1000).toFixed(3)}%`],
+          ['BoC CORRA', w1 > 0 ? `${(w1 / 100).toFixed(2)}%` : '—'],
+          ['Central Banks', 'ECB + Bank of Canada'],
+        ];
+      }
+      return [
+        ['Repo Volume', `$${w0.toLocaleString('en-US')}B`],
+        ['25th–75th Pct', `${(w1 / 100).toFixed(2)}–${(w2 / 100).toFixed(2)}%`],
+        ['Unsecured EFFR', w3 > 0 ? `${(w3 / 100).toFixed(2)}%` : '—'],
+      ];
+    case 20: {
+      const tipHeight = ((w0 << 16) >>> 0) + w1;
+      return [
+        ['BTC Tip Height', tipHeight > 0 ? `#${tipHeight.toLocaleString('en-US')}` : '—'],
+        ['30m Fee', `${w2} sat/vB`],
+        ['60m Fee', `${w3} sat/vB`],
+      ];
+    }
+    case 21:
+      if (p.kind === 'nasa_usgs_hazards') {
+        return [
+          ['🔥 Wildfires', String(w0)],
+          ['🌪️ Storms/Volc', String(w1)],
+          ['🌋 USGS Elevated', `${w2} / ${w3}`],
+        ];
+      }
+      return [
+        ['Total KEV CVEs', w0.toLocaleString('en-US')],
+        ['Ransomware Linked', w1.toLocaleString('en-US')],
+        [`Added in ${w2 || 2026}`, String(w3)],
+      ];
     default:
       return [];
   }
@@ -702,7 +945,7 @@ function renderTopMetrics() {
   document.getElementById('lblChainBlock').textContent = ov?.currentBlock
     ? `Block #${ov.currentBlock.toLocaleString('en-US')}`
     : 'Block #—';
-  document.getElementById('kpiDomainsCount').textContent = '15 + Banking';
+  document.getElementById('kpiDomainsCount').textContent = '21 + Banking';
   document.getElementById('kpiFeedsCount').textContent = String(feeds.length);
   document.getElementById('kpiQuorumReady').textContent = `${quorumReady} / ${feeds.length}`;
 
