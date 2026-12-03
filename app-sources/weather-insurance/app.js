@@ -5,7 +5,7 @@
  * Implements:
  *  - Clean 2-column layout (matching Lexi World Cup & TransitDEX):
  *      • Left Panel: Compact PUSD Capital bar + 3 Tabs (Bids & Offers | Quotes | Policies)
- *        + Betfair-style Top-3 Policyholder Bids × Top-3 Underwriter Offers Peril Ladder
+ *        + 2-sided Top-3 Policyholder Bids × Top-3 Underwriter Offers Peril Ladder
  *        + Inline Order Slip (Buy Cover / Underwrite + collapsible $0-cash Secondary & Reinsurance)
  *      • Right Panel: Interactive 5-State Non-Homogeneous Markov Regime-Trajectory Visualiser
  *        (velocity Δx/Δt, acceleration Δ²x/dt², physical precursors, K-step probabilities)
@@ -481,7 +481,7 @@ function renderDepthGrid(policies, selectedPerilId) {
       const bids = p.snapshot?.bids || []; // [0]=Best Bid, [1]=2nd, [2]=3rd
       const asks = p.snapshot?.asks || []; // [0]=Best Ask, [1]=2nd, [2]=3rd
 
-      // Betfair order: [Bid3, Bid2, BestBid] | [BestOffer, Offer2, Offer3]
+      // Depth ladder order: [Bid3, Bid2, BestBid] | [BestOffer, Offer2, Offer3]
       const bidSlots = [bids[2] || null, bids[1] || null, bids[0] || null];
       const askSlots = [asks[0] || null, asks[1] || null, asks[2] || null];
 

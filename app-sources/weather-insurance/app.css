@@ -346,7 +346,7 @@ body.theme-light .ws-filter-pill.active {
   color: var(--ws-txt-2);
 }
 
-/* Betfair-Style Top-3 Bids x Top-3 Offers Peril Grid */
+/* Top-3 Bids x Top-3 Offers Peril Depth Grid */
 .ws-bf-wrap {
   border: 1px solid var(--ws-border);
   border-radius: 12px;

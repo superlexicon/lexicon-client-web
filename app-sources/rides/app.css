@@ -247,7 +247,7 @@ body.theme-light .rx-tab-cnt.has-items {
   margin-bottom: 6px;
 }
 
-/* Lexi-World-Cup / Betfair-Style 3-Bids x 3-Asks Ladder */
+/* Lexi-World-Cup-Style 3-Bids x 3-Asks Depth Ladder */
 .rx-bf-wrap {
   display: flex;
   flex-direction: column;

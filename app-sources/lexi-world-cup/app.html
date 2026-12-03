@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>⚽ Lexi World Cup — Live Stochastic Multi-Model Pitch &amp; Betfair-Style PUSD Exchange</title>
+  <title>⚽ Lexi World Cup — Live Stochastic Multi-Model Pitch &amp; P2P PUSD Odds Exchange</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/slx-wallet.css" />
 </head>
@@ -120,9 +120,9 @@
         </div>
       </section>
 
-      <!-- Main 3-Column Arena Grid: [Left: Betfair Exchange + Pending/Positions] | [Center: 2D Pitch] | [Right: Live Stats + Coach AI] -->
+      <!-- Main 3-Column Arena Grid: [Left: Back & Lay Exchange + Pending/Positions] | [Center: 2D Pitch] | [Right: Live Stats + Coach AI] -->
       <section class="lwc-arena-grid">
-        <!-- LEFT COLUMN: Betfair-Style Back & Lay Exchange + Pending Orders & Positions Tabs -->
+        <!-- LEFT COLUMN: Peer-to-Peer Back & Lay Exchange + Pending Orders & Positions Tabs -->
         <aside class="lwc-panel lwc-left-col" id="lwcExchangePane">
           <div id="lwcExBalanceHeader"></div>
 
@@ -139,9 +139,9 @@
             </button>
           </div>
 
-          <!-- LEFT TAB 1: Betfair-Style 3-Back x 3-Lay Market Ladder + One-Click Autofill Bet Slip -->
+          <!-- LEFT TAB 1: 3-Back x 3-Lay Market Ladder + One-Click Autofill Bet Slip -->
           <div id="leftPaneExchange">
-            <div id="lwcBetfairGrid" class="lwc-bf-wrap"></div>
+            <div id="lwcOddsLadderGrid" class="lwc-bf-wrap"></div>
 
             <!-- Inline Bet Slip (Autofilled on click of any Back/Lay price & quantity cell) -->
             <div id="lwcExchangeTicketBox" class="lwc-bf-slip is-back">

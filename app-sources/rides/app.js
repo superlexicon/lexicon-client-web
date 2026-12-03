@@ -4,7 +4,7 @@
  *
  * Layout & UX (aligned with Lexi World Cup):
  *  - Left Panel: Compact PUSD Margin Bar + 3 Tabs (`📊 Bids & Asks` | `⏳ Orders` | `🚕 Trips`),
- *    Betfair-style `Top 3 Bids × Top 3 Asks` depth ladder across the 6 non-overlapping Singapore
+ *    2-sided `Top 3 Bids × Top 3 Asks` depth ladder across the 6 non-overlapping Singapore
  *    pickup zones, and an inline `🙋 Book Ride` / `🚖 List Car` order slip.
  *  - Right Panel: Full-width Singapore 6-Zone Spatial Map with true non-overlapping clipped
  *    district polygons (`Downtown CBD` inner ERP core vs. `City Fringe Ring` outer arch).

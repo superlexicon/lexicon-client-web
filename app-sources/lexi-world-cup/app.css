@@ -2311,7 +2311,7 @@ body.theme-light .lwc-pot-pill {
 }
 
 
-/* ── v3.1 Redesign: Aligned 3-Column Header + Classic Betfair Exchange + Live Reacting Stats ── */
+/* ── v3.2 Redesign: Aligned 3-Column Header + P2P 3-Back x 3-Lay Exchange + Live Reacting Stats ── */
 
 .lwc-top-side-card {
   background: var(--lwc-panel);
@@ -2470,7 +2470,7 @@ body.theme-light .lwc-phase-tag {
   color: #bae6fd;
 }
 
-/* Classic Betfair 3-Back x 3-Lay Exchange Grid */
+/* Peer-to-Peer 3-Back x 3-Lay Exchange Grid */
 .lwc-bf-wrap {
   display: flex;
   flex-direction: column;
@@ -2630,7 +2630,7 @@ body.theme-light .lwc-phase-tag {
   margin-top: 1px;
 }
 
-/* Inline Betfair Bet Slip */
+/* Inline Back & Lay Order Slip */
 .lwc-bf-slip {
   margin-top: 9px;
   padding: 10px 11px;

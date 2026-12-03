@@ -557,6 +557,7 @@ export async function mountVerifiedHostAppBundle({ appMeta, verifiedBundle, stor
 
   try {
     legalConsent.mountLegalConsent();
+    legalConsent.mountRegulatedActivityDisclaimer?.(appMeta?.slug || '');
   } catch (_) {}
 
   mountVerifiedBundleBadge({ appMeta, verifiedBundle, assetHydration });

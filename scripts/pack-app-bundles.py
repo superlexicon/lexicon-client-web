@@ -118,11 +118,12 @@ CORE_APPS = [
         "title": "IFRS & Confidential Accounting",
         "icon": "📒",
         "category": 2,
-        "version": "2.5.0",
+        "version": "2.5.1",
         "summary": "Double-entry IAS/IFRS PaperUSD (PUSD) financial statements, ElGamal homomorphic category balances, and Bulletproof range proofs.",
         "wasmKey": "accounting_ledger",
         "wasmFile": "accounting_ledger.wasm",
         "instKey": "accountingLedger",
+        "regulatedProfile": "banking_payments",
         "hasCss": True,
     },
     {
@@ -130,11 +131,12 @@ CORE_APPS = [
         "title": "CorporateCharter Governance",
         "icon": "🏛️",
         "category": 2,
-        "version": "2.5.0",
+        "version": "2.5.1",
         "summary": "Statutory corporate constitution, multi-stage board quorums, PaperUSD (PUSD) share issuance, and 3-window ROFR/Tag-Along auctions.",
         "wasmKey": "corporate_charter",
         "wasmFile": "corporate_charter.wasm",
         "instKey": "corporateCharter",
+        "regulatedProfile": "corporate_securities",
         "hasCss": False,
     },
     {
@@ -142,13 +144,14 @@ CORE_APPS = [
         "title": "DEX Central Limit Book v3.0 — LULD Circuit Breakers & MEV-Proof CLOB",
         "icon": "📈",
         "category": 1,
-        "version": "3.0.0",
+        "version": "3.1.0",
         "summary": "Multi-asset Central Limit Order Book (CLOB) with LULD Crash/Spike & Governance Circuit Breakers, discrete-time MEV-proof batch matching, and atomic Equity / PaperUSD (PUSD) settlement.",
         "wasmKey": "dex_clob",
         "wasmFile": "dex_clob.wasm",
         "instKey": "",
         "defaultHfsPath": ("circuitBreakerDex", "dexClob"),
         "inlineSdkModule": ("packages/sdk/src/betting-exchange.js", "__SLX_BUNDLE_SDK_BETTING_EXCHANGE__"),
+        "regulatedProfile": "investment_finance",
         "hasCss": False,
     },
     {
@@ -156,26 +159,31 @@ CORE_APPS = [
         "title": "TransitDEX — Ride Service Futures",
         "icon": "🚖",
         "category": 1,
-        "version": "1.2.0",
+        "version": "1.2.1",
         "summary": "6-zone Singapore Ride Service Futures exchange with Top-3 Bid/Ask ladder, non-overlapping district map, and PaperUSD (PUSD) physical delivery escrow.",
         "wasmKey": "ride_exchange",
         "wasmFile": "ride_exchange.wasm",
         "instKey": "",
         "defaultHfsPath": ("rideExchange", "contractAddr"),
+        "regulatedProfile": "mobility_telecom",
         "hasCss": True,
     },
     {
         "slug": "betting",
-        "title": "Event Exchange v3.0 — Peer-to-Peer PaperUSD (PUSD) CLOB & Shock-Aware Oracle",
+        "title": "Event Exchange v4.0 — 21-Domain SuperOracle P2P Outcomes Exchange",
         "icon": "🎯",
         "category": 1,
-        "version": "3.0.0",
-        "summary": "Discrete-time MEV-proof Return-per-1-PUSD Event Exchange CLOB with Material-Shock Resting-Order Protection, 100% PaperUSD (PUSD) prefunding, Support YES & Counter NO positions, and bonded M-of-N EventOracle feeds.",
+        "version": "4.0.0",
+        "summary": "High-density 2-column Top-3 YES × Top-3 NO Event Exchange powered by live 21-domain SuperOracle BFT telemetry, 100% PaperUSD (PUSD) prefunded escrow, Shock-Guard protection, and secondary cash-out.",
         "wasmKey": "betting_exchange",
         "wasmFile": "betting_exchange.wasm",
         "instKey": "",
         "defaultHfsPath": ("bettingExchange", "contractAddr"),
-        "inlineSdkModule": ("packages/sdk/src/betting-exchange.js", "__SLX_BUNDLE_SDK_BETTING_EXCHANGE__"),
+        "inlineSdkModules": [
+            ("packages/sdk/src/betting-exchange.js", "__SLX_BUNDLE_SDK_BETTING_EXCHANGE__"),
+            ("packages/sdk/src/super-oracle.js", "__SLX_BUNDLE_SDK_SUPER_ORACLE__"),
+        ],
+        "regulatedProfile": "wagering_exchange",
         "hasCss": True,
     },
     {
@@ -183,13 +191,14 @@ CORE_APPS = [
         "title": "WeatherShield v3.0 - Markov Weather & Cat-Bond Exchange",
         "icon": "⛈️",
         "category": 1,
-        "version": "3.0.0",
+        "version": "3.0.1",
         "summary": "Simplified 2-column Top-3 Bids & Offers Weather and Natural Disaster Exchange powered by a 5-state non-homogeneous Markov regime-trajectory engine and 3-of-5 BFT multi-agency oracle.",
         "wasmKey": "weather_insurance",
         "wasmFile": "weather_insurance.wasm",
         "instKey": "",
         "defaultHfsPath": ("weatherInsurance", "contractAddr"),
         "inlineSdkModule": ("packages/sdk/src/weather-insurance.js", "__SLX_BUNDLE_SDK_WEATHER_INSURANCE__"),
+        "regulatedProfile": "parametric_insurance",
         "hasCss": True,
     },
     {
@@ -197,13 +206,14 @@ CORE_APPS = [
         "title": "SuperOracle — 21-Domain BFT Data & Banking Explorer",
         "icon": "🛰️",
         "category": 1,
-        "version": "1.2.1",
+        "version": "1.2.2",
         "summary": "Visualizes all 21 public API & scraped BFT data domains (Yahoo Finance, SOFR/€STR, Suez/Malacca Maritime, Scraped AAA Fuel/EPEX Power, RIPE BGP/Cloud SLA, drand/BTC, CISA KEV/NASA Hazards, ADS-B Flights, WMO Weather) + Banking rails.",
         "wasmKey": "super_oracle",
         "wasmFile": "super_oracle.wasm",
         "instKey": "",
         "topLevelAddrKey": "superOracle",
         "inlineSdkModule": ("packages/sdk/src/super-oracle.js", "__SLX_BUNDLE_SDK_SUPER_ORACLE__"),
+        "regulatedProfile": "banking_payments",
         "hasCss": True,
     },
     {
@@ -211,11 +221,12 @@ CORE_APPS = [
         "title": "E-Commerce & B2B Storefront",
         "icon": "🛒",
         "category": 3,
-        "version": "2.3.0",
+        "version": "2.3.1",
         "summary": "On-chain ProductLedger retail & B2B bulk catalog settled in PaperUSD (PUSD) with atomic double-entry IFRS revenue & COGS posting.",
         "wasmKey": "product_ledger",
         "wasmFile": "product_ledger.wasm",
         "instKey": "productLedger",
+        "regulatedProfile": "banking_payments",
         "hasCss": False,
     },
     {
@@ -223,12 +234,13 @@ CORE_APPS = [
         "title": "Pre-Order Launchpad — Multi-Company Charter Crowdfunding",
         "icon": "🚀",
         "category": 3,
-        "version": "3.0.1",
+        "version": "3.0.2",
         "summary": "Kickstarter-style multi-company Pre-Order Launchpad where any CorporateCharter + IFRS AccountingLedger can deploy, Board-ratify, and settle pre-order campaigns in PaperUSD (PUSD) or $0-upfront holds.",
         "wasmKey": "crowdfunding",
         "wasmFile": "crowdfunding.wasm",
         "instKey": "",
         "inlineSdkModule": ("packages/sdk/src/crowdfunding.js", "__SLX_BUNDLE_SDK_CROWDFUNDING__"),
+        "regulatedProfile": "corporate_securities",
         "hasCss": True,
     },
     {
@@ -236,11 +248,12 @@ CORE_APPS = [
         "title": "SLXR 90-Day Hardware Vouchers",
         "icon": "🎁",
         "category": 3,
-        "version": "2.1.1",
+        "version": "2.1.2",
         "summary": "Blinded pre-order SLXR reward vouchers, 90-day active RF validator heartbeat gate, and PaperUSD (PUSD) redemption pool.",
         "wasmKey": "reward_voucher",
         "wasmFile": "",
         "instKey": "",
+        "regulatedProfile": "corporate_securities",
         "hasCss": False,
     },
     {
@@ -272,12 +285,13 @@ CORE_APPS = [
         "title": "LexiCall — Calls, Discord Channels & Broadcasts",
         "icon": "📹",
         "category": 4,
-        "version": "2.0.1",
+        "version": "2.0.2",
         "summary": "Serverless 1:1 WebRTC calls, persistent 24/7 Discord voice/video/screen lounges, and K-ary P2P fanout-tree live broadcasts & stages signaled via Halt-Free Subroutine.",
         "wasmKey": "webrtc_signal",
         "wasmFile": "webrtc_signal.wasm",
         "instKey": "",
         "defaultHfsPath": ("webrtcSignal", "contractAddr"),
+        "regulatedProfile": "mobility_telecom",
         "hasCss": True,
     },
     {
@@ -321,11 +335,12 @@ CORE_APPS = [
         "title": "Quantum 4D Threshold-VRF Jackpot",
         "icon": "🎰",
         "category": 5,
-        "version": "2.3.0",
+        "version": "2.3.1",
         "summary": "Provably fair PaperUSD (PUSD) 4D sweeps powered by validator-quorum Edwards25519 Chaum-Pedersen DLEQ + Lagrange threshold VRF.",
         "wasmKey": "lottery",
         "wasmFile": "lottery.wasm",
         "instKey": "",
+        "regulatedProfile": "lottery_gaming",
         "hasCss": True,
     },
     {
@@ -369,11 +384,11 @@ CORE_APPS = [
     },
     {
         "slug": "lexi-world-cup",
-        "title": "Lexi World Cup — Stochastic Multi-Model Pitch & Betfair Exchange",
+        "title": "Lexi World Cup — Stochastic Multi-Model Pitch & P2P Odds Exchange",
         "icon": "⚽",
         "category": 5,
-        "version": "3.1.0",
-        "summary": "Full 31-match sequential World Cup stepping 60s/block via Threshold ECVRF with top-and-center 2D spatiotemporal pitch, Betfair-style 3-Back/3-Lay PUSD Exchange, and live visualised match stats.",
+        "version": "3.2.0",
+        "summary": "Full 31-match sequential World Cup stepping 60s/block via Threshold ECVRF with top-and-center 2D spatiotemporal pitch, peer-to-peer 3-Back/3-Lay PUSD Odds Exchange, and live visualised match stats.",
         "wasmKey": "lexi_world_cup",
         "wasmFile": "lexi_world_cup.wasm",
         "instKey": "",
@@ -382,6 +397,7 @@ CORE_APPS = [
             ("packages/sdk/src/lexi-world-cup.js", "__SLX_BUNDLE_SDK_LEXI_WORLD_CUP__"),
             ("packages/sdk/src/betting-exchange.js", "__SLX_BUNDLE_SDK_BETTING_EXCHANGE__"),
         ],
+        "regulatedProfile": "wagering_exchange",
         "hasCss": True,
     },
     {
@@ -879,7 +895,17 @@ def build_self_contained_core_html(spec: dict) -> tuple[str, list[dict]]:
 
     # Note: In JS, escape literal `</script>` inside string literals if any exist (`<\/script>`)
     safe_js = re.sub(r"</script>", r"<\/script>", raw_js, flags=re.I)
-    script_block = f'{sdk_script_block}\n  <script type="module" data-slx-bundle-entry="{slug}">\n{safe_js}\n  </script>\n'
+    reg_block = ""
+    if spec.get("regulatedProfile"):
+        reg_src = (ROOT / "packages/sdk/src/ui/regulated-disclaimer.js").read_text(encoding="utf-8")
+        safe_reg = re.sub(r"</script>", r"<\/script>", reg_src, flags=re.I)
+        reg_block = (
+            f'\n  <script type="module" data-slx-bundle-reg="{slug}">\n'
+            f"{safe_reg}\n"
+            f"mountRegulatedActivityDisclaimer({json.dumps(slug)}, {json.dumps(spec['regulatedProfile'])});\n"
+            f"  </script>"
+        )
+    script_block = f'{sdk_script_block}\n  <script type="module" data-slx-bundle-entry="{slug}">\n{safe_js}\n  </script>{reg_block}\n'
     cleaned = re.sub(r"</body>", lambda _: script_block + "</body>", cleaned, count=1, flags=re.I)
     return cleaned, manifest_assets
 

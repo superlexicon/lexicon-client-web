@@ -93,7 +93,7 @@ let rpcUrl = getDefaultNodeWsUrl();
 const wallet = new SlxWalletManager();
 const lwcClient = new LexiWorldCupClient({ rpcUrlFn: () => rpcUrl });
 const bxClient = BettingExchangeClient
-  ? new BettingExchangeClient({ rpcUrlFn: () => rpcUrl })
+  ? new BettingExchangeClient({ rpcUrlFn: () => rpcUrl, preferWorldCup: true })
   : null;
 
 const state = {
@@ -2372,7 +2372,7 @@ async function renderGroupsModal() {
   gridEl.innerHTML = `<div class="lwc-groups-grid">${potCards.join('')}</div>`;
 }
 
-// ─── Classic Betfair-Style Back & Lay Exchange + Pending Orders & Positions ──
+// ─── Peer-to-Peer Back & Lay Odds Exchange + Pending Orders & Positions ─────
 
 function formatDecimalOdds(priceBps) {
   const px = Math.max(100, Math.min(9900, Math.round(Number(priceBps || 5000))));
@@ -2615,7 +2615,7 @@ function renderLwcExchangeOrderPreview() {
   }
 }
 
-function renderBetfairSectionHtml(title, runnerLegs, posByEv) {
+function renderOddsLadderSectionHtml(title, runnerLegs, posByEv) {
   if (!runnerLegs.length) return '';
   const rowsHtml = runnerLegs
     .map((opt) => {
@@ -2830,15 +2830,15 @@ function renderLeftExchangePanel() {
     });
   }
 
-  // 2. Render Betfair 3-Back x 3-Lay Grid (`#lwcBetfairGrid`)
-  const bfGridEl = document.getElementById('lwcBetfairGrid');
+  // 2. Render 3-Back x 3-Lay Odds Ladder (`#lwcOddsLadderGrid`)
+  const bfGridEl = document.getElementById('lwcOddsLadderGrid');
   const posByEv = new Map(activePositions.map((p) => [p.eventId, p]));
   if (bfGridEl) {
     const matchLegs = legs.filter((l) => l.group === 'match');
     const goalLegs = legs.filter((l) => l.group === 'goals');
     bfGridEl.innerHTML =
-      renderBetfairSectionHtml('Match Odds (90m)', matchLegs, posByEv) +
-      renderBetfairSectionHtml(ms.isKnockout ? 'Goals & Knockout' : 'Total Goals (90m)', goalLegs, posByEv);
+      renderOddsLadderSectionHtml('Match Odds (90m)', matchLegs, posByEv) +
+      renderOddsLadderSectionHtml(ms.isKnockout ? 'Goals & Knockout' : 'Total Goals (90m)', goalLegs, posByEv);
   }
 
   // Seed initial odds on match/leg switch if user hasn't clicked a specific cell yet
@@ -3241,7 +3241,7 @@ function wireEvents() {
     }
   });
 
-  // Betfair-Style Bet Slip Side, Odds & Quantity Controls
+  // Back & Lay Slip Side, Odds & Quantity Controls
   document.getElementById('btnLwcSideBid')?.addEventListener('click', () => {
     state.exSide = BET_SIDE.BID;
     state.exactClickedPriceBps = 0;
@@ -3390,7 +3390,7 @@ function wireEvents() {
     }
   });
 
-  // Delegated clicks inside `#lwcExchangePane` (Betfair Back/Lay cells, Cash Out, Cancel Order)
+  // Delegated clicks inside `#lwcExchangePane` (Back/Lay cells, Cash Out, Cancel Order)
   document.getElementById('lwcExchangePane')?.addEventListener('click', async (ev) => {
     const bfCell = ev.target.closest('[data-bf-leg]');
     if (bfCell) {
@@ -3522,7 +3522,7 @@ async function boot() {
   mountSlxUnifiedHeader({
     mountId: 'slxUnifiedHeaderMount',
     appSlug: 'lexi-world-cup',
-    appTitle: '⚽ Lexi World Cup — Stochastic Multi-Model Pitch & Betfair Exchange',
+    appTitle: '⚽ Lexi World Cup — Stochastic Multi-Model Pitch & P2P Odds Exchange',
     wallet,
     onRpcChange: (nextUrl) => {
       rpcUrl = nextUrl;

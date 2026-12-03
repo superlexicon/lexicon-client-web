@@ -1,14 +1,14 @@
 /**
- * Event Exchange — Peer-to-Peer PaperUSD (PUSD) Outcomes & Bonded BFT Event Oracle
- * (`app-sources/betting/app.js`, SuperLexicon HFS v2.0.0)
+ * SuperOracle Event Exchange v4.0 — 21-Domain Peer-to-Peer PaperUSD (PUSD) Outcomes Desk
+ * (`app-sources/betting/app.js`)
  *
- * Implements:
- *  - Return-per-1-PUSD Support YES Bids (`placeBidByReturn`) & Counter NO Asks (`placeAskByReturn`)
- *  - 100% PaperUSD (`PUSD` AssetLedger) Prefunding into Exchange Escrow on Placement
- *  - Secondary Trading / Early Exits (`sellBoughtWager` for YES Support, `closeShortLiability` for NO Counter)
- *    requiring 0.00 PUSD additional cash
- *  - Mandatory Verified `HFS_TYPE_EVENT_ORACLE` Listing Gate + Live Moving Median Probability Feed
- *    + M-of-N Quorum Final Resolution
+ * Redesigned high-density 2-column Event Exchange inline with Lexi World Cup & TransitDEX:
+ *  - Left Pane: 6 Pillar Filter Tabs + Live Search + Categorized 6-Column (`3 Support YES × 3 Counter NO`)
+ *    Event Ladder linked live to all 21 `SuperOracle` BFT telemetry domains, plus Open Orders,
+ *    Positions & `$0`-extra-cash Early Cash-Out, and Cross-Event Lifecycle Blotter tabs.
+ *  - Right Sticky Pane: Compact PaperUSD (`PUSD`) Balance & `+500 PUSD` Faucet card, Inline 2-Sided
+ *    Support YES / Counter NO Order Slip (`Multiplier x`, `+Return / 1 PUSD`, `Prob %`, Shock-Guard
+ *    `keepInPlay`), and Live `SuperOracle` Benchmark + 32-Step `EventOracle` Trajectory X-Ray.
  */
 
 import * as SlxSdkNamespace from '@superlexicon/sdk';
@@ -25,6 +25,7 @@ const {
   fetchEventExchangeLifecycleHistory,
   renderDomainLifecycleBlotterHtml,
 } = SlxSdkNamespace;
+
 const _bxSdk = globalThis.__SLX_BUNDLE_SDK_BETTING_EXCHANGE__ || SlxSdkNamespace;
 const {
   LOT_PAYOUT_UNITS,
@@ -32,7 +33,6 @@ const {
   BET_ORDER_STATUS,
   BET_MARKET_STATUS,
   ORACLE_EVENT_STATUS,
-  EVENT_OUTCOME,
   OUTCOME_LABELS,
   BETTING_EXCHANGE_TOPICS,
   EventOracleAbi,
@@ -44,14 +44,94 @@ const {
   formatEventPusdUnits,
   formatReturnPerPusd,
 } = _bxSdk;
+
+const _soSdk = globalThis.__SLX_BUNDLE_SDK_SUPER_ORACLE__ || SlxSdkNamespace;
+const { SuperOracleClient, deriveSuperOracleFeedId, SUPER_ORACLE_SCHEMAS } = _soSdk;
+
 import { mountSlxUnifiedHeader } from '@superlexicon/sdk/ui';
 import { mountHfsRegistryDropdown } from '@superlexicon/sdk/hfs-deployers';
 
 let rpcUrl = getDefaultNodeWsUrl();
 const wallet = new SlxWalletManager();
-const bxClient = new BettingExchangeClient({ rpcUrlFn: () => rpcUrl });
+const bxClient = new BettingExchangeClient({ rpcUrlFn: () => rpcUrl, preferWorldCup: false });
+const soClient =
+  typeof SuperOracleClient === 'function'
+    ? new SuperOracleClient({ rpcUrlFn: () => rpcUrl })
+    : null;
 
 const handleCache = new Map();
+
+const PILLAR_META = Object.freeze({
+  markets: {
+    key: 'markets',
+    icon: '💹',
+    title: 'FX Spot, Sovereign Rates, Treasury Macro, Equities & Digital Assets',
+    order: 1,
+  },
+  energy: {
+    key: 'energy',
+    icon: '⛽',
+    title: 'Wholesale Power, Scraped Retail Fuel, Grid Carbon, Air Quality & Space RF',
+    order: 2,
+  },
+  mobility: {
+    key: 'mobility',
+    icon: '✈️',
+    title: 'Aviation ADS-B Hubs, Maritime Canal Chokepoints & Urban Mobility',
+    order: 3,
+  },
+  earth: {
+    key: 'earth',
+    icon: '⛈️',
+    title: 'WMO Synoptic Weather, Seismic Trench Faults & Global Natural Hazards',
+    order: 4,
+  },
+  cyber: {
+    key: 'cyber',
+    icon: '🛡️',
+    title: 'Hyperscale Cloud SLA, BGP Routing, CISA Cyber KEV & Global Sports',
+    order: 5,
+  },
+});
+
+const CREATE_EVENT_PRESETS = Object.freeze({
+  fx_gbp: {
+    title: 'GBP/USD Interbank Spot Rate >= 1.2800 at Fixing',
+    category: 'FX SPOT',
+    probPct: 48,
+    sourceSpec:
+      'SO_JSON:{"c":5,"d":"FX_SPOT","key":"GBP/USD","p":{"base":"GBP","quote":"USD","decimals":4},"op":">=","k":12800,"s":120,"u":"1.2800"}',
+  },
+  eq_nvda: {
+    title: 'NVIDIA Corp. (NVDA) Closes >= $150.00 on Yahoo/CNBC BFT Feed',
+    category: 'EQUITIES & GOLD',
+    probPct: 52,
+    sourceSpec:
+      'SO_JSON:{"c":8,"d":"EQUITIES_YAHOO","key":"NVDA-EQUITY","p":{"symbol":"NVDA","cnbc_symbol":"NVDA","decimals":2},"op":">=","k":15000,"s":900,"u":"$150.00"}',
+  },
+  mar_panama: {
+    title: 'Panama Canal Daily Vessel Transits >= 32 Ships/Day (IMF PortWatch)',
+    category: 'MARITIME CANALS',
+    probPct: 46,
+    sourceSpec:
+      'SO_JSON:{"c":17,"d":"MARITIME_FREIGHT","key":"SUEZ-PANAMA-TRANSITS","p":{"kind":"suez_panama_canals"},"op":">=","k":3200,"s":800,"u":"32 ships/d"}',
+  },
+  net_bgp: {
+    title: 'RIPEstat Global Full-Table BGP RIS Peers >= 780 Active Routers',
+    category: 'CLOUD & BGP SLA',
+    probPct: 54,
+    sourceSpec:
+      'SO_JSON:{"c":16,"d":"NET_CLOUD_SLA","key":"GLOBAL-BGP-PEERS","p":{"kind":"bgp_ris_routing"},"op":">=","k":78000,"s":4500,"u":"780 peers"}',
+  },
+  wx_nyc: {
+    title: 'New York Central Park WMO Synoptic Temperature <= 2.0 °C',
+    category: 'WEATHER & FLOOD',
+    probPct: 39,
+    sourceSpec:
+      'SO_JSON:{"c":1,"d":"WEATHER_WMO","key":"NYC-CENTRAL-PARK","p":{"lat":40.7812,"lon":-73.9665,"metric_kind":0},"op":"<=","k":200,"s":600,"u":"2.0 °C"}',
+  },
+});
+
 const initialUrlEventId = (() => {
   try {
     const raw = new URLSearchParams(window.location.search).get('event') || '';
@@ -64,12 +144,21 @@ const initialUrlEventId = (() => {
 const state = {
   busy: false,
   selectedEventId: initialUrlEventId,
-  showAllSettled: false,
+  pickedCellKey: '',
+  activePillar: 'all',
+  searchQuery: '',
+  leftTab:
+    typeof window !== 'undefined' && window.location.hash === '#blotter' ? 'blotter' : 'ladder',
   ticketSide: BET_SIDE.BID, // 1 = Support YES (Bid), 2 = Counter NO (Ask)
-  quoteMode: 'return', // 'return' | 'prob'
-  portfolioTab: typeof window !== 'undefined' && window.location.hash === '#blotter' ? 'blotter' : 'positions',
+  quoteMode: 'odds', // 'odds' | 'return' | 'prob'
   full: null,
-  blotter: { items: [], counts: { all: 0, order: 0, fulfilment: 0, subscription: 0, redemption: 0 }, scopes: [] },
+  soOverview: null,
+  soFeedById: new Map(),
+  blotter: {
+    items: [],
+    counts: { all: 0, order: 0, fulfilment: 0, subscription: 0, redemption: 0 },
+    scopes: [],
+  },
   blotterScope: 'all',
   blotterStage: 'all',
   blotterLoading: false,
@@ -83,7 +172,7 @@ function escapeHtml(s) {
     .replace(/"/g, '&quot;');
 }
 
-function cleanProtocolLabel(s) {
+function cleanLabel(s) {
   return String(s ?? '')
     .replace(/EventCLOB/gi, 'Event Exchange')
     .replace(/\bCLOB\b/gi, 'Exchange');
@@ -103,7 +192,7 @@ async function resolveHandle(identityAddr) {
   if (handleCache.has(clean)) return handleCache.get(clean);
   const tag4 = clean.slice(-4);
   try {
-    const nick = cleanProtocolLabel(await readOnChainIdentityNickname(rpcUrl, clean));
+    const nick = cleanLabel(await readOnChainIdentityNickname(rpcUrl, clean));
     const label = nick ? `${nick} · ${tag4}` : shortAddr(clean);
     handleCache.set(clean, label);
     return label;
@@ -112,639 +201,805 @@ async function resolveHandle(identityAddr) {
   }
 }
 
-function getSelectedMarket() {
-  const markets = state.full?.markets || [];
-  if (!markets.length) return null;
-  if (state.selectedEventId) {
-    const found = markets.find((m) => m.eventId === state.selectedEventId);
-    if (found) return found;
-  }
-  if (state.full?.activeEventId) {
-    const activeTarget = markets.find((m) => m.eventId === state.full.activeEventId);
-    if (activeTarget) return activeTarget;
-  }
-  const activeWithBook = [...markets]
-    .reverse()
-    .find(
-      (m) =>
-        m.status === BET_MARKET_STATUS.ACTIVE &&
-        ((m.bestBidBps || 0) > 0 || (m.bestAskBps || 0) > 0)
-    );
-  if (activeWithBook) return activeWithBook;
-  const newestActive = [...markets].reverse().find((m) => m.status === BET_MARKET_STATUS.ACTIVE);
-  return newestActive || markets[markets.length - 1];
-}
-
-function getCurrentTicketPriceBps() {
-  if (state.quoteMode === 'return') {
-    const retPusd = Math.max(0.02, Number(document.getElementById('inpNetReturnUsd')?.value || 1.5));
-    const retBps = Math.round(retPusd * 10_000);
-    return state.ticketSide === BET_SIDE.BID
-      ? bidPriceFromMinReturnBps(retBps)
-      : askPriceFromMaxReturnBps(retBps);
-  }
-  const pct = Math.max(1, Math.min(99, Number(document.getElementById('inpProbPct')?.value || 40)));
-  return Math.round(pct * 100);
-}
-
-function setTicketFromPriceBps(priceBps) {
-  const p = Math.max(100, Math.min(9900, Math.round(Number(priceBps || 4000))));
-  const retPusd = ((LOT_PAYOUT_UNITS - p) / p).toFixed(2);
-  const pct = (p / 100).toFixed(2);
-  const retEl = document.getElementById('inpNetReturnUsd');
-  const probEl = document.getElementById('inpProbPct');
-  if (retEl) retEl.value = retPusd;
-  if (probEl) probEl.value = pct;
-  renderOrderPreview();
-}
-
 function getActiveMyIdentity() {
   return String(
     wallet.getIdentityRecord?.()?.identityAddr || wallet.getActiveIdentityAddress?.() || ''
   ).toLowerCase();
 }
 
-function renderKpis() {
+function parseSoJsonSpec(sourceSpec, titleFallback = '') {
+  const raw = String(sourceSpec || '').trim();
+  if (!raw.startsWith('SO_JSON:')) return null;
+  const body = raw.slice('SO_JSON:'.length);
+  let parsed = null;
+  try {
+    parsed = JSON.parse(body);
+  } catch (_) {
+    // Handle 160-byte EventOracle `sourceSpec` cap gracefully by extracting prefix fields
+    const cM = body.match(/"c"\s*:\s*(\d+)/);
+    const dM = body.match(/"d"\s*:\s*"([^"]+)"/);
+    const kM = body.match(/"key"\s*:\s*"([^"]+)"/);
+    const opM = body.match(/"op"\s*:\s*"([^"]+)"/);
+    const stM = body.match(/"k"\s*:\s*(-?\d+)/);
+    const scM = body.match(/"s"\s*:\s*(\d+)/);
+    const uM = body.match(/"u"\s*:\s*"([^"]+)"/);
+    const tM = String(titleFallback || '').match(/(>=|<=|==)\s*([^()]+?)(?:\s*\(|$)/);
+    if (dM && kM) {
+      parsed = {
+        c: cM ? Number(cM[1]) : 0,
+        d: dM[1],
+        key: kM[1],
+        p: {},
+        op: opM ? opM[1] : tM ? tM[1] : '>=',
+        k: stM ? Number(stM[1]) : 0,
+        s: scM ? Number(scM[1]) : 100,
+        u: uM ? uM[1] : tM ? tM[2].trim() : '',
+      };
+    }
+  }
+  if (!parsed) return null;
+  const domain = String(parsed.d || '');
+  const key = String(parsed.key || '');
+  const feedId =
+    domain && key && typeof deriveSuperOracleFeedId === 'function'
+      ? deriveSuperOracleFeedId(domain, key)
+      : '';
+  return {
+    connectorKind: Number(parsed.c || 0),
+    domain,
+    key,
+    params: parsed.p || {},
+    op: String(parsed.op || '>='),
+    strikeX100: Number(parsed.k || 0),
+    scaleX100: Number(parsed.s || 100),
+    unitLabel: String(parsed.u || ''),
+    feedId,
+  };
+}
+
+function classifyMarketPillar(m) {
+  const spec = parseSoJsonSpec(m?.oracleDetails?.sourceSpec);
+  const dom = (spec?.domain || '').toUpperCase();
+  const key = (spec?.key || '').toUpperCase();
+  const cat = String(m?.oracleDetails?.category || '').toUpperCase();
+
+  if (
+    ['FX_SPOT', 'SOVEREIGN_RATES', 'MACRO_RATES', 'EQUITIES_YAHOO', 'CRYPTO_MARKET'].includes(dom) ||
+    /FX|RATE|TREASURY|MACRO|EQUIT|GOLD|DIGITAL|CRYPTO/.test(cat)
+  ) {
+    return 'markets';
+  }
+  if (
+    ['POWER_COMMODITIES', 'ENERGY_GRID_CARBON', 'AIR_ENVIRONMENTAL', 'SPACE_WEATHER_RF'].includes(
+      dom
+    ) ||
+    /POWER|FUEL|GRID|SOLAR|AIR|SPACE/.test(cat)
+  ) {
+    return 'energy';
+  }
+  if (
+    ['AVIATION_FLIGHTS', 'MARITIME_FREIGHT', 'SHIPPING_TRANSIT'].includes(dom) ||
+    /AVIATION|MARITIME|CANAL|TRANSIT|SHIPPING/.test(cat)
+  ) {
+    return 'mobility';
+  }
+  if (
+    ['WEATHER_WMO', 'SEISMIC_FDSN', 'HYDRO_GLOFAS', 'MARINE_SURGE'].includes(dom) ||
+    key.includes('HAZARD') ||
+    /WEATHER|FLOOD|SEISMIC|HAZARD/.test(cat)
+  ) {
+    return 'earth';
+  }
+  return 'cyber';
+}
+
+function formatLiveSuperOracleReading(spec, feedEntry) {
+  if (!spec) return null;
+  const st = feedEntry?.state;
+  if (!st || !st.exists || Number(st.activeCount || 0) === 0) {
+    return {
+      hasLive: false,
+      domainTag: `${spec.domain || 'SUPER_ORACLE'} · ${spec.key || 'FEED'}`,
+      liveText: `Target ${spec.op} ${spec.unitLabel || spec.strikeX100}`,
+      quorumText: 'Syncing',
+    };
+  }
+
+  const x = Number(st.medianScalarX100 || 0);
+  const dom = spec.domain;
+  let valStr = '';
+
+  if (Number(st.schemaKind) === Number(SUPER_ORACLE_SCHEMAS?.DISCRETE_OUTCOME || 2)) {
+    const outMap = { 1: 'Home Win', 2: 'Away Win', 3: 'Draw' };
+    valStr = `${outMap[st.consensusOutcome] || 'Live'} (${st.consensusScoreA}-${st.consensusScoreB})`;
+  } else if (Number(st.schemaKind) === Number(SUPER_ORACLE_SCHEMAS?.BYTES32_DIGEST || 3)) {
+    valStr = `${String(st.consensusDigest || '').slice(0, 10)}…`;
+  } else if (dom === 'FX_SPOT') {
+    const dec = Number(spec.params?.decimals || 4);
+    valStr = (x / Math.pow(10, dec)).toFixed(dec);
+  } else if (dom === 'SOVEREIGN_RATES' || dom === 'MACRO_RATES') {
+    valStr = `${(x / 100).toFixed(2)}%`;
+  } else if (dom === 'EQUITIES_YAHOO' || dom === 'CRYPTO_MARKET') {
+    const isPts = /SP500|INDEX/i.test(spec.key);
+    const num = (x / 100).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    valStr = isPts ? `${num} pts` : `$${num}`;
+  } else if (dom === 'POWER_COMMODITIES') {
+    valStr = spec.key.includes('EPEX')
+      ? `€${(x / 100).toFixed(2)}/MWh`
+      : `$${(x / 100).toFixed(2)}/gal`;
+  } else if (dom === 'ENERGY_GRID_CARBON') {
+    valStr = `${(x / 100).toFixed(0)} gCO2`;
+  } else if (dom === 'AIR_ENVIRONMENTAL') {
+    valStr = `${(x / 100).toFixed(1)} ug/m3`;
+  } else if (dom === 'SPACE_WEATHER_RF') {
+    valStr = `Kp ${(x / 100).toFixed(2)}`;
+  } else if (dom === 'AVIATION_FLIGHTS') {
+    valStr = `${Math.round(x / 100)} flights`;
+  } else if (dom === 'MARITIME_FREIGHT') {
+    valStr = `${Math.round(x / 100)} ships/d`;
+  } else if (dom === 'SHIPPING_TRANSIT') {
+    valStr = `${Math.round(x / 100).toLocaleString('en-US')} veh`;
+  } else if (dom === 'WEATHER_WMO') {
+    valStr = `${(x / 100).toFixed(1)} ${spec.unitLabel.includes('°C') ? '°C' : 'mm'}`;
+  } else if (dom === 'SEISMIC_FDSN') {
+    valStr = `Mw ${(x / 100).toFixed(2)}`;
+  } else if (dom === 'NET_CLOUD_SLA') {
+    valStr = spec.key.includes('SLA')
+      ? `${(x / 100).toFixed(2)}%`
+      : `${Math.round(x / 100).toLocaleString('en-US')}`;
+  } else if (dom === 'CIVIL_CYBER_ALERTS') {
+    valStr = `${Math.round(x / 100).toLocaleString('en-US')}`;
+  } else {
+    valStr = (x / 100).toFixed(2);
+  }
+
+  return {
+    hasLive: true,
+    domainTag: `${spec.domain} · ${spec.key}`,
+    valStr,
+    targetStr: `${spec.op} ${spec.unitLabel || ''}`.trim(),
+    liveText: `${valStr} (vs ${spec.op} ${spec.unitLabel})`,
+    quorumText: `${st.activeCount}/${st.quorumM} BFT`,
+    quorumBlock: st.quorumBlock || 0,
+    seq: st.seq || 0,
+  };
+}
+
+function getDisplayMarkets() {
+  const all = (state.full?.markets || []).filter(
+    (m) => !String(m?.oracleDetails?.category || '').toUpperCase().includes('WORLD CUP')
+  );
+  return all.length ? all : state.full?.markets || [];
+}
+
+function getSelectedMarket() {
+  const markets = getDisplayMarkets();
+  if (!markets.length) return null;
+  if (state.selectedEventId) {
+    const found = markets.find((m) => m.eventId === state.selectedEventId);
+    if (found) return found;
+  }
+  const activeWithBook = markets.find(
+    (m) =>
+      m.status === BET_MARKET_STATUS.ACTIVE && ((m.bestBidBps || 0) > 0 || (m.bestAskBps || 0) > 0)
+  );
+  return activeWithBook || markets[0];
+}
+
+/**
+ * Compute taker-facing decimal multiplier (`1.01x .. 99.00x`) for a given YES `priceBps` & side:
+ *  - Support YES (`BET_SIDE.BID`): pays `P`, wins `10000` -> `10000 / P`
+ *  - Counter NO (`BET_SIDE.ASK`): pays `10000 - P`, wins `10000` -> `10000 / (10000 - P)`
+ */
+function formatSideMultiplier(priceBps, side) {
+  const p = Math.max(100, Math.min(9900, Math.round(Number(priceBps || 5000))));
+  const stakeBps = side === BET_SIDE.BID ? p : LOT_PAYOUT_UNITS - p;
+  const mult = LOT_PAYOUT_UNITS / Math.max(100, stakeBps);
+  return mult >= 10 ? `${mult.toFixed(1)}x` : `${mult.toFixed(2)}x`;
+}
+
+function getCurrentTicketPriceBps() {
+  if (state.quoteMode === 'odds') {
+    const mult = Math.max(
+      1.02,
+      Math.min(99, Number(document.getElementById('inpDecimalOdds')?.value || 2.0))
+    );
+    const stakeBps = Math.max(100, Math.min(9900, Math.round(LOT_PAYOUT_UNITS / mult)));
+    return state.ticketSide === BET_SIDE.BID ? stakeBps : LOT_PAYOUT_UNITS - stakeBps;
+  }
+  if (state.quoteMode === 'return') {
+    const retPusd = Math.max(
+      0.02,
+      Math.min(98, Number(document.getElementById('inpNetReturnUsd')?.value || 1.2))
+    );
+    const retBps = Math.round(retPusd * 10_000);
+    return state.ticketSide === BET_SIDE.BID
+      ? bidPriceFromMinReturnBps(retBps)
+      : askPriceFromMaxReturnBps(retBps);
+  }
+  const pct = Math.max(
+    1,
+    Math.min(99, Number(document.getElementById('inpProbPct')?.value || 45))
+  );
+  return Math.round(pct * 100);
+}
+
+function syncQuoteInputsFromPriceBps(priceBps, skipActiveMode = false) {
+  const p = Math.max(100, Math.min(9900, Math.round(Number(priceBps || 4500))));
+  const stakeBps = state.ticketSide === BET_SIDE.BID ? p : LOT_PAYOUT_UNITS - p;
+  const mult = (LOT_PAYOUT_UNITS / Math.max(100, stakeBps)).toFixed(2);
+  const retYesPusd = ((LOT_PAYOUT_UNITS - p) / p).toFixed(2);
+  const probPct = (p / 100).toFixed(1);
+
+  const oddsEl = document.getElementById('inpDecimalOdds');
+  const retEl = document.getElementById('inpNetReturnUsd');
+  const probEl = document.getElementById('inpProbPct');
+
+  if (oddsEl && (!skipActiveMode || state.quoteMode !== 'odds')) oddsEl.value = mult;
+  if (retEl && (!skipActiveMode || state.quoteMode !== 'return')) retEl.value = retYesPusd;
+  if (probEl && (!skipActiveMode || state.quoteMode !== 'prob')) probEl.value = probPct;
+}
+
+function setTicketFromPriceBps(priceBps) {
+  syncQuoteInputsFromPriceBps(priceBps, false);
+  renderOrderPreview();
+}
+
+function setTicketSide(side) {
+  const prevPrice = getCurrentTicketPriceBps() || 4500;
+  state.ticketSide = side;
+  const isYes = side === BET_SIDE.BID;
+
+  const slip = document.getElementById('bxOrderSlip');
+  if (slip) {
+    slip.classList.toggle('is-yes', isYes);
+    slip.classList.toggle('is-no', !isYes);
+  }
+  const pill = document.getElementById('lblSlipSidePill');
+  if (pill) {
+    pill.textContent = isYes ? 'SUPPORT YES' : 'COUNTER NO';
+    pill.className = `bx-side-pill ${isYes ? 'is-yes' : 'is-no'}`;
+  }
+  const btnBid = document.getElementById('tabSideBid');
+  const btnAsk = document.getElementById('tabSideAsk');
+  if (btnBid) btnBid.className = `bx-side-btn ${isYes ? 'active-yes' : ''}`;
+  if (btnAsk) btnAsk.className = `bx-side-btn ${!isYes ? 'active-no' : ''}`;
+
+  const lblOdds = document.getElementById('lblQuoteInput');
+  if (lblOdds) {
+    lblOdds.textContent = isYes ? 'YES Multiplier (x)' : 'NO Multiplier (x)';
+  }
+  const submitBtn = document.getElementById('btnSubmitOrder');
+  if (submitBtn) {
+    submitBtn.className = `bx-confirm-btn ${isYes ? 'is-yes' : 'is-no'} mono`;
+    submitBtn.textContent = isYes
+      ? '✓ Confirm Support YES Order'
+      : '✓ Confirm Counter NO Order';
+  }
+
+  syncQuoteInputsFromPriceBps(prevPrice, false);
+  renderOrderPreview();
+}
+
+function setQuoteMode(mode) {
+  const curPx = getCurrentTicketPriceBps() || 4500;
+  state.quoteMode = mode;
+  document.querySelectorAll('[data-qmode]').forEach((b) => {
+    b.classList.toggle('active', b.getAttribute('data-qmode') === mode);
+  });
+  const bOdds = document.getElementById('boxQuoteOdds');
+  const bRet = document.getElementById('boxQuoteReturn');
+  const bProb = document.getElementById('boxQuoteProb');
+  if (bOdds) bOdds.style.display = mode === 'odds' ? 'flex' : 'none';
+  if (bRet) bRet.style.display = mode === 'return' ? 'flex' : 'none';
+  if (bProb) bProb.style.display = mode === 'prob' ? 'flex' : 'none';
+  syncQuoteInputsFromPriceBps(curPx, false);
+  renderOrderPreview();
+}
+
+function setLeftTab(tab) {
+  state.leftTab = tab;
+  document.querySelectorAll('.bx-left-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-left-tab') === tab);
+  });
+  const panes = {
+    ladder: 'paneEventLadder',
+    orders: 'paneOpenOrders',
+    positions: 'panePositions',
+    blotter: 'paneBlotter',
+  };
+  for (const [k, id] of Object.entries(panes)) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = k === tab ? 'block' : 'none';
+  }
+}
+
+function renderTopBarAndAccount() {
   const full = state.full;
   if (!full) return;
 
+  const markets = getDisplayMarkets();
+  const counts = { all: markets.length, markets: 0, energy: 0, mobility: 0, earth: 0, cyber: 0 };
+  for (const m of markets) {
+    const p = classifyMarketPillar(m);
+    counts[p] = (counts[p] || 0) + 1;
+  }
+
+  const setTxt = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(v);
+  };
+  setTxt('cntPillarAll', counts.all);
+  setTxt('cntPillarMarkets', counts.markets);
+  setTxt('cntPillarEnergy', counts.energy);
+  setTxt('cntPillarMobility', counts.mobility);
+  setTxt('cntPillarEarth', counts.earth);
+  setTxt('cntPillarCyber', counts.cyber);
+  setTxt('badgeMarketsCnt', counts.all);
+
+  const openOrders = full.portfolio?.openOrders || [];
+  const openPos = (full.portfolio?.positions || []).filter(
+    (p) => p.longLots + p.reservedLongLots + p.shortLots + p.reservedShortLots > 0
+  );
+  setTxt('badgeOrdersCnt', openOrders.length);
+  setTxt('badgePositionsCnt', openPos.length);
+
+  const escrowPill = document.getElementById('kpiPoolEscrow');
+  if (escrowPill) {
+    escrowPill.textContent = `${formatEventPusdUnits(
+      full.overview?.lockedEscrowUnits || 0,
+      0
+    )} Escrowed`;
+  }
+
+  const balEl = document.getElementById('kpiMyBankroll');
+  if (balEl) {
+    balEl.textContent = formatEventPusdUnits(full.portfolio?.walletBalanceUnits || 0, 2);
+  }
+
   const myId = getActiveMyIdentity();
-  const mkt = getSelectedMarket();
-
-  document.getElementById('kpiExchangeLabel').textContent = 'P2P PaperUSD Event Exchange';
-  document.getElementById('kpiExchangeAddrs').textContent = `Exchange ${shortAddr(
-    full.exchangeAddr
-  )} · Oracle ${mkt?.oracleAddr ? shortAddr(mkt.oracleAddr) : 'Verified'}`;
-
-  document.getElementById('kpiMyBankroll').textContent = formatEventPusdUnits(
-    full.portfolio?.walletBalanceUnits || 0
-  );
-  document.getElementById('kpiMyIdentity').textContent = myId
-    ? `ID ${shortAddr(myId)}`
-    : 'Verified Identity on 1st Action';
-
-  const totalOpenPairs = full.markets.reduce((s, m) => s + (m.openPairs || 0), 0);
-  const totalResting = full.markets.reduce((s, m) => s + (m.restingEscrowUnits || 0), 0);
-  document.getElementById('kpiLockedEscrow').textContent = formatEventPusdUnits(
-    full.overview.lockedEscrowUnits
-  );
-  document.getElementById('kpiEscrowSub').textContent = `${totalOpenPairs.toLocaleString()} Open Pairs • ${formatEventPusdUnits(
-    totalResting
-  )} Resting`;
-
-  const totalMatchedUnits = full.markets.reduce((s, m) => s + (m.totalMatchedLots || 0), 0);
-  const totalSettledUnits = full.markets.reduce((s, m) => s + (m.totalSettledPayout || 0), 0);
-  document.getElementById('kpiMatchedVolume').textContent = `${totalMatchedUnits.toLocaleString()} Units`;
-  document.getElementById('kpiSettledStats').textContent = `${formatEventPusdUnits(totalSettledUnits)} Settled`;
+  const idBadge = document.getElementById('lblIdentityBadge');
+  if (idBadge) {
+    idBadge.textContent = myId ? `ID ${shortAddr(myId)}` : 'Auto-ID on 1st Order';
+  }
 }
 
-function renderMarketsStrip() {
-  const wrap = document.getElementById('eventMarketsStrip');
+function buildLadderCellHtml(eventId, side, level, extraClass, cellIdx) {
+  const cellKey = `${eventId}:${side}:${cellIdx}`;
+  const isPicked = state.pickedCellKey === cellKey ? 'is-picked' : '';
+  if (!level || !level.priceBps || !level.totalLots) {
+    return `<button type="button" class="bx-cell mono ${extraClass}" disabled><span class="bx-c-odds">—</span><span class="bx-c-qty">0u</span></button>`;
+  }
+  const multStr = formatSideMultiplier(level.priceBps, side);
+  const qtyStr =
+    level.totalLots >= 1000
+      ? `${(level.totalLots / 1000).toFixed(1)}k u`
+      : `${level.totalLots}u`;
+  return `
+    <button
+      type="button"
+      class="bx-cell mono ${extraClass} ${isPicked}"
+      data-ladder-event="${eventId}"
+      data-ladder-side="${side}"
+      data-ladder-price="${level.priceBps}"
+      data-ladder-lots="${Math.min(500, Math.max(25, level.totalLots))}"
+      data-ladder-key="${cellKey}"
+      title="${side === BET_SIDE.BID ? 'Support YES' : 'Counter NO'} @ ${multStr} (YES Prob ${(
+    level.priceBps / 100
+  ).toFixed(1)}% · ${level.totalLots} units resting)"
+    >
+      <span class="bx-c-odds">${multStr}</span>
+      <span class="bx-c-qty">${qtyStr}</span>
+    </button>
+  `;
+}
+
+function renderEventLadder() {
+  const wrap = document.getElementById('bxLadderSections');
   if (!wrap) return;
-  const markets = state.full?.markets || [];
+
+  const markets = getDisplayMarkets();
   if (!markets.length) {
-    wrap.innerHTML = `<div class="bx-panel mono" style="font-size:0.76rem;color:#94a3b8;">No Event Markets listed yet — click <strong>+ List Event</strong> to register a bonded EventOracle market.</div>`;
+    wrap.innerHTML = `<div class="bx-empty mono">No Event Markets listed yet — click <strong>➕ List Event</strong> above to register a SuperOracle-linked contract.</div>`;
+    return;
+  }
+
+  const q = state.searchQuery.trim().toLowerCase();
+  const filtered = markets.filter((m) => {
+    const p = classifyMarketPillar(m);
+    if (state.activePillar !== 'all' && p !== state.activePillar) return false;
+    if (!q) return true;
+    const hay = `${m.oracleDetails?.title || ''} ${m.oracleDetails?.category || ''} ${
+      m.oracleDetails?.sourceSpec || ''
+    }`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!filtered.length) {
+    wrap.innerHTML = `<div class="bx-empty mono">No events match your current Pillar / search filter.</div>`;
     return;
   }
 
   const selectedMkt = getSelectedMarket();
-  const sortedMarkets = [...markets].sort((a, b) => {
-    const aSettled =
-      a.status === BET_MARKET_STATUS.SETTLED || a.oracleDetails?.status === ORACLE_EVENT_STATUS.FINALIZED
-        ? 1
-        : 0;
-    const bSettled =
-      b.status === BET_MARKET_STATUS.SETTLED || b.oracleDetails?.status === ORACLE_EVENT_STATUS.FINALIZED
-        ? 1
-        : 0;
-    if (aSettled !== bSettled) return aSettled - bSettled;
-    const aHasBook = (a.bestBidBps || 0) + (a.bestAskBps || 0) > 0 ? 1 : 0;
-    const bHasBook = (b.bestBidBps || 0) + (b.bestAskBps || 0) > 0 ? 1 : 0;
-    if (!aSettled && aHasBook !== bHasBook) return bHasBook - aHasBook;
-    return b.marketIdx - a.marketIdx;
-  });
+  const groups = new Map();
+  for (const m of filtered) {
+    const pKey = classifyMarketPillar(m);
+    if (!groups.has(pKey)) groups.set(pKey, []);
+    groups.get(pKey).push(m);
+  }
 
-  const activeList = sortedMarkets.filter(
-    (m) =>
-      m.status !== BET_MARKET_STATUS.SETTLED &&
-      m.oracleDetails?.status !== ORACLE_EVENT_STATUS.FINALIZED
+  const orderedGroupKeys = Array.from(groups.keys()).sort(
+    (a, b) => (PILLAR_META[a]?.order || 99) - (PILLAR_META[b]?.order || 99)
   );
-  const settledList = sortedMarkets.filter(
-    (m) =>
-      m.status === BET_MARKET_STATUS.SETTLED ||
-      m.oracleDetails?.status === ORACLE_EVENT_STATUS.FINALIZED
-  );
-  const visibleSettled = state.showAllSettled
-    ? settledList
-    : settledList.filter(
-        (m, idx) => idx < 6 || (selectedMkt && m.eventId === selectedMkt.eventId)
-      );
-  const displayMarkets = [...activeList, ...visibleSettled];
-  const hiddenSettledCount = Math.max(0, settledList.length - visibleSettled.length);
 
-  const cardsHtml = displayMarkets
-    .map((m) => {
-      const det = m.oracleDetails;
-      const title = cleanProtocolLabel(det?.title || `Event ${m.eventId.slice(0, 10)}…`);
-      const cat = det?.category || 'EVENT';
-      const isSelected = selectedMkt
-        ? m.eventId === selectedMkt.eventId
-        : m.eventId === state.selectedEventId;
-      const isSettled =
-        m.status === BET_MARKET_STATUS.SETTLED || det?.status === ORACLE_EVENT_STATUS.FINALIZED;
-      const retFmt = formatReturnPerPusd(m.oracleNetReturnBps);
-      const poolUnits = m.openPairs * LOT_PAYOUT_UNITS + m.restingEscrowUnits;
-      const hasBook = (m.bestBidBps || 0) > 0 || (m.bestAskBps || 0) > 0;
+  wrap.innerHTML = orderedGroupKeys
+    .map((pKey) => {
+      const meta = PILLAR_META[pKey] || PILLAR_META.cyber;
+      const list = groups.get(pKey) || [];
+      const rowsHtml = list
+        .map((m) => {
+          const det = m.oracleDetails;
+          const title = cleanLabel(det?.title || `Event ${m.eventId.slice(0, 10)}…`);
+          const cat = cleanLabel(det?.category || 'ORACLE');
+          const spec = parseSoJsonSpec(det?.sourceSpec, title);
+          const feedEntry = spec?.feedId ? state.soFeedById.get(spec.feedId) : null;
+          const soLive = formatLiveSuperOracleReading(spec, feedEntry);
 
-      const statusBadge = isSettled
-        ? `<span class="bx-ora-tag mono" style="color:#fbbf24;">🏁 ${escapeHtml(
-            OUTCOME_LABELS[m.finalOutcome || det?.finalOutcome || 0]
-          )}</span>`
-        : hasBook
-        ? `<span class="bx-ora-tag mono">🟢 Bid ${(m.bestBidBps / 100).toFixed(1)}% · Ask ${(
-            m.bestAskBps / 100
-          ).toFixed(1)}%</span>`
-        : `<span class="bx-ora-tag mono">🔮 ${m.oracleQuorumM}-of-${m.oracleReporterCount} BFT</span>`;
+          const snap =
+            m.snapshot ||
+            (state.full?.snapshot?.summary?.eventId === m.eventId ? state.full.snapshot : null);
+          const asks = snap?.asks || []; // Resting Counter-NO asks -> Support YES takers hit asks[0] best!
+          const bids = snap?.bids || []; // Resting Support-YES bids -> Counter NO takers hit bids[0] best!
 
-      const probLine = isSettled
-        ? `<strong class="mono bx-amber">${escapeHtml(
-            OUTCOME_LABELS[m.finalOutcome || det?.finalOutcome || 0]
-          )}</strong>`
-        : `<strong class="mono bx-cyan">${(m.oracleProbBps / 100).toFixed(
-            2
-          )}%</strong> <span class="mono bx-emerald">${retFmt.shortStr}/1 PUSD (${retFmt.grossMultStr})</span>`;
+          // Fallback synthetic top-of-book if only summary bestAsk/bestBid loaded
+          const bestYesLvl =
+            asks[0] ||
+            (m.bestAskBps > 0 ? { priceBps: m.bestAskBps, totalLots: 100 } : null);
+          const bestNoLvl =
+            bids[0] ||
+            (m.bestBidBps > 0 ? { priceBps: m.bestBidBps, totalLots: 100 } : null);
+
+          const yesCells = [
+            buildLadderCellHtml(m.eventId, BET_SIDE.BID, asks[2] || null, 'yes-depth hide-sm', 0),
+            buildLadderCellHtml(m.eventId, BET_SIDE.BID, asks[1] || null, 'yes-depth hide-sm', 1),
+            buildLadderCellHtml(m.eventId, BET_SIDE.BID, bestYesLvl, 'best-yes', 2),
+          ].join('');
+
+          const noCells = [
+            buildLadderCellHtml(m.eventId, BET_SIDE.ASK, bestNoLvl, 'best-no', 3),
+            buildLadderCellHtml(m.eventId, BET_SIDE.ASK, bids[1] || null, 'no-depth hide-sm', 4),
+            buildLadderCellHtml(m.eventId, BET_SIDE.ASK, bids[2] || null, 'no-depth hide-sm', 5),
+          ].join('');
+
+          const fairProb = Number(m.oracleProbBps || det?.currentProbBps || 5000);
+          const fairMult = formatSideMultiplier(fairProb, BET_SIDE.BID);
+          const matchedPusd = formatEventPusdUnits(
+            Number(m.totalMatchedLots || 0) * LOT_PAYOUT_UNITS,
+            0
+          );
+
+          const liveTagHtml = soLive
+            ? soLive.hasLive
+              ? `<span class="bx-so-live-tag mono">🛰️ ${escapeHtml(soLive.valStr)}</span> <span>(${escapeHtml(
+                  soLive.quorumText
+                )})</span>`
+              : `<span class="mono">🛰️ ${escapeHtml(soLive.liveText)}</span>`
+            : `<span class="mono">🛰️ Bonded EventOracle</span>`;
+
+          const isSel = selectedMkt && selectedMkt.eventId === m.eventId ? 'is-selected' : '';
+
+          return `
+            <div class="bx-ev-row ${isSel}" data-select-row="${m.eventId}">
+              <div class="bx-ev-info">
+                <div class="bx-ev-title-line">
+                  <span class="bx-cat-chip mono">${escapeHtml(cat)}</span>
+                  <span class="bx-ev-name" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
+                </div>
+                <div class="bx-ev-sub mono">
+                  ${liveTagHtml}
+                  <span>· Fair ${(fairProb / 100).toFixed(1)}% (${fairMult})</span>
+                  <span>· Vol ${escapeHtml(matchedPusd)}</span>
+                </div>
+              </div>
+              ${yesCells}
+              ${noCells}
+            </div>
+          `;
+        })
+        .join('');
 
       return `
-        <button type="button" class="bx-mkt-card ${isSelected ? 'active' : ''}" data-select-event="${m.eventId}">
-          <div class="bx-mkt-top">
-            <span class="bx-cat-tag mono">${escapeHtml(cat)}</span>
-            ${statusBadge}
+        <div class="bx-sec-card" data-pillar-group="${pKey}">
+          <div class="bx-sec-hdr mono">
+            <div class="bx-sec-hdr-title">${meta.icon} ${escapeHtml(meta.title)} (${list.length})</div>
+            <div class="bx-sec-hdr-yes">Support YES ▸</div>
+            <div class="bx-sec-hdr-no">◂ Counter NO</div>
           </div>
-          <div class="bx-mkt-title">${escapeHtml(title)}</div>
-          <div class="bx-mkt-bot">
-            <div>${probLine}</div>
-            <span class="mono" style="color:#94a3b8;">Escrow ${formatEventPusdUnits(poolUnits, 0)}</span>
-          </div>
-        </button>
+          ${rowsHtml}
+        </div>
       `;
     })
     .join('');
-
-  const toggleCardHtml =
-    hiddenSettledCount > 0
-      ? `<button type="button" class="bx-mkt-card" data-toggle-settled="1" style="justify-content:center;align-items:center;border-style:dashed;">
-           <strong class="mono bx-cyan">+ Show ${hiddenSettledCount} Earlier Resolved Events</strong>
-           <span class="mono" style="font-size:0.68rem;color:#94a3b8;">${markets.length} total markets on-chain</span>
-         </button>`
-      : state.showAllSettled && settledList.length > 6
-      ? `<button type="button" class="bx-mkt-card" data-toggle-settled="1" style="justify-content:center;align-items:center;border-style:dashed;">
-           <strong class="mono bx-cyan">− Hide Earlier Resolved Events</strong>
-         </button>`
-      : '';
-
-  wrap.innerHTML = cardsHtml + toggleCardHtml;
 }
 
-function renderOracleChart(det, summary) {
+function renderOrderPreview() {
+  const slipTitleEl = document.getElementById('lblSlipEventTitle');
+  const box = document.getElementById('orderPreviewBox');
+  const mkt = getSelectedMarket();
+  if (!box) return;
+
+  if (slipTitleEl) {
+    slipTitleEl.textContent = mkt
+      ? cleanLabel(mkt.oracleDetails?.title || `Event ${mkt.eventId.slice(0, 10)}…`)
+      : 'Select an Event…';
+  }
+
+  const priceBps = getCurrentTicketPriceBps();
+  const units = Math.max(
+    1,
+    Math.floor(Number(document.getElementById('inpOrderLots')?.value || 100))
+  );
+  if (!priceBps) {
+    box.innerHTML = `<span class="bx-rose">Enter a valid quote between 1.02x and 99.00x (1%–99%).</span>`;
+    return;
+  }
+
+  const isYes = state.ticketSide === BET_SIDE.BID;
+  const pos = (state.full?.portfolio?.positions || []).find((p) => p.eventId === mkt?.eventId);
+  const availClose = isYes ? pos?.shortLots || 0 : pos?.longLots || 0;
+  const closeUnits = Math.min(units, availClose);
+  const openUnits = Math.max(0, units - closeUnits);
+
+  const perUnitStake = isYes ? priceBps : LOT_PAYOUT_UNITS - priceBps;
+  const escrowUnits = openUnits * perUnitStake;
+  const maxPayoutUnits = openUnits * LOT_PAYOUT_UNITS;
+  const netProfitUnits = Math.max(0, maxPayoutUnits - escrowUnits);
+  const multStr = formatSideMultiplier(priceBps, state.ticketSide);
+  const retFmt = formatReturnPerPusd(netReturnBpsFromPrice(priceBps));
+
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;gap:8px;">
+      <span>Side / Implied YES Prob:</span>
+      <strong class="${isYes ? 'bx-sky' : 'bx-rose'}">${
+    isYes ? 'SUPPORT YES' : 'COUNTER NO'
+  } · ${multStr} (${(priceBps / 100).toFixed(1)}% YES / ${retFmt.shortStr})</strong>
+    </div>
+    <div style="display:flex;justify-content:space-between;gap:8px;">
+      <span>Prefunded Escrow Debited Now:</span>
+      <strong class="bx-amber">${formatEventPusdUnits(escrowUnits, 2)}</strong>
+    </div>
+    <div style="display:flex;justify-content:space-between;gap:8px;">
+      <span>Resolution Payout if ${isYes ? 'YES Occurs' : 'NO Occurs'}:</span>
+      <strong class="bx-emerald">${formatEventPusdUnits(maxPayoutUnits, 2)} (+${formatEventPusdUnits(
+    netProfitUnits,
+    2
+  )} net)</strong>
+    </div>
+    ${
+      closeUnits > 0
+        ? `<div class="bx-emerald" style="margin-top:3px;">⚡ Offsets ${closeUnits} existing opposing units with 0.00 PUSD extra collateral!</div>`
+        : ''
+    }
+  `;
+}
+
+function renderHistorySvg(history = [], currentProbBps = 5000) {
   const svg = document.getElementById('oracleHistorySvg');
   if (!svg) return;
-  const W = 520;
-  const H = 175;
-  const padL = 42;
-  const padR = 14;
-  const padT = 14;
-  const padB = 22;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
+  const pts =
+    history.length >= 2
+      ? history.map((h) => Number(h.medianProbBps || currentProbBps))
+      : [currentProbBps, currentProbBps];
 
-  const pts = det?.history?.length
-    ? det.history
-    : [{ block: summary?.lastMatchBlock || 1, probBps: summary?.oracleProbBps || 5000 }];
+  const W = 460;
+  const H = 112;
+  const padY = 12;
+  const minP = Math.max(0, Math.min(...pts) - 600);
+  const maxP = Math.min(10_000, Math.max(...pts) + 600);
+  const span = Math.max(400, maxP - minP);
 
-  const probs = pts.map((p) => p.probBps);
-  if (summary?.bestBidBps) probs.push(summary.bestBidBps);
-  if (summary?.bestAskBps) probs.push(summary.bestAskBps);
+  const coords = pts.map((p, i) => {
+    const x = (i / Math.max(1, pts.length - 1)) * (W - 16) + 8;
+    const y = H - padY - ((p - minP) / span) * (H - padY * 2);
+    return [x, y];
+  });
 
-  const minP = Math.max(100, Math.min(...probs) - 600);
-  const maxP = Math.min(9900, Math.max(...probs) + 600);
-  const spanP = Math.max(400, maxP - minP);
-
-  const xOf = (i) =>
-    pts.length <= 1 ? padL + plotW / 2 : padL + (i / (pts.length - 1)) * plotW;
-  const yOf = (p) => padT + (1 - (p - minP) / spanP) * plotH;
-
-  const gridLines = [0, 0.5, 1]
-    .map((f) => {
-      const pv = minP + f * spanP;
-      const y = yOf(pv).toFixed(1);
-      const ret = formatReturnPerPusd(netReturnBpsFromPrice(pv));
-      return `
-        <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(71,85,105,0.32)" stroke-dasharray="3,3" />
-        <text x="4" y="${Number(y) + 3}" fill="#64748b" font-size="9.5" font-family="JetBrains Mono, monospace">${(
-        pv / 100
-      ).toFixed(0)}%</text>
-        <text x="${W - padR - 2}" y="${Number(y) - 3}" text-anchor="end" fill="rgba(52,211,153,0.65)" font-size="8.5" font-family="JetBrains Mono, monospace">${ret.shortStr}/1 PUSD</text>
-      `;
-    })
-    .join('');
-
-  const polyPts = pts.map((pt, idx) => `${xOf(idx).toFixed(1)},${yOf(pt.probBps).toFixed(1)}`).join(' ');
-  const areaPts =
-    pts.length > 1
-      ? `${xOf(0).toFixed(1)},${(padT + plotH).toFixed(1)} ${polyPts} ${xOf(pts.length - 1).toFixed(
-          1
-        )},${(padT + plotH).toFixed(1)}`
-      : '';
-
-  let bookBands = '';
-  if (summary?.bestBidBps > 0) {
-    const yb = yOf(summary.bestBidBps).toFixed(1);
-    bookBands += `<line x1="${padL}" y1="${yb}" x2="${W - padR}" y2="${yb}" stroke="rgba(16,185,129,0.55)" stroke-dasharray="4,2" />`;
-  }
-  if (summary?.bestAskBps > 0) {
-    const ya = yOf(summary.bestAskBps).toFixed(1);
-    bookBands += `<line x1="${padL}" y1="${ya}" x2="${W - padR}" y2="${ya}" stroke="rgba(249,115,22,0.55)" stroke-dasharray="4,2" />`;
-  }
-
-  const lastPt = pts[pts.length - 1];
-  const lx = xOf(pts.length - 1).toFixed(1);
-  const ly = yOf(lastPt.probBps).toFixed(1);
+  const lineD = coords
+    .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`)
+    .join(' ');
+  const areaD = `${lineD} L${coords[coords.length - 1][0].toFixed(1)},${H} L${coords[0][0].toFixed(
+    1
+  )},${H} Z`;
+  const last = coords[coords.length - 1];
 
   svg.innerHTML = `
     <defs>
       <linearGradient id="bxOraGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34" />
-        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
+        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.38" />
+        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02" />
       </linearGradient>
     </defs>
-    ${gridLines}
-    ${bookBands}
-    ${areaPts ? `<polygon points="${areaPts}" fill="url(#bxOraGrad)" />` : ''}
-    ${
-      pts.length > 1
-        ? `<polyline fill="none" stroke="#38bdf8" stroke-width="2.4" points="${polyPts}" />`
-        : ''
-    }
-    <circle cx="${lx}" cy="${ly}" r="4.5" fill="#34d399" stroke="#040914" stroke-width="1.5" />
-    <text x="${padL}" y="${H - 5}" fill="#64748b" font-size="9" font-family="JetBrains Mono, monospace">Blk #${
-    pts[0].block
-  }</text>
-    <text x="${W - padR}" y="${H - 5}" text-anchor="end" fill="#94a3b8" font-size="9" font-family="JetBrains Mono, monospace">Blk #${
-    lastPt.block
-  } (${pts.length} updates)</text>
+    <line x1="0" y1="${(H / 2).toFixed(0)}" x2="${W}" y2="${(H / 2).toFixed(
+    0
+  )}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="3 3" />
+    <path d="${areaD}" fill="url(#bxOraGrad)" />
+    <path d="${lineD}" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" />
+    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(
+    1
+  )}" r="4" fill="#34d399" stroke="#050a14" stroke-width="1.5" />
   `;
 }
 
-async function renderOraclePanel() {
+async function renderOracleXray() {
   const mkt = getSelectedMarket();
   if (!mkt) return;
+
   const det = mkt.oracleDetails;
-  const myId = getActiveMyIdentity();
+  const probBps = Number(det?.currentProbBps || mkt.oracleProbBps || 5000);
+  const spec = parseSoJsonSpec(det?.sourceSpec, det?.title || '');
+  const feedEntry = spec?.feedId ? state.soFeedById.get(spec.feedId) : null;
+  const soLive = formatLiveSuperOracleReading(spec, feedEntry);
 
-  document.getElementById('lblEventCategory').textContent = `${
-    det?.category || 'VERIFIED'
-  } • ORACLE ${shortAddr(mkt.oracleAddr)}`;
-  document.getElementById('lblEventTitle').textContent = cleanProtocolLabel(
-    det?.title || `Event ${mkt.eventId.slice(0, 14)}…`
+  const setTxt = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(v);
+  };
+
+  setTxt('lblEventCategory', `${det?.category || 'SUPERORACLE'} · VERIFIED EVENTORACLE`);
+  setTxt('lblEventTitle', cleanLabel(det?.title || `Event ${mkt.eventId.slice(0, 12)}…`));
+  setTxt(
+    'badgeOracleQuorum',
+    det ? `${det.quorumM}/${det.reporterCount} BFT` : '3/5 BFT'
   );
-  document.getElementById('lblEventSource').textContent = cleanProtocolLabel(
-    det?.sourceSpec || 'Verified M-of-N Bonded Identity Committee'
+  setTxt('oraLiveProb', `${(probBps / 100).toFixed(1)}%`);
+  setTxt('oraFairOdds', formatSideMultiplier(probBps, BET_SIDE.BID));
+  setTxt(
+    'oraTotalBond',
+    det ? formatEventPusdUnits(det.totalBondedUnits || 0, 0) : '—'
   );
-  document.getElementById('badgeOracleQuorum').textContent = `${mkt.oracleQuorumM}-of-${mkt.oracleReporterCount} BFT Quorum`;
+  setTxt('oraResolveBlk', det ? `#${det.earliestResolveBlock}` : '#—');
+  setTxt('lblChartSeq', `Seq #${det?.probSeq || 0}`);
 
-  const isFinal =
-    mkt.status === BET_MARKET_STATUS.SETTLED || det?.status === ORACLE_EVENT_STATUS.FINALIZED;
-  const retFmt = formatReturnPerPusd(mkt.oracleNetReturnBps);
+  const soBox = document.getElementById('bxSuperOracleLinkBox');
+  if (soBox) {
+    if (soLive) {
+      soBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="mono" style="font-weight:800;color:var(--bx-emerald);">🛰️ ${escapeHtml(
+            soLive.domainTag
+          )}</span>
+          <a href="/super-oracle.html" class="mono" style="color:var(--bx-sky);font-size:10px;text-decoration:none;">Open SuperOracle ↗</a>
+        </div>
+        <div class="mono" style="margin-top:3px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span>Live Median: <strong>${escapeHtml(
+            soLive.hasLive ? soLive.valStr : 'Syncing'
+          )}</strong></span>
+          <span>Strike Rule: <strong>${escapeHtml(
+            soLive.targetStr || spec?.unitLabel || ''
+          )}</strong></span>
+          <span class="bx-emerald">${escapeHtml(soLive.quorumText)}</span>
+        </div>
+      `;
+    } else {
+      soBox.innerHTML = `<div class="mono">🔗 Attestation Source: ${escapeHtml(
+        det?.sourceSpec || 'Bonded Multi-Reporter Feed'
+      )}</div>`;
+    }
+  }
 
-  document.getElementById('oraLiveProb').textContent = isFinal
-    ? OUTCOME_LABELS[mkt.finalOutcome || det?.finalOutcome || 0]
-    : `${(mkt.oracleProbBps / 100).toFixed(2)}%`;
-  document.getElementById('oraFairReturn').textContent = isFinal
-    ? 'RESOLVED'
-    : `${retFmt.shortStr} (${retFmt.grossMultStr})`;
-  document.getElementById('oraTotalBond').textContent = det
-    ? formatEventPusdUnits(det.totalBondedUnits, 0)
-    : '300+ PUSD';
-  document.getElementById('oraResolveBlk').textContent = det
-    ? `#${det.earliestResolveBlock}`
-    : 'Live';
-  document.getElementById('lblChartSeq').textContent = `Seq #${mkt.oracleProbSeq}`;
-
-  renderOracleChart(det, state.full?.snapshot?.summary || mkt);
+  renderHistorySvg(det?.history || [], probBps);
 
   const settleBtn = document.getElementById('btnSettleMarket');
-  const curBlk = state.full?.overview?.blockNumber || 0;
-  const canFinalizeOracle =
-    det?.status === ORACLE_EVENT_STATUS.QUORUM_REACHED &&
-    curBlk >= det.quorumBlock + det.challengeBlocks;
-  if (
-    settleBtn &&
-    mkt.status === BET_MARKET_STATUS.ACTIVE &&
-    (det?.status === ORACLE_EVENT_STATUS.FINALIZED || canFinalizeOracle)
-  ) {
-    settleBtn.style.display = 'inline-flex';
-  } else if (settleBtn) {
-    settleBtn.style.display = 'none';
+  if (settleBtn) {
+    const canSettle =
+      mkt.status === BET_MARKET_STATUS.ACTIVE &&
+      (det?.status === ORACLE_EVENT_STATUS.QUORUM_REACHED ||
+        det?.status === ORACLE_EVENT_STATUS.FINALIZED);
+    settleBtn.style.display = canSettle ? 'inline-flex' : 'none';
   }
 
-  const listEl = document.getElementById('oracleReportersList');
-  if (listEl && det?.reporters?.length) {
-    const handles = await Promise.all(det.reporters.map((r) => resolveHandle(r.reporter)));
-    listEl.innerHTML = det.reporters
-      .map((r, i) => {
-        const voteTag =
-          r.voteOutcome === EVENT_OUTCOME.YES
-            ? '<span class="bx-emerald">VOTE: YES</span>'
-            : r.voteOutcome === EVENT_OUTCOME.NO
-            ? '<span class="bx-rose">VOTE: NO</span>'
-            : r.voteOutcome === EVENT_OUTCOME.VOID
-            ? '<span class="bx-amber">VOTE: VOID</span>'
-            : `<span class="bx-cyan">${(r.probBps / 100).toFixed(2)}%</span>`;
-        const rRet = formatReturnPerPusd(netReturnBpsFromPrice(r.probBps));
-        return `
-          <div class="bx-rep-row mono">
-            <div>
-              <strong style="color:#f1f5f9;">#${i + 1} ${escapeHtml(handles[i])}</strong>
-              <div style="font-size:0.63rem;color:#64748b;">Blk #${r.probBlock} • Implied ${rRet.shortStr}/1 PUSD</div>
+  const repWrap = document.getElementById('oracleReportersList');
+  if (repWrap) {
+    const reps = det?.reporters || [];
+    if (!reps.length) {
+      repWrap.innerHTML = `<div class="mono" style="font-size:10.5px;color:var(--bx-txt-2);">Loading reporter quorum slots…</div>`;
+    } else {
+      const handles = await Promise.all(reps.map((r) => resolveHandle(r.reporter)));
+      repWrap.innerHTML = reps
+        .map((r, idx) => {
+          const pTxt = r.hasLiveProb
+            ? `${(r.liveProbBps / 100).toFixed(1)}% @ #${r.probBlock}`
+            : 'Initial Consensus';
+          const vTxt = r.votedOutcome
+            ? ` · Vote: ${OUTCOME_LABELS[r.votedOutcome] || r.votedOutcome}`
+            : '';
+          return `
+            <div class="bx-rep-row mono">
+              <span><strong>#${idx + 1}</strong> ${escapeHtml(handles[idx])}</span>
+              <span class="${r.slashed ? 'bx-rose' : 'bx-emerald'}">${escapeHtml(pTxt)}${escapeHtml(
+            vTxt
+          )}</span>
             </div>
-            <div style="text-align:right;">
-              ${voteTag}
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-  }
-
-  const consoleEl = document.getElementById('reporterConsoleBox');
-  const isAssignedReporter =
-    myId && det?.reporters?.some((r) => r.reporter.toLowerCase() === myId);
-  if (consoleEl && isAssignedReporter && det.status !== ORACLE_EVENT_STATUS.FINALIZED) {
-    const canVote = curBlk >= det.earliestResolveBlock;
-    consoleEl.style.display = 'flex';
-    consoleEl.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong class="mono bx-cyan">🔮 You Are an Assigned Bonded Oracle Reporter</strong>
-        <span class="mono" style="font-size:0.65rem;color:#94a3b8;">Bond: ${formatEventPusdUnits(
-          state.full?.myReporterBond?.stakedBond || 0
-        )}</span>
-      </div>
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-        <input type="number" id="inpRepProbPct" min="1" max="99" step="0.5" value="${(
-          mkt.oracleProbBps / 100
-        ).toFixed(1)}" style="width:90px;padding:5px 7px;border-radius:6px;border:1px solid #334155;background:#040812;color:#fff;font-family:monospace;" />
-        <button type="button" class="bx-btn bx-btn-xs bx-btn-cyan" data-rep-submit-prob="1">📡 Publish Prob %</button>
-        ${
-          canVote
-            ? `
-          <button type="button" class="bx-btn bx-btn-xs bx-btn-emerald" data-rep-vote="1">Vote YES</button>
-          <button type="button" class="bx-btn bx-btn-xs bx-btn-rose" data-rep-vote="2">Vote NO</button>
-        `
-            : `<span class="mono" style="font-size:0.64rem;color:#64748b;">Outcome voting unlocks @ #${det.earliestResolveBlock}</span>`
-        }
-      </div>
-    `;
-  } else if (consoleEl) {
-    consoleEl.style.display = 'none';
+          `;
+        })
+        .join('');
+    }
   }
 }
 
-function renderOrderbook() {
-  const snap = state.full?.snapshot;
-  const mkt = getSelectedMarket();
-  const askEl = document.getElementById('askLadderRows');
-  const bidEl = document.getElementById('bidLadderRows');
-  const spreadEl = document.getElementById('bookSpreadBar');
-  const pendEl = document.getElementById('pendingOrdersList');
-  if (!askEl || !bidEl || !mkt) return;
-
-  const asks = snap?.asks || [];
-  const bids = snap?.bids || [];
-  const maxUnits = Math.max(
-    1,
-    ...asks.map((a) => a.totalLots),
-    ...bids.map((b) => b.totalLots)
-  );
-
-  const summary = snap?.summary || mkt;
-  const lastPx = summary.lastClearingPriceBps || mkt.oracleProbBps;
-  const lastRet = formatReturnPerPusd(netReturnBpsFromPrice(lastPx));
-  document.getElementById('lblLastCleared').textContent = `Last: ${(lastPx / 100).toFixed(
-    2
-  )}% (${lastRet.shortStr}/1 PUSD)`;
-
-  // Render Asks with highest price (lowest return) at top so best Counter Ask sits directly above spread!
-  const asksDisplay = [...asks].slice(0, 7).reverse();
-  if (!asksDisplay.length) {
-    askEl.innerHTML = `<div class="mono" style="padding:14px 8px;color:#64748b;font-size:0.71rem;text-align:center;">No resting Counter NO Asks — place a Counter NO Ask to quote the opposing side</div>`;
-  } else {
-    askEl.innerHTML = asksDisplay
-      .map((a) => {
-        const ret = formatReturnPerPusd(a.netReturnBps);
-        const noEscrowPerUnit = LOT_PAYOUT_UNITS - a.priceBps;
-        const totalNoEscrow = a.totalLots * noEscrowPerUnit;
-        const pctW = Math.min(100, Math.round((a.totalLots / maxUnits) * 100));
-        return `
-          <div class="bx-lvl-row ask" data-click-book-price="${a.priceBps}" data-click-book-side="ask" title="Click to cross this Counter NO Ask at ${ret.shortStr}/1 PUSD">
-            <div class="bx-lvl-bar" style="width:${pctW}%;"></div>
-            <span class="bx-amber"><strong>${ret.shortStr}</strong> <small style="opacity:0.75;">(${ret.grossMultStr})</small></span>
-            <span>${(a.priceBps / 100).toFixed(2)}%</span>
-            <span style="color:#fdba74;">${(noEscrowPerUnit / 10000).toFixed(2)} NO</span>
-            <span style="text-align:right;">${a.totalLots.toLocaleString()}</span>
-            <span style="text-align:right;color:#fde68a;">${formatEventPusdUnits(totalNoEscrow)}</span>
-          </div>
-        `;
-      })
-      .join('');
-  }
-
-  const oraRet = formatReturnPerPusd(summary.oracleNetReturnBps);
-  const spreadTxt =
-    summary.bestBidBps > 0 && summary.bestAskBps > 0
-      ? `Spread: ${((summary.bestAskBps - summary.bestBidBps) / 100).toFixed(2)}%`
-      : 'Open Spread';
-  spreadEl.innerHTML = `
-    <span>🔮 Oracle Fair: ${(summary.oracleProbBps / 100).toFixed(2)}% &bull; ${oraRet.shortStr}/1 PUSD (${oraRet.grossMultStr})</span>
-    <span>${spreadTxt}</span>
-  `;
-
-  const bidsDisplay = bids.slice(0, 7);
-  if (!bidsDisplay.length) {
-    bidEl.innerHTML = `<div class="mono" style="padding:14px 8px;color:#64748b;font-size:0.71rem;text-align:center;">No resting Support YES Bids — place a Support YES Bid to back this outcome</div>`;
-  } else {
-    bidEl.innerHTML = bidsDisplay
-      .map((b) => {
-        const ret = formatReturnPerPusd(b.netReturnBps);
-        const totalYesEscrow = b.totalLots * b.priceBps;
-        const pctW = Math.min(100, Math.round((b.totalLots / maxUnits) * 100));
-        return `
-          <div class="bx-lvl-row bid" data-click-book-price="${b.priceBps}" data-click-book-side="bid" title="Click to cross this Support YES Bid at ${ret.shortStr}/1 PUSD">
-            <div class="bx-lvl-bar" style="width:${pctW}%;"></div>
-            <span class="bx-emerald"><strong>${ret.shortStr}</strong> <small style="opacity:0.75;">(${ret.grossMultStr})</small></span>
-            <span>${(b.priceBps / 100).toFixed(2)}%</span>
-            <span style="color:#6ee7b7;">${(b.priceBps / 10000).toFixed(2)} YES</span>
-            <span style="text-align:right;">${b.totalLots.toLocaleString()}</span>
-            <span style="text-align:right;color:#a7f3d0;">${formatEventPusdUnits(totalYesEscrow)}</span>
-          </div>
-        `;
-      })
-      .join('');
-  }
-
-  const pending = snap?.pendingOrders || [];
-  document.getElementById('lblPendingCount').textContent = `${pending.length} Pending`;
-  if (!pending.length) {
-    pendEl.innerHTML = `<span style="color:#64748b;">0 un-ingested orders — next placement enters sealed current-block cohort</span>`;
-  } else {
-    pendEl.innerHTML = pending
-      .map((p) => {
-        const r = formatReturnPerPusd(netReturnBpsFromPrice(p.priceBps));
-        return `<div style="display:flex;justify-content:space-between;">
-          <span class="${p.side === BET_SIDE.BID ? 'bx-emerald' : 'bx-amber'}">#${p.orderId} ${
-          p.side === BET_SIDE.BID ? 'YES BID' : 'NO ASK'
-        } ${r.shortStr}/1 PUSD (${(p.priceBps / 100).toFixed(1)}%)</span>
-          <span>${p.remLots} units${p.closeLots > 0 ? ` (${p.closeLots} exit)` : ''} @ Blk #${
-          p.blockNumber
-        }</span>
-        </div>`;
-      })
-      .join('');
-  }
-}
-
-function renderOrderPreview() {
-  const box = document.getElementById('orderPreviewBox');
-  const submitBtn = document.getElementById('btnSubmitOrder');
-  if (!box || !submitBtn) return;
-
-  const mkt = getSelectedMarket();
-  const priceBps = getCurrentTicketPriceBps();
-  const units = Math.max(1, Math.floor(Number(document.getElementById('inpOrderLots')?.value || 100)));
-
-  if (!priceBps) {
-    box.innerHTML = `<span class="bx-rose">Enter a valid Return per 1 PUSD (0.02 – 90.00) or Probability (1% – 99%).</span>`;
-    return;
-  }
-
-  const pos = (state.full?.portfolio?.positions || []).find((p) => p.eventId === mkt?.eventId);
-  const availClose =
-    state.ticketSide === BET_SIDE.BID ? pos?.shortLots || 0 : pos?.longLots || 0;
-  const closeUnits = Math.min(units, availClose);
-  const openUnits = units - closeUnits;
-
-  const retFmt = formatReturnPerPusd(netReturnBpsFromPrice(priceBps));
-  const isBid = state.ticketSide === BET_SIDE.BID;
-
-  if (isBid) {
-    const escrowNow = openUnits * priceBps;
-    const yesPayout = openUnits * LOT_PAYOUT_UNITS;
-    const exitRelease = closeUnits * (LOT_PAYOUT_UNITS - priceBps);
-    box.innerHTML = `
-      <div class="bx-prev-line">
-        <span>Target Support YES Return:</span>
-        <strong class="mono bx-emerald">${retFmt.netStr} / 1 PUSD (${retFmt.grossMultStr})</strong>
-      </div>
-      <div class="bx-prev-line">
-        <span>Implied Prob / Max PUSD per Unit:</span>
-        <span class="mono">${(priceBps / 100).toFixed(2)}% (${(priceBps / 10000).toFixed(4)} PUSD / unit)</span>
-      </div>
-      ${
-        closeUnits > 0
-          ? `<div class="bx-prev-line bx-cyan"><span>⚡ Auto Counter-NO Netting:</span><strong class="mono">Closes ${closeUnits} NO units (0 PUSD cash, releases ~${formatEventPusdUnits(exitRelease)})</strong></div>`
-          : ''
-      }
-      <div class="bx-prev-line" style="border-top:1px solid rgba(71,85,105,0.45);padding-top:5px;">
-        <span><strong>Escrowed Now from Wallet:</strong></span>
-        <strong class="mono bx-cyan">${formatEventPusdUnits(escrowNow)}</strong>
-      </div>
-      <div class="bx-prev-line">
-        <span>Resolution if Event OCCURS (YES):</span>
-        <strong class="mono bx-emerald">${formatEventPusdUnits(yesPayout)} (${
-      openUnits > 0 ? `+${formatEventPusdUnits(yesPayout - escrowNow)} net` : 'NO Position Closed'
-    })</strong>
-      </div>
-    `;
-    submitBtn.className = 'bx-btn bx-btn-emerald bx-btn-lg';
-    submitBtn.textContent =
-      closeUnits === units
-        ? `🛡️ Close ${closeUnits} NO Units Early (0 Extra PUSD)`
-        : `🔒 Prefund ${formatEventPusdUnits(escrowNow)} & Place YES Bid`;
-  } else {
-    const noEscrowPerUnit = LOT_PAYOUT_UNITS - priceBps;
-    const escrowNow = openUnits * noEscrowPerUnit;
-    const noPayout = openUnits * LOT_PAYOUT_UNITS;
-    const saleCash = closeUnits * priceBps;
-    box.innerHTML = `
-      <div class="bx-prev-line">
-        <span>Max Return Offered to YES Side:</span>
-        <strong class="mono bx-amber">${retFmt.netStr} / 1 PUSD (${retFmt.grossMultStr})</strong>
-      </div>
-      <div class="bx-prev-line">
-        <span>Implied Prob / NO Escrow per Unit:</span>
-        <span class="mono">${(priceBps / 100).toFixed(2)}% (${(noEscrowPerUnit / 10000).toFixed(4)} PUSD / unit)</span>
-      </div>
-      ${
-        closeUnits > 0
-          ? `<div class="bx-prev-line bx-cyan"><span>⚡ Auto Support-YES Netting:</span><strong class="mono">Closes ${closeUnits} YES units (0 PUSD cash, receives ~${formatEventPusdUnits(saleCash)})</strong></div>`
-          : ''
-      }
-      <div class="bx-prev-line" style="border-top:1px solid rgba(71,85,105,0.45);padding-top:5px;">
-        <span><strong>Counter-Escrow Debited Now:</strong></span>
-        <strong class="mono bx-amber">${formatEventPusdUnits(escrowNow)}</strong>
-      </div>
-      <div class="bx-prev-line">
-        <span>Resolution if Event Does NOT Occur (NO):</span>
-        <strong class="mono bx-emerald">${formatEventPusdUnits(noPayout)} (${
-      openUnits > 0 ? `+${formatEventPusdUnits(noPayout - escrowNow)} net` : 'YES Position Closed'
-    })</strong>
-      </div>
-    `;
-    submitBtn.className = 'bx-btn bx-btn-amber bx-btn-lg';
-    submitBtn.textContent =
-      closeUnits === units
-        ? `⚡ Close ${closeUnits} YES Units Early (0 Extra PUSD)`
-        : `🔒 Prefund ${formatEventPusdUnits(escrowNow)} & Place Counter NO Ask`;
-  }
-  if (mkt?.cbHalted) {
-    submitBtn.disabled = true;
-    submitBtn.textContent = `🚨 Circuit Breaker Suspended (${mkt.cbReasonLabel || 'Shock Halt'}) — Cancels Open`;
-  }
-}
-
-function renderPortfolio() {
+function renderPortfolioTables() {
   const full = state.full;
-  const posBody = document.getElementById('tbodyPositions');
-  const ordBody = document.getElementById('tbodyOpenOrders');
-  if (!posBody || !ordBody || !full) return;
+  if (!full) return;
 
   const byEvent = new Map(full.markets.map((m) => [m.eventId, m]));
-  const positions = full.portfolio?.positions || [];
+  const ordBody = document.getElementById('tbodyOpenOrders');
+  const posBody = document.getElementById('tbodyPositions');
 
-  if (!positions.length) {
-    posBody.innerHTML = `<tr><td colspan="7" class="mono" style="color:#64748b;text-align:center;padding:18px;">No open YES (Support) or NO (Counter) positions yet. Place a Support YES Bid or Counter NO Ask above!</td></tr>`;
-  } else {
+  const orders = full.portfolio?.openOrders || [];
+  if (ordBody) {
+    if (!orders.length) {
+      ordBody.innerHTML = `<tr><td colspan="7" class="bx-empty mono">No active or pending orders for your Identity. Click any Support YES or Counter NO cell in the ladder!</td></tr>`;
+    } else {
+      ordBody.innerHTML = orders
+        .map((o) => {
+          const m = byEvent.get(o.eventId);
+          const title = cleanLabel(m?.oracleDetails?.title || `Event ${o.eventId.slice(0, 10)}…`);
+          const mult = formatSideMultiplier(o.priceBps, o.side);
+          const isYes = o.side === BET_SIDE.BID;
+          return `
+            <tr>
+              <td class="mono">#${o.orderId}</td>
+              <td><strong>${escapeHtml(title)}</strong></td>
+              <td class="mono ${isYes ? 'bx-sky' : 'bx-rose'}">${
+            isYes ? 'SUPPORT YES' : 'COUNTER NO'
+          }</td>
+              <td class="mono">${mult} (${(o.priceBps / 100).toFixed(1)}% YES)</td>
+              <td class="mono">${o.remLots} / ${o.origLots}u</td>
+              <td class="mono">${formatEventPusdUnits(o.escrowedUnits, 2)}</td>
+              <td>
+                <span class="mono" style="margin-right:6px;color:var(--bx-txt-2);">${
+                  o.status === BET_ORDER_STATUS.PENDING ? 'COHORT' : 'RESTING'
+                }</span>
+                <button type="button" class="bx-chip-btn mono" data-cancel-order="${
+                  o.orderId
+                }">✕ Cancel</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  const positions = full.portfolio?.positions || [];
+  if (posBody) {
     const rows = [];
     for (const p of positions) {
       const m = byEvent.get(p.eventId);
-      const title = cleanProtocolLabel(m?.oracleDetails?.title || `Event ${p.eventId.slice(0, 10)}…`);
+      const title = cleanLabel(m?.oracleDetails?.title || `Event ${p.eventId.slice(0, 10)}…`);
       const markPx = m?.oracleProbBps || 5000;
 
       if (p.longLots > 0 || p.reservedLongLots > 0) {
         const totYes = p.longLots + p.reservedLongLots;
-        const markVal = totYes * markPx;
         rows.push(`
           <tr>
             <td><strong>${escapeHtml(title)}</strong></td>
-            <td><span class="bx-badge bx-badge-emerald mono">YES (SUPPORT)</span></td>
-            <td class="mono">${p.longLots} free${p.reservedLongLots ? ` + ${p.reservedLongLots} ask` : ''}</td>
-            <td class="mono">${formatEventPusdUnits(p.longCostUnits)}</td>
-            <td class="mono bx-cyan">${formatEventPusdUnits(markVal)} @ ${(markPx / 100).toFixed(1)}%</td>
-            <td class="mono bx-emerald">${formatEventPusdUnits(p.realizedProceedsUnits)}</td>
+            <td class="mono bx-sky">SUPPORT YES</td>
+            <td class="mono">${p.longLots}u${
+          p.reservedLongLots ? ` (+${p.reservedLongLots}u ask)` : ''
+        }</td>
+            <td class="mono">${formatEventPusdUnits(p.longCostUnits, 2)}</td>
+            <td class="mono bx-emerald">${formatEventPusdUnits(totYes * markPx, 2)} (${(
+          markPx / 100
+        ).toFixed(1)}%)</td>
             <td>
               ${
                 p.marketStatus === BET_MARKET_STATUS.ACTIVE && p.longLots > 0
-                  ? `<button type="button" class="bx-btn bx-btn-xs bx-btn-amber" data-exit-long="${p.eventId}" data-exit-lots="${p.longLots}">⚡ Close YES Early</button>`
-                  : `<span class="mono" style="color:#94a3b8;">${p.settledClaimed ? 'Resolved' : 'Resting in Ask'}</span>`
+                  ? `<button type="button" class="bx-chip-btn bx-chip-amber mono" data-exit-long="${p.eventId}" data-exit-lots="${p.longLots}">⚡ Cash Out YES (0 PUSD Extra)</button>`
+                  : `<span class="mono">${p.settledClaimed ? 'Settled' : 'Resting Exit'}</span>`
               }
             </td>
           </tr>
@@ -753,129 +1008,91 @@ function renderPortfolio() {
 
       if (p.shortLots > 0 || p.reservedShortLots > 0) {
         const totNo = p.shortLots + p.reservedShortLots;
-        const markVal = totNo * (LOT_PAYOUT_UNITS - markPx);
         rows.push(`
           <tr>
             <td><strong>${escapeHtml(title)}</strong></td>
-            <td><span class="bx-badge bx-badge-cyan mono">NO (COUNTER)</span></td>
-            <td class="mono">${p.shortLots} free${p.reservedShortLots ? ` + ${p.reservedShortLots} bid` : ''}</td>
-            <td class="mono">${formatEventPusdUnits(p.shortLiabUnits)}</td>
-            <td class="mono bx-amber">${formatEventPusdUnits(markVal)} @ ${(markPx / 100).toFixed(1)}%</td>
-            <td class="mono bx-emerald">${formatEventPusdUnits(p.realizedProceedsUnits)}</td>
+            <td class="mono bx-rose">COUNTER NO</td>
+            <td class="mono">${p.shortLots}u${
+          p.reservedShortLots ? ` (+${p.reservedShortLots}u bid)` : ''
+        }</td>
+            <td class="mono">${formatEventPusdUnits(p.shortLiabUnits, 2)}</td>
+            <td class="mono bx-emerald">${formatEventPusdUnits(
+              totNo * (LOT_PAYOUT_UNITS - markPx),
+              2
+            )} (${((LOT_PAYOUT_UNITS - markPx) / 100).toFixed(1)}% NO)</td>
             <td>
               ${
                 p.marketStatus === BET_MARKET_STATUS.ACTIVE && p.shortLots > 0
-                  ? `<button type="button" class="bx-btn bx-btn-xs bx-btn-cyan" data-exit-short="${p.eventId}" data-exit-lots="${p.shortLots}">🛡️ Close NO Early</button>`
-                  : `<span class="mono" style="color:#94a3b8;">${p.settledClaimed ? 'Resolved' : 'Resting in Bid'}</span>`
+                  ? `<button type="button" class="bx-chip-btn bx-chip-violet mono" data-exit-short="${p.eventId}" data-exit-lots="${p.shortLots}">🛡️ Close NO Early (0 PUSD Extra)</button>`
+                  : `<span class="mono">${p.settledClaimed ? 'Settled' : 'Resting Exit'}</span>`
               }
             </td>
           </tr>
         `);
       }
-
-      if (
-        p.longLots === 0 &&
-        p.reservedLongLots === 0 &&
-        p.shortLots === 0 &&
-        p.reservedShortLots === 0 &&
-        p.realizedProceedsUnits > 0
-      ) {
-        rows.push(`
-          <tr>
-            <td><strong>${escapeHtml(title)}</strong></td>
-            <td><span class="mono" style="color:#94a3b8;">CLOSED / RESOLVED</span></td>
-            <td class="mono">0</td>
-            <td class="mono">0.00 PUSD</td>
-            <td class="mono">—</td>
-            <td class="mono bx-emerald">${formatEventPusdUnits(p.realizedProceedsUnits)}</td>
-            <td><span class="mono bx-emerald">✓ PUSD Realized</span></td>
-          </tr>
-        `);
-      }
     }
-    posBody.innerHTML = rows.join('');
+
+    posBody.innerHTML = rows.length
+      ? rows.join('')
+      : `<tr><td colspan="6" class="bx-empty mono">No open Support YES or Counter NO positions yet.</td></tr>`;
   }
 
-  const orders = full.portfolio?.openOrders || [];
-  if (!orders.length) {
-    ordBody.innerHTML = `<tr><td colspan="7" class="mono" style="color:#64748b;text-align:center;padding:18px;">No active or pending orders for your Identity.</td></tr>`;
-  } else {
-    ordBody.innerHTML = orders
-      .map((o) => {
-        const m = byEvent.get(o.eventId);
-        const title = cleanProtocolLabel(m?.oracleDetails?.title || `Event ${o.eventId.slice(0, 10)}…`);
-        const ret = formatReturnPerPusd(netReturnBpsFromPrice(o.priceBps));
-        return `
-          <tr>
-            <td class="mono">#${o.orderId}</td>
-            <td>${escapeHtml(title)}</td>
-            <td class="mono ${o.side === BET_SIDE.BID ? 'bx-emerald' : 'bx-amber'}">${
-          o.side === BET_SIDE.BID ? 'SUPPORT YES (BID)' : 'COUNTER NO (ASK)'
-        }</td>
-            <td class="mono">${ret.shortStr}/1 PUSD (${(o.priceBps / 100).toFixed(2)}%)</td>
-            <td class="mono">${o.remLots} / ${o.origLots}${
-          o.remCloseLots > 0 ? ` (${o.remCloseLots} exit)` : ''
-        }</td>
-            <td class="mono">${formatEventPusdUnits(o.escrowedUnits)}</td>
-            <td>
-              <span class="mono" style="margin-right:8px;color:#94a3b8;">${
-                o.status === BET_ORDER_STATUS.PENDING ? 'PENDING' : 'RESTING'
-              }</span>
-              <button type="button" class="bx-btn bx-btn-xs bx-btn-rose" data-cancel-order="${o.orderId}">✕ Cancel</button>
-            </td>
-          </tr>
-        `;
-      })
-      .join('');
-  }
-  const blotterBtn = document.getElementById('tabPortBlotter');
   const blotterWrap = document.getElementById('portBlotterWrap');
-  const blotterCnt = state.blotter?.counts?.all || 0;
-  if (blotterBtn) {
-    blotterBtn.textContent =
-      blotterCnt > 0 ? `📜 Cross-Event Blotter (${blotterCnt})` : '📜 Cross-Event Blotter';
-  }
-  document.getElementById('tabPortPositions')?.classList.toggle('active', state.portfolioTab === 'positions');
-  document.getElementById('tabPortOrders')?.classList.toggle('active', state.portfolioTab === 'orders');
-  blotterBtn?.classList.toggle('active', state.portfolioTab === 'blotter');
-  if (document.getElementById('portPositionsWrap')) {
-    document.getElementById('portPositionsWrap').style.display = state.portfolioTab === 'positions' ? 'block' : 'none';
-  }
-  if (document.getElementById('portOrdersWrap')) {
-    document.getElementById('portOrdersWrap').style.display = state.portfolioTab === 'orders' ? 'block' : 'none';
-  }
-  if (blotterWrap) {
-    blotterWrap.style.display = state.portfolioTab === 'blotter' ? 'block' : 'none';
-    if (typeof renderDomainLifecycleBlotterHtml === 'function') {
-      const curMkt = byEvent.get(state.selectedEventId);
-      const curTitle = cleanProtocolLabel(curMkt?.oracleDetails?.title || '');
-      blotterWrap.innerHTML = renderDomainLifecycleBlotterHtml({
-        blotter: state.blotter,
-        title: '🎯 My Cross-Event Lifecycle History — Orders • Fulfilments • Subscriptions • Redemptions',
-        subtitle:
-          'Unified history across all listed Macro, Compute, Network, Climate, Sports & World Cup EventOracle markets.',
-        allScopesLabel: '🌐 All Listed Events',
-        currentScopeKey: state.selectedEventId || '',
-        currentScopeLabel: curTitle ? (curTitle.length > 28 ? curTitle.slice(0, 26) + '…' : curTitle) : '',
-        selectedScope: state.blotterScope,
-        selectedStage: state.blotterStage,
-        myIdentityAddr: getActiveMyIdentity(),
-        emptyText: 'No orders, fulfilments, or redemptions recorded yet across Event Exchange markets.',
-        loading: state.blotterLoading,
-        busy: state.busy,
-      });
-    }
+  if (blotterWrap && typeof renderDomainLifecycleBlotterHtml === 'function') {
+    const curMkt = byEvent.get(state.selectedEventId);
+    const curTitle = cleanLabel(curMkt?.oracleDetails?.title || '');
+    blotterWrap.innerHTML = renderDomainLifecycleBlotterHtml({
+      blotter: state.blotter,
+      title: '🎯 Cross-Event Lifecycle Blotter — Orders • Fulfilments • Cash-Outs • Settlements',
+      subtitle:
+        'On-chain audit trail across all 21-domain SuperOracle Event Exchange contracts settled in PaperUSD (PUSD).',
+      allScopesLabel: '🌐 All Listed Events',
+      currentScopeKey: state.selectedEventId || '',
+      currentScopeLabel: curTitle
+        ? curTitle.length > 28
+          ? `${curTitle.slice(0, 26)}…`
+          : curTitle
+        : '',
+      selectedScope: state.blotterScope,
+      selectedStage: state.blotterStage,
+      myIdentityAddr: getActiveMyIdentity(),
+      emptyText: 'No orders, matches, or settlements recorded yet for this Identity.',
+      loading: state.blotterLoading,
+      busy: state.busy,
+    });
   }
 }
 
 async function refreshAll(opts = {}) {
   try {
     const myId = getActiveMyIdentity();
-    const full = await bxClient.fetchFullState(state.selectedEventId, myId);
+    const [full, soOv] = await Promise.all([
+      bxClient.fetchFullState(state.selectedEventId, myId),
+      soClient ? soClient.fetchOverview().catch(() => null) : Promise.resolve(null),
+    ]);
     if (!full) return;
+
     state.full = full;
-    if (!state.selectedEventId || !full.markets.some((m) => m.eventId === state.selectedEventId)) {
-      state.selectedEventId = full.activeEventId;
+    if (soOv && Array.isArray(soOv.feeds)) {
+      state.soOverview = soOv;
+      const map = new Map();
+      for (const f of soOv.feeds) {
+        if (f?.feedId) map.set(String(f.feedId).toLowerCase(), f);
+      }
+      state.soFeedById = map;
+    }
+
+    const disp = getDisplayMarkets();
+    if (!state.selectedEventId || !disp.some((m) => m.eventId === state.selectedEventId)) {
+      state.selectedEventId = disp[0]?.eventId || full.activeEventId || '';
+      const firstMkt = getSelectedMarket();
+      if (firstMkt) {
+        const initPx =
+          state.ticketSide === BET_SIDE.BID
+            ? firstMkt.bestAskBps || firstMkt.oracleProbBps || 4500
+            : firstMkt.bestBidBps || firstMkt.oracleProbBps || 4500;
+        syncQuoteInputsFromPriceBps(initPx, false);
+      }
     }
 
     if (myId && typeof fetchEventExchangeLifecycleHistory === 'function') {
@@ -889,97 +1106,88 @@ async function refreshAll(opts = {}) {
           traderPortfolio: full.portfolio,
           scanOlderBlocks: Number(opts?.scanOlderBlocks || 0),
         });
-      } catch (_) {} finally {
+      } catch (_) {
+      } finally {
         state.blotterLoading = false;
       }
     }
 
-    renderKpis();
-    renderMarketsStrip();
-    await renderOraclePanel();
-    renderOrderbook();
+    renderTopBarAndAccount();
+    renderEventLadder();
     renderOrderPreview();
-    renderPortfolio();
+    await renderOracleXray();
+    renderPortfolioTables();
   } catch (err) {
     console.warn('[EventExchange] refresh warning:', err);
   }
 }
 
-function setTicketSide(side) {
-  state.ticketSide = side;
-  document.getElementById('tabSideBid')?.classList.toggle('active-bid', side === BET_SIDE.BID);
-  document.getElementById('tabSideAsk')?.classList.toggle('active-ask', side === BET_SIDE.ASK);
-  document.getElementById('lblReturnInput').textContent =
-    side === BET_SIDE.BID
-      ? 'Min Net Return Wanted per 1 PUSD (PUSD)'
-      : 'Max Net Return Offered per 1 PUSD YES Side (PUSD)';
-  document.getElementById('lblProbInput').textContent =
-    side === BET_SIDE.BID
-      ? 'Max Implied Probability / PUSD per 1.00 Unit (%)'
-      : 'Min Implied Probability (% -> NO Escrow = 100% - P)';
-  renderOrderPreview();
-}
-
-function setQuoteMode(mode) {
-  state.quoteMode = mode;
-  document.getElementById('btnModeReturn')?.classList.toggle('active', mode === 'return');
-  document.getElementById('btnModeProb')?.classList.toggle('active', mode === 'prob');
-  document.getElementById('fieldReturnMode').style.display = mode === 'return' ? 'flex' : 'none';
-  document.getElementById('fieldProbMode').style.display = mode === 'prob' ? 'flex' : 'none';
-  renderOrderPreview();
-}
-
 function bindEvents() {
+  // Pillar Filter Tabs
+  document.getElementById('bxPillarTabs')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-pillar]');
+    if (!btn) return;
+    state.activePillar = btn.getAttribute('data-pillar') || 'all';
+    document.querySelectorAll('.bx-pillar-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    renderEventLadder();
+  });
+
+  // Search Input
+  document.getElementById('inpMarketSearch')?.addEventListener('input', (ev) => {
+    state.searchQuery = ev.target.value || '';
+    renderEventLadder();
+  });
+
+  // Left Column Tabs
+  document.querySelectorAll('.bx-left-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setLeftTab(btn.getAttribute('data-left-tab') || 'ladder');
+    });
+  });
+
+  // Side Switch & Quote Mode
   document.getElementById('tabSideBid')?.addEventListener('click', () => setTicketSide(BET_SIDE.BID));
   document.getElementById('tabSideAsk')?.addEventListener('click', () => setTicketSide(BET_SIDE.ASK));
-  document.getElementById('btnModeReturn')?.addEventListener('click', () => setQuoteMode('return'));
-  document.getElementById('btnModeProb')?.addEventListener('click', () => setQuoteMode('prob'));
 
-  document.getElementById('inpNetReturnUsd')?.addEventListener('input', () => {
-    const px = getCurrentTicketPriceBps();
-    if (px) document.getElementById('inpProbPct').value = (px / 100).toFixed(2);
-    renderOrderPreview();
+  document.querySelectorAll('[data-qmode]').forEach((btn) => {
+    btn.addEventListener('click', () => setQuoteMode(btn.getAttribute('data-qmode') || 'odds'));
   });
-  document.getElementById('inpProbPct')?.addEventListener('input', () => {
+
+  const onQuoteEdit = () => {
     const px = getCurrentTicketPriceBps();
-    if (px) document.getElementById('inpNetReturnUsd').value = ((LOT_PAYOUT_UNITS - px) / px).toFixed(2);
+    if (px) syncQuoteInputsFromPriceBps(px, true);
     renderOrderPreview();
-  });
+  };
+  document.getElementById('inpDecimalOdds')?.addEventListener('input', onQuoteEdit);
+  document.getElementById('inpNetReturnUsd')?.addEventListener('input', onQuoteEdit);
+  document.getElementById('inpProbPct')?.addEventListener('input', onQuoteEdit);
   document.getElementById('inpOrderLots')?.addEventListener('input', renderOrderPreview);
 
-  document.getElementById('tabPortPositions')?.addEventListener('click', () => {
-    state.portfolioTab = 'positions';
-    renderPortfolio();
-  });
-  document.getElementById('tabPortOrders')?.addEventListener('click', () => {
-    state.portfolioTab = 'orders';
-    renderPortfolio();
-  });
-  document.getElementById('tabPortBlotter')?.addEventListener('click', () => {
-    state.portfolioTab = 'blotter';
-    renderPortfolio();
-  });
-
-  document.getElementById('portBlotterWrap')?.addEventListener('click', async (ev) => {
-    const sc = ev.target.closest('[data-blotter-scope]');
-    if (sc) {
-      state.blotterScope = sc.getAttribute('data-blotter-scope') || 'all';
-      renderPortfolio();
-      return;
-    }
-    const st = ev.target.closest('[data-blotter-stage]');
-    if (st) {
-      state.blotterStage = st.getAttribute('data-blotter-stage') || 'all';
-      renderPortfolio();
-      return;
-    }
-    if (ev.target.closest('[data-blotter-refresh]')) {
-      await refreshAll();
-      return;
-    }
-    if (ev.target.closest('[data-blotter-scan-older]')) {
-      await refreshAll({ scanOlderBlocks: 5600 });
-    }
+  // Quick Chips (`Best Book`, `Oracle Fair`, `50u..500u`)
+  document.querySelectorAll('.bx-qchip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const lots = chip.getAttribute('data-qlots');
+      if (lots) {
+        const inp = document.getElementById('inpOrderLots');
+        if (inp) inp.value = lots;
+        renderOrderPreview();
+        return;
+      }
+      const act = chip.getAttribute('data-qact');
+      const mkt = getSelectedMarket();
+      if (!mkt) return;
+      if (act === 'oracle') {
+        setTicketFromPriceBps(mkt.oracleProbBps || 5000);
+      } else if (act === 'best') {
+        const bestPx =
+          state.ticketSide === BET_SIDE.BID
+            ? mkt.bestAskBps || mkt.oracleProbBps || 5000
+            : mkt.bestBidBps || mkt.oracleProbBps || 5000;
+        setTicketFromPriceBps(bestPx);
+      }
+    });
   });
 
   // Claim +500 PUSD Demo Faucet
@@ -987,33 +1195,33 @@ function bindEvents() {
     if (state.busy) return;
     state.busy = true;
     try {
-      showBanner('⏳ Claiming +500.00 PUSD demo faucet into your verified Identity HFS…', 'info');
+      showBanner('⏳ Claiming +500.00 PUSD demo paper balance into your verified Identity HFS…', 'info');
       await bxClient.executeViaIdentity(
         wallet,
         bxClient.exchangeAddr,
         BettingExchangeAbi.claimDemoBankroll()
       );
-      window.dispatchEvent(new CustomEvent('slx:pusd-updated', { detail: { source: 'event-exchange' } }));
+      window.dispatchEvent(new CustomEvent('slx:pusd-updated', { detail: { source: 'betting' } }));
       await refreshAll();
-      showBanner('✅ +500.00 PUSD credited to your Identity account!', 'ok');
+      showBanner('✅ +500.00 PUSD demo paper balance credited to your Identity account!', 'ok');
     } catch (err) {
-      showBanner(`🚫 PUSD faucet claim error: ${escapeHtml(err.message || err)}`, 'err');
+      showBanner(`🚫 Demo faucet error: ${escapeHtml(err.message || err)}`, 'err');
     } finally {
       state.busy = false;
     }
   });
 
-  // Clear Batch (matchMarket)
-  document.getElementById('btnMatchMarket')?.addEventListener('click', async () => {
+  // Clear Batch (`matchMarket`)
+  document.getElementById('btnMatchAll')?.addEventListener('click', async () => {
     if (state.busy) return;
     const mkt = getSelectedMarket();
     if (!mkt) return;
     state.busy = true;
     try {
-      showBanner('⏳ Executing discrete-time MEV-proof cohort clearing across active markets…', 'info');
+      showBanner('⏳ Clearing sealed prior-block intake cohort for selected event…', 'info');
       await bxClient.triggerMatchMarket(wallet, mkt.eventId, mkt.oracleAddr);
       await refreshAll();
-      showBanner('⚡ Batch cleared! Crossing Return-per-1-PUSD cohorts matched at single clearing price.', 'ok');
+      showBanner('⚡ Batch cohort cleared at single uniform clearing probability!', 'ok');
     } catch (err) {
       showBanner(`ℹ️ ${escapeHtml(err.message || err)}`, 'info');
     } finally {
@@ -1021,7 +1229,7 @@ function bindEvents() {
     }
   });
 
-  // Settle finalized event market
+  // Settle Market
   document.getElementById('btnSettleMarket')?.addEventListener('click', async () => {
     if (state.busy) return;
     const mkt = getSelectedMarket();
@@ -1030,7 +1238,6 @@ function bindEvents() {
     try {
       const det = mkt.oracleDetails;
       if (det?.status === ORACLE_EVENT_STATUS.QUORUM_REACHED) {
-        showBanner('⏳ Finalizing EventOracle dispute window…', 'info');
         await bxClient.executeViaIdentity(
           wallet,
           mkt.oracleAddr,
@@ -1038,7 +1245,6 @@ function bindEvents() {
           { extraTargets: [mkt.oracleAddr] }
         );
       }
-      showBanner('⏳ Resolving Event Market & distributing 100% of escrowed PUSD to winning positions…', 'info');
       await bxClient.executeViaIdentity(
         wallet,
         bxClient.exchangeAddr,
@@ -1046,15 +1252,15 @@ function bindEvents() {
         { extraTargets: [mkt.oracleAddr] }
       );
       await refreshAll();
-      showBanner('🏆 Event resolved! Full escrowed PUSD transferred to winning Identity accounts!', 'ok');
+      showBanner('🏆 Event settled and escrowed PUSD distributed to winning positions!', 'ok');
     } catch (err) {
-      showBanner(`🚫 Resolution error: ${escapeHtml(err.message || err)}`, 'err');
+      showBanner(`🚫 Settlement failed: ${escapeHtml(err.message || err)}`, 'err');
     } finally {
       state.busy = false;
     }
   });
 
-  // Place Support YES (Bid) / Counter NO (Ask) Order Form
+  // Submit Support YES / Counter NO Order
   document.getElementById('formPlaceOrder')?.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     if (state.busy) return;
@@ -1062,22 +1268,24 @@ function bindEvents() {
     if (!mkt) return;
 
     const priceBps = getCurrentTicketPriceBps();
-    const units = Math.max(1, Math.floor(Number(document.getElementById('inpOrderLots')?.value || 100)));
+    const units = Math.max(
+      1,
+      Math.floor(Number(document.getElementById('inpOrderLots')?.value || 100))
+    );
     if (!priceBps) return;
 
     state.busy = true;
     try {
+      const isYes = state.ticketSide === BET_SIDE.BID;
       const pos = (state.full?.portfolio?.positions || []).find((p) => p.eventId === mkt.eventId);
-      const availClose =
-        state.ticketSide === BET_SIDE.BID ? pos?.shortLots || 0 : pos?.longLots || 0;
+      const availClose = isYes ? pos?.shortLots || 0 : pos?.longLots || 0;
       const openUnits = Math.max(0, units - Math.min(units, availClose));
-      const neededUnits =
-        openUnits * (state.ticketSide === BET_SIDE.BID ? priceBps : LOT_PAYOUT_UNITS - priceBps);
+      const neededUnits = openUnits * (isYes ? priceBps : LOT_PAYOUT_UNITS - priceBps);
 
       const curBal = state.full?.portfolio?.walletBalanceUnits || 0;
       const autoTopUp = document.getElementById('chkAutoBankroll')?.checked;
       if (neededUnits > curBal && autoTopUp) {
-        showBanner('⏳ Auto-claiming +500.00 PUSD faucet before escrowing order…', 'info');
+        showBanner('⏳ Auto-claiming +500.00 PUSD demo balance before escrowing order…', 'info');
         await bxClient.executeViaIdentity(
           wallet,
           bxClient.exchangeAddr,
@@ -1085,91 +1293,101 @@ function bindEvents() {
         );
       }
 
+      const keepInPlay = Boolean(document.getElementById('chkKeepInPlay')?.checked);
       let innerHex;
       if (state.quoteMode === 'return') {
         const retBps = Math.round(
-          Math.max(0.02, Number(document.getElementById('inpNetReturnUsd').value || 1.5)) * 10_000
+          Math.max(0.02, Number(document.getElementById('inpNetReturnUsd')?.value || 1.2)) * 10_000
         );
-        innerHex =
-          state.ticketSide === BET_SIDE.BID
+        innerHex = keepInPlay
+          ? isYes
+            ? BettingExchangeAbi.placeBidByReturnWithFlags(mkt.eventId, retBps, units, true)
+            : BettingExchangeAbi.placeAskByReturnWithFlags(mkt.eventId, retBps, units, true)
+          : isYes
             ? BettingExchangeAbi.placeBidByReturn(mkt.eventId, retBps, units)
             : BettingExchangeAbi.placeAskByReturn(mkt.eventId, retBps, units);
       } else {
-        innerHex =
-          state.ticketSide === BET_SIDE.BID
+        innerHex = keepInPlay
+          ? isYes
+            ? BettingExchangeAbi.placeBidWithFlags(mkt.eventId, priceBps, units, true)
+            : BettingExchangeAbi.placeAskWithFlags(mkt.eventId, priceBps, units, true)
+          : isYes
             ? BettingExchangeAbi.placeBid(mkt.eventId, priceBps, units)
             : BettingExchangeAbi.placeAsk(mkt.eventId, priceBps, units);
       }
 
-      showBanner('⏳ Prefunding PUSD into Exchange Escrow & appending order to sealed intake cohort…', 'info');
+      showBanner('⏳ Prefunding PaperUSD (PUSD) into Exchange Escrow…', 'info');
       await bxClient.executeViaIdentity(wallet, bxClient.exchangeAddr, innerHex, {
         extraTargets: [mkt.oracleAddr],
       });
-      window.dispatchEvent(new CustomEvent('slx:pusd-updated', { detail: { source: 'event-exchange-order' } }));
+      window.dispatchEvent(new CustomEvent('slx:pusd-updated', { detail: { source: 'betting-order' } }));
       await refreshAll();
-      const rFmt = formatReturnPerPusd(netReturnBpsFromPrice(priceBps));
+      const multStr = formatSideMultiplier(priceBps, state.ticketSide);
       showBanner(
-        `✅ ${
-          state.ticketSide === BET_SIDE.BID ? 'Support YES (Bid)' : 'Counter NO (Ask)'
-        } placed (${units} units @ ${rFmt.shortStr}/1 PUSD)! Clears on next block.`,
+        `✅ ${isYes ? 'Support YES' : 'Counter NO'} order placed (${units}u @ ${multStr})!`,
         'ok'
       );
     } catch (err) {
-      showBanner(`🚫 Order rejected: ${escapeHtml(err.message || err)}`, 'err');
+      showBanner(`🚫 Order failed: ${escapeHtml(err.message || err)}`, 'err');
     } finally {
       state.busy = false;
     }
   });
 
-  // Create & List New Event Modal
-  document.getElementById('btnOpenCreateEvent')?.addEventListener('click', () => {
-    const mkt = getSelectedMarket();
-    const defaultReps =
-      mkt?.oracleDetails?.reporters?.map((r) => r.reporter).join(', ') || '';
-    const repInp = document.getElementById('inpNewEventReporters');
-    if (repInp && !repInp.value) repInp.value = defaultReps;
-    document.getElementById('modalCreateEvent').style.display = 'flex';
-  });
-  const closeCreate = () => {
-    document.getElementById('modalCreateEvent').style.display = 'none';
+  // Create Event Modal & Preset Selector
+  const modal = document.getElementById('modalCreateEvent');
+  const openModal = () => {
+    if (modal) modal.style.display = 'flex';
   };
-  document.getElementById('btnCloseCreateModal')?.addEventListener('click', closeCreate);
-  document.getElementById('btnCancelCreateModal')?.addEventListener('click', closeCreate);
+  const closeModal = () => {
+    if (modal) modal.style.display = 'none';
+  };
+  document.getElementById('btnOpenCreateEvent')?.addEventListener('click', openModal);
+  document.getElementById('btnCloseCreateModal')?.addEventListener('click', closeModal);
+  document.getElementById('btnCancelCreateModal')?.addEventListener('click', closeModal);
+
+  document.getElementById('selCreatePreset')?.addEventListener('change', (ev) => {
+    const preset = CREATE_EVENT_PRESETS[ev.target.value];
+    if (!preset) return;
+    document.getElementById('inpEvTitle').value = preset.title;
+    document.getElementById('inpEvCategory').value = preset.category;
+    document.getElementById('inpEvInitProb').value = String(preset.probPct);
+    document.getElementById('inpEvSource').value = preset.sourceSpec;
+  });
 
   document.getElementById('formCreateEvent')?.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     if (state.busy) return;
     const mkt = getSelectedMarket();
     const oracleAddr = mkt?.oracleAddr;
-    if (!oracleAddr) {
-      showBanner('🚫 No verified EventOracle resolved on this subnet.', 'err');
+    const defaultReps = mkt?.oracleDetails?.reporters?.map((r) => r.reporter) || [];
+    if (!oracleAddr || defaultReps.length < 3) {
+      showBanner('🚫 Active EventOracle reporter set not yet loaded.', 'err');
       return;
     }
 
-    const title = document.getElementById('inpNewEventTitle').value.trim();
-    const category = document.getElementById('selNewEventCat').value;
-    const sourceSpec = document.getElementById('inpNewEventSource').value.trim();
-    const initProbPct = Math.max(5, Math.min(95, Number(document.getElementById('inpNewEventProb').value || 40)));
-    const plusBlocks = Math.max(6, Number(document.getElementById('inpNewEventBlocks').value || 60));
-    const challengeBlocks = Math.max(0, Number(document.getElementById('inpNewEventChallenge').value || 2));
-    const reporters = document
-      .getElementById('inpNewEventReporters')
-      .value.split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter((s) => /^0x[0-9a-f]{40}$/.test(s));
-
-    if (reporters.length < 3) {
-      showBanner('🚫 Security Gate: At least 3 distinct bonded Oracle Reporter Identities are required!', 'err');
-      return;
-    }
+    const title = document.getElementById('inpEvTitle').value.trim();
+    const category = document.getElementById('inpEvCategory').value.trim();
+    const initProbPct = Math.max(
+      5,
+      Math.min(95, Number(document.getElementById('inpEvInitProb').value || 50))
+    );
+    const sourceSpec = document.getElementById('inpEvSource').value.trim();
+    const horizonBlocks = Math.max(
+      15,
+      Number(document.getElementById('inpEvHorizonBlocks').value || 45000)
+    );
+    const quorumM = Math.max(
+      3,
+      Math.min(defaultReps.length, Number(document.getElementById('inpEvQuorum').value || 3))
+    );
 
     state.busy = true;
     try {
       const curBlk = Number(BigInt(await slxNodeRpc(rpcUrl, 'eth_blockNumber', [])));
-      const eventId = keccak256Hex(utf8ToBytes(`SLX_EVENT:${title}:${curBlk}`));
-      const quorumM = Math.floor(reporters.length / 2) + 1;
+      const eventId = keccak256Hex(utf8ToBytes(`SLX_SO_EVENT:${title}:${curBlk}`));
 
-      showBanner('⏳ Step 1/2: Registering bonded M-of-N Event on EventOracle HFS…', 'info');
+      showBanner('⏳ Step 1/2: Registering SuperOracle-linked event on EventOracle…', 'info');
       await bxClient.executeViaIdentity(
         wallet,
         oracleAddr,
@@ -1178,17 +1396,17 @@ function bindEvents() {
           title,
           category,
           sourceSpec,
-          earliestResolveBlock: curBlk + plusBlocks,
+          earliestResolveBlock: curBlk + horizonBlocks,
           initialProbBps: Math.round(initProbPct * 100),
           quorumM,
           minReporterBond: 1_000_000,
-          challengeBlocks,
-          reporters,
+          challengeBlocks: 2,
+          reporters: defaultReps,
         }),
-        { extraTargets: [oracleAddr, ...reporters] }
+        { extraTargets: [oracleAddr, ...defaultReps] }
       );
 
-      showBanner('⏳ Step 2/2: Verifying Oracle WASM code_hash & listing market on Event Exchange…', 'info');
+      showBanner('⏳ Step 2/2: Listing verified EventOracle market on Event Exchange…', 'info');
       await bxClient.executeViaIdentity(
         wallet,
         bxClient.exchangeAddr,
@@ -1197,9 +1415,9 @@ function bindEvents() {
       );
 
       state.selectedEventId = eventId.toLowerCase();
-      closeCreate();
+      closeModal();
       await refreshAll();
-      showBanner(`🎉 Listed "${escapeHtml(title)}" with ${quorumM}-of-${reporters.length} Bonded Oracle!`, 'ok');
+      showBanner(`🎉 Listed "${escapeHtml(title)}" on SuperOracle Event Exchange!`, 'ok');
     } catch (err) {
       showBanner(`🚫 Event listing failed: ${escapeHtml(err.message || err)}`, 'err');
     } finally {
@@ -1207,138 +1425,47 @@ function bindEvents() {
     }
   });
 
-  window.addEventListener('slx:pusd-updated', () => {
-    refreshAll();
-  });
-
-  // Delegated clicks: Market Cards, Book Rows, Quick Chips, Secondary Exits, Cancel Order, Reporter Console
+  // Delegated Clicks: Ladder Cells, Event Rows, Cancel Order, Secondary Cash-Out, Blotter Filters
   document.addEventListener('click', async (ev) => {
-    const toggleSettled = ev.target.closest('[data-toggle-settled]');
-    if (toggleSettled) {
-      state.showAllSettled = !state.showAllSettled;
-      renderMarketsStrip();
-      return;
-    }
-
-    const selCard = ev.target.closest('[data-select-event]');
-    if (selCard) {
-      state.selectedEventId = selCard.getAttribute('data-select-event');
-      try {
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.set('event', state.selectedEventId);
-        window.history.replaceState({}, '', nextUrl.toString());
-      } catch (_) {}
-      await refreshAll();
-      return;
-    }
-
-    const chipRet = ev.target.closest('[data-ret-val]');
-    if (chipRet) {
-      setQuoteMode('return');
-      document.getElementById('inpNetReturnUsd').value = chipRet.getAttribute('data-ret-val');
-      const px = getCurrentTicketPriceBps();
-      if (px) document.getElementById('inpProbPct').value = (px / 100).toFixed(2);
-      renderOrderPreview();
-      return;
-    }
-
-    const chipAct = ev.target.closest('[data-quick-action]');
-    if (chipAct) {
-      const act = chipAct.getAttribute('data-quick-action');
-      const mkt = getSelectedMarket();
-      const summary = state.full?.snapshot?.summary || mkt;
-      if (act === 'oracle' && summary?.oracleProbBps) {
-        setTicketFromPriceBps(summary.oracleProbBps);
-      } else if (act === 'cross' && summary) {
-        const targetPx =
-          state.ticketSide === BET_SIDE.BID
-            ? summary.bestAskBps || summary.oracleProbBps
-            : summary.bestBidBps || summary.oracleProbBps;
-        if (targetPx) setTicketFromPriceBps(targetPx);
-      }
-      return;
-    }
-
-    const chipLot = ev.target.closest('[data-lot-val]');
-    if (chipLot) {
-      document.getElementById('inpOrderLots').value = chipLot.getAttribute('data-lot-val');
-      renderOrderPreview();
-      return;
-    }
-
-    const bookRow = ev.target.closest('[data-click-book-price]');
-    if (bookRow) {
-      const px = Number(bookRow.getAttribute('data-click-book-price'));
-      const clickedSide = bookRow.getAttribute('data-click-book-side');
-      setTicketSide(clickedSide === 'ask' ? BET_SIDE.BID : BET_SIDE.ASK);
-      setQuoteMode('prob');
+    const cell = ev.target.closest('[data-ladder-event]');
+    if (cell) {
+      ev.stopPropagation();
+      const eid = cell.getAttribute('data-ladder-event');
+      const side = Number(cell.getAttribute('data-ladder-side'));
+      const px = Number(cell.getAttribute('data-ladder-price'));
+      const lots = Number(cell.getAttribute('data-ladder-lots') || 100);
+      state.selectedEventId = eid;
+      state.pickedCellKey = cell.getAttribute('data-ladder-key') || '';
+      const lotsInp = document.getElementById('inpOrderLots');
+      if (lotsInp) lotsInp.value = String(lots);
+      setTicketSide(side);
       setTicketFromPriceBps(px);
+      renderEventLadder();
+      renderOracleXray();
       return;
     }
 
-    // 1-Click Secondary Exit for YES Support (`sellBoughtWager`)
-    const exitLongBtn = ev.target.closest('[data-exit-long]');
-    if (exitLongBtn && !state.busy) {
-      state.busy = true;
-      const eid = exitLongBtn.getAttribute('data-exit-long');
-      const units = Number(exitLongBtn.getAttribute('data-exit-lots'));
-      const mkt = state.full?.markets?.find((m) => m.eventId === eid);
-      const targetPx = Math.max(100, mkt?.bestBidBps || mkt?.oracleProbBps || 5000);
-      try {
-        showBanner(
-          `⏳ Posting secondary exit Ask for ${units} YES (Support) units @ ${(targetPx / 100).toFixed(
-            2
-          )}% (0.00 PUSD extra cash required)…`,
-          'info'
-        );
-        await bxClient.executeViaIdentity(
-          wallet,
-          bxClient.exchangeAddr,
-          BettingExchangeAbi.sellBoughtWager(eid, targetPx, units),
-          { extraTargets: mkt?.oracleAddr ? [mkt.oracleAddr] : [] }
-        );
-        await refreshAll();
-        showBanner(`⚡ Listed ${units} YES units for early closeout (0.00 PUSD new cash debited)!`, 'ok');
-      } catch (err) {
-        showBanner(`🚫 Early YES closeout failed: ${escapeHtml(err.message || err)}`, 'err');
-      } finally {
-        state.busy = false;
+    const row = ev.target.closest('[data-select-row]');
+    if (row) {
+      const eid = row.getAttribute('data-select-row');
+      if (eid && eid !== state.selectedEventId) {
+        state.selectedEventId = eid;
+        state.pickedCellKey = '';
+        const mkt = getSelectedMarket();
+        if (mkt) {
+          const px =
+            state.ticketSide === BET_SIDE.BID
+              ? mkt.bestAskBps || mkt.oracleProbBps || 5000
+              : mkt.bestBidBps || mkt.oracleProbBps || 5000;
+          setTicketFromPriceBps(px);
+        }
+        renderEventLadder();
+        renderOrderPreview();
+        renderOracleXray();
       }
       return;
     }
 
-    // 1-Click Secondary Exit for NO Counter (`closeShortLiability`)
-    const exitShortBtn = ev.target.closest('[data-exit-short]');
-    if (exitShortBtn && !state.busy) {
-      state.busy = true;
-      const eid = exitShortBtn.getAttribute('data-exit-short');
-      const units = Number(exitShortBtn.getAttribute('data-exit-lots'));
-      const mkt = state.full?.markets?.find((m) => m.eventId === eid);
-      const targetPx = Math.min(9900, mkt?.bestAskBps || mkt?.oracleProbBps || 5000);
-      try {
-        showBanner(
-          `⏳ Posting secondary exit Bid for ${units} NO (Counter) units @ ${(targetPx / 100).toFixed(
-            2
-          )}% (0.00 PUSD extra cash required)…`,
-          'info'
-        );
-        await bxClient.executeViaIdentity(
-          wallet,
-          bxClient.exchangeAddr,
-          BettingExchangeAbi.closeShortLiability(eid, targetPx, units),
-          { extraTargets: mkt?.oracleAddr ? [mkt.oracleAddr] : [] }
-        );
-        await refreshAll();
-        showBanner(`🛡️ Listed ${units} NO units for early closeout (0.00 PUSD new cash debited)!`, 'ok');
-      } catch (err) {
-        showBanner(`🚫 Early NO closeout failed: ${escapeHtml(err.message || err)}`, 'err');
-      } finally {
-        state.busy = false;
-      }
-      return;
-    }
-
-    // Cancel Order
     const cancelBtn = ev.target.closest('[data-cancel-order]');
     if (cancelBtn && !state.busy) {
       state.busy = true;
@@ -1360,58 +1487,78 @@ function bindEvents() {
       return;
     }
 
-    // Reporter Submit Probability
-    const repProbBtn = ev.target.closest('[data-rep-submit-prob]');
-    if (repProbBtn && !state.busy) {
-      const mkt = getSelectedMarket();
-      if (!mkt) return;
-      const pct = Math.max(1, Math.min(99, Number(document.getElementById('inpRepProbPct')?.value || 50)));
-      const bps = Math.round(pct * 100);
+    const exitLongBtn = ev.target.closest('[data-exit-long]');
+    if (exitLongBtn && !state.busy) {
       state.busy = true;
+      const eid = exitLongBtn.getAttribute('data-exit-long');
+      const units = Number(exitLongBtn.getAttribute('data-exit-lots'));
+      const mkt = state.full?.markets?.find((m) => m.eventId === eid);
+      const targetPx = Math.max(100, mkt?.bestBidBps || mkt?.oracleProbBps || 5000);
       try {
-        const evHash = keccak256Hex(utf8ToBytes(`FEED:${mkt.eventId}:${bps}:${Date.now()}`));
-        showBanner(`⏳ Submitting Oracle Reporter probability reading (${pct.toFixed(2)}%)…`, 'info');
+        showBanner(`⏳ Posting secondary exit Ask for ${units} YES units (0.00 PUSD extra cash)…`, 'info');
         await bxClient.executeViaIdentity(
           wallet,
-          mkt.oracleAddr,
-          EventOracleAbi.submitProbability(mkt.eventId, bps, evHash),
-          { extraTargets: [mkt.oracleAddr] }
+          bxClient.exchangeAddr,
+          BettingExchangeAbi.sellBoughtWager(eid, targetPx, units),
+          { extraTargets: mkt?.oracleAddr ? [mkt.oracleAddr] : [] }
         );
         await refreshAll();
-        showBanner(`📡 Reporter reading (${pct.toFixed(2)}%) aggregated into BFT median!`, 'ok');
+        showBanner(`⚡ Listed ${units} YES units for early cash-out!`, 'ok');
       } catch (err) {
-        showBanner(`🚫 Oracle update failed: ${escapeHtml(err.message || err)}`, 'err');
+        showBanner(`🚫 Cash-out failed: ${escapeHtml(err.message || err)}`, 'err');
       } finally {
         state.busy = false;
       }
       return;
     }
 
-    // Reporter Vote Outcome
-    const repVoteBtn = ev.target.closest('[data-rep-vote]');
-    if (repVoteBtn && !state.busy) {
-      const mkt = getSelectedMarket();
-      if (!mkt) return;
-      const outCode = Number(repVoteBtn.getAttribute('data-rep-vote'));
+    const exitShortBtn = ev.target.closest('[data-exit-short]');
+    if (exitShortBtn && !state.busy) {
       state.busy = true;
+      const eid = exitShortBtn.getAttribute('data-exit-short');
+      const units = Number(exitShortBtn.getAttribute('data-exit-lots'));
+      const mkt = state.full?.markets?.find((m) => m.eventId === eid);
+      const targetPx = Math.min(9900, mkt?.bestAskBps || mkt?.oracleProbBps || 5000);
       try {
-        const pfHash = keccak256Hex(utf8ToBytes(`OUTCOME_ATTEST:${mkt.eventId}:${outCode}`));
-        showBanner(`⏳ Submitting signed Oracle Reporter outcome vote…`, 'info');
+        showBanner(`⏳ Posting secondary exit Bid for ${units} NO units (0.00 PUSD extra cash)…`, 'info');
         await bxClient.executeViaIdentity(
           wallet,
-          mkt.oracleAddr,
-          EventOracleAbi.submitOutcomeVote(mkt.eventId, outCode, pfHash),
-          { extraTargets: [mkt.oracleAddr] }
+          bxClient.exchangeAddr,
+          BettingExchangeAbi.closeShortLiability(eid, targetPx, units),
+          { extraTargets: mkt?.oracleAddr ? [mkt.oracleAddr] : [] }
         );
         await refreshAll();
-        showBanner(`✅ Outcome vote recorded on EventOracle!`, 'ok');
+        showBanner(`🛡️ Listed ${units} NO units for early closeout!`, 'ok');
       } catch (err) {
-        showBanner(`🚫 Outcome vote failed: ${escapeHtml(err.message || err)}`, 'err');
+        showBanner(`🚫 Closeout failed: ${escapeHtml(err.message || err)}`, 'err');
       } finally {
         state.busy = false;
       }
+      return;
+    }
+
+    const sc = ev.target.closest('[data-blotter-scope]');
+    if (sc) {
+      state.blotterScope = sc.getAttribute('data-blotter-scope') || 'all';
+      renderPortfolioTables();
+      return;
+    }
+    const st = ev.target.closest('[data-blotter-stage]');
+    if (st) {
+      state.blotterStage = st.getAttribute('data-blotter-stage') || 'all';
+      renderPortfolioTables();
+      return;
+    }
+    if (ev.target.closest('[data-blotter-refresh]')) {
+      await refreshAll();
+      return;
+    }
+    if (ev.target.closest('[data-blotter-scan-older]')) {
+      await refreshAll({ scanOlderBlocks: 5600 });
     }
   });
+
+  window.addEventListener('slx:pusd-updated', () => refreshAll());
 }
 
 async function boot() {
@@ -1419,17 +1566,24 @@ async function boot() {
 
   const handleRpcSwitch = (newRpc) => {
     rpcUrl = newRpc;
+    bxClient.exchangeAddr = '';
     bxClient.staticCfg = null;
+    if (soClient) {
+      soClient.registryAddr = '';
+      soClient.oracleAddr = '';
+    }
     refreshAll();
   };
+
   const headerApi = mountSlxUnifiedHeader({
     mountEl: document.getElementById('slxUnifiedHeaderMount'),
     mountId: 'slxUnifiedHeaderMount',
     currentAppId: 'betting',
     appSlug: 'betting',
-    title: '🎯 Event Exchange — Peer-to-Peer PaperUSD (PUSD) Outcomes',
-    appTitle: '🎯 Event Exchange — Peer-to-Peer PaperUSD (PUSD) Outcomes',
-    subtitle: '100% PUSD-Prefunded Support YES Bids & Counter NO Asks • Early Exits • Bonded BFT Oracle',
+    title: '🎯 SuperOracle Event Exchange — 21-Domain P2P Outcomes Desk',
+    appTitle: '🎯 SuperOracle Event Exchange — 21-Domain P2P Outcomes Desk',
+    subtitle:
+      'Top-3 Support YES × Top-3 Counter NO Ladder • Linked Live to 21 SuperOracle BFT Domains • 100% PaperUSD (PUSD) Escrow',
     wallet,
     onEndpointChange: handleRpcSwitch,
     onRpcChange: handleRpcSwitch,
@@ -1437,9 +1591,10 @@ async function boot() {
     onWalletSwitch: () => refreshAll(),
   });
 
-  if (headerApi?.contextSlotEl) {
+  const regMount = headerApi?.contextSlotEl || document.getElementById('bxRegistryMount');
+  if (regMount) {
     mountHfsRegistryDropdown({
-      container: headerApi.contextSlotEl,
+      container: regMount,
       typeName: 'BETTING_EXCHANGE',
       wallet,
       rpcUrlFn: () => rpcUrl,
@@ -1454,11 +1609,14 @@ async function boot() {
     });
   }
 
-  renderOrderPreview();
+  setLeftTab(state.leftTab);
+  setTicketSide(BET_SIDE.BID);
+  setQuoteMode('odds');
   await refreshAll();
 
   slxWatchChainApp({
     rpcUrl: () => rpcUrl,
+    onBlock: () => refreshAll(),
     filter: {
       topics: [
         [
