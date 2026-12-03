@@ -61,6 +61,11 @@ async function bootHostStub() {
     window.location.replace('/apps.html');
     return;
   }
+  // Standalone `CommonsRF` (`social`) has been unified into `LexiComm` (`telephony`)
+  if (slug === 'social') {
+    window.location.replace(`/telephony.html${window.location.search || ''}${window.location.hash || ''}`);
+    return;
+  }
 
   const storeClient = new AppStoreClient({ rpcUrl: getDefaultNodeWsUrl() });
   const pinnedInstalled = SlxPersonalAppContainer.getInstalled(slug);

@@ -1,14 +1,46 @@
 /**
- * LexiCall v2 — Serverless WebRTC 1:1 Calls, Discord Persistent Channels & P2P Broadcast Stage
+ * LexiComm v4.0 — Unified Social Network, E2EE Messenger, Discord Groups & WebRTC Calls
  * (`app-sources/telephony/app.js`)
  *
- * Pure use-case UI controller: all reusable WebRTC, secp256k1 ECDH + Gzip SDP/ICE envelope codecs,
- * DTLS-SRTP Identity verification, WebAudio voice-activity monitors, and `webrtc_signal.wasm` v2
- * ABI bindings live in `@superlexicon/sdk`.
+ * Consolidates SuperLexicon's entire social & peer-to-peer communications stack into a single
+ * sovereign application while strictly preserving end-to-end encryption:
+ *  1. Facebook-Style Social Network (`SocialCharter`, `SocialRelationships`, `SocialFeed`, `SocialEvents`):
+ *     - Public & Friends-Only News Feed posts, Likes, Endorsements, and inline Comments
+ *     - Mutual Friend / Connection handshakes (`SLX_RF_ENC_V1`) & Civic Vouching
+ *     - Groups Hub to form & discover multi-topic encrypted communities
+ *     - Community Events & Meetups with on-chain check-ins
+ *     - Built-in RF Proximity Radar (`<=500m` local RF discovery & `5 km` Subnet presence)
+ *  2. 1:1 Peer-to-Peer E2EE Direct Messages (`SlxEciesChannelClient` -> `messaging.wasm` v2):
+ *     - `SLX_ECIES_PK_ROSTER_V1` canonical 2-peer deduplication, `secp256k1` ECDH wrapped 256-bit
+ *       `AES-256-GCM` keys, and `SLX_ECIES_MSG_AAD_V1` AEAD binding.
+ *  3. Discord-Style Peer-to-Group Multi-Topic E2EE Servers (`3..16` members):
+ *     - `#topic` text channels, rolling `Epoch #N` forward-secret keys (`rotateChannelKey`),
+ *       atomic invite/remove rekeying, and post-leave `rotateAndPostTopicMessage`.
+ *  4. 1:1 Audio/Video Calls, Persistent 24/7 Discord Voice/Video Lounges & Live Broadcast Stage
+ *     (`WebRtcSignalClient` -> `webrtc_signal.wasm` v2: `secp256k1 ECDH + Gzip` SDP/ICE + `DTLS-SRTP`).
  */
 
 import {
+  hexToBytes,
+  bytesToHex,
+  utf8ToBytes,
+  bytesToUtf8,
+  concatBytes,
+  selectorBytes,
+  wordU64,
+  wordAddress,
+  readU16LE,
+  readU32LE,
+  readU64LEBig,
   SlxWalletManager,
+  SlxEciesChannelClient,
+  SlxSocialAbi,
+  decodeSocialRelSnapshotHex,
+  deterministicEncounterNonce,
+  computeEncounterCommit,
+  fetchRegisteredHfsByType,
+  slxNodeRpc,
+  slxWaitForReceipt,
   getDefaultNodeWsUrl,
   shortAddr,
   shortHex,
@@ -18,7 +50,6 @@ import {
   slxWatchChainApp,
 } from '@superlexicon/sdk';
 import {
-  DEFAULT_SUBNET1_WEBRTC_HUB,
   RTC_AVAILABILITY,
   RTC_MEDIA_KIND,
   RTC_CALL_STATUS,
@@ -44,32 +75,343 @@ import { mountSlxUnifiedHeader } from '@superlexicon/sdk/ui';
 import { mountHfsRegistryDropdown } from '@superlexicon/sdk/hfs-deployers';
 
 const CUSTOM_ICE_STORAGE_KEY = 'slx_rtc_custom_ice_v1';
+const DEFAULT_ECIES_MESSAGING_ADDR = '0x9e597017b22eea6e6232485231b30028ed75ae4d';
+const DEFAULT_WEBRTC_SIGNAL_HUB = '0x67bc5fd9e094ff50c85579f9172506ea25ba64e6';
+const DEFAULT_SOCIAL_SUITE = {
+  charter: '0xa85293dda556fe3469df584a567adbfa33202759',
+  relationships: '0x51f010e25d997862fe767e437ce707ad8993cccb',
+  feed: '0xdfec632d03590fe9c617e29baa9028e8a82c5761',
+  events: '0x591198d13e04bdc38cf040ef1a0bcd3a541cee03',
+};
 
-const wallet = new SlxWalletManager();
+const TIER_LABELS = {
+  1: '👋 Neighbor',
+  2: '🤝 Connected Friend',
+  3: '💎 Close Circle',
+};
+
+const DEMO_PERSONAS = [
+  {
+    slot: 0,
+    nick: 'Commander Lin',
+    handle: '@cmdr.lin',
+    role: 'SG Subnet 1 • Mesh Lead',
+    identityAddr: '0x130692bf42add351bc4f68fd4abb3a25344eb37f',
+    priv: '0x883d233912b567271acd8286c09b6303362b7b663ef7878d0989a0ff1ce7f318',
+  },
+  {
+    slot: 1,
+    nick: 'Dr. Lyra Vance',
+    handle: '@lyra.zk',
+    role: 'Cryptography & ZK Lead',
+    identityAddr: '0xe43cd161e0ee58c14316a895c754410cebee2fb6',
+    priv: '0x41e65eaab416cf331fbb013f2aa7132adbffb07c4d5d284790e7316c2ed99fa4',
+  },
+  {
+    slot: 2,
+    nick: 'Marcus Tan',
+    handle: '@marcus.rf',
+    role: 'Sub-GHz RF Systems',
+    identityAddr: '0x0d9af58cd6f45765ce9d9e8673bbc206883d9a88',
+    priv: '0xc1ce4753fd89f0393434bf43436dbb2c3032476882701498328ab7ab1f6299ed',
+  },
+  {
+    slot: 3,
+    nick: 'Priya Nair',
+    handle: '@priya.wasm',
+    role: 'Wasmtime Runtime Eng',
+    identityAddr: '0xca280a176468911fea429486123246ed55feffe6',
+    priv: '0xd86c744f5d759522c032c2280fe6cfb346593d502a677b717048a61360796623',
+  },
+  {
+    slot: 4,
+    nick: 'Ops Lead Rook',
+    handle: '@rook.ops',
+    role: 'Oracle & Liquidity Desk',
+    identityAddr: '0xf0e71ab5a9a39663f23e7ef09f3efafaef2928a5',
+    priv: '0x9f3bceca6a22d52e1168671f399ca4aa160e3aaf62268e4d470f77ed192c6699',
+  },
+];
+
+// ============================================================================
+// Social Suite Binary Decoders & Extra Calldata Helpers
+// ============================================================================
+
+function tailBytesPad(input) {
+  const raw = input instanceof Uint8Array ? input : utf8ToBytes(String(input || ''));
+  const pad = (32 - (raw.length % 32)) % 32;
+  return concatBytes(wordU64(raw.length), raw, new Uint8Array(pad));
+}
+
+const SocialExtraAbi = {
+  vouchNeighbor(subjectIdAddr) {
+    return bytesToHex(concatBytes(selectorBytes('vouchNeighbor(address)'), wordAddress(subjectIdAddr)));
+  },
+  commentPost(postId, textStr) {
+    return bytesToHex(
+      concatBytes(selectorBytes('commentPost(uint64,bytes)'), wordU64(postId), wordU64(0x40), tailBytesPad(textStr))
+    );
+  },
+  createEvent(venueX, venueY, startBlk, endBlk, vis, metaStr) {
+    return bytesToHex(
+      concatBytes(
+        selectorBytes('createEvent(uint64,uint64,uint64,uint64,uint64,bytes)'),
+        wordU64(venueX),
+        wordU64(venueY),
+        wordU64(startBlk),
+        wordU64(endBlk),
+        wordU64(vis),
+        wordU64(0xc0),
+        tailBytesPad(metaStr)
+      )
+    );
+  },
+  checkInEvent(eventId) {
+    return bytesToHex(concatBytes(selectorBytes('checkInEvent(uint64)'), wordU64(eventId)));
+  },
+  getEventsSnapshot() {
+    return bytesToHex(selectorBytes('getEventsSnapshot()'));
+  },
+};
+
+function parseMsgEntriesLE(b, startPos, count) {
+  let pos = startPos;
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    if (pos + 30 > b.length) break;
+    const block = Number(readU64LEBig(b, pos));
+    const authorAddr = bytesToHex(b.slice(pos + 8, pos + 28)).toLowerCase();
+    const len = readU16LE(b, pos + 28);
+    pos += 30;
+    if (pos + len > b.length) break;
+    const text = bytesToUtf8(b.slice(pos, pos + len));
+    pos += len;
+    list.push({ block, authorAddr, text });
+  }
+  return { list, nextPos: pos };
+}
+
+function decodeFullCharterSnapshot(hex) {
+  if (!hex || hex === '0x') return null;
+  const b = hexToBytes(hex);
+  if (b.length < 136 || b[0] !== 1) return null;
+  const memberCount = b[1];
+  const subnetRadiusM = readU32LE(b, 4) || 5000;
+  const rfRangeM = readU32LE(b, 8) || 500;
+  const centerX = readU32LE(b, 16) || 1500;
+  const centerY = readU32LE(b, 20) || 1500;
+  const currentBlock = Number(readU64LEBig(b, 24));
+  let pos = 136;
+  const members = [];
+  for (let i = 0; i < memberCount; i++) {
+    if (pos + 72 > b.length) break;
+    const identityAddr = bytesToHex(b.slice(pos, pos + 20)).toLowerCase();
+    const uid = b[pos + 40];
+    const trustScore = b[pos + 41];
+    const sanctioned = b[pos + 42] !== 0;
+    const isActive = b[pos + 43] !== 0;
+    const xM = readU16LE(b, pos + 44);
+    const yM = readU16LE(b, pos + 46);
+    const lastHeartbeatBlock = Number(readU64LEBig(b, pos + 48));
+    const metaLen = b[pos + 71];
+    pos += 72;
+    if (pos + metaLen > b.length) break;
+    const metaStr = bytesToUtf8(b.slice(pos, pos + metaLen));
+    pos += metaLen;
+    const [name = 'Citizen', handle = '@member', role = 'Subnet Member', device = 'Radio Node'] =
+      metaStr.split('|');
+    members.push({
+      identityAddr,
+      uid,
+      trustScore,
+      sanctioned,
+      isActive,
+      xM,
+      yM,
+      lastHeartbeatBlock,
+      name,
+      handle,
+      role,
+      device,
+    });
+  }
+  return { subnetRadiusM, rfRangeM, centerX, centerY, currentBlock, members };
+}
+
+function decodeFeedSnapshot(hex) {
+  if (!hex || hex === '0x') return { totalPosts: 0, posts: [] };
+  const b = hexToBytes(hex);
+  if (b.length < 8) return { totalPosts: 0, posts: [] };
+  const count = readU32LE(b, 0);
+  const totalPosts = readU32LE(b, 4);
+  let pos = 8;
+  const posts = [];
+  for (let i = 0; i < count; i++) {
+    if (pos + 34 > b.length) break;
+    const postId = readU32LE(b, pos);
+    const authorUid = b[pos + 4];
+    const visibility = b[pos + 5];
+    const cmtCnt = b[pos + 6];
+    const createdBlock = Number(readU64LEBig(b, pos + 8));
+    const likedByMask = readU64LEBig(b, pos + 16);
+    const endorsedByMask = readU64LEBig(b, pos + 24);
+    const clen = readU16LE(b, pos + 32);
+    pos += 34;
+    if (pos + clen > b.length) break;
+    const content = bytesToUtf8(b.slice(pos, pos + clen));
+    pos += clen;
+    const parsedCmts = parseMsgEntriesLE(b, pos, cmtCnt);
+    pos = parsedCmts.nextPos;
+    posts.push({
+      postId,
+      authorUid,
+      visibility,
+      createdBlock,
+      likedByMask,
+      endorsedByMask,
+      content,
+      comments: parsedCmts.list.slice().reverse(),
+    });
+  }
+  return { totalPosts, posts };
+}
+
+function decodeEventsSnapshot(hex) {
+  if (!hex || hex === '0x') return { totalEvents: 0, events: [] };
+  const b = hexToBytes(hex);
+  if (b.length < 8) return { totalEvents: 0, events: [] };
+  const count = readU32LE(b, 0);
+  const totalEvents = readU32LE(b, 4);
+  let pos = 8;
+  const events = [];
+  for (let i = 0; i < count; i++) {
+    if (pos + 46 > b.length) break;
+    const eventId = readU32LE(b, pos);
+    const hostUid = b[pos + 4];
+    const visibility = b[pos + 5];
+    const chatCnt = b[pos + 6];
+    const venueX = readU16LE(b, pos + 8);
+    const venueY = readU16LE(b, pos + 10);
+    const startBlock = Number(readU64LEBig(b, pos + 12));
+    const endBlock = Number(readU64LEBig(b, pos + 20));
+    const rsvpMask = readU64LEBig(b, pos + 28);
+    const attendedMask = readU64LEBig(b, pos + 36);
+    const mlen = readU16LE(b, pos + 44);
+    pos += 46;
+    if (pos + mlen > b.length) break;
+    const metaStr = bytesToUtf8(b.slice(pos, pos + mlen));
+    pos += mlen;
+    const [title = 'Meetup', venueName = 'Subnet Hub', desc = ''] = metaStr.split('|');
+    const parsedChats = parseMsgEntriesLE(b, pos, chatCnt);
+    pos = parsedChats.nextPos;
+    events.push({
+      eventId,
+      hostUid,
+      visibility,
+      venueX,
+      venueY,
+      startBlock,
+      endBlock,
+      rsvpMask,
+      attendedMask,
+      title,
+      venueName,
+      desc,
+    });
+  }
+  return { totalEvents, events };
+}
+
+function popcountBig(mask) {
+  let n = BigInt(mask || 0n);
+  let c = 0;
+  while (n > 0n) {
+    c += Number(n & 1n);
+    n >>= 1n;
+  }
+  return c;
+}
+
+function distMeters(x1, y1, x2, y2) {
+  return Math.hypot((x1 || 0) - (x2 || 0), (y1 || 0) - (y2 || 0));
+}
+
+// ============================================================================
+// Core Clients & Application State
+// ============================================================================
+
+const browserWallet = new SlxWalletManager();
+const demoWallets = new Map();
 const rpcUrl = getDefaultNodeWsUrl();
-const rtcClient = new WebRtcSignalClient({ rpcUrl, hubAddr: DEFAULT_SUBNET1_WEBRTC_HUB });
+
+let messagingAddr = DEFAULT_ECIES_MESSAGING_ADDR;
+let hubAddr = DEFAULT_WEBRTC_SIGNAL_HUB;
+let socialSuite = { ...DEFAULT_SOCIAL_SUITE };
+
+const eciesClient = new SlxEciesChannelClient({
+  rpcUrlFn: () => rpcUrl,
+  defaultMessagingAddr: messagingAddr,
+});
+const rtcClient = new WebRtcSignalClient({ rpcUrl, hubAddr });
 const ringtone = createCallRingtoneController();
 const nickCache = new Map();
 
-let hubAddr = DEFAULT_SUBNET1_WEBRTC_HUB;
-let hubOverview = null;
+for (const p of DEMO_PERSONAS) {
+  nickCache.set(p.identityAddr.toLowerCase(), p.nick);
+}
+
+let activePersonaKey = 'wallet';
+let unifiedHdrRef = null;
+
+// Navigation State:
+// activeRailMode: 'social' | 'dms' | 'server' | 'broadcast'
+let activeRailMode = 'social';
+// activeSocialTab: 'feed' | 'connections' | 'groups' | 'events' | 'proximity'
+let activeSocialTab = 'feed';
+let selectedServerId = '';
+let activeConv = null;
+let activeConvDetails = null;
+let initialSelectionDone = false;
+let pendingDeepLinkDm = '';
+let pendingDeepLinkServer = '';
+let pendingDeepLinkView = '';
+let subModalMode = 'topic';
+const modalCheckedPeers = new Set();
+
+// Social & RF Radar State
+let charterState = null;
+let relState = { edges: [], handshakes: [] };
+let feedState = { totalPosts: 0, posts: [] };
+let eventsState = { totalEvents: 0, events: [] };
+let localDraftPos = null; // { xM, yM } while dragging radar
+let radarDragging = false;
+
+// E2EE Channels & Peer Directory State
+let myEciesChannels = [];
 let directoryProfiles = [];
+let mergedPeers = [];
+let peerSearchQuery = '';
+
+// WebRTC Hub State
+let hubOverview = null;
 let recentCalls = [];
 let channelsList = [];
 let broadcastsList = [];
 let stopWatcher = null;
+let stopMsgWatcher = null;
+let stopSocialWatcher = null;
 let reactivePollTimer = null;
 let syncInFlight = false;
 let syncQueued = false;
 let callSetupBusy = false;
 let autoPublishedOnce = false;
 
-// Active Stage Tab: 'direct' | 'channels' | 'broadcast'
+// Stage Drawer State
 let activeStageTab = 'direct';
+let stageDrawerOpen = false;
+let stageDrawerFull = false;
 
-// ============================================================================
-// State 1: 1:1 Direct Call / Loopback
-// ============================================================================
+// 1:1 Direct Call State
 let localStream = null;
 let previewOnly = false;
 let activeCallId = 0;
@@ -87,9 +429,7 @@ let statsInterval = null;
 let ringingCallMeta = null;
 const dismissedCallIds = new Set();
 
-// ============================================================================
-// State 2: Discord-Style Persistent Voice/Video Channels
-// ============================================================================
+// Discord Persistent Voice/Video Lounge State
 let guildFilterAddr = '';
 let guildFilterName = '';
 let joinedChannelId = 0;
@@ -100,13 +440,11 @@ let chanDeafened = false;
 let chanVideoOn = false;
 let chanScreenOn = false;
 let channelReconcileBusy = false;
-const channelPeers = new Map(); // peerId -> { session, lastHandledSeq, offerSent, answerApplied, audioMonitor }
+const channelPeers = new Map();
 let myChannelAudioMonitor = null;
-const speakingPeers = new Set(); // identityAddr
+const speakingPeers = new Set();
 
-// ============================================================================
-// State 3: Serverless K-ary P2P Fanout-Tree Live Broadcast & Stage
-// ============================================================================
+// Serverless Broadcast State
 let activeBroadcastId = 0;
 let activeBroadcastState = null;
 let amBroadcastHost = false;
@@ -119,9 +457,152 @@ let bcastReconcileBusy = false;
 let upstreamParentId = '';
 let upstreamSession = null;
 let upstreamLastSeq = 0;
-const downstreamChildren = new Map(); // childId -> { session, offerSent, lastAnswerSeq }
-const stageMeshPeers = new Map(); // speakerId -> { session, lastHandledSeq, offerSent, answerApplied }
+const downstreamChildren = new Map();
+const stageMeshPeers = new Map();
 const seenBcastChatIds = new Set();
+
+// ============================================================================
+// Persona & Sovereign Identity Helpers
+// ============================================================================
+
+function getDemoWallet(slot) {
+  const spec = DEMO_PERSONAS.find((d) => d.slot === slot) || DEMO_PERSONAS[0];
+  if (!demoWallets.has(spec.slot)) {
+    const wm = new SlxWalletManager({ privateKey: spec.priv });
+    wm.getIdentityRecord = () => ({
+      identityAddr: spec.identityAddr,
+      nickname: spec.nick,
+      ownerEoa: wm.keypair?.address,
+    });
+    demoWallets.set(spec.slot, wm);
+  }
+  return { spec, wallet: demoWallets.get(spec.slot) };
+}
+
+function getActiveActor() {
+  if (activePersonaKey.startsWith('demo:')) {
+    const slot = Number(activePersonaKey.split(':')[1] || 0);
+    const { spec, wallet } = getDemoWallet(slot);
+    return {
+      isDemo: true,
+      wallet,
+      identityAddr: spec.identityAddr.toLowerCase(),
+      eoa: (wallet.keypair?.address || '').toLowerCase(),
+      nickname: spec.nick,
+      handle: spec.handle,
+      role: spec.role,
+    };
+  }
+  const idRec = browserWallet.getIdentityRecord?.();
+  const idAddr = (idRec?.identityAddr || '').toLowerCase();
+  const eoa = (browserWallet.keypair?.address || '').toLowerCase();
+  const nick = idRec?.nickname || (idAddr ? shortAddr(idAddr) : 'Guest Wallet');
+  return {
+    isDemo: false,
+    wallet: browserWallet,
+    identityAddr: idAddr,
+    eoa,
+    nickname: nick,
+    handle: '@' + nick.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 14),
+    role: 'Sovereign Member',
+  };
+}
+
+function getActiveWallet() {
+  return getActiveActor().wallet;
+}
+
+function getMyIdentityAddr() {
+  return getActiveActor().identityAddr;
+}
+
+function getMyIdentityOrEoa() {
+  const actor = getActiveActor();
+  return actor.identityAddr || actor.eoa || '';
+}
+
+async function ensureActiveIdentity(appLabel = 'LexiComm Social & E2EE') {
+  const actor = getActiveActor();
+  if (actor.isDemo && actor.identityAddr) {
+    return {
+      wallet: actor.wallet,
+      identityAddr: actor.identityAddr,
+      nickname: actor.nickname,
+      handle: actor.handle,
+      role: actor.role,
+    };
+  }
+  const idRec = await browserWallet.ensureIdentityWithPrompt({
+    rpcUrl,
+    appName: appLabel,
+  });
+  const identityAddr = (idRec?.identityAddr || browserWallet.keypair?.address || '').toLowerCase();
+  const nickname = idRec?.nickname || shortAddr(identityAddr);
+  return {
+    wallet: browserWallet,
+    identityAddr,
+    nickname,
+    handle: '@' + nickname.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 14),
+    role: 'Sovereign Member',
+  };
+}
+
+async function sendIdentitySocialTx(wallet, identityAddr, targetHfs, innerHex, extraTargets = [], label = 'social') {
+  const priv = wallet.keypair?.privateKey;
+  if (!priv) throw new Error('Missing wallet private key');
+  const outer = SlxSocialAbi.execViaIdentity(targetHfs, innerHex);
+  const uniqExtra = Array.from(
+    new Set(
+      [
+        socialSuite.charter,
+        socialSuite.relationships,
+        socialSuite.feed,
+        socialSuite.events,
+        messagingAddr,
+        targetHfs,
+        ...extraTargets,
+      ]
+        .filter(Boolean)
+        .map((x) => x.toLowerCase())
+    )
+  );
+  const sent = await eciesClient._nonceQueue.sendSigned({
+    privateKey: priv,
+    to: identityAddr,
+    data: outer,
+    gasLimit: 5_500_000n,
+    extraTargets: uniqExtra,
+    label,
+  });
+  try {
+    const receipt = await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), sent.txHash, 20_000);
+    if (!receipt || receipt.status !== '0x1') {
+      throw new Error(`Transaction reverted (${label}: ${shortHex(sent.txHash, 8, 6)})`);
+    }
+    return { txHash: sent.txHash, receipt };
+  } finally {
+    eciesClient._nonceQueue.release(sent.senderAddr, sent.nonce);
+  }
+}
+
+async function ensureSocialCharterMember(actorInfo) {
+  const myLow = actorInfo.identityAddr.toLowerCase();
+  const existing = (charterState?.members || []).find((m) => m.identityAddr === myLow);
+  if (existing && existing.isActive) return existing;
+
+  const cx = localDraftPos?.xM ?? charterState?.centerX ?? 1500;
+  const cy = localDraftPos?.yM ?? charterState?.centerY ?? 1500;
+  const meta = `${actorInfo.nickname}|${actorInfo.handle || '@member'}|${actorInfo.role || 'Subnet Member'}|LexiComm`;
+  await sendIdentitySocialTx(
+    actorInfo.wallet,
+    myLow,
+    socialSuite.charter,
+    SlxSocialAbi.registerProfile(cx, cy, meta),
+    [],
+    'registerSocialProfile'
+  );
+  return null;
+}
 
 function esc(s) {
   return String(s ?? '')
@@ -131,11 +612,32 @@ function esc(s) {
     .replace(/"/g, '&quot;');
 }
 
+function initialsOf(label) {
+  const words = String(label || '')
+    .replace(/^[@#]+/, '')
+    .trim()
+    .split(/[\s._-]+/)
+    .filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  const clean = String(label || '').replace(/[^A-Za-z0-9]/g, '');
+  return (clean.slice(0, 2) || 'LX').toUpperCase();
+}
+
 function setStatus(msg, isErr = false) {
   const el = document.getElementById('txStatusMsg');
   if (!el) return;
   el.textContent = msg || '';
-  el.style.color = isErr ? '#fb7185' : '#93c5fd';
+  el.style.color = isErr ? '#fb7185' : '#38bdf8';
+}
+
+function openModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'flex';
+}
+
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'none';
 }
 
 function getActiveIceServers() {
@@ -144,16 +646,15 @@ function getActiveIceServers() {
   return buildRtcIceServers(spec);
 }
 
-function getMyIdentityOrEoa() {
-  const idRec = wallet.getIdentityRecord?.();
-  return (idRec?.identityAddr || wallet.keypair?.address || '').toLowerCase();
-}
-
 function resolveCachedLabelSync(addr) {
   const low = String(addr || '').toLowerCase();
   if (!low || low === ZERO_ADDR) return 'Unknown';
+  const demo = DEMO_PERSONAS.find((d) => d.identityAddr.toLowerCase() === low);
+  if (demo) return demo.nick;
   const prof = directoryProfiles.find((p) => p.identity === low);
   if (prof?.displayLabel) return prof.displayLabel;
+  const chMem = (charterState?.members || []).find((m) => m.identityAddr === low);
+  if (chMem?.name) return chMem.name;
   if (nickCache.has(low)) return nickCache.get(low);
   return shortAddr(low);
 }
@@ -161,12 +662,11 @@ function resolveCachedLabelSync(addr) {
 async function resolveDisplayName(addr) {
   const low = String(addr || '').toLowerCase();
   if (!low || low === ZERO_ADDR) return 'Unknown';
-  const prof = directoryProfiles.find((p) => p.identity === low);
-  if (prof?.displayLabel) return prof.displayLabel;
-  if (nickCache.has(low)) return nickCache.get(low);
+  const syncHit = resolveCachedLabelSync(low);
+  if (syncHit !== shortAddr(low)) return syncHit;
   try {
     const nick = await readOnChainIdentityNickname(rpcUrl, low);
-    const label = nick ? `${nick} (${shortAddr(low)})` : shortAddr(low);
+    const label = nick || shortAddr(low);
     nickCache.set(low, label);
     return label;
   } catch {
@@ -186,10 +686,107 @@ async function lookupPeerPub64(identityAddr) {
   }
 }
 
+function getMyCharterMember() {
+  const myId = getMyIdentityAddr();
+  if (!myId || !charterState?.members) return null;
+  return charterState.members.find((m) => m.identityAddr === myId) || null;
+}
+
+function getMyCoordinates() {
+  if (localDraftPos) return localDraftPos;
+  const me = getMyCharterMember();
+  if (me) return { xM: me.xM, yM: me.yM };
+  return { xM: charterState?.centerX ?? 1500, yM: charterState?.centerY ?? 1500 };
+}
+
+function getRelationshipTierByUid(u1, u2) {
+  if (u1 === undefined || u2 === undefined || u1 === null || u2 === null) return 0;
+  const [lo, hi] = u1 <= u2 ? [u1, u2] : [u2, u1];
+  const edge = (relState?.edges || []).find((e) => e.u1 === lo && e.u2 === hi);
+  return edge ? edge.tier : 0;
+}
+
+function getConnectedFriendIds() {
+  const me = getMyCharterMember();
+  if (!me || !charterState?.members) return new Map();
+  const out = new Map(); // identityAddr -> tier
+  for (const m of charterState.members) {
+    if (m.uid === me.uid) continue;
+    const tier = getRelationshipTierByUid(me.uid, m.uid);
+    if (tier > 0) out.set(m.identityAddr, tier);
+  }
+  return out;
+}
+
+function rebuildMergedPeers() {
+  const map = new Map();
+  const friendMap = getConnectedFriendIds();
+  const myPos = getMyCoordinates();
+  const rfRange = charterState?.rfRangeM || 500;
+
+  for (const p of DEMO_PERSONAS) {
+    const id = p.identityAddr.toLowerCase();
+    map.set(id, {
+      identity: id,
+      displayLabel: p.nick,
+      handle: p.handle,
+      subLabel: p.role,
+      availability: RTC_AVAILABILITY.ONLINE,
+      hasE2eeKey: true,
+      friendTier: friendMap.get(id) || 0,
+      distanceM: null,
+      inRfRange: false,
+      trustScore: 80,
+    });
+  }
+  for (const m of charterState?.members || []) {
+    const id = String(m.identityAddr || '').toLowerCase();
+    if (!id || id === ZERO_ADDR) continue;
+    const prev = map.get(id);
+    const d = Math.round(distMeters(myPos.xM, myPos.yM, m.xM, m.yM));
+    map.set(id, {
+      identity: id,
+      uid: m.uid,
+      displayLabel: prev?.displayLabel || m.name || shortAddr(id),
+      handle: m.handle || prev?.handle || '@member',
+      subLabel: m.role || prev?.subLabel || 'Subnet Member',
+      availability: prev?.availability ?? (m.isActive ? RTC_AVAILABILITY.ONLINE : RTC_AVAILABILITY.OFFLINE),
+      hasE2eeKey: true,
+      friendTier: friendMap.get(id) || 0,
+      distanceM: d,
+      inRfRange: d <= rfRange,
+      trustScore: m.trustScore,
+      xM: m.xM,
+      yM: m.yM,
+    });
+  }
+  for (const p of directoryProfiles) {
+    const id = String(p.identity || '').toLowerCase();
+    if (!id || id === ZERO_ADDR) continue;
+    const prev = map.get(id);
+    map.set(id, {
+      ...(prev || {}),
+      identity: id,
+      displayLabel: p.displayLabel || prev?.displayLabel || shortAddr(id),
+      subLabel: p.stunHint || prev?.subLabel || 'WebRTC Published',
+      availability: p.availability ?? prev?.availability ?? RTC_AVAILABILITY.ONLINE,
+      hasE2eeKey: Boolean(p.hasE2eeKey || prev?.hasE2eeKey),
+      friendTier: friendMap.get(id) || prev?.friendTier || 0,
+    });
+  }
+
+  // Sort: Connected Friends first, then In-RF-Range peers, then alphabetical
+  mergedPeers = [...map.values()].sort((a, b) => {
+    if ((b.friendTier || 0) !== (a.friendTier || 0)) return (b.friendTier || 0) - (a.friendTier || 0);
+    if (Boolean(b.inRfRange) !== Boolean(a.inRfRange)) return b.inRfRange ? 1 : -1;
+    return String(a.displayLabel).localeCompare(String(b.displayLabel));
+  });
+}
+
 function appendChatBubble({ sender, text, mine = false, ts = Date.now() }) {
   const box = document.getElementById('chatMessages');
   if (!box) return;
-  const empty = box.querySelector('.ec-empty');
+  const empty = box.querySelector('.lc-empty-sm');
   if (empty) empty.remove();
 
   const timeStr = new Date(ts).toLocaleTimeString([], {
@@ -198,13 +795,15 @@ function appendChatBubble({ sender, text, mine = false, ts = Date.now() }) {
     second: '2-digit',
   });
   const div = document.createElement('div');
-  div.className = `ec-chat-msg${mine ? ' mine' : ''}`;
-  div.innerHTML = `<div class="ec-chat-meta mono">${esc(sender)} • ${esc(timeStr)}</div><div>${esc(text)}</div>`;
+  div.className = `lc-chat-msg${mine ? ' mine' : ''}`;
+  div.innerHTML = `<div class="lc-chat-meta mono">${esc(sender)} • ${esc(timeStr)}</div><div>${esc(text)}</div>`;
   box.appendChild(div);
   box.scrollTop = box.scrollHeight;
 }
 
 function updateInspector({
+  rosterHash,
+  keyEpochLabel,
   envelopeLabel,
   cipherLabel,
   callerFp,
@@ -212,14 +811,17 @@ function updateInspector({
   mitmStatus,
   mitmOk = true,
 } = {}) {
+  const msgEl = document.getElementById('insMsgHfsAddr');
+  if (msgEl) msgEl.textContent = shortAddr(messagingAddr);
+  const chEl = document.getElementById('insCharterAddr');
+  if (chEl) chEl.textContent = shortAddr(socialSuite.charter);
   const hubEl = document.getElementById('insHubAddr');
   if (hubEl) hubEl.textContent = shortAddr(hubAddr);
-  if (envelopeLabel !== undefined) {
-    document.getElementById('insEnvelopeSize').textContent = envelopeLabel;
-  }
-  if (cipherLabel !== undefined) {
-    document.getElementById('insCipherMode').textContent = cipherLabel;
-  }
+
+  if (rosterHash !== undefined) document.getElementById('insRosterHash').textContent = rosterHash;
+  if (keyEpochLabel !== undefined) document.getElementById('insKeyEpoch').textContent = keyEpochLabel;
+  if (envelopeLabel !== undefined) document.getElementById('insEnvelopeSize').textContent = envelopeLabel;
+  if (cipherLabel !== undefined) document.getElementById('insCipherMode').textContent = cipherLabel;
   if (callerFp !== undefined) {
     document.getElementById('insCallerFp').textContent =
       callerFp && callerFp !== ZERO_BYTES32 ? shortHex(callerFp, 8, 6) : '—';
@@ -249,10 +851,6 @@ function checkSecureOriginBanner() {
   }
 }
 
-/**
- * Synchronously blesses a `<video>` element during the user's click gesture (`📹`, `✅ Accept`,
- * `Join Channel`, `▶️ Watch`) so Safari / iOS WebKit allows unmuted remote audio+video playback.
- */
 function preBlessVideoElement(domId = 'remoteVideo') {
   const v = document.getElementById(domId);
   if (!v) return;
@@ -264,9 +862,7 @@ function preBlessVideoElement(domId = 'remoteVideo') {
   try {
     const p = v.play();
     if (p && typeof p.catch === 'function') p.catch(() => {});
-  } catch {
-    // ignore empty media probe
-  }
+  } catch {}
 }
 
 async function populateMediaDevices() {
@@ -277,36 +873,29 @@ async function populateMediaDevices() {
     const aSel = document.getElementById('selAudioDevice');
     const cams = devices.filter((d) => d.kind === 'videoinput');
     const mics = devices.filter((d) => d.kind === 'audioinput');
-
     if (cams.length > 0 && vSel) {
       const prev = vSel.value;
       vSel.innerHTML =
         `<option value="">📷 Default Camera</option>` +
-        cams
-          .map((c, i) => `<option value="${esc(c.deviceId)}">📷 ${esc(c.label || `Camera #${i + 1}`)}</option>`)
-          .join('');
+        cams.map((c, i) => `<option value="${esc(c.deviceId)}">📷 ${esc(c.label || `Camera #${i + 1}`)}</option>`).join('');
       vSel.value = prev;
     }
     if (mics.length > 0 && aSel) {
       const prev = aSel.value;
       aSel.innerHTML =
         `<option value="">🎙️ Default Microphone</option>` +
-        mics
-          .map((m, i) => `<option value="${esc(m.deviceId)}">🎙️ ${esc(m.label || `Mic #${i + 1}`)}</option>`)
-          .join('');
+        mics.map((m, i) => `<option value="${esc(m.deviceId)}">🎙️ ${esc(m.label || `Mic #${i + 1}`)}</option>`).join('');
       aSel.value = prev;
     }
-  } catch {
-    // ignore permission-gated device labels
-  }
+  } catch {}
 }
 
 async function acquireConfiguredMedia(mediaKind = RTC_MEDIA_KIND.VIDEO, { allowSyntheticFallback = true } = {}) {
   const forceSynthetic = Boolean(document.getElementById('chkForceSynthetic')?.checked);
   const videoDeviceId = document.getElementById('selVideoDevice')?.value || '';
   const audioDeviceId = document.getElementById('selAudioDevice')?.value || '';
-  const idRec = wallet.getIdentityRecord?.();
-  const label = idRec?.nickname || shortAddr(getMyIdentityOrEoa());
+  const actor = getActiveActor();
+  const label = actor.nickname || shortAddr(getMyIdentityOrEoa());
 
   const res = await acquireCallMediaStream({
     mediaKind,
@@ -319,7 +908,7 @@ async function acquireConfiguredMedia(mediaKind = RTC_MEDIA_KIND.VIDEO, { allowS
   if (res.fallbackReason) {
     setStatus(
       res.isSynthetic
-        ? `⚠️ Hardware camera/mic busy or unavailable (${res.fallbackReason}) — using Simulated Stream.`
+        ? `⚠️ Hardware camera/mic unavailable (${res.fallbackReason}) — using Simulated Radar Stream.`
         : `ℹ️ ${res.fallbackReason}`
     );
   }
@@ -355,90 +944,702 @@ async function ensureLocalStream(mediaKind = RTC_MEDIA_KIND.VIDEO, { allowSynthe
 }
 
 // ============================================================================
-// 1. Presence Directory & Auto-Publish on v2 Hub
+// Stage Drawer & Mode Switching
 // ============================================================================
 
-function renderMyKeyPreview() {
-  const myId = getMyIdentityOrEoa();
-  if (!wallet.keypair?.privateKey) return;
-  const sigKeys = deriveRtcSignalingKeys(wallet.keypair.privateKey, myId);
-  const el = document.getElementById('mySignalKeyPreview');
-  if (el) {
-    el.textContent = `E2EE Key: ${shortHex(sigKeys.compressedPubKey, 10, 8)}`;
+function syncStageDrawerVisibility() {
+  const drawer = document.getElementById('mediaStageDrawer');
+  const toggleBtn = document.getElementById('btnToggleStageDrawer');
+  const btnSplit = document.getElementById('btnStageSplit');
+  const btnFull = document.getElementById('btnStageFull');
+  if (!drawer) return;
+
+  drawer.style.display = stageDrawerOpen ? 'flex' : 'none';
+  drawer.classList.toggle('is-full', stageDrawerOpen && stageDrawerFull);
+  if (toggleBtn) toggleBtn.classList.toggle('active', stageDrawerOpen);
+  if (btnSplit) btnSplit.classList.toggle('active', !stageDrawerFull);
+  if (btnFull) btnFull.classList.toggle('active', stageDrawerFull);
+}
+
+function setStageTab(tab, { openDrawer = true, fullSize = null } = {}) {
+  activeStageTab = tab;
+  if (openDrawer) stageDrawerOpen = true;
+  if (fullSize !== null) stageDrawerFull = Boolean(fullSize);
+  syncStageDrawerVisibility();
+
+  document.getElementById('tabBtnDirect')?.classList.toggle('active', tab === 'direct');
+  document.getElementById('tabBtnChannels')?.classList.toggle('active', tab === 'channels');
+  document.getElementById('tabBtnBroadcast')?.classList.toggle('active', tab === 'broadcast');
+
+  document.getElementById('stageDirectPane').style.display = tab === 'direct' ? 'flex' : 'none';
+  document.getElementById('stageChannelsPane').style.display = tab === 'channels' ? 'flex' : 'none';
+  document.getElementById('stageBroadcastPane').style.display = tab === 'broadcast' ? 'flex' : 'none';
+
+  const chatTitle = document.getElementById('chatPanelTitle');
+  if (chatTitle) {
+    chatTitle.textContent =
+      tab === 'channels'
+        ? '⚡ MESH SIDEBAND (0ms)'
+        : tab === 'broadcast'
+          ? '⚡ STREAM TREE CHAT (0ms)'
+          : '⚡ 0ms SCTP SIDEBAND';
+  }
+}
+
+function getDmChannels() {
+  return myEciesChannels.filter((c) => c.memberCount <= 2);
+}
+
+function getGroupServers() {
+  return myEciesChannels.filter((c) => c.memberCount >= 3);
+}
+
+function getCounterpartyOfDm(chanSummaryOrDetails, myId) {
+  const members = chanSummaryOrDetails?.members || [];
+  return members.find((m) => m.toLowerCase() !== myId) || members[0] || '';
+}
+
+function setSocialSubTab(tab) {
+  activeSocialTab = tab;
+  document.querySelectorAll('[data-social-tab]').forEach((el) => {
+    el.classList.toggle('active', el.getAttribute('data-social-tab') === tab);
+  });
+
+  document.getElementById('socialTabFeed').style.display = tab === 'feed' ? 'flex' : 'none';
+  document.getElementById('socialTabConnections').style.display = tab === 'connections' ? 'flex' : 'none';
+  document.getElementById('socialTabGroups').style.display = tab === 'groups' ? 'flex' : 'none';
+  document.getElementById('socialTabEvents').style.display = tab === 'events' ? 'flex' : 'none';
+  document.getElementById('socialTabProximity').style.display = tab === 'proximity' ? 'flex' : 'none';
+
+  const titles = {
+    feed: ['🌐', 'News Feed & Social Wall', '🛡️ Verified Identity • Mutual Connections'],
+    connections: ['🤝', 'Connections & People Directory', '🔐 Mutual RF Handshakes • 1-Click E2EE DM & Call'],
+    groups: ['🏛️', 'Encrypted Groups & Discord Servers', '🔐 Multi-Topic AES-256-GCM • 24/7 Voice Lounges'],
+    events: ['📅', 'Community Events & Meetups', '📍 RF Check-In (+2 Trust) • Live Video Lounges'],
+    proximity: ['📶', 'RF Proximity Radar', '📡 <=500m Local Discovery • 5 km Subnet Presence'],
+  };
+  if (activeRailMode === 'social') {
+    const [glyph, title, pill] = titles[tab] || titles.feed;
+    document.getElementById('lblConvGlyph').textContent = glyph;
+    document.getElementById('activeConvTitle').textContent = title;
+    document.getElementById('activeConvCipherPill').textContent = pill;
+  }
+  if (tab === 'proximity') {
+    drawRfProximityRadar();
+  }
+}
+
+function setRailMode(mode, serverChannelId = '') {
+  activeRailMode = mode;
+  if (mode === 'server' && serverChannelId) {
+    selectedServerId = serverChannelId.toLowerCase();
   }
 
-  const myProf = directoryProfiles.find((p) => p.identity === myId);
-  const badge = document.getElementById('myPresenceBadge');
-  if (badge) {
-    if (myProf) {
-      const keyMatch =
-        !myProf.compressedPub33 ||
-        myProf.compressedPub33.toLowerCase() === sigKeys.compressedPubKey.toLowerCase();
-      if (!keyMatch) {
-        badge.textContent = '⚠️ Republish Key';
-        badge.className = 'ec-pill-mini';
-      } else {
-        badge.textContent = myProf.availabilityLabel;
-        badge.className = `ec-pill-mini${myProf.availability === 1 ? ' online' : ''}`;
-      }
-      const inp = document.getElementById('inpDisplayLabel');
-      if (inp && !inp.value && myProf.displayLabel) inp.value = myProf.displayLabel;
+  document.getElementById('railBtnSocial')?.classList.toggle('active', mode === 'social');
+  document.getElementById('railBtnDms')?.classList.toggle('active', mode === 'dms');
+  document.getElementById('railBtnBroadcast')?.classList.toggle('active', mode === 'broadcast');
+  document.querySelectorAll('[data-rail-server]').forEach((btn) => {
+    const cid = btn.getAttribute('data-rail-server');
+    btn.classList.toggle('active', mode === 'server' && cid === selectedServerId);
+  });
+
+  document.getElementById('sidebarSocialPane').style.display = mode === 'social' ? 'block' : 'none';
+  document.getElementById('sidebarDmsPane').style.display = mode === 'dms' ? 'block' : 'none';
+  document.getElementById('sidebarServerPane').style.display = mode === 'server' ? 'block' : 'none';
+  document.getElementById('sidebarBroadcastPane').style.display = mode === 'broadcast' ? 'block' : 'none';
+
+  const isSocial = mode === 'social';
+  document.getElementById('socialCenterPane').style.display = isSocial ? 'flex' : 'none';
+  document.getElementById('eciesChatPane').style.display = isSocial ? 'none' : 'flex';
+
+  document.getElementById('rightConnectionsCard').style.display = isSocial ? 'flex' : 'none';
+  document.getElementById('rightRosterCard').style.display = isSocial ? 'none' : 'flex';
+  document.getElementById('btnTopFormGroup').style.display = isSocial ? 'inline-flex' : 'none';
+
+  if (isSocial) {
+    document.getElementById('btnTopVoiceCall').style.display = 'none';
+    document.getElementById('btnTopVideoCall').style.display = 'none';
+    document.getElementById('btnTopNewTopic').style.display = 'none';
+    document.getElementById('btnTopAddMember').style.display = 'none';
+    document.getElementById('btnTopRollKey').style.display = 'none';
+    setSocialSubTab(activeSocialTab);
+  }
+
+  const sbTitle = document.getElementById('lblSidebarTitle');
+  const sbSub = document.getElementById('lblSidebarSub');
+  const sbAct = document.getElementById('btnSidebarPrimaryAction');
+
+  if (mode === 'social') {
+    if (sbTitle) sbTitle.textContent = 'Social Network';
+    if (sbSub) sbSub.textContent = 'Feed • Friends • RF Proximity';
+    if (sbAct) {
+      sbAct.textContent = '＋ Group';
+      sbAct.style.display = 'inline-flex';
+    }
+  } else if (mode === 'dms') {
+    if (sbTitle) sbTitle.textContent = 'Direct Messages';
+    if (sbSub) sbSub.textContent = '1:1 ECIES • DTLS-SRTP';
+    if (sbAct) {
+      sbAct.textContent = '＋ New DM';
+      sbAct.style.display = 'inline-flex';
+    }
+  } else if (mode === 'server') {
+    const srv = getGroupServers().find((s) => s.channelId === selectedServerId);
+    if (sbTitle) sbTitle.textContent = srv?.label || 'E2EE Group Server';
+    if (sbSub) {
+      sbSub.textContent = srv
+        ? `${srv.memberCount} Members • Ep#${srv.currentKeyEpoch}`
+        : 'Multi-Topic AES-256-GCM';
+    }
+    if (sbAct) {
+      sbAct.textContent = '＋ #Topic';
+      sbAct.style.display = 'inline-flex';
+    }
+    renderServerTopicsSidebar();
+  } else if (mode === 'broadcast') {
+    if (sbTitle) sbTitle.textContent = 'Live Broadcast Stage';
+    if (sbSub) sbSub.textContent = 'K-ary P2P Relay Tree';
+    if (sbAct) sbAct.style.display = 'none';
+    setStageTab('broadcast', { openDrawer: true });
+  }
+}
+
+// ============================================================================
+// 1. Facebook-Style Social Network & RF Proximity Rendering + Actions
+// ============================================================================
+
+function renderSocialViews() {
+  const actor = getActiveActor();
+  const myId = actor.identityAddr;
+  const me = getMyCharterMember();
+  const myPos = getMyCoordinates();
+  const rfRange = charterState?.rfRangeM || 500;
+  const members = charterState?.members || [];
+  const memberByUid = new Map(members.map((m) => [m.uid, m]));
+  const friendMap = getConnectedFriendIds();
+
+  // Standing mini card in sidebar
+  document.getElementById('lblStandingName').textContent = actor.nickname;
+  document.getElementById('lblStandingCoords').textContent =
+    `📍 (${myPos.xM}m, ${myPos.yM}m) • Trust ${me?.trustScore ?? 50}`;
+  document.getElementById('fbComposerAvatar').textContent = initialsOf(actor.nickname);
+
+  // Counts & Badges
+  const nearbyPeers = mergedPeers.filter((p) => p.identity !== myId && p.inRfRange);
+  const incomingHandshakes = me
+    ? (relState?.handshakes || []).filter((h) => h.targetUid === me.uid)
+    : [];
+  const outgoingHandshakes = me
+    ? (relState?.handshakes || []).filter((h) => h.initiatorUid === me.uid)
+    : [];
+
+  document.getElementById('cntSocialPosts').textContent = String(feedState?.posts?.length || 0);
+  document.getElementById('cntSocialFriends').textContent = String(friendMap.size);
+  document.getElementById('cntSocialGroups').textContent = String(getGroupServers().length);
+  document.getElementById('cntSocialEvents').textContent = String(eventsState?.events?.length || 0);
+  document.getElementById('cntNearbyPeers').textContent = `${nearbyPeers.length} near`;
+
+  const connBadge = document.getElementById('badgePendingConn');
+  if (connBadge) {
+    connBadge.style.display = incomingHandshakes.length > 0 ? 'inline-flex' : 'none';
+    connBadge.textContent = String(incomingHandshakes.length);
+  }
+
+  // Sidebar Nearby Mini List
+  const sbNear = document.getElementById('sidebarNearbyMiniList');
+  if (sbNear) {
+    if (!nearbyPeers.length) {
+      sbNear.innerHTML = `<div class="lc-empty-sm">No peers within ${rfRange}m — open <strong>📶 RF Proximity</strong> to move closer!</div>`;
     } else {
-      badge.textContent = 'Unpublished';
-      badge.className = 'ec-pill-mini';
+      sbNear.innerHTML = nearbyPeers
+        .slice(0, 6)
+        .map((p) => {
+          const isFriend = p.friendTier > 0;
+          return `
+            <div class="lc-chan-item" data-open-peer-dm="${esc(p.identity)}">
+              <div class="lc-chan-left">
+                <span>${isFriend ? '🤝' : '📶'}</span>
+                <div style="min-width:0;">
+                  <div class="lc-chan-name">${esc(p.displayLabel)}</div>
+                  <div class="mono" style="font-size:9.5px;color:var(--lc-emerald);">${p.distanceM}m away • Trust ${p.trustScore ?? 50}</div>
+                </div>
+              </div>
+              <div class="lc-chan-QuickActs">
+                ${
+                  !isFriend
+                    ? `<button type="button" class="lc-qicon" data-connect-peer="${esc(p.identity)}" title="Send Mutual RF Connection Handshake">🤝</button>`
+                    : ''
+                }
+                <button type="button" class="lc-qicon" data-dial-video="${esc(p.identity)}" title="1:1 Video Call">📹</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
     }
   }
+
+  // Right Column: Connected Friends Quick Card
+  const rightFriendsCnt = document.getElementById('lblRightFriendsCnt');
+  const rightFriendsBox = document.getElementById('rightFriendsQuickList');
+  const connectedPeers = mergedPeers.filter((p) => p.identity !== myId && p.friendTier > 0);
+  if (rightFriendsCnt) rightFriendsCnt.textContent = `🤝 CONNECTIONS (${connectedPeers.length})`;
+  if (rightFriendsBox) {
+    if (!connectedPeers.length) {
+      rightFriendsBox.innerHTML = `<div class="lc-empty-sm">Open <strong>🤝 Connections</strong> to connect with Subnet peers!</div>`;
+    } else {
+      rightFriendsBox.innerHTML = connectedPeers
+        .map(
+          (p) => `
+          <div class="lc-mem-row">
+            <div class="lc-mem-info">
+              <div class="lc-mem-name">${esc(p.displayLabel)}</div>
+              <div class="lc-mem-sub mono">${esc(TIER_LABELS[p.friendTier] || 'Connected')}${p.distanceM !== null ? ` • ${p.distanceM}m` : ''}</div>
+            </div>
+            <div class="lc-chan-QuickActs">
+              <button type="button" class="lc-qicon" data-open-peer-dm="${esc(p.identity)}" title="1:1 E2EE Message">💬</button>
+              <button type="button" class="lc-qicon" data-dial-video="${esc(p.identity)}" title="1:1 Video Call">📹</button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+  }
+
+  // ── 1. Render News Feed (`#socialFeedPostsList`) ──
+  const feedBox = document.getElementById('socialFeedPostsList');
+  if (feedBox) {
+    const posts = feedState?.posts || [];
+    if (!posts.length) {
+      feedBox.innerHTML = `<div class="lc-welcome-card"><h3>📰 Subnet News Feed</h3><p>No posts yet — share the first update above!</p></div>`;
+    } else {
+      feedBox.innerHTML = posts
+        .map((post) => {
+          const author = memberByUid.get(post.authorUid);
+          const authorAddr = author?.identityAddr || ZERO_ADDR;
+          const authorName = author ? resolveCachedLabelSync(authorAddr) : `Member #${post.authorUid}`;
+          const isMe = me && me.uid === post.authorUid;
+          const relTier = me ? getRelationshipTierByUid(me.uid, post.authorUid) : 0;
+          const canView = post.visibility === 0 || isMe || relTier > 0;
+          const likes = popcountBig(post.likedByMask);
+          const endorses = popcountBig(post.endorsedByMask);
+          const iLiked = me ? (BigInt(post.likedByMask || 0n) & (1n << BigInt(me.uid))) !== 0n : false;
+
+          if (!canView) {
+            return `
+              <article class="lc-fb-card">
+                <div class="lc-fb-hdr">
+                  <div class="lc-fb-author-wrap">
+                    <div class="lc-msg-avatar">${esc(initialsOf(authorName))}</div>
+                    <div>
+                      <div class="lc-fb-author-name">${esc(authorName)}</div>
+                      <div class="lc-fb-author-sub mono">🤝 Connected Friends Only • Blk #${post.createdBlock}</div>
+                    </div>
+                  </div>
+                  <button type="button" class="lc-btn lc-btn-cyan lc-btn-xs mono" data-connect-peer="${esc(authorAddr)}">🤝 Connect to View</button>
+                </div>
+              </article>
+            `;
+          }
+
+          const cmtsHtml = (post.comments || [])
+            .map((c) => {
+              const cName = resolveCachedLabelSync(c.authorAddr);
+              return `<div class="lc-fb-cmt-row"><strong>${esc(cName)}</strong>${esc(c.text)}</div>`;
+            })
+            .join('');
+
+          return `
+            <article class="lc-fb-card">
+              <div class="lc-fb-hdr">
+                <div class="lc-fb-author-wrap">
+                  <div class="lc-msg-avatar${isMe ? ' mine' : ''}">${esc(initialsOf(authorName))}</div>
+                  <div>
+                    <div class="lc-fb-author-name">${esc(authorName)}${isMe ? ' (You)' : ''}</div>
+                    <div class="lc-fb-author-sub mono">
+                      ${esc(author?.role || 'Subnet Member')} • Trust ${author?.trustScore ?? 50} • Blk #${post.createdBlock}
+                    </div>
+                  </div>
+                </div>
+                <span class="lc-mini-pill mono${post.visibility === 1 ? ' online' : ''}">
+                  ${post.visibility === 1 ? '🤝 Friends Only' : '🌐 Public'}
+                </span>
+              </div>
+
+              <div class="lc-fb-content">${esc(post.content)}</div>
+
+              <div class="lc-fb-actions">
+                <button type="button" class="lc-fb-act-btn${iLiked ? ' liked' : ''}" data-react-post="${post.postId}" data-react-kind="1">
+                  ❤️ Like (${likes})
+                </button>
+                <button type="button" class="lc-fb-act-btn" data-react-post="${post.postId}" data-react-kind="2">
+                  ⭐ Endorse (${endorses})
+                </button>
+                ${
+                  !isMe && authorAddr !== ZERO_ADDR
+                    ? `<button type="button" class="lc-fb-act-btn" data-open-peer-dm="${esc(authorAddr)}">💬 E2EE DM</button>
+                       <button type="button" class="lc-fb-act-btn" data-dial-video="${esc(authorAddr)}">📹 Call</button>`
+                    : ''
+                }
+              </div>
+
+              <div class="lc-fb-comments">
+                ${cmtsHtml}
+                <form class="lc-fb-cmt-form" data-comment-form="${post.postId}">
+                  <input class="lc-inp lc-inp-sm" type="text" name="cmt" maxlength="220" placeholder="Write a comment…" />
+                  <button type="submit" class="lc-btn lc-btn-cyan lc-btn-xs mono">Reply</button>
+                </form>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  // ── 2. Render Connections & People (`#pendingHandshakesBox`, `#connectedFriendsGrid`, `#discoverPeopleGrid`) ──
+  const hsBox = document.getElementById('pendingHandshakesBox');
+  if (hsBox) {
+    if (!incomingHandshakes.length && !outgoingHandshakes.length) {
+      hsBox.innerHTML = '';
+    } else {
+      const incHtml = incomingHandshakes
+        .map((h) => {
+          const initMem = memberByUid.get(h.initiatorUid);
+          const addr = initMem?.identityAddr || '';
+          const name = initMem ? resolveCachedLabelSync(addr) : `Member #${h.initiatorUid}`;
+          return `
+            <div class="lc-person-card" style="border-color:rgba(52,211,153,0.55);">
+              <div class="lc-pc-top">
+                <div class="lc-msg-avatar mine">${esc(initialsOf(name))}</div>
+                <div class="lc-pc-meta">
+                  <div class="lc-pc-name">🔔 ${esc(name)}</div>
+                  <div class="lc-pc-sub mono">Wants to connect (${esc(TIER_LABELS[h.tier] || 'Friend')})</div>
+                </div>
+              </div>
+              <div class="lc-pc-btns">
+                <button type="button" class="lc-btn lc-btn-emerald lc-btn-xs mono" data-accept-handshake="${esc(addr)}">✅ Accept Connection</button>
+                <button type="button" class="lc-btn lc-btn-xs mono" data-open-peer-dm="${esc(addr)}">💬 E2EE DM</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+      hsBox.innerHTML = incHtml
+        ? `<div class="lc-soc-block" style="margin-bottom:12px;">
+             <strong>🔔 Pending Connection Requests (${incomingHandshakes.length})</strong>
+             <div class="lc-people-grid">${incHtml}</div>
+           </div>`
+        : '';
+    }
+  }
+
+  const connGrid = document.getElementById('connectedFriendsGrid');
+  if (connGrid) {
+    if (!connectedPeers.length) {
+      connGrid.innerHTML = `<div class="lc-empty-sm">No mutual connections yet — accept a request above or connect with any peer below!</div>`;
+    } else {
+      connGrid.innerHTML = connectedPeers
+        .map(
+          (p) => `
+          <div class="lc-person-card">
+            <div class="lc-pc-top">
+              <div class="lc-msg-avatar mine">${esc(initialsOf(p.displayLabel))}</div>
+              <div class="lc-pc-meta">
+                <div class="lc-pc-name">${esc(p.displayLabel)}</div>
+                <div class="lc-pc-sub mono">${esc(p.subLabel || '')}</div>
+              </div>
+            </div>
+            <div class="lc-pc-badges mono">
+              <span class="lc-mini-pill online">${esc(TIER_LABELS[p.friendTier] || 'Connected')}</span>
+              ${p.distanceM !== null ? `<span class="lc-mini-pill">${p.inRfRange ? '📶 ' : ''}${p.distanceM}m</span>` : ''}
+            </div>
+            <div class="lc-pc-btns">
+              <button type="button" class="lc-btn lc-btn-emerald lc-btn-xs mono" data-open-peer-dm="${esc(p.identity)}">💬 E2EE DM</button>
+              <button type="button" class="lc-btn lc-btn-cyan lc-btn-xs mono" data-dial-voice="${esc(p.identity)}">🎙️ Call</button>
+              <button type="button" class="lc-btn lc-btn-xs mono" data-dial-video="${esc(p.identity)}">📹 Video</button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+  }
+
+  const discGrid = document.getElementById('discoverPeopleGrid');
+  if (discGrid) {
+    const discoverList = mergedPeers.filter((p) => p.identity !== myId && !p.friendTier);
+    discGrid.innerHTML = discoverList
+      .map((p) => {
+        const sentPending =
+          me && p.uid !== undefined && outgoingHandshakes.some((h) => h.targetUid === p.uid);
+        return `
+          <div class="lc-person-card">
+            <div class="lc-pc-top">
+              <div class="lc-msg-avatar">${esc(initialsOf(p.displayLabel))}</div>
+              <div class="lc-pc-meta">
+                <div class="lc-pc-name">${esc(p.displayLabel)}</div>
+                <div class="lc-pc-sub mono">${esc(shortAddr(p.identity))} • ${esc(p.subLabel || 'Verified')}</div>
+              </div>
+            </div>
+            <div class="lc-pc-badges mono">
+              ${
+                p.distanceM !== null
+                  ? `<span class="lc-mini-pill${p.inRfRange ? ' online' : ''}">${p.inRfRange ? `📶 ${p.distanceM}m (In RF Range)` : `🌐 ${p.distanceM}m`}</span>`
+                  : `<span class="lc-mini-pill">🔒 ECIES Key</span>`
+              }
+              <span class="lc-mini-pill">Trust ${p.trustScore ?? 50}</span>
+            </div>
+            <div class="lc-pc-btns">
+              ${
+                sentPending
+                  ? `<span class="lc-mini-pill mono">⏳ Request Sent</span>`
+                  : `<button type="button" class="lc-btn lc-btn-cyan lc-btn-xs mono" data-connect-peer="${esc(p.identity)}">🤝 Connect</button>`
+              }
+              ${
+                p.inRfRange
+                  ? `<button type="button" class="lc-btn lc-btn-xs mono" data-vouch-peer="${esc(p.identity)}" title="Vouch neighbor within RF range">🛡️ Vouch</button>`
+                  : ''
+              }
+              <button type="button" class="lc-btn lc-btn-emerald lc-btn-xs mono" data-open-peer-dm="${esc(p.identity)}">💬 DM</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // ── 3. Render Groups & Encrypted Communities (`#socialGroupsGrid`) ──
+  const grpGrid = document.getElementById('socialGroupsGrid');
+  if (grpGrid) {
+    const servers = getGroupServers();
+    if (!servers.length) {
+      grpGrid.innerHTML = `<div class="lc-empty-sm">No multi-member E2EE groups yet — click <strong>＋ Create New Group</strong> above!</div>`;
+    } else {
+      grpGrid.innerHTML = servers
+        .map((srv) => {
+          const topicsHtml = (srv.topics || [])
+            .map((t) => `<span class="lc-mini-pill mono">#${esc(String(t.title || 'general').replace(/^#+/, ''))}</span>`)
+            .join(' ');
+          return `
+            <div class="lc-group-card">
+              <div>
+                <div class="lc-pc-top">
+                  <div class="lc-msg-avatar mine">${esc(initialsOf(srv.label || 'Group'))}</div>
+                  <div class="lc-pc-meta">
+                    <div class="lc-pc-name">${esc(srv.label || 'Encrypted Group')}</div>
+                    <div class="lc-pc-sub mono">${srv.memberCount} Members • AES-256-GCM Ep#${srv.currentKeyEpoch}</div>
+                  </div>
+                </div>
+                <div class="lc-pc-badges" style="margin-top:8px;">${topicsHtml}</div>
+              </div>
+              <div class="lc-pc-btns">
+                <button type="button" class="lc-btn lc-btn-emerald lc-btn-xs mono" data-enter-group="${esc(srv.channelId)}">
+                  ↗ Open #Channels
+                </button>
+                <button type="button" class="lc-btn lc-btn-cyan lc-btn-xs mono" data-enter-group-voice="${esc(srv.channelId)}">
+                  🔊 Voice Lounge
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  // ── 4. Render Events & Meetups (`#socialEventsList`) ──
+  const evBox = document.getElementById('socialEventsList');
+  if (evBox) {
+    const evs = eventsState?.events || [];
+    if (!evs.length) {
+      evBox.innerHTML = `<div class="lc-empty-sm">No upcoming events — host the first meetup above!</div>`;
+    } else {
+      evBox.innerHTML = evs
+        .map((ev) => {
+          const hostMem = memberByUid.get(ev.hostUid);
+          const hostName = hostMem ? resolveCachedLabelSync(hostMem.identityAddr) : `Member #${ev.hostUid}`;
+          const d = Math.round(distMeters(myPos.xM, myPos.yM, ev.venueX, ev.venueY));
+          const attendedCnt = popcountBig(ev.attendedMask);
+          const iCheckedIn = me ? (BigInt(ev.attendedMask || 0n) & (1n << BigInt(me.uid))) !== 0n : false;
+          return `
+            <article class="lc-fb-card">
+              <div class="lc-fb-hdr">
+                <div>
+                  <div class="lc-fb-author-name">📅 ${esc(ev.title)}</div>
+                  <div class="lc-fb-author-sub mono">
+                    📍 ${esc(ev.venueName)} (${ev.venueX}m, ${ev.venueY}m • ${d}m away) • Hosted by ${esc(hostName)}
+                  </div>
+                </div>
+                <span class="lc-mini-pill online mono">✅ ${attendedCnt} Checked In</span>
+              </div>
+              ${ev.desc ? `<div class="lc-fb-content">${esc(ev.desc)}</div>` : ''}
+              <div class="lc-fb-actions">
+                <button type="button" class="lc-btn ${iCheckedIn ? '' : 'lc-btn-emerald'} lc-btn-xs mono" data-checkin-event="${ev.eventId}" data-ev-x="${ev.venueX}" data-ev-y="${ev.venueY}">
+                  ${iCheckedIn ? '✓ Checked In via RF' : '📍 Walk & RF Check-In (+2 Trust)'}
+                </button>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  // ── 5. Render RF Proximity Tab Peers (`#rfProximityPeersList`) ──
+  const rfSummary = document.getElementById('lblRfRangeSummary');
+  if (rfSummary) rfSummary.textContent = `${rfRange}m RF Ring • ${nearbyPeers.length} Nearby`;
+
+  const rfPeersBox = document.getElementById('rfProximityPeersList');
+  if (rfPeersBox) {
+    if (!nearbyPeers.length) {
+      rfPeersBox.innerHTML = `<div class="lc-empty-sm">No peers currently inside your ${rfRange}m RF ring — drag your green node on the radar or click <strong>🚶 Walk to Nearest Peer</strong>!</div>`;
+    } else {
+      rfPeersBox.innerHTML = nearbyPeers
+        .map(
+          (p) => `
+          <div class="lc-person-card">
+            <div class="lc-pc-top">
+              <div class="lc-msg-avatar${p.friendTier ? ' mine' : ''}">${esc(initialsOf(p.displayLabel))}</div>
+              <div class="lc-pc-meta">
+                <div class="lc-pc-name">${esc(p.displayLabel)}</div>
+                <div class="lc-pc-sub mono">📶 ${p.distanceM}m away (${p.xM}m, ${p.yM}m) • Trust ${p.trustScore ?? 50}</div>
+              </div>
+            </div>
+            <div class="lc-pc-btns">
+              ${
+                p.friendTier
+                  ? `<span class="lc-mini-pill online mono">${esc(TIER_LABELS[p.friendTier])}</span>`
+                  : `<button type="button" class="lc-btn lc-btn-cyan lc-btn-xs mono" data-connect-peer="${esc(p.identity)}">🤝 RF Handshake</button>`
+              }
+              <button type="button" class="lc-btn lc-btn-xs mono" data-vouch-peer="${esc(p.identity)}">🛡️ Vouch</button>
+              <button type="button" class="lc-btn lc-btn-emerald lc-btn-xs mono" data-open-peer-dm="${esc(p.identity)}">💬 E2EE DM</button>
+              <button type="button" class="lc-btn lc-btn-xs mono" data-dial-video="${esc(p.identity)}">📹 Call</button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+  }
+
+  if (activeSocialTab === 'proximity') {
+    drawRfProximityRadar();
+  }
 }
 
-async function ensureMyProfilePublishedSilently() {
-  if (autoPublishedOnce) return;
-  const idRec = wallet.getIdentityRecord?.();
-  if (!idRec?.identityAddr || !wallet.keypair?.privateKey) return;
-  const myId = idRec.identityAddr.toLowerCase();
-  const sigKeys = deriveRtcSignalingKeys(wallet.keypair.privateKey, myId);
-  const existing = directoryProfiles.find((p) => p.identity === myId);
-  if (
-    existing &&
-    existing.compressedPub33 &&
-    existing.compressedPub33.toLowerCase() === sigKeys.compressedPubKey.toLowerCase()
-  ) {
-    autoPublishedOnce = true;
-    return;
+function drawRfProximityRadar() {
+  const canvas = document.getElementById('rfProximityCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+  const cx = charterState?.centerX ?? 1500;
+  const cy = charterState?.centerY ?? 1500;
+  const subR = charterState?.subnetRadiusM ?? 5000;
+  const rfR = charterState?.rfRangeM ?? 500;
+  // Show a crisp 1600m local sector window centered on (1500, 1500) so 500m RF rings are clear!
+  const viewMeters = 1600;
+  const scale = (W * 0.44) / viewMeters;
+  const toPx = (xM, yM) => [W / 2 + (xM - cx) * scale, H / 2 + (yM - cy) * scale];
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#040a17';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle range grid rings (400m, 800m, 1200m, 1600m)
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
+  ctx.lineWidth = 1;
+  for (const rM of [400, 800, 1200, 1600]) {
+    ctx.beginPath();
+    ctx.arc(W / 2, H / 2, rM * scale, 0, Math.PI * 2);
+    ctx.stroke();
   }
-  autoPublishedOnce = true;
-  try {
-    await rtcClient.registerProfile({
-      wallet,
-      identityAddr: myId,
-      availability: RTC_AVAILABILITY.ONLINE,
-      displayLabel: idRec.nickname || shortAddr(myId),
-      stunHint: 'LAN + Public STUN',
-    });
-  } catch {
-    // non-fatal if Identity is still confirming
+
+  // My RF Encounter Ring (`rfRangeM`, e.g. 500m)
+  const myPos = getMyCoordinates();
+  const [mx, my] = toPx(myPos.xM, myPos.yM);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(mx, my, rfR * scale, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.11)';
+  ctx.fill();
+  ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.75)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.restore();
+
+  // Event pins
+  for (const ev of eventsState?.events || []) {
+    const [ex, ey] = toPx(ev.venueX, ev.venueY);
+    if (ex < 8 || ex > W - 8 || ey < 8 || ey > H - 8) continue;
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '12px sans-serif';
+    ctx.fillText('📍', ex - 6, ey + 4);
   }
+
+  // Peer nodes
+  const myId = getMyIdentityAddr();
+  for (const p of mergedPeers) {
+    if (p.xM === undefined || p.yM === undefined || p.identity === myId) continue;
+    const [px, py] = toPx(p.xM, p.yM);
+    const clampedX = Math.max(14, Math.min(W - 14, px));
+    const clampedY = Math.max(14, Math.min(H - 14, py));
+    ctx.beginPath();
+    ctx.arc(clampedX, clampedY, 9, 0, Math.PI * 2);
+    ctx.fillStyle = p.friendTier > 0 ? '#0ea5e9' : p.inRfRange ? '#10b981' : '#334155';
+    ctx.fill();
+    ctx.strokeStyle = p.inRfRange ? '#a7f3d0' : '#94a3b8';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 9.5px sans-serif';
+    ctx.fillText(p.displayLabel.split(' ')[0], clampedX + 12, clampedY + 3);
+  }
+
+  // My draggable node
+  ctx.beginPath();
+  ctx.arc(mx, my, 11, 0, Math.PI * 2);
+  ctx.fillStyle = '#10b981';
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.fillStyle = '#6ee7b7';
+  ctx.font = 'bold 10px sans-serif';
+  ctx.fillText('YOU', mx - 11, my - 15);
+
+  ctx.fillStyle = 'rgba(148,163,184,0.85)';
+  ctx.font = '10px monospace';
+  ctx.fillText(`Subnet: ${(subR / 1000).toFixed(1)}km • RF Ring: ${rfR}m • Pos: (${myPos.xM}m, ${myPos.yM}m)`, 10, H - 10);
 }
 
-async function publishPresenceTx() {
-  const btn = document.getElementById('btnPublishPresence');
+// Social Network Write Handlers
+async function createSocialPostTx(ev) {
+  ev.preventDefault();
+  const inp = document.getElementById('inpSocialPostText');
+  const btn = document.getElementById('btnSubmitSocialPost');
+  const text = (inp?.value || '').trim();
+  if (!text) return;
+  const vis = Number(document.getElementById('selSocialPostVis')?.value || 0);
   try {
     if (btn) btn.disabled = true;
-    setStatus('Confirming Identity & publishing secp256k1 WebRTC signaling key…');
-    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'LexiCall WebRTC' });
-    const myId = (idRec?.identityAddr || wallet.keypair.address).toLowerCase();
-    const labelInput = document.getElementById('inpDisplayLabel')?.value.trim();
-    const displayLabel = labelInput || idRec?.nickname || shortAddr(myId);
-    const availability = Number(document.getElementById('selAvailability')?.value ?? RTC_AVAILABILITY.ONLINE);
-
-    await rtcClient.registerProfile({
-      wallet,
-      identityAddr: myId,
-      availability,
-      displayLabel,
-      stunHint: 'LAN + Public STUN',
-    });
-    autoPublishedOnce = true;
-    setStatus(`✅ Published E2EE WebRTC profile (${displayLabel}) on ${shortAddr(hubAddr)}!`);
+    setStatus('Signing & publishing post to SocialFeed HFS…');
+    const actor = await ensureActiveIdentity('LexiComm Social');
+    await ensureSocialCharterMember(actor);
+    await sendIdentitySocialTx(
+      actor.wallet,
+      actor.identityAddr,
+      socialSuite.feed,
+      SlxSocialAbi.createPost(vis, text),
+      [],
+      'createPost'
+    );
+    if (inp) inp.value = '';
+    setStatus('✅ Published post to Subnet News Feed!');
     await syncState();
   } catch (err) {
     setStatus(err?.message || String(err), true);
@@ -447,62 +1648,427 @@ async function publishPresenceTx() {
   }
 }
 
+async function reactSocialPostTx(postId, kind = 1) {
+  try {
+    setStatus(kind === 2 ? 'Endorsing post on-chain…' : 'Liking post on-chain…');
+    const actor = await ensureActiveIdentity('LexiComm Social');
+    await ensureSocialCharterMember(actor);
+    await sendIdentitySocialTx(
+      actor.wallet,
+      actor.identityAddr,
+      socialSuite.feed,
+      SlxSocialAbi.reactPost(Number(postId), Number(kind)),
+      [],
+      'reactPost'
+    );
+    setStatus('✅ Reaction recorded on Subnet 1!');
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  }
+}
+
+async function commentSocialPostTx(postId, text) {
+  if (!text) return;
+  try {
+    setStatus('Posting comment to SocialFeed…');
+    const actor = await ensureActiveIdentity('LexiComm Social');
+    await ensureSocialCharterMember(actor);
+    await sendIdentitySocialTx(
+      actor.wallet,
+      actor.identityAddr,
+      socialSuite.feed,
+      SocialExtraAbi.commentPost(Number(postId), text),
+      [],
+      'commentPost'
+    );
+    setStatus('✅ Comment published!');
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  }
+}
+
+async function connectWithPeerTx(targetAddrRaw) {
+  const targetAddr = String(targetAddrRaw || '').toLowerCase();
+  if (!targetAddr) return;
+  try {
+    const actor = await ensureActiveIdentity('LexiComm Connections');
+    await ensureSocialCharterMember(actor);
+
+    // Ensure target is within RF encounter range; if not, walk into RF range automatically!
+    const targetMem = (charterState?.members || []).find((m) => m.identityAddr === targetAddr);
+    if (targetMem) {
+      const myPos = getMyCoordinates();
+      const rfR = charterState?.rfRangeM || 500;
+      if (distMeters(myPos.xM, myPos.yM, targetMem.xM, targetMem.yM) > rfR - 20) {
+        const nx = Math.max(100, targetMem.xM - 35);
+        const ny = Math.max(100, targetMem.yM - 35);
+        localDraftPos = { xM: nx, yM: ny };
+        setStatus(`Walking within ${rfR}m RF range of ${resolveCachedLabelSync(targetAddr)} & sending Connection Handshake…`);
+        await sendIdentitySocialTx(
+          actor.wallet,
+          actor.identityAddr,
+          socialSuite.charter,
+          SlxSocialAbi.pingPresence(nx, ny),
+          [],
+          'pingPresenceForConnect'
+        );
+      } else {
+        setStatus(`Sending SLX_RF_ENC_V1 Connection Handshake to ${resolveCachedLabelSync(targetAddr)}…`);
+      }
+    }
+
+    const nonce = deterministicEncounterNonce(socialSuite.charter, actor.identityAddr, targetAddr);
+    const commit = computeEncounterCommit(socialSuite.charter, actor.identityAddr, targetAddr, nonce);
+    await sendIdentitySocialTx(
+      actor.wallet,
+      actor.identityAddr,
+      socialSuite.relationships,
+      SlxSocialAbi.openEncounterHandshake(targetAddr, 2, commit),
+      [targetAddr],
+      'openEncounterHandshake'
+    );
+    setStatus(`✅ Sent mutual Connection Handshake to ${resolveCachedLabelSync(targetAddr)}!`);
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  }
+}
+
+async function acceptPeerHandshakeTx(initiatorAddrRaw) {
+  const initiatorAddr = String(initiatorAddrRaw || '').toLowerCase();
+  if (!initiatorAddr) return;
+  try {
+    setStatus(`Accepting mutual RF Connection Handshake from ${resolveCachedLabelSync(initiatorAddr)}…`);
+    const actor = await ensureActiveIdentity('LexiComm Connections');
+    await ensureSocialCharterMember(actor);
+    const nonce = deterministicEncounterNonce(socialSuite.charter, initiatorAddr, actor.identityAddr);
+    await sendIdentitySocialTx(
+      actor.wallet,
+      actor.identityAddr,
+      socialSuite.relationships,
+      SlxSocialAbi.acceptEncounterHandshake(initiatorAddr, nonce),
+      [initiatorAddr],
+      'acceptEncounterHandshake'
+    );
+    setStatus(`🎉 Connected with ${resolveCachedLabelSync(initiatorAddr)}! 1:1 E2EE DM & Calls unlocked.`);
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  }
+}
+
+async function vouchNeighborTx(subjectAddrRaw) {
+  const subjectAddr = String(subjectAddrRaw || '').toLowerCase();
+  if (!subjectAddr) return;
+  try {
+    setStatus(`Vouching neighbor ${resolveCachedLabelSync(subjectAddr)} on SocialCharter…`);
+    const actor = await ensureActiveIdentity('LexiComm Social');
+    await ensureSocialCharterMember(actor);
+    await sendIdentitySocialTx(
+      actor.wallet,
+      actor.identityAddr,
+      socialSuite.charter,
+      SocialExtraAbi.vouchNeighbor(subjectAddr),
+      [subjectAddr],
+      'vouchNeighbor'
+    );
+    setStatus(`✅ Vouched ${resolveCachedLabelSync(subjectAddr)}! Civic Trust updated.`);
+    await syncState();
+  } catch (err) {
+    setStatus(
+      `Vouch requires Civic Trust >= 60 & <=500m RF proximity (${err?.message || String(err)})`,
+      true
+    );
+  }
+}
+
+async function pingMyRfPresenceTx(customX = null, customY = null) {
+  try {
+    const actor = await ensureActiveIdentity('LexiComm RF Proximity');
+    const cur = getMyCoordinates();
+    const xM = Math.max(50, Math.round(customX !== null ? customX : cur.xM));
+    const yM = Math.max(50, Math.round(customY !== null ? customY : cur.yM));
+    localDraftPos = { xM, yM };
+    setStatus(`Broadcasting RF presence @ (${xM}m, ${yM}m) on SocialCharter…`);
+    const existing = (charterState?.members || []).find((m) => m.identityAddr === actor.identityAddr);
+    if (!existing) {
+      await ensureSocialCharterMember(actor);
+    } else {
+      await sendIdentitySocialTx(
+        actor.wallet,
+        actor.identityAddr,
+        socialSuite.charter,
+        SlxSocialAbi.pingPresence(xM, yM),
+        [],
+        'pingPresence'
+      );
+    }
+    localDraftPos = null;
+    setStatus(`✅ RF Position updated to (${xM}m, ${yM}m)!`);
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  }
+}
+
+async function createSocialEventTx(ev) {
+  ev.preventDefault();
+  const title = (document.getElementById('inpEventTitle')?.value || '').trim();
+  const venue = (document.getElementById('inpEventVenue')?.value || '').trim();
+  const desc = (document.getElementById('inpEventDesc')?.value || '').trim();
+  if (!title || !venue) return;
+  try {
+    setStatus(`Creating meetup "${title}" on SocialEvents HFS…`);
+    const actor = await ensureActiveIdentity('LexiComm Events');
+    await ensureSocialCharterMember(actor);
+    const pos = getMyCoordinates();
+    const curBlk = charterState?.currentBlock || 1000;
+    await sendIdentitySocialTx(
+      actor.wallet,
+      actor.identityAddr,
+      socialSuite.events,
+      SocialExtraAbi.createEvent(pos.xM, pos.yM, curBlk, curBlk + 200_000, 0, `${title}|${venue}|${desc}`),
+      [],
+      'createEvent'
+    );
+    document.getElementById('inpEventTitle').value = '';
+    document.getElementById('inpEventVenue').value = '';
+    document.getElementById('inpEventDesc').value = '';
+    setStatus(`✅ Hosted community event "${title}"!`);
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  }
+}
+
+async function checkInSocialEventTx(eventId, evX, evY) {
+  try {
+    const actor = await ensureActiveIdentity('LexiComm Events');
+    await ensureSocialCharterMember(actor);
+    const myPos = getMyCoordinates();
+    const rfR = charterState?.rfRangeM || 500;
+    if (distMeters(myPos.xM, myPos.yM, evX, evY) > rfR - 20) {
+      await sendIdentitySocialTx(
+        actor.wallet,
+        actor.identityAddr,
+        socialSuite.charter,
+        SlxSocialAbi.pingPresence(evX, evY),
+        [],
+        'walkToEvent'
+      );
+    }
+    setStatus(`Checking into Event #${eventId} over local RF…`);
+    await sendIdentitySocialTx(
+      actor.wallet,
+      actor.identityAddr,
+      socialSuite.events,
+      SocialExtraAbi.checkInEvent(Number(eventId)),
+      [],
+      'checkInEvent'
+    );
+    setStatus(`✅ RF Event Check-In complete (+2 Civic Trust)!`);
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  }
+}
+
+// ============================================================================
+// 2. Discord Group Rail, 1:1 E2EE DMs & Multi-Topic Group Messaging
+// ============================================================================
+
+function renderServerRail() {
+  const railBox = document.getElementById('serverRailList');
+  const dmBadge = document.getElementById('badgeDmCount');
+  const dms = getDmChannels();
+  const servers = getGroupServers();
+
+  if (dmBadge) {
+    dmBadge.style.display = dms.length > 0 ? 'inline-flex' : 'none';
+    dmBadge.textContent = String(dms.length);
+  }
+  if (!railBox) return;
+
+  const sig =
+    `${activeRailMode}:${selectedServerId}:` +
+    servers.map((s) => `${s.channelId}:${s.label}:${s.currentKeyEpoch}:${s.topicCount}`).join('|');
+  if (railBox.dataset.renderSig === sig) return;
+  railBox.dataset.renderSig = sig;
+
+  railBox.innerHTML = servers
+    .map((srv) => {
+      const label = srv.label || `Group (${srv.memberCount})`;
+      const active = activeRailMode === 'server' && srv.channelId === selectedServerId;
+      return `
+        <button
+          type="button"
+          class="lc-rail-item${active ? ' active' : ''}"
+          data-rail-server="${esc(srv.channelId)}"
+          title="${esc(label)} — ${srv.memberCount} members • Key Epoch #${srv.currentKeyEpoch}"
+        >
+          <span>${esc(initialsOf(label))}</span>
+          <span class="lc-rail-badge mono">E${srv.currentKeyEpoch}</span>
+        </button>
+      `;
+    })
+    .join('');
+}
+
+function renderDmThreadsSidebar() {
+  const box = document.getElementById('dmThreadsList');
+  if (!box) return;
+  const myId = getMyIdentityAddr();
+  const dms = getDmChannels();
+  const q = peerSearchQuery.trim().toLowerCase();
+
+  const filtered = dms.filter((dm) => {
+    if (!q) return true;
+    const peer = getCounterpartyOfDm(dm, myId);
+    const name = resolveCachedLabelSync(peer).toLowerCase();
+    return name.includes(q) || peer.includes(q);
+  });
+
+  const activeKey =
+    activeConv?.kind === 'channel'
+      ? `${activeConv.channelId}:${activeConv.topicId}`
+      : activeConv?.kind === 'pending_dm'
+        ? `pending:${activeConv.peerAddr}`
+        : '';
+
+  const sig =
+    `${myId}:${activeKey}:${q}:` +
+    filtered.map((d) => `${d.channelId}:${d.currentKeyEpoch}:${d.lastBlock}`).join('|');
+  if (box.dataset.renderSig === sig) return;
+  box.dataset.renderSig = sig;
+
+  if (!filtered.length) {
+    box.innerHTML = `<div class="lc-empty-sm">No 1:1 E2EE threads yet — click any peer below!</div>`;
+    return;
+  }
+
+  box.innerHTML = filtered
+    .map((dm) => {
+      const peerAddr = getCounterpartyOfDm(dm, myId);
+      const peerName = resolveCachedLabelSync(peerAddr);
+      const isSelected = activeConv?.kind === 'channel' && activeConv.channelId === dm.channelId;
+      const totalMsgs = (dm.topics || []).reduce((s, t) => s + (t.msgCount || 0), 0);
+      return `
+        <div class="lc-chan-item${isSelected ? ' active' : ''}" data-open-dm-chan="${esc(dm.channelId)}">
+          <div class="lc-chan-left">
+            <span class="lc-hash mono">@</span>
+            <span class="lc-chan-name">${esc(peerName)}</span>
+          </div>
+          <div class="lc-chan-QuickActs">
+            <span class="lc-mini-cnt mono" title="${totalMsgs} E2EE messages • Key Epoch #${dm.currentKeyEpoch}">Ep#${dm.currentKeyEpoch}</span>
+            <button type="button" class="lc-qicon" data-dial-voice="${esc(peerAddr)}" title="1:1 E2EE Voice Call">🎙️</button>
+            <button type="button" class="lc-qicon" data-dial-video="${esc(peerAddr)}" title="1:1 E2EE Video Call">📹</button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function renderServerTopicsSidebar() {
+  const box = document.getElementById('serverTextTopicsList');
+  if (!box) return;
+  const srv = getGroupServers().find((s) => s.channelId === selectedServerId);
+  if (!srv) {
+    box.innerHTML = `<div class="lc-empty-sm">Select or form an E2EE Group Server on the left rail.</div>`;
+    return;
+  }
+
+  const topics =
+    activeConv?.kind === 'channel' &&
+    activeConv.channelId === srv.channelId &&
+    activeConvDetails?.topics?.length
+      ? activeConvDetails.topics
+      : srv.topics || [];
+
+  box.innerHTML = topics
+    .map((t) => {
+      const cleanTitle = String(t.title || 'general').replace(/^#+/, '');
+      const isAct =
+        activeConv?.kind === 'channel' &&
+        activeConv.channelId === srv.channelId &&
+        Number(activeConv.topicId) === Number(t.topicId);
+      return `
+        <div
+          class="lc-chan-item${isAct ? ' active' : ''}"
+          data-open-server-topic="${esc(srv.channelId)}"
+          data-topic-id="${t.topicId}"
+        >
+          <div class="lc-chan-left">
+            <span class="lc-hash mono">#</span>
+            <span class="lc-chan-name">${esc(cleanTitle)}</span>
+          </div>
+          <span class="lc-mini-cnt mono">${t.msgCount || 0}</span>
+        </div>
+      `;
+    })
+    .join('');
+}
+
 async function renderDirectoryAndRecents() {
   const myId = getMyIdentityOrEoa();
   const dirEl = document.getElementById('peerDirectoryList');
+  const q = peerSearchQuery.trim().toLowerCase();
+
   if (dirEl) {
-    const others = directoryProfiles.filter((p) => p.identity !== myId);
-    const listToShow = others.length > 0 ? others : directoryProfiles;
+    const listToShow = mergedPeers
+      .filter((p) => p.identity !== myId)
+      .filter(
+        (p) =>
+          !q ||
+          p.displayLabel.toLowerCase().includes(q) ||
+          p.identity.includes(q) ||
+          (p.subLabel || '').toLowerCase().includes(q)
+      );
+
+    document.getElementById('statProfiles').textContent = String(mergedPeers.length);
+
+    const activePeer = activeConv?.kind === 'pending_dm' ? activeConv.peerAddr : '';
     const dirSig =
-      myId +
-      '::' +
-      listToShow.map((p) => `${p.identity}:${p.availability}:${p.displayLabel}:${p.hasE2eeKey}`).join('|');
+      `${myId}::${q}::${activePeer}::` +
+      listToShow.map((p) => `${p.identity}:${p.friendTier}:${p.displayLabel}`).join('|');
 
     if (dirEl.dataset.renderSig !== dirSig) {
       dirEl.dataset.renderSig = dirSig;
-      if (directoryProfiles.length === 0) {
-        dirEl.innerHTML = `<div class="ec-empty">No peers published yet — click “Publish E2EE Presence” above!</div>`;
-      } else {
-        dirEl.innerHTML = listToShow
-          .map((p) => {
-            const isMe = p.identity === myId;
-            const name = p.displayLabel || shortAddr(p.identity);
-            return `
-              <div class="ec-peer-row">
-                <div class="ec-peer-info">
-                  <div class="ec-peer-name">
-                    <span class="ec-dot ec-dot-${p.availability}"></span>
-                    <span>${esc(name)}${isMe ? ' (You)' : ''}</span>
-                  </div>
-                  <div class="ec-peer-sub mono">
-                    ${esc(shortAddr(p.identity))} • ${p.hasE2eeKey ? '🔒 E2EE' : 'Plain'}
-                  </div>
-                </div>
-                <div class="ec-peer-btns">
-                  ${
-                    isMe
-                      ? `<span class="ec-pill-mini online">Published</span>`
-                      : `<button type="button" class="ec-btn ec-btn-cyan ec-btn-xs" data-dial-voice="${esc(p.identity)}" title="Voice Call">🎙️</button>
-                         <button type="button" class="ec-btn ec-btn-emerald ec-btn-xs" data-dial-video="${esc(p.identity)}" title="HD Video Call">📹</button>`
-                  }
+      dirEl.innerHTML = listToShow
+        .map((p) => {
+          const badge = p.friendTier > 0 ? '🤝' : p.inRfRange ? '📶' : '🟢';
+          const isSel = activeConv?.kind === 'pending_dm' && activeConv.peerAddr === p.identity;
+          return `
+            <div class="lc-chan-item${isSel ? ' active' : ''}" data-open-peer-dm="${esc(p.identity)}">
+              <div class="lc-chan-left">
+                <span style="font-size:11px;">${badge}</span>
+                <div style="min-width:0;">
+                  <div class="lc-chan-name">${esc(p.displayLabel)}</div>
+                  <div class="mono" style="font-size:9.5px;color:var(--lc-txt-2);">${esc(shortAddr(p.identity))} • 🔒 ECIES</div>
                 </div>
               </div>
-            `;
-          })
-          .join('');
-      }
+              <div class="lc-chan-QuickActs">
+                <button type="button" class="lc-qicon" data-dial-voice="${esc(p.identity)}" title="Voice Call">🎙️</button>
+                <button type="button" class="lc-qicon" data-dial-video="${esc(p.identity)}" title="HD Video Call">📹</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
     }
   }
 
   const recEl = document.getElementById('recentCallsList');
   if (recEl) {
-    const slice = recentCalls.slice(0, 8);
+    const slice = recentCalls.slice(0, 6);
     const recSig =
       myId + '::' + slice.map((c) => `${c.callId}:${c.status}:${c.mediaKind}:${c.updatedBlock}`).join('|');
     if (recEl.dataset.renderSig !== recSig) {
       recEl.dataset.renderSig = recSig;
       if (!slice.length) {
-        recEl.innerHTML = `<div class="ec-empty">No recent calls for this Identity.</div>`;
+        recEl.innerHTML = `<div class="lc-empty-sm">No recent 1:1 calls.</div>`;
       } else {
         const rows = await Promise.all(
           slice.map(async (c) => {
@@ -510,14 +2076,15 @@ async function renderDirectoryAndRecents() {
             const peerAddr = outbound ? c.callee : c.caller;
             const peerName = await resolveDisplayName(peerAddr);
             return `
-              <div class="ec-peer-row">
-                <div class="ec-peer-info">
-                  <div class="ec-peer-name">
-                    <span>${outbound ? '↗' : '↙'} #${c.callId} ${esc(peerName)}</span>
+              <div class="lc-chan-item" data-redial="${esc(peerAddr)}" data-kind="${c.mediaKind}">
+                <div class="lc-chan-left">
+                  <span>${outbound ? '↗' : '↙'}</span>
+                  <div style="min-width:0;">
+                    <div class="lc-chan-name">#${c.callId} ${esc(peerName)}</div>
+                    <div class="mono" style="font-size:9.5px;color:var(--lc-txt-2);">${esc(c.mediaLabel)} • ${esc(c.statusLabel)}</div>
                   </div>
-                  <div class="ec-peer-sub mono">${esc(c.mediaLabel)} • ${esc(c.statusLabel)}</div>
                 </div>
-                <button type="button" class="ec-btn ec-btn-xs" data-redial="${esc(peerAddr)}" data-kind="${c.mediaKind}">Redial</button>
+                <span class="lc-mini-cnt mono">Redial</span>
               </div>
             `;
           })
@@ -528,9 +2095,619 @@ async function renderDirectoryAndRecents() {
   }
 }
 
+function renderActiveRoster(members = [], { isGroup = false, isActiveMember = false } = {}) {
+  const myId = getMyIdentityAddr();
+  const cntEl = document.getElementById('lblRosterCount');
+  const box = document.getElementById('channelMembersList');
+  const btnAdd = document.getElementById('btnRosterAdd');
+  const btnLeave = document.getElementById('btnRosterLeave');
+
+  if (cntEl) cntEl.textContent = `👥 MEMBERS (${members.length})`;
+  if (btnAdd) {
+    btnAdd.style.display =
+      activeConv?.kind === 'channel' && isActiveMember && members.length < 16 ? 'inline-flex' : 'none';
+  }
+  if (btnLeave) {
+    btnLeave.style.display =
+      activeConv?.kind === 'channel' && isActiveMember && members.length > 2 ? 'inline-flex' : 'none';
+  }
+  if (!box) return;
+
+  if (!members.length) {
+    box.innerHTML = `<div class="lc-empty-sm">Select a 1:1 DM or Group Server to inspect verified member keys.</div>`;
+    return;
+  }
+
+  box.innerHTML = members
+    .map((mAddr) => {
+      const low = mAddr.toLowerCase();
+      const isMe = low === myId;
+      const name = resolveCachedLabelSync(low);
+      const canRemove = isGroup && isActiveMember && !isMe && members.length > 2;
+      return `
+        <div class="lc-mem-row">
+          <div class="lc-mem-info">
+            <div class="lc-mem-name">${esc(name)}${isMe ? ' (You)' : ''}</div>
+            <div class="lc-mem-sub mono">${esc(shortAddr(low))} • 🔑 secp256k1</div>
+          </div>
+          <div class="lc-chan-QuickActs">
+            ${!isMe ? `<button type="button" class="lc-qicon" data-dial-video="${esc(low)}" title="1:1 Video Call">📹</button>` : ''}
+            ${canRemove ? `<button type="button" class="lc-qicon" data-remove-member="${esc(low)}" title="Remove member &amp; rotate key">✕</button>` : ''}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function updateTopbarForConversation({
+  glyph = '#',
+  title = 'Select or create an E2EE channel',
+  cipherText = '🔐 secp256k1 ECIES • AES-256-GCM',
+  isDm = false,
+  isGroup = false,
+  canRoll = false,
+  composerPlaceholder = 'Message — End-to-End Encrypted via secp256k1 ECIES + AES-256-GCM…',
+  epochBadge = '🔐 E2EE',
+  rekeyRequired = false,
+} = {}) {
+  if (activeRailMode === 'social') return;
+  document.getElementById('lblConvGlyph').textContent = glyph;
+  document.getElementById('activeConvTitle').textContent = title;
+  document.getElementById('activeConvCipherPill').textContent = cipherText;
+
+  document.getElementById('btnTopVoiceCall').style.display = isDm ? 'inline-flex' : 'none';
+  document.getElementById('btnTopVideoCall').style.display = isDm ? 'inline-flex' : 'none';
+  document.getElementById('btnTopNewTopic').style.display = isGroup ? 'inline-flex' : 'none';
+  document.getElementById('btnTopAddMember').style.display = isGroup ? 'inline-flex' : 'none';
+  document.getElementById('btnTopRollKey').style.display = canRoll ? 'inline-flex' : 'none';
+
+  document.getElementById('lblComposerEpoch').textContent = epochBadge;
+  document.getElementById('inpEciesMessage').placeholder = composerPlaceholder;
+  document.getElementById('rekeyRequiredBanner').style.display = rekeyRequired ? 'block' : 'none';
+}
+
+async function loadAndRenderActiveConversation() {
+  const feed = document.getElementById('eciesMessagesFeed');
+  if (!feed || activeRailMode === 'social') return;
+  const actor = getActiveActor();
+  const myId = actor.identityAddr;
+
+  if (!activeConv) {
+    feed.innerHTML = `
+      <div class="lc-welcome-card">
+        <h3>🔐 Select a 1:1 DM or Encrypted Group #Topic</h3>
+        <p>Every message is sealed end-to-end with <strong>secp256k1 ECIES + WebCrypto AES-256-GCM</strong>.</p>
+      </div>
+    `;
+    renderActiveRoster([], { isGroup: false, isActiveMember: false });
+    updateTopbarForConversation();
+    return;
+  }
+
+  if (activeConv.kind === 'pending_dm') {
+    const peerAddr = activeConv.peerAddr.toLowerCase();
+    const peerName = await resolveDisplayName(peerAddr);
+    const members = [myId, peerAddr].filter(Boolean);
+    updateTopbarForConversation({
+      glyph: '@',
+      title: peerName,
+      cipherText: '🔐 New 1:1 ECIES • AES-256-GCM',
+      isDm: true,
+      isGroup: false,
+      canRoll: false,
+      composerPlaceholder: `Send first E2EE message to @${peerName} (wraps 256-bit AES-GCM key via secp256k1 ECDH)…`,
+      epochBadge: '🔐 Ep#1',
+      rekeyRequired: false,
+    });
+    renderActiveRoster(members, { isGroup: false, isActiveMember: true });
+    updateInspector({
+      rosterHash: 'Pending SLX_ECIES_PK_V1',
+      keyEpochLabel: 'Epoch #1 (On Send)',
+    });
+    feed.innerHTML = `
+      <div class="lc-welcome-card">
+        <h3>🔐 Start 1:1 Encrypted Direct Message with ${esc(peerName)}</h3>
+        <p>
+          Sending a message below automatically derives the canonical 2-peer <code>SLX_ECIES_PK_ROSTER_V1</code> channel,
+          wraps a random 256-bit <code>AES-GCM</code> key for both <code>secp256k1</code> Identity keys, and seals your ciphertext on Subnet 1.
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  const { channelId, topicId = 0 } = activeConv;
+  const mAddr = activeConv.messagingAddr || messagingAddr;
+  try {
+    const res = await eciesClient.readDecryptedTopicMessages(actor.wallet, myId, {
+      channelId,
+      topicId,
+      maxMessages: 48,
+      messagingAddr: mAddr,
+    });
+    const details = res.details;
+    activeConvDetails = details;
+    if (!details) return;
+
+    const isGroup = details.memberCount >= 3;
+    const topicObj =
+      details.topics.find((t) => Number(t.topicId) === Number(topicId)) ||
+      details.topics[0] || { topicId: 0, title: isGroup ? 'general' : 'dm' };
+    const cleanTopic = String(topicObj.title || 'general').replace(/^#+/, '');
+
+    let convTitle = '';
+    if (isGroup) {
+      convTitle = `${details.label || 'E2EE Server'}  ›  #${cleanTopic}`;
+    } else {
+      const peerAddr = getCounterpartyOfDm(details, myId);
+      convTitle = await resolveDisplayName(peerAddr);
+    }
+
+    updateTopbarForConversation({
+      glyph: isGroup ? '#' : '@',
+      title: convTitle,
+      cipherText: `🔐 AES-256-GCM • Ep#${details.currentKeyEpoch} • ${details.memberCount} Keys`,
+      isDm: !isGroup,
+      isGroup,
+      canRoll: details.isActiveMember,
+      composerPlaceholder: isGroup
+        ? `Message #${cleanTopic} in ${details.label || 'Server'} (AES-256-GCM Ep#${details.currentKeyEpoch})…`
+        : `Message @${convTitle} (1:1 ECIES + AES-256-GCM Ep#${details.currentKeyEpoch})…`,
+      epochBadge: `🔐 Ep#${details.currentKeyEpoch}`,
+      rekeyRequired: Boolean(details.rekeyRequired),
+    });
+
+    renderActiveRoster(details.members, { isGroup, isActiveMember: details.isActiveMember });
+    if (activeRailMode === 'server') renderServerTopicsSidebar();
+
+    updateInspector({
+      rosterHash: shortHex(details.pkRosterHash, 8, 6),
+      keyEpochLabel: `Epoch #${details.currentKeyEpoch}${details.rekeyRequired ? ' (Rekey)' : ''}`,
+    });
+
+    await Promise.all(res.messages.map((m) => resolveDisplayName(m.author)));
+
+    if (!res.messages.length) {
+      feed.innerHTML = `
+        <div class="lc-welcome-card">
+          <h3>${isGroup ? `#${esc(cleanTopic)}` : `@${esc(convTitle)}`} — End-to-End Encrypted</h3>
+          <p>Channel <code>${esc(shortHex(channelId, 10, 8))}</code> is ready under Key Epoch #${details.currentKeyEpoch}.</p>
+        </div>
+      `;
+      return;
+    }
+
+    feed.innerHTML = res.messages
+      .map((m) => {
+        const mine = m.author.toLowerCase() === myId;
+        const authorName = resolveCachedLabelSync(m.author);
+        const timeTxt = m.ts
+          ? new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : '';
+        return `
+          <div class="lc-msg-row">
+            <div class="lc-msg-avatar${mine ? ' mine' : ''}">${esc(initialsOf(authorName))}</div>
+            <div class="lc-msg-body">
+              <div class="lc-msg-hdr">
+                <span class="lc-msg-author${mine ? ' mine' : ''}">${esc(authorName)}${mine ? ' (You)' : ''}</span>
+                <span class="lc-epoch-chip mono">🔑 Ep#${m.keyEpoch} • AES-256-GCM</span>
+                <span class="lc-msg-meta mono">Blk #${m.blockNumber}${timeTxt ? ` • ${esc(timeTxt)}` : ''}</span>
+              </div>
+              <div class="lc-msg-text">${esc(m.text)}</div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+    feed.scrollTop = feed.scrollHeight;
+  } catch (err) {
+    console.warn('[LexiComm loadAndRenderActiveConversation]', err);
+  }
+}
+
+async function openPeerDirectMessage(peerAddrRaw) {
+  const peerAddr = String(peerAddrRaw || '').trim().toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(peerAddr)) return;
+  const myId = getMyIdentityAddr();
+
+  setRailMode('dms');
+  const existing = getDmChannels().find((dm) => {
+    if (dm.memberCount !== 2) return false;
+    return getCounterpartyOfDm(dm, myId) === peerAddr;
+  });
+
+  if (existing) {
+    activeConv = {
+      kind: 'channel',
+      channelId: existing.channelId,
+      topicId: existing.topics?.[0]?.topicId ?? 0,
+      messagingAddr: existing.messagingAddr || messagingAddr,
+    };
+  } else {
+    activeConv = { kind: 'pending_dm', peerAddr };
+  }
+
+  renderDmThreadsSidebar();
+  await renderDirectoryAndRecents();
+  await loadAndRenderActiveConversation();
+}
+
+async function selectGroupServer(channelId, preferredTopicId = null) {
+  const cid = String(channelId || '').toLowerCase();
+  const srv = getGroupServers().find((s) => s.channelId === cid);
+  if (!srv) return;
+  const topicId = preferredTopicId !== null ? Number(preferredTopicId) : srv.topics?.[0]?.topicId ?? 0;
+
+  activeConv = {
+    kind: 'channel',
+    channelId: cid,
+    topicId,
+    messagingAddr: srv.messagingAddr || messagingAddr,
+  };
+  setRailMode('server', cid);
+  renderServerRail();
+  renderServerTopicsSidebar();
+  await loadAndRenderActiveConversation();
+}
+
+function getActiveDmPeerAddress() {
+  const myId = getMyIdentityAddr();
+  if (activeConv?.kind === 'pending_dm') return activeConv.peerAddr;
+  if (activeConv?.kind === 'channel' && activeConvDetails && activeConvDetails.memberCount <= 2) {
+    return getCounterpartyOfDm(activeConvDetails, myId);
+  }
+  return '';
+}
+
+async function handleComposerSubmit(ev) {
+  ev.preventDefault();
+  const inp = document.getElementById('inpEciesMessage');
+  const btn = document.getElementById('btnSendEciesMsg');
+  const text = (inp?.value || '').trim();
+  if (!text || !activeConv) return;
+
+  try {
+    if (btn) btn.disabled = true;
+    const { wallet, identityAddr: myId } = await ensureActiveIdentity('LexiComm E2EE Messenger');
+
+    if (activeConv.kind === 'pending_dm') {
+      const peerAddr = activeConv.peerAddr.toLowerCase();
+      setStatus(`Wrapping 256-bit AES-GCM key via secp256k1 ECDH for ${shortAddr(peerAddr)} & opening 1:1 channel…`);
+      const opened = await eciesClient.openOrReuseChannelWithTopic(wallet, myId, {
+        members: [peerAddr],
+        channelLabel: 'Direct Message',
+        topicTitle: 'dm',
+        messagingAddr,
+      });
+      activeConv = {
+        kind: 'channel',
+        channelId: opened.channelId,
+        topicId: opened.topicId,
+        messagingAddr: opened.messagingAddr,
+      };
+    }
+
+    setStatus('Encrypting payload with WebCrypto AES-256-GCM (AAD-bound) & sealing on Subnet 1…');
+    const sent = await eciesClient.sendTopicMessage(wallet, myId, {
+      channelId: activeConv.channelId,
+      topicId: activeConv.topicId,
+      text,
+      messagingAddr: activeConv.messagingAddr || messagingAddr,
+    });
+    if (inp) inp.value = '';
+    setStatus(
+      sent.rotatedKeyAutomatically
+        ? `✅ Atomically rotated group key to Epoch #${sent.keyEpoch} & delivered E2EE message!`
+        : `✅ E2EE message sealed under Epoch #${sent.keyEpoch} (${shortHex(sent.txHash, 8, 6)})!`
+    );
+    await syncState();
+    await loadAndRenderActiveConversation();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderCreateModalChecklist() {
+  const box = document.getElementById('modalPeersChecklist');
+  const cntEl = document.getElementById('lblSelectedPeersCnt');
+  const filterQ = (document.getElementById('inpModalPeerFilter')?.value || '').trim().toLowerCase();
+  const myId = getMyIdentityOrEoa();
+  if (cntEl) cntEl.textContent = String(modalCheckedPeers.size);
+  if (!box) return;
+
+  const candidates = mergedPeers
+    .filter((p) => p.identity !== myId)
+    .filter((p) => !filterQ || p.displayLabel.toLowerCase().includes(filterQ) || p.identity.includes(filterQ));
+
+  box.innerHTML = candidates
+    .map((p) => {
+      const checked = modalCheckedPeers.has(p.identity) ? 'checked' : '';
+      const tag = p.friendTier > 0 ? `<span class="lc-mini-pill online mono" style="margin-left:6px;">🤝 Friend</span>` : '';
+      return `
+        <label class="lc-peer-chk-row">
+          <div>
+            <strong>${esc(p.displayLabel)}</strong>${tag}
+            <span class="mono" style="font-size:10px;color:var(--lc-txt-2);margin-left:6px;">${esc(shortAddr(p.identity))}</span>
+          </div>
+          <input type="checkbox" data-chk-peer="${esc(p.identity)}" ${checked} />
+        </label>
+      `;
+    })
+    .join('');
+}
+
+function openCreateServerOrDmModal({ defaultGroupMode = true } = {}) {
+  modalCheckedPeers.clear();
+  const titleEl = document.getElementById('lblCreateModalTitle');
+  if (titleEl) {
+    titleEl.textContent = defaultGroupMode
+      ? '🏛️ Form Encrypted Group Server or 1:1 DM'
+      : '💬 Start 1:1 Peer-to-Peer E2EE Direct Message';
+  }
+  document.getElementById('inpNewGroupLabel').value = '';
+  document.getElementById('inpNewGroupTopic').value = defaultGroupMode ? 'general' : 'dm';
+  document.getElementById('inpManualPeerAddr').value = '';
+  renderCreateModalChecklist();
+  openModal('modalCreateChannel');
+}
+
+async function handleCreateEciesChannelSubmit(ev) {
+  ev.preventDefault();
+  const btn = document.getElementById('btnSubmitCreateEcies');
+  const manualAddr = (document.getElementById('inpManualPeerAddr')?.value || '').trim().toLowerCase();
+  const peers = [...modalCheckedPeers];
+  if (manualAddr) {
+    if (!/^0x[0-9a-f]{40}$/.test(manualAddr)) {
+      setStatus('Manual Identity address must be a 20-byte 0x… hex address.', true);
+      return;
+    }
+    if (!peers.includes(manualAddr)) peers.push(manualAddr);
+  }
+  if (!peers.length) {
+    setStatus('Select at least 1 friend or verified peer.', true);
+    return;
+  }
+
+  try {
+    if (btn) btn.disabled = true;
+    const { wallet, identityAddr: myId } = await ensureActiveIdentity('LexiComm E2EE');
+    const isGroup = peers.length >= 2;
+    const rawLabel = (document.getElementById('inpNewGroupLabel')?.value || '').trim();
+    const channelLabel = isGroup ? rawLabel || 'Encrypted Crew Server' : 'Direct Message';
+    const topicTitle =
+      (document.getElementById('inpNewGroupTopic')?.value || '').trim().replace(/^#+/, '') ||
+      (isGroup ? 'general' : 'dm');
+
+    setStatus(`Wrapping 256-bit AES-GCM key via secp256k1 ECDH for ${peers.length + 1} members…`);
+    const res = await eciesClient.openOrReuseChannelWithTopic(wallet, myId, {
+      members: peers,
+      channelLabel,
+      topicTitle,
+      messagingAddr,
+    });
+
+    closeModal('modalCreateChannel');
+    setStatus(
+      res.createdNewChannel
+        ? `✅ Created E2EE ${isGroup ? `Group "${channelLabel}"` : '1:1 DM'} (#${topicTitle}, Ep#${res.keyEpoch})!`
+        : `✅ Reused canonical roster channel & opened #${topicTitle} (Ep#${res.keyEpoch})!`
+    );
+
+    await syncState();
+    if (isGroup) {
+      await selectGroupServer(res.channelId, res.topicId);
+    } else {
+      setRailMode('dms');
+      activeConv = {
+        kind: 'channel',
+        channelId: res.channelId,
+        topicId: res.topicId,
+        messagingAddr: res.messagingAddr,
+      };
+      renderDmThreadsSidebar();
+      await loadAndRenderActiveConversation();
+    }
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function openSubModal(mode) {
+  if (activeConv?.kind !== 'channel') return;
+  subModalMode = mode;
+  document.getElementById('boxSubModalTopic').style.display = mode === 'topic' ? 'block' : 'none';
+  document.getElementById('boxSubModalInvite').style.display = mode === 'invite' ? 'block' : 'none';
+  document.getElementById('lblSubModalTitle').textContent =
+    mode === 'topic' ? '➕ Create New Encrypted #Topic' : '👥＋ Invite Friend & Rekey Group';
+
+  if (mode === 'topic') {
+    document.getElementById('inpModalTopicName').value = '';
+  } else {
+    const existingSet = new Set((activeConvDetails?.members || []).map((m) => m.toLowerCase()));
+    const sel = document.getElementById('selInvitePeer');
+    const candidates = mergedPeers.filter((p) => !existingSet.has(p.identity));
+    sel.innerHTML = candidates
+      .map((p) => `<option value="${esc(p.identity)}">${esc(p.displayLabel)} (${esc(shortAddr(p.identity))})</option>`)
+      .join('');
+  }
+  openModal('modalTopicOrInvite');
+}
+
+async function handleSubModalSubmit(ev) {
+  ev.preventDefault();
+  if (activeConv?.kind !== 'channel') return;
+  const btn = document.getElementById('btnSubmitSubModal');
+  try {
+    if (btn) btn.disabled = true;
+    const { wallet, identityAddr: myId } = await ensureActiveIdentity('LexiComm E2EE');
+    if (subModalMode === 'topic') {
+      const name = (document.getElementById('inpModalTopicName')?.value || '').trim().replace(/^#+/, '');
+      if (!name) return;
+      setStatus(`Creating encrypted #${name} topic channel…`);
+      const res = await eciesClient.createTopic(
+        wallet,
+        myId,
+        activeConv.channelId,
+        name,
+        activeConv.messagingAddr || messagingAddr
+      );
+      activeConv.topicId = res.topicId;
+      closeModal('modalTopicOrInvite');
+      setStatus(`✅ Created #${name} in E2EE Group!`);
+    } else {
+      const target = document.getElementById('selInvitePeer')?.value;
+      if (!target) return;
+      setStatus(`Adding ${shortAddr(target)} & atomically rotating AES-256-GCM key…`);
+      const res = await eciesClient.addChannelMember(
+        wallet,
+        myId,
+        activeConv.channelId,
+        target,
+        activeConv.messagingAddr || messagingAddr
+      );
+      closeModal('modalTopicOrInvite');
+      setStatus(`✅ Invited ${resolveCachedLabelSync(target)} & rotated group key to Epoch #${res.newKeyEpoch}!`);
+    }
+    await syncState();
+    await loadAndRenderActiveConversation();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function rollActiveChannelKeyTx() {
+  if (activeConv?.kind !== 'channel') return;
+  try {
+    const { wallet, identityAddr: myId } = await ensureActiveIdentity('LexiComm E2EE');
+    setStatus('Generating fresh 256-bit AES-GCM key & wrapping for all members (Forward Secrecy)…');
+    const res = await eciesClient.rollChannelKey(
+      wallet,
+      myId,
+      activeConv.channelId,
+      activeConv.messagingAddr || messagingAddr
+    );
+    setStatus(`✅ Rotated channel AES-256-GCM key to Epoch #${res.newKeyEpoch}!`);
+    await syncState();
+    await loadAndRenderActiveConversation();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  }
+}
+
+async function removeMemberFromActiveChannelTx(targetAddr) {
+  if (activeConv?.kind !== 'channel') return;
+  try {
+    const { wallet, identityAddr: myId } = await ensureActiveIdentity('LexiComm E2EE');
+    setStatus(`Removing ${resolveCachedLabelSync(targetAddr)} & rotating AES-256-GCM key…`);
+    const res = await eciesClient.removeChannelMember(
+      wallet,
+      myId,
+      activeConv.channelId,
+      targetAddr,
+      activeConv.messagingAddr || messagingAddr
+    );
+    setStatus(`✅ Removed member & rotated group key to Epoch #${res.newKeyEpoch}!`);
+    await syncState();
+    await loadAndRenderActiveConversation();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  }
+}
+
+async function leaveActiveChannelTx() {
+  if (activeConv?.kind !== 'channel') return;
+  try {
+    const { wallet, identityAddr: myId } = await ensureActiveIdentity('LexiComm E2EE');
+    setStatus('Leaving E2EE channel & flagging forward-secrecy rekeyRequired = 1…');
+    await eciesClient.leaveChannel(
+      wallet,
+      myId,
+      activeConv.channelId,
+      activeConv.messagingAddr || messagingAddr
+    );
+    activeConv = null;
+    activeConvDetails = null;
+    setRailMode('social');
+    setStatus('✅ Left channel cleanly.');
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  }
+}
+
 // ============================================================================
-// 2. 1:1 Direct Calls & Loopback Verification
+// 3. WebRTC Presence, 1:1 Calls, Voice Lounges & Live Broadcast Stage
 // ============================================================================
+
+function renderMyKeyPreview() {
+  const actor = getActiveActor();
+  const myId = getMyIdentityOrEoa();
+  const w = actor.wallet;
+  document.getElementById('lblMyHandle').textContent = actor.isDemo ? `🎭 ${actor.nickname}` : actor.nickname;
+
+  if (!w?.keypair?.privateKey) return;
+  const sigKeys = deriveRtcSignalingKeys(w.keypair.privateKey, myId);
+  const el = document.getElementById('mySignalKeyPreview');
+  if (el) {
+    el.textContent = `${actor.identityAddr ? shortAddr(actor.identityAddr) : 'No ID'} • ${shortHex(sigKeys.compressedPubKey, 6, 4)}`;
+  }
+}
+
+async function ensureMyProfilePublishedSilently() {
+  if (autoPublishedOnce) return;
+  const actor = getActiveActor();
+  if (!actor.identityAddr || !actor.wallet?.keypair?.privateKey) return;
+  const myId = actor.identityAddr;
+  const sigKeys = deriveRtcSignalingKeys(actor.wallet.keypair.privateKey, myId);
+  const existing = directoryProfiles.find((p) => p.identity === myId);
+  if (existing?.compressedPub33?.toLowerCase() === sigKeys.compressedPubKey.toLowerCase()) {
+    autoPublishedOnce = true;
+    return;
+  }
+  autoPublishedOnce = true;
+  try {
+    await rtcClient.registerProfile({
+      wallet: actor.wallet,
+      identityAddr: myId,
+      availability: RTC_AVAILABILITY.ONLINE,
+      displayLabel: actor.nickname || shortAddr(myId),
+      stunHint: 'LAN + Public STUN',
+    });
+  } catch {}
+}
+
+async function publishPresenceTx() {
+  const btn = document.getElementById('btnPublishPresence');
+  try {
+    if (btn) btn.disabled = true;
+    setStatus('Publishing secp256k1 WebRTC signaling key…');
+    const { wallet, identityAddr: myId, nickname } = await ensureActiveIdentity('LexiComm WebRTC');
+    const labelInput = document.getElementById('inpDisplayLabel')?.value.trim();
+    const displayLabel = labelInput || nickname || shortAddr(myId);
+    const availability = Number(document.getElementById('selAvailability')?.value ?? RTC_AVAILABILITY.ONLINE);
+    await rtcClient.registerProfile({
+      wallet,
+      identityAddr: myId,
+      availability,
+      displayLabel,
+      stunHint: 'LAN + Public STUN',
+    });
+    autoPublishedOnce = true;
+    setStatus(`✅ Published E2EE WebRTC profile (${displayLabel})!`);
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 
 function maybeRevealRemoteVideo() {
   const rv = document.getElementById('remoteVideo');
@@ -545,16 +2722,13 @@ function maybeRevealRemoteVideo() {
   const hasActiveVideoTrack = Boolean(
     activeSess?.remoteStream?.getVideoTracks?.().some((t) => t.readyState === 'live' && !t.muted)
   );
-  if (rv.videoWidth > 0 || (iceLive && hasActiveVideoTrack)) {
-    overlay.classList.add('hidden');
-  }
+  if (rv.videoWidth > 0 || (iceLive && hasActiveVideoTrack)) overlay.classList.add('hidden');
 }
 
 function bindRemoteVideoStream(remStream) {
   const rv = document.getElementById('remoteVideo');
   const unmuteBtn = document.getElementById('btnUnmuteRemote');
   if (!rv || !remStream) return;
-
   rv.onresize = () => maybeRevealRemoteVideo();
   rv.onloadeddata = () => maybeRevealRemoteVideo();
   attachStreamToVideoElement(rv, remStream, {
@@ -562,9 +2736,7 @@ function bindRemoteVideoStream(remStream) {
     onAutoplayMuted: () => {
       if (unmuteBtn) unmuteBtn.style.display = 'inline-flex';
     },
-  }).then(() => {
-    maybeRevealRemoteVideo();
-  });
+  }).then(() => maybeRevealRemoteVideo());
 }
 
 function syncLiveConnectionBadges({ connectionState, iceConnectionState } = {}) {
@@ -585,34 +2757,17 @@ function syncLiveConnectionBadges({ connectionState, iceConnectionState } = {}) 
     maybeRevealRemoteVideo();
     return;
   }
-
   if (isFailed) {
     document.getElementById('hudCallState').textContent = '🔴 NAT / Firewall Blocked';
     document.getElementById('stageCenterOverlay')?.classList.remove('hidden');
     document.getElementById('stageHeadline').textContent = '⚠️ Direct P2P Path Blocked by NAT';
-    document.getElementById('stageSubline').textContent =
-      'Connect both devices to Wi-Fi, or add a TURN relay under "🌐 Optional Custom TURN / NAT Relay" on the left.';
-    setStatus(
-      '⚠️ Direct P2P UDP path blocked by symmetric NAT/firewall (e.g. 5G CGNAT). Connect on Wi-Fi or configure a TURN relay on the left.',
-      true
-    );
     return;
   }
-
   if (answerApplied && activeCallId) {
     document.getElementById('hudCallState').textContent = `🟡 Handshaking ICE (#${activeCallId})…`;
-    document.getElementById('stageHeadline').textContent = `Connecting P2P Media with ${peerTxt}…`;
-    document.getElementById('stageSubline').textContent =
-      'DTLS-SRTP verified on Subnet 1 — negotiating direct UDP/STUN media path…';
   } else if (activeCallId && !answerApplied) {
     document.getElementById('hudCallState').textContent = `🔔 Ringing #${activeCallId}`;
-  } else if (conn || ice) {
-    document.getElementById('hudCallState').textContent = `🟡 ${conn || ice}`;
   }
-}
-
-function handlePeerConnectionState(stateObj) {
-  syncLiveConnectionBadges(stateObj);
 }
 
 function startStatsLoop() {
@@ -624,60 +2779,43 @@ function startStatsLoop() {
   statsInterval = setInterval(async () => {
     const activeSess = peerSession || loopbackHandle?.callerSession;
     if (!activeSess) return;
-
-    const elapsedSec =
-      callConnectedAt > 0 ? Math.max(0, Math.floor((Date.now() - callConnectedAt) / 1000)) : 0;
-    if (callConnectedAt > 0 && timerEl) {
-      const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
-      const ss = String(elapsedSec % 60).padStart(2, '0');
-      timerEl.textContent = `${mm}:${ss}`;
+    const elapsedSec = Math.max(0, Math.floor((Date.now() - callConnectedAt) / 1000));
+    if (timerEl) {
+      timerEl.textContent =
+        `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`;
     }
-
     const st = await activeSess.pollStats();
-    const kbUp = (st.bytesSent / 1024).toFixed(1);
-    const kbDown = (st.bytesReceived / 1024).toFixed(1);
     const rttTxt = st.rttMs !== null ? `${st.rttMs} ms RTT` : st.iceConnectionState || 'ICE probing';
     document.getElementById('hudRtcStats').textContent =
-      `⚡ ${rttTxt} • ${st.localCandidateType}/${st.protocol} • ↑ ${kbUp} KB ↓ ${kbDown} KB`;
+      `⚡ ${rttTxt} • ${st.localCandidateType}/${st.protocol} • ↑ ${(st.bytesSent / 1024).toFixed(1)} KB ↓ ${(st.bytesReceived / 1024).toFixed(1)} KB`;
 
     maybeRevealRemoteVideo();
     if (!loopbackHandle) {
-      syncLiveConnectionBadges({
-        connectionState: st.connectionState,
-        iceConnectionState: st.iceConnectionState,
-      });
+      syncLiveConnectionBadges({ connectionState: st.connectionState, iceConnectionState: st.iceConnectionState });
     }
-
-    const dc = activeSess.dataChannel;
     const dcBadge = document.getElementById('dcStateBadge');
     if (dcBadge) {
-      const open = dc?.readyState === 'open';
+      const open = activeSess.dataChannel?.readyState === 'open';
       dcBadge.textContent = open ? '🟢 P2P Open (0ms)' : st.connectionState;
-      dcBadge.className = `ec-pill-mini${open ? ' online' : ''}`;
+      dcBadge.className = `lc-mini-pill mono${open ? ' online' : ''}`;
     }
   }, 1000);
 }
 
 function stopStatsLoop() {
-  if (statsInterval) {
-    clearInterval(statsInterval);
-    statsInterval = null;
-  }
+  if (statsInterval) clearInterval(statsInterval);
+  statsInterval = null;
   const timerEl = document.getElementById('hudCallTimer');
   if (timerEl) timerEl.style.display = 'none';
 }
 
-function cleanupDirectCallUi(headline = 'Serverless WebRTC Ready', subline = '') {
+function cleanupDirectCallUi(headline = '1:1 DTLS-SRTP Encrypted Call Ready', subline = '') {
   stopStatsLoop();
   ringtone.stop();
-  if (peerSession) {
-    peerSession.close();
-    peerSession = null;
-  }
-  if (loopbackHandle) {
-    loopbackHandle.cleanup();
-    loopbackHandle = null;
-  }
+  if (peerSession) peerSession.close();
+  peerSession = null;
+  if (loopbackHandle) loopbackHandle.cleanup();
+  loopbackHandle = null;
   if (localStream && !previewOnly) {
     stopCallMediaStream(localStream);
     localStream = null;
@@ -692,82 +2830,58 @@ function cleanupDirectCallUi(headline = 'Serverless WebRTC Ready', subline = '')
   camMuted = false;
 
   const rv = document.getElementById('remoteVideo');
-  if (rv) {
-    rv.onresize = null;
-    rv.onloadeddata = null;
-    rv._slxAutoplayMuted = false;
-    rv._slxTrackSetKey = '';
-    rv.srcObject = null;
-    rv._slxTrackSig = '';
-  }
-  const unmuteBtn = document.getElementById('btnUnmuteRemote');
-  if (unmuteBtn) unmuteBtn.style.display = 'none';
-
+  if (rv) rv.srcObject = null;
+  document.getElementById('btnUnmuteRemote').style.display = 'none';
   if (!previewOnly) {
     const lv = document.getElementById('localVideo');
-    if (lv) {
-      lv._slxTrackSetKey = '';
-      lv.srcObject = null;
-      lv._slxTrackSig = '';
-    }
+    if (lv) lv.srcObject = null;
     document.getElementById('localPipTag').textContent = 'You (Preview Off)';
   }
-
   document.getElementById('stageCenterOverlay').classList.remove('hidden');
   document.getElementById('stageHeadline').textContent = headline;
   document.getElementById('stageSubline').textContent =
-    subline ||
-    'Dial any Subnet 1 Identity on the left, drop into a 🎧 Discord Channel, or start a 📡 Live Broadcast!';
+    subline || 'Click 🎙️ Call or 📹 Video on any Friend / DM, or run 🧪 E2EE Loopback!';
   document.getElementById('hudCallState').textContent = '⚪ Idle';
   document.getElementById('hudDtlsBadge').style.display = 'none';
   document.getElementById('hudRtcStats').textContent = 'P2P Media: Standby • 0 Cloud Relays';
   document.getElementById('btnHangup').disabled = true;
   document.getElementById('dcStateBadge').textContent = 'Standby';
-  document.getElementById('dcStateBadge').className = 'ec-pill-mini';
-  document.getElementById('btnToggleMic').textContent = '🎙️ Mic On';
-  document.getElementById('btnToggleMic').classList.remove('muted');
-  document.getElementById('btnToggleCam').textContent = '📹 Cam On';
-  document.getElementById('btnToggleCam').classList.remove('muted');
+  document.getElementById('dcStateBadge').className = 'lc-mini-pill mono';
 }
 
 async function sendTrickleBatchOnChain(callId, myId, candidates, recipientPub64) {
   if (!callId || !candidates.length) return;
   try {
-    const sealed = await sealRtcSignalEnvelope(
-      { v: 1, type: 'ice', candidates, ts: Date.now() },
-      { recipientPub64 }
-    );
+    const sealed = await sealRtcSignalEnvelope({ v: 1, type: 'ice', candidates, ts: Date.now() }, { recipientPub64 });
     await rtcClient.appendIceBatch({
-      wallet,
+      wallet: getActiveWallet(),
       callId,
       actorIdentity: myId,
       iceEnvelopeBytes: sealed.bytes,
     });
-  } catch {
-    // non-fatal
-  }
+  } catch {}
 }
 
 async function placeCallTx(rawPeerAddr, mediaKind = RTC_MEDIA_KIND.VIDEO) {
   if (callSetupBusy) return;
   const callee = String(rawPeerAddr || '').trim().toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(callee)) {
-    setStatus('Enter a valid 20-byte 0x… peer Identity address to dial.', true);
+    setStatus('Select a peer or enter a valid 20-byte 0x… Identity address to dial.', true);
     return;
   }
 
+  closeModal('modalMediaSettings');
   preBlessVideoElement('remoteVideo');
   callSetupBusy = true;
   try {
-    setStageTab('direct');
+    setStageTab('direct', { openDrawer: true });
     cleanupDirectCallUi('Preparing Encrypted Call…', '1/3 Verifying Identity & requesting Camera/Microphone…');
     document.getElementById('hudCallState').textContent = '🟡 Dialing…';
     setStatus('1/3 Verifying Identity & requesting Camera/Microphone…');
 
-    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'LexiCall WebRTC' });
-    const myId = (idRec?.identityAddr || wallet.keypair.address).toLowerCase();
+    const { wallet, identityAddr: myId, nickname } = await ensureActiveIdentity('LexiComm Calls');
     if (myId === callee) {
-      const selfMsg = 'Cannot dial your own Identity — click 🧪 Loopback Test or open a second browser/device!';
+      const selfMsg = 'Cannot dial your own Identity — click 🧪 E2EE Loopback or switch persona in a second tab!';
       cleanupDirectCallUi('Cannot Dial Own Identity', selfMsg);
       setStatus(selfMsg, true);
       return;
@@ -785,15 +2899,13 @@ async function placeCallTx(rawPeerAddr, mediaKind = RTC_MEDIA_KIND.VIDEO) {
       onTrickleCandidates: (batch) => {
         if (activeCallId) sendTrickleBatchOnChain(activeCallId, myId, batch, peerPub64);
       },
-      onConnectionState: handlePeerConnectionState,
+      onConnectionState: (st) => syncLiveConnectionBadges(st),
       onDataMessage: (msg) => {
         appendChatBubble({ sender: msg.sender || shortAddr(callee), text: msg.text, mine: false, ts: msg.ts });
       },
     });
 
-    document.getElementById('stageSubline').textContent =
-      '2/3 Gathering host + STUN ICE candidates & sealing secp256k1 ECDH + Gzip SDP Offer…';
-    setStatus('2/3 Gathering host + STUN ICE candidates & sealing E2EE SDP Offer…');
+    setStatus('2/3 Gathering ICE candidates & sealing secp256k1 ECDH + Gzip SDP Offer…');
     const offerBundle = await peerSession.createBundledOffer({ iceWaitMs: 2200 });
     const sealedOffer = await sealRtcSignalEnvelope(
       {
@@ -802,15 +2914,12 @@ async function placeCallTx(rawPeerAddr, mediaKind = RTC_MEDIA_KIND.VIDEO) {
         sdp: offerBundle.sdp,
         candidates: offerBundle.candidates,
         senderPub33: myKeys.compressedPubKey,
-        senderLabel: idRec?.nickname || shortAddr(myId),
+        senderLabel: nickname || shortAddr(myId),
         ts: Date.now(),
       },
       { recipientPub64: peerPub64 }
     );
 
-    document.getElementById('stageSubline').textContent =
-      `3/3 Submitting On-Chain Ring (${sealedOffer.wireBytes} B E2EE Offer, ${offerBundle.candidates.length} ICE) to Subnet 1…`;
-    setStatus(`3/3 Ringing ${shortAddr(callee)} on Subnet 1 (${sealedOffer.wireBytes} B Offer, ${offerBundle.candidates.length} ICE)…`);
     const { callId } = await rtcClient.placeCall({
       wallet,
       callerIdentity: myId,
@@ -841,13 +2950,12 @@ async function placeCallTx(rawPeerAddr, mediaKind = RTC_MEDIA_KIND.VIDEO) {
       mitmStatus: 'Awaiting Callee DTLS-256…',
     });
 
-    setStatus(`🔔 Call #${callId} ringing ${peerName} — waiting for Answer on Subnet 1…`);
+    setStatus(`🔔 Call #${callId} ringing ${peerName}!`);
     startStatsLoop();
     await syncState();
   } catch (err) {
-    const errMsg = err?.message || String(err);
-    cleanupDirectCallUi('⚠️ Call Setup Failed', errMsg);
-    setStatus(errMsg, true);
+    cleanupDirectCallUi('⚠️ Call Setup Failed', err?.message || String(err));
+    setStatus(err?.message || String(err), true);
   } finally {
     callSetupBusy = false;
   }
@@ -862,38 +2970,23 @@ async function acceptIncomingCallTx(acceptMediaKind) {
   document.getElementById('incomingCallBanner').style.display = 'none';
 
   try {
-    setStageTab('direct');
-    cleanupDirectCallUi('Answering Incoming Call…', `1/3 Opening Call #${callId} Offer & verifying Caller DTLS-SRTP…`);
-    document.getElementById('hudCallState').textContent = '🟡 Answering…';
-    setStatus(`1/3 Opening Call #${callId} Offer & verifying Caller DTLS-SRTP fingerprint…`);
-    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'LexiCall WebRTC' });
-    const myId = (idRec?.identityAddr || wallet.keypair.address).toLowerCase();
+    setStageTab('direct', { openDrawer: true });
+    cleanupDirectCallUi('Answering Incoming Call…');
+    const { wallet, identityAddr: myId } = await ensureActiveIdentity('LexiComm Calls');
     const myKeys = deriveRtcSignalingKeys(wallet.keypair.privateKey, myId);
-
     const session = await rtcClient.getCallSession(callId);
     if (!session || session.status !== RTC_CALL_STATUS.RINGING) {
-      cleanupDirectCallUi('Call No Longer Ringing', `Call #${callId} was canceled or already answered.`);
-      setStatus(`Call #${callId} is no longer ringing.`, true);
       ringingCallMeta = null;
       return;
     }
 
-    const openedOffer = await openRtcSignalEnvelope(session.offerEnvelope, {
-      signalPrivHex: myKeys.signalPrivHex,
-    });
-    if (!openedOffer?.payload?.sdp) {
-      throw new Error(
-        'Could not decrypt Offer envelope — click "📡 Publish E2EE Presence" on this device so your active browser wallet matches your on-chain E2EE key.'
-      );
-    }
+    const openedOffer = await openRtcSignalEnvelope(session.offerEnvelope, { signalPrivHex: myKeys.signalPrivHex });
+    if (!openedOffer?.payload?.sdp) throw new Error('Could not decrypt Offer envelope.');
 
     const callerPub64 = openedOffer.payload.senderPub33
       ? decompressSecp256k1Compressed33(openedOffer.payload.senderPub33)
       : await lookupPeerPub64(session.caller);
 
-    document.getElementById('stageSubline').textContent =
-      `2/3 Acquiring Camera/Mic & gathering ICE candidates for Call #${callId}…`;
-    setStatus(`2/3 Acquiring Camera/Mic & gathering ICE candidates for Call #${callId}…`);
     const stream = await ensureLocalStream(acceptMediaKind, { allowSyntheticFallback: true });
     peerSession = new SlxWebRtcPeerSession({
       iceServers: getActiveIceServers(),
@@ -903,14 +2996,9 @@ async function acceptIncomingCallTx(acceptMediaKind) {
       onTrickleCandidates: (batch) => {
         if (activeCallId) sendTrickleBatchOnChain(activeCallId, myId, batch, callerPub64);
       },
-      onConnectionState: handlePeerConnectionState,
+      onConnectionState: (st) => syncLiveConnectionBadges(st),
       onDataMessage: (msg) => {
-        appendChatBubble({
-          sender: msg.sender || shortAddr(session.caller),
-          text: msg.text,
-          mine: false,
-          ts: msg.ts,
-        });
+        appendChatBubble({ sender: msg.sender || shortAddr(session.caller), text: msg.text, mine: false, ts: msg.ts });
       },
     });
 
@@ -921,12 +3009,8 @@ async function acceptIncomingCallTx(acceptMediaKind) {
     );
 
     for (let i = 0; i < session.callerIceBatches.length; i++) {
-      const iceEnv = await openRtcSignalEnvelope(session.callerIceBatches[i], {
-        signalPrivHex: myKeys.signalPrivHex,
-      });
-      if (iceEnv?.payload?.candidates) {
-        await peerSession.applyRemoteCandidates(iceEnv.payload.candidates);
-      }
+      const iceEnv = await openRtcSignalEnvelope(session.callerIceBatches[i], { signalPrivHex: myKeys.signalPrivHex });
+      if (iceEnv?.payload?.candidates) await peerSession.applyRemoteCandidates(iceEnv.payload.candidates);
     }
     appliedCallerIceBatches = session.callerIceBatches.length;
 
@@ -942,9 +3026,6 @@ async function acceptIncomingCallTx(acceptMediaKind) {
       { recipientPub64: callerPub64 }
     );
 
-    document.getElementById('stageSubline').textContent =
-      `3/3 Submitting encrypted SDP Answer (${sealedAnswer.wireBytes} B, ${answerBundle.candidates.length} ICE) to Subnet 1…`;
-    setStatus(`3/3 Submitting encrypted SDP Answer (${sealedAnswer.wireBytes} B, ${answerBundle.candidates.length} ICE)…`);
     await rtcClient.answerCall({
       wallet,
       callId,
@@ -965,20 +3046,16 @@ async function acceptIncomingCallTx(acceptMediaKind) {
     syncLiveConnectionBadges();
 
     updateInspector({
-      envelopeLabel: `${sealedAnswer.rawJsonBytes} B → ${sealedAnswer.wireBytes} B (${answerBundle.candidates.length} ICE)`,
-      cipherLabel: sealedAnswer.encrypted ? 'secp256k1 ECDH + Gzip' : 'Gzip + DTLS Pinned',
+      envelopeLabel: `${sealedAnswer.rawJsonBytes} B → ${sealedAnswer.wireBytes} B`,
+      cipherLabel: 'secp256k1 ECDH + Gzip',
       callerFp: session.callerDtlsFp,
       calleeFp: answerBundle.dtlsFp,
       mitmStatus: '✅ Verified (Zero-CA Match)',
-      mitmOk: true,
     });
-
-    setStatus(`🟢 Answered Call #${callId} — establishing P2P DTLS-SRTP stream!`);
     startStatsLoop();
   } catch (err) {
-    const errMsg = err?.message || String(err);
-    cleanupDirectCallUi('⚠️ Could Not Answer Call', errMsg);
-    setStatus(errMsg, true);
+    cleanupDirectCallUi('⚠️ Could Not Answer Call', err?.message || String(err));
+    setStatus(err?.message || String(err), true);
   } finally {
     callSetupBusy = false;
   }
@@ -991,19 +3068,15 @@ async function declineIncomingCallTx() {
   ringtone.stop();
   document.getElementById('incomingCallBanner').style.display = 'none';
   try {
-    const myId = getMyIdentityOrEoa();
-    await rtcClient.endCall({ wallet, callId, actorIdentity: myId, reasonCode: 2 });
+    await rtcClient.endCall({ wallet: getActiveWallet(), callId, actorIdentity: getMyIdentityOrEoa(), reasonCode: 2 });
     ringingCallMeta = null;
-    setStatus(`Declined incoming Call #${callId}.`);
     await syncState();
-  } catch (err) {
-    setStatus(err?.message || String(err), true);
-  }
+  } catch {}
 }
 
 async function hangupActiveCallTx() {
   if (loopbackHandle) {
-    cleanupDirectCallUi('Loopback Session Ended', 'Click 🧪 Loopback Test anytime or dial a live Subnet 1 peer.');
+    cleanupDirectCallUi('Loopback Session Ended');
     setStatus('Closed local P2P loopback verification session.');
     return;
   }
@@ -1011,19 +3084,16 @@ async function hangupActiveCallTx() {
   cleanupDirectCallUi('Call Ended');
   if (!cid) return;
   try {
-    const myId = getMyIdentityOrEoa();
-    await rtcClient.endCall({ wallet, callId: cid, actorIdentity: myId, reasonCode: 1 });
-    setStatus(`📴 Ended Call #${cid} on Subnet 1.`);
+    await rtcClient.endCall({ wallet: getActiveWallet(), callId: cid, actorIdentity: getMyIdentityOrEoa(), reasonCode: 1 });
     await syncState();
-  } catch (err) {
-    setStatus(err?.message || String(err), true);
-  }
+  } catch {}
 }
 
 async function reconcileActiveDirectCall() {
   if (!activeCallId || !peerSession) return;
   const myId = getMyIdentityOrEoa();
-  const myKeys = deriveRtcSignalingKeys(wallet.keypair.privateKey, myId);
+  const w = getActiveWallet();
+  const myKeys = deriveRtcSignalingKeys(w.keypair.privateKey, myId);
   const sess = await rtcClient.getCallSession(activeCallId);
   if (!sess) return;
   activeCallMeta = sess;
@@ -1034,57 +3104,24 @@ async function reconcileActiveDirectCall() {
     sess.status === RTC_CALL_STATUS.ENDED
   ) {
     cleanupDirectCallUi(`Call #${sess.callId} ${sess.statusLabel}`);
-    setStatus(`Call #${sess.callId} ended (${sess.statusLabel}).`);
     return;
   }
 
   const amCaller = sess.caller === myId;
   if (amCaller && sess.status === RTC_CALL_STATUS.ACTIVE && !answerApplied && sess.answerEnvelope.length > 0) {
-    const openedAns = await openRtcSignalEnvelope(sess.answerEnvelope, {
-      signalPrivHex: myKeys.signalPrivHex,
-    });
-    if (!openedAns?.payload?.sdp) {
-      setStatus('⚠️ Could not decrypt Callee Answer envelope.', true);
-      return;
-    }
+    const openedAns = await openRtcSignalEnvelope(sess.answerEnvelope, { signalPrivHex: myKeys.signalPrivHex });
+    if (!openedAns?.payload?.sdp) return;
     answerApplied = true;
-    try {
-      await peerSession.applyBundledAnswer(openedAns.payload, sess.calleeDtlsFp);
-      const calleeName = await resolveDisplayName(sess.callee);
-      activePeerDisplayName = calleeName;
-      callConnectedAt = Date.now();
-      document.getElementById('hudDtlsBadge').style.display = 'inline-flex';
-      syncLiveConnectionBadges();
-      updateInspector({
-        callerFp: sess.callerDtlsFp,
-        calleeFp: sess.calleeDtlsFp,
-        mitmStatus: '✅ Verified (Zero-CA Match)',
-        mitmOk: true,
-      });
-      setStatus(`🟢 ${calleeName} answered Call #${sess.callId} — completing P2P DTLS-SRTP handshake!`);
-    } catch (ansErr) {
-      answerApplied = false;
-      setStatus(ansErr?.message || String(ansErr), true);
-      throw ansErr;
-    }
-  }
-
-  if (amCaller && sess.calleeIceBatches.length > appliedCalleeIceBatches) {
-    for (let i = appliedCalleeIceBatches; i < sess.calleeIceBatches.length; i++) {
-      const env = await openRtcSignalEnvelope(sess.calleeIceBatches[i], {
-        signalPrivHex: myKeys.signalPrivHex,
-      });
-      if (env?.payload?.candidates) await peerSession.applyRemoteCandidates(env.payload.candidates);
-    }
-    appliedCalleeIceBatches = sess.calleeIceBatches.length;
-  } else if (!amCaller && sess.callerIceBatches.length > appliedCallerIceBatches) {
-    for (let i = appliedCallerIceBatches; i < sess.callerIceBatches.length; i++) {
-      const env = await openRtcSignalEnvelope(sess.callerIceBatches[i], {
-        signalPrivHex: myKeys.signalPrivHex,
-      });
-      if (env?.payload?.candidates) await peerSession.applyRemoteCandidates(env.payload.candidates);
-    }
-    appliedCallerIceBatches = sess.callerIceBatches.length;
+    await peerSession.applyBundledAnswer(openedAns.payload, sess.calleeDtlsFp);
+    activePeerDisplayName = await resolveDisplayName(sess.callee);
+    callConnectedAt = Date.now();
+    document.getElementById('hudDtlsBadge').style.display = 'inline-flex';
+    syncLiveConnectionBadges();
+    updateInspector({
+      callerFp: sess.callerDtlsFp,
+      calleeFp: sess.calleeDtlsFp,
+      mitmStatus: '✅ Verified (Zero-CA Match)',
+    });
   }
 }
 
@@ -1092,7 +3129,6 @@ async function detectIncomingRingingCalls() {
   if (activeCallId || loopbackHandle || callSetupBusy) return;
   const myId = getMyIdentityOrEoa();
   if (!myId) return;
-
   const curBlk = Number(hubOverview?.currentBlock || 0);
   const incoming = recentCalls.find(
     (c) =>
@@ -1101,28 +3137,19 @@ async function detectIncomingRingingCalls() {
       !dismissedCallIds.has(c.callId) &&
       (!curBlk || !c.createdBlock || curBlk - c.createdBlock <= 90)
   );
-
   const banner = document.getElementById('incomingCallBanner');
   if (!incoming) {
     if (ringingCallMeta) {
       ringingCallMeta = null;
       ringtone.stop();
       if (banner) banner.style.display = 'none';
-      cleanupDirectCallUi();
     }
     return;
   }
-
   ringingCallMeta = incoming;
   const callerName = await resolveDisplayName(incoming.caller);
-  document.getElementById('incomingCallerTitle').textContent =
-    `Incoming ${incoming.mediaLabel} from ${callerName} (#${incoming.callId})`;
-  document.getElementById('incomingCallerMeta').textContent =
-    `Caller Identity: ${shortAddr(incoming.caller)} • On-Chain DTLS-256: ${shortHex(incoming.callerDtlsFp, 8, 6)}`;
-  document.getElementById('hudCallState').textContent = `🔔 Incoming #${incoming.callId}`;
-  document.getElementById('stageHeadline').textContent = `🔔 Incoming ${incoming.mediaLabel} from ${callerName}`;
-  document.getElementById('stageSubline').textContent =
-    `Click "✅ Accept Video" or "🎙️ Voice Only" in the glowing green banner above!`;
+  document.getElementById('incomingCallerTitle').textContent = `Incoming ${incoming.mediaLabel} from ${callerName} (#${incoming.callId})`;
+  document.getElementById('incomingCallerMeta').textContent = `Caller Identity: ${shortAddr(incoming.caller)} • DTLS-256: ${shortHex(incoming.callerDtlsFp, 8, 6)}`;
   if (banner) banner.style.display = 'flex';
   ringtone.start();
 }
@@ -1132,14 +3159,15 @@ async function runLoopbackSelfTest() {
   preBlessVideoElement('remoteVideo');
   callSetupBusy = true;
   try {
-    setStageTab('direct');
-    cleanupDirectCallUi('Starting Loopback Verification…');
+    setStageTab('direct', { openDrawer: true });
+    cleanupDirectCallUi('Starting E2EE Loopback Verification…');
     const stream = await ensureLocalStream(RTC_MEDIA_KIND.VIDEO, { allowSyntheticFallback: true });
     const myId = getMyIdentityOrEoa();
+    const w = getActiveWallet();
 
     loopbackHandle = await createLocalLoopbackPair({
       localStream: stream,
-      callerWalletPrivHex: wallet.keypair.privateKey,
+      callerWalletPrivHex: w.keypair.privateKey,
       callerIdentity: myId || '0x00000000000000000000000000000000000a11ce',
       onRemoteStream: (remStream) => bindRemoteVideoStream(remStream),
       onDataMessage: (msg) => {
@@ -1171,10 +3199,7 @@ async function runLoopbackSelfTest() {
   }
 }
 
-// ============================================================================
-// 3. Discord-Style Persistent Voice, Video & Screen-Share Channels
-// ============================================================================
-
+// Discord Voice/Video Channels
 function computeMyChannelMediaFlags() {
   let flags = 0;
   if (chanMicMuted) flags |= RTC_CHANNEL_MEDIA_FLAGS.MIC_MUTED;
@@ -1188,13 +3213,9 @@ function updateSpeakingHighlight(identityAddr, isSpeaking) {
   const low = String(identityAddr || '').toLowerCase();
   if (isSpeaking) speakingPeers.add(low);
   else speakingPeers.delete(low);
-
   const cleanId = low.replace(/[^a-z0-9]/gi, '');
-  const tile = document.getElementById(`meshTile_${cleanId}`);
-  if (tile) tile.classList.toggle('speaking', isSpeaking);
-  document.querySelectorAll(`[data-occ-avatar="${low}"]`).forEach((el) => {
-    el.classList.toggle('speaking', isSpeaking);
-  });
+  document.getElementById(`meshTile_${cleanId}`)?.classList.toggle('speaking', isSpeaking);
+  document.querySelectorAll(`[data-occ-avatar="${low}"]`).forEach((el) => el.classList.toggle('speaking', isSpeaking));
 }
 
 function syncDiscordControlButtons() {
@@ -1206,60 +3227,38 @@ function syncDiscordControlButtons() {
   const bDisc = document.getElementById('btnChanDisconnect');
   const bar = document.getElementById('discordVoiceConnectedBar');
 
-  for (const b of [bMute, bDeaf, bVid, bScr, bDisc]) {
-    if (b) b.disabled = !inChan;
-  }
+  for (const b of [bMute, bDeaf, bVid, bScr, bDisc]) if (b) b.disabled = !inChan;
   if (bar) {
-    bar.style.display = inChan ? 'flex' : 'none';
+    bar.style.display = inChan ? 'block' : 'none';
     if (inChan && activeChannelState) {
       document.getElementById('discordConnChannelName').textContent = `#${activeChannelState.name}`;
     }
   }
-  if (bMute) {
-    bMute.textContent = chanMicMuted ? '🔇 Unmute Mic' : '🎙️ Mic On';
-    bMute.classList.toggle('muted', chanMicMuted);
-  }
-  if (bDeaf) {
-    bDeaf.textContent = chanDeafened ? '🔇 Undeafen' : '🎧 Audio On';
-    bDeaf.classList.toggle('muted', chanDeafened);
-  }
-  if (bVid) {
-    bVid.textContent = chanVideoOn ? '📹 Cam On' : '📷 Enable Cam';
-    bVid.classList.toggle('muted', !chanVideoOn && inChan);
-  }
-  if (bScr) {
-    bScr.textContent = chanScreenOn ? '🖥️ Sharing Screen' : '🖥️ Share Screen';
-  }
+  if (bMute) bMute.textContent = chanMicMuted ? '🔇 Unmute Mic' : '🎙️ Mic On';
+  if (bDeaf) bDeaf.textContent = chanDeafened ? '🔇 Undeafen' : '🎧 Audio On';
+  if (bVid) bVid.textContent = chanVideoOn ? '📹 Cam On' : '📷 Enable Cam';
+  if (bScr) bScr.textContent = chanScreenOn ? '🖥️ Sharing Screen' : '🖥️ Screen';
 }
 
 function renderDiscordChannelsSidebar() {
   const box = document.getElementById('discordChannelsList');
   if (!box) return;
-
   const visibleChannels = guildFilterAddr
-    ? channelsList.filter(
-        (c) => c.guildAddr === guildFilterAddr || c.guildAddr === ZERO_ADDR
-      )
+    ? channelsList.filter((c) => c.guildAddr === guildFilterAddr || c.guildAddr === ZERO_ADDR)
     : channelsList;
 
   const totalOccupants = channelsList.reduce((acc, c) => acc + (c.peerCount || 0), 0);
-  const cntEl = document.getElementById('tabChannelsCount');
-  if (cntEl) cntEl.textContent = String(totalOccupants || channelsList.length);
+  document.getElementById('tabChannelsCount').textContent = String(totalOccupants || channelsList.length);
+  document.getElementById('statChannels').textContent = String(visibleChannels.length);
 
   const sig =
     `${joinedChannelId}::${guildFilterAddr}::` +
-    visibleChannels
-      .map(
-        (c) =>
-          `${c.channelId}:${c.name}:${c.peerCount}:` +
-          c.peers.map((p) => `${p.identity}:${p.mediaFlags}`).join(',')
-      )
-      .join('|');
+    visibleChannels.map((c) => `${c.channelId}:${c.name}:${c.peerCount}`).join('|');
   if (box.dataset.renderSig === sig) return;
   box.dataset.renderSig = sig;
 
   if (!visibleChannels.length) {
-    box.innerHTML = `<div class="ec-empty">No channels created yet — create one above!</div>`;
+    box.innerHTML = `<div class="lc-empty-sm">No voice lounges yet — click ＋ above!</div>`;
     return;
   }
 
@@ -1270,35 +3269,29 @@ function renderDiscordChannelsSidebar() {
       const occRows = ch.peers
         .map((p) => {
           const pName = resolveCachedLabelSync(p.identity);
-          const initials = pName.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'ID';
           const spk = speakingPeers.has(p.identity) ? ' speaking' : '';
-          const flags = [
-            p.micMuted ? '🔇' : '🎙️',
-            p.deafened ? '🔕' : '',
-            p.videoOn ? '📹' : '',
-            p.screenOn ? '🖥️' : '',
-          ]
-            .filter(Boolean)
-            .join(' ');
           return `
-            <div class="ec-chan-occ-row">
-              <div class="ec-occ-left">
-                <span class="ec-occ-avatar${spk}" data-occ-avatar="${esc(p.identity)}">${esc(initials)}</span>
+            <div class="lc-occ-row">
+              <div class="lc-occ-left">
+                <span class="lc-occ-avatar${spk}" data-occ-avatar="${esc(p.identity)}">${esc(initialsOf(pName))}</span>
                 <span>${esc(pName)}</span>
               </div>
-              <span class="ec-occ-flags">${flags}</span>
+              <span>${p.micMuted ? '🔇' : '🎙️'}${p.videoOn ? ' 📹' : ''}</span>
             </div>
           `;
         })
         .join('');
 
       return `
-        <div class="ec-chan-block${isJoined ? ' joined' : ''}">
-          <div class="ec-chan-row" data-join-channel="${ch.channelId}">
-            <span class="ec-chan-title">${icon} ${esc(ch.name)}</span>
-            <span class="ec-pill-mini${isJoined ? ' online' : ''}">${isJoined ? 'Joined' : `${ch.peerCount}/8`}</span>
+        <div class="lc-voice-block${isJoined ? ' joined' : ''}">
+          <div class="lc-chan-item${isJoined ? ' active' : ''}" data-join-channel="${ch.channelId}">
+            <div class="lc-chan-left">
+              <span>${icon}</span>
+              <span class="lc-chan-name">${esc(ch.name)}</span>
+            </div>
+            <span class="lc-mini-pill mono${isJoined ? ' online' : ''}">${isJoined ? 'Joined' : `${ch.peerCount}/8`}</span>
           </div>
-          ${occRows ? `<div class="ec-chan-occupants">${occRows}</div>` : ''}
+          ${occRows ? `<div class="lc-chan-occupants">${occRows}</div>` : ''}
         </div>
       `;
     })
@@ -1308,7 +3301,7 @@ function renderDiscordChannelsSidebar() {
 function ensureChannelTile(peerId, labelText, streamObj, isSelf = false) {
   const grid = document.getElementById('channelVideoGrid');
   if (!grid) return;
-  const empty = grid.querySelector('.ec-empty');
+  const empty = grid.querySelector('.lc-empty-sm');
   if (empty) empty.remove();
 
   const cleanId = peerId.toLowerCase().replace(/[^a-z0-9]/gi, '');
@@ -1317,38 +3310,31 @@ function ensureChannelTile(peerId, labelText, streamObj, isSelf = false) {
   if (!tile) {
     tile = document.createElement('div');
     tile.id = domId;
-    tile.className = `ec-mesh-tile${speakingPeers.has(peerId.toLowerCase()) ? ' speaking' : ''}`;
-    tile.innerHTML = `<video autoplay playsinline ${isSelf ? 'muted' : ''}></video><span class="ec-mesh-label mono"></span>`;
+    tile.className = `lc-mesh-tile${speakingPeers.has(peerId.toLowerCase()) ? ' speaking' : ''}`;
+    tile.innerHTML = `<video autoplay playsinline ${isSelf ? 'muted' : ''}></video><span class="lc-mesh-label mono"></span>`;
     grid.appendChild(tile);
   }
-  const vid = tile.querySelector('video');
-  attachStreamToVideoElement(vid, streamObj, { muted: isSelf || chanDeafened });
-  tile.querySelector('.ec-mesh-label').textContent = labelText;
+  attachStreamToVideoElement(tile.querySelector('video'), streamObj, { muted: isSelf || chanDeafened });
+  tile.querySelector('.lc-mesh-label').textContent = labelText;
 }
 
 function cleanupChannelConnections() {
-  if (myChannelAudioMonitor) {
-    myChannelAudioMonitor.stop();
-    myChannelAudioMonitor = null;
-  }
+  if (myChannelAudioMonitor) myChannelAudioMonitor.stop();
+  myChannelAudioMonitor = null;
   for (const [, entry] of channelPeers) {
     entry.audioMonitor?.stop();
     entry.session?.close();
   }
   channelPeers.clear();
   speakingPeers.clear();
-  if (channelStream) {
-    stopCallMediaStream(channelStream);
-    channelStream = null;
-  }
+  if (channelStream) stopCallMediaStream(channelStream);
+  channelStream = null;
   chanMicMuted = false;
   chanDeafened = false;
   chanVideoOn = false;
   chanScreenOn = false;
   const grid = document.getElementById('channelVideoGrid');
-  if (grid) {
-    grid.innerHTML = `<div class="ec-empty">Click any <strong>🔊 Voice</strong> or <strong>📹 Video</strong> channel on the left to join immediately! Green rings light up around whoever is speaking.</div>`;
-  }
+  if (grid) grid.innerHTML = `<div class="lc-empty-sm">Click any <strong>🔊 Voice</strong> or <strong>📹 Video</strong> lounge to connect!</div>`;
   syncDiscordControlButtons();
 }
 
@@ -1356,16 +3342,11 @@ async function createDiscordChannelTx() {
   const nameInp = document.getElementById('inpChannelName');
   const topicInp = document.getElementById('inpChannelTopic');
   const rawName = (nameInp?.value || '').trim().replace(/^#+/, '');
-  if (!rawName) {
-    setStatus('Enter a Discord channel name first (e.g. validator-war-room).', true);
-    return;
-  }
+  if (!rawName) return;
   try {
-    setStatus(`Creating persistent Discord channel "#${rawName}" on Subnet 1…`);
-    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'LexiCall Channels' });
-    const myId = (idRec?.identityAddr || wallet.keypair.address).toLowerCase();
+    setStatus(`Creating persistent Voice/Video lounge "#${rawName}"…`);
+    const { wallet, identityAddr: myId } = await ensureActiveIdentity('LexiComm Channels');
     const channelKind = Number(document.getElementById('selChannelKind')?.value || RTC_CHANNEL_KIND.VIDEO);
-
     const { channelId } = await rtcClient.createChannel({
       wallet,
       creatorIdentity: myId,
@@ -1376,43 +3357,34 @@ async function createDiscordChannelTx() {
     });
     if (nameInp) nameInp.value = '';
     if (topicInp) topicInp.value = '';
-    setStatus(`✅ Created persistent channel #${rawName} (ID #${channelId})!`);
+    closeModal('modalCreateVoiceRoom');
     await syncState();
-    if (channelId) {
-      await joinDiscordChannelTx(channelId);
-    }
+    if (channelId) await joinDiscordChannelTx(channelId);
   } catch (err) {
     setStatus(err?.message || String(err), true);
   }
 }
 
 async function joinDiscordChannelTx(channelId) {
-  if (!channelId || channelId === joinedChannelId) return;
+  if (!channelId || channelId === joinedChannelId) {
+    if (channelId && channelId === joinedChannelId) setStageTab('channels', { openDrawer: true });
+    return;
+  }
   try {
-    if (joinedChannelId) {
-      await leaveDiscordChannelTx({ silent: true });
-    }
-    setStageTab('channels');
+    if (joinedChannelId) await leaveDiscordChannelTx({ silent: true });
+    setStageTab('channels', { openDrawer: true });
     const targetCh =
-      channelsList.find((c) => c.channelId === channelId) ||
-      (await rtcClient.getChannelState(channelId));
-    if (!targetCh) throw new Error('Channel not found.');
+      channelsList.find((c) => c.channelId === channelId) || (await rtcClient.getChannelState(channelId));
+    if (!targetCh) throw new Error('Lounge not found.');
 
     setStatus(`Joining #${targetCh.name}…`);
-    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'LexiCall Channels' });
-    const myId = (idRec?.identityAddr || wallet.keypair.address).toLowerCase();
-
+    const { wallet, identityAddr: myId, nickname } = await ensureActiveIdentity('LexiComm Channels');
     const wantVideo = targetCh.channelKind !== RTC_CHANNEL_KIND.VOICE;
-    const mediaRes = await acquireConfiguredMedia(
-      wantVideo ? RTC_MEDIA_KIND.VIDEO : RTC_MEDIA_KIND.VOICE,
-      { allowSyntheticFallback: true }
-    );
+    const mediaRes = await acquireConfiguredMedia(wantVideo ? RTC_MEDIA_KIND.VIDEO : RTC_MEDIA_KIND.VOICE, {
+      allowSyntheticFallback: true,
+    });
     channelStream = mediaRes.stream;
     chanVideoOn = channelStream.getVideoTracks().length > 0;
-    chanMicMuted = false;
-    chanDeafened = false;
-    chanScreenOn = false;
-
     myChannelAudioMonitor = createAudioLevelMonitor(channelStream, {
       onSpeakingChange: (spk) => updateSpeakingHighlight(myId, spk),
     });
@@ -1427,12 +3399,11 @@ async function joinDiscordChannelTx(channelId) {
 
     joinedChannelId = channelId;
     activeChannelState = targetCh;
-    ensureChannelTile(myId, `You (${idRec?.nickname || shortAddr(myId)})`, channelStream, true);
+    ensureChannelTile(myId, `You (${nickname || shortAddr(myId)})`, channelStream, true);
     document.getElementById('activeChannelTitle').textContent = `🔊 #${targetCh.name}`;
-    document.getElementById('activeChannelTopic').textContent =
-      targetCh.topic || 'Connected over Serverless P2P Mesh • Zero ringing, instant drop-in';
+    document.getElementById('activeChannelTopic').textContent = targetCh.topic || 'Connected over DTLS-SRTP Mesh';
     syncDiscordControlButtons();
-    setStatus(`🟢 Joined #${targetCh.name} — negotiating P2P mesh with channel peers!`);
+    setStatus(`🟢 Joined #${targetCh.name}!`);
     await syncState();
   } catch (err) {
     cleanupChannelConnections();
@@ -1445,125 +3416,59 @@ async function leaveDiscordChannelTx({ silent = false } = {}) {
   joinedChannelId = 0;
   activeChannelState = null;
   cleanupChannelConnections();
-  document.getElementById('activeChannelTitle').textContent =
-    'Select any channel on the left to drop in instantly';
-  document.getElementById('activeChannelTopic').textContent =
-    'Persistent channels stay open 24/7 with zero ringing — speak, share camera, or stream 1080p screens.';
   document.getElementById('activeChannelPeerBadge').textContent = 'Standby';
   if (!cid) return;
   try {
-    const myId = getMyIdentityOrEoa();
-    await rtcClient.leaveChannel({ wallet, channelId: cid, peerIdentity: myId });
-    if (!silent) {
-      setStatus(`Disconnected from channel #${cid} (channel remains open 24/7).`);
-      await syncState();
-    }
-  } catch (err) {
-    if (!silent) setStatus(err?.message || String(err), true);
-  }
+    await rtcClient.leaveChannel({ wallet: getActiveWallet(), channelId: cid, peerIdentity: getMyIdentityOrEoa() });
+    if (!silent) await syncState();
+  } catch {}
 }
 
 async function reconcileActiveDiscordChannel() {
   if (!joinedChannelId || !channelStream || channelReconcileBusy) return;
   channelReconcileBusy = true;
   try {
-    const myId = getMyIdentityOrEoa();
-    const myKeys = deriveRtcSignalingKeys(wallet.keypair.privateKey, myId);
+    const actor = getActiveActor();
+    const myId = actor.identityAddr || actor.eoa;
+    const w = actor.wallet;
+    const myKeys = deriveRtcSignalingKeys(w.keypair.privateKey, myId);
     const ch = await rtcClient.getChannelState(joinedChannelId);
     if (!ch) return;
     activeChannelState = ch;
-
     document.getElementById('activeChannelTitle').textContent = `🔊 #${ch.name}`;
     document.getElementById('activeChannelPeerBadge').textContent = `${ch.peerCount}/8 Connected`;
-    document.getElementById('activeChannelPeerBadge').className = 'ec-pill-mini online';
+    document.getElementById('activeChannelPeerBadge').className = 'lc-mini-pill mono online';
+    ensureChannelTile(myId, `You (${actor.nickname || shortAddr(myId)})`, channelStream, true);
 
-    const myNick = wallet.getIdentityRecord?.()?.nickname || shortAddr(myId);
-    ensureChannelTile(myId, `You (${myNick})`, channelStream, true);
-
-    const activeIds = new Set(ch.peers.map((p) => p.identity));
-    // Prune peers who left the channel
-    for (const [pid, entry] of channelPeers.entries()) {
-      if (!activeIds.has(pid)) {
-        entry.audioMonitor?.stop();
-        entry.session?.close();
-        channelPeers.delete(pid);
-        speakingPeers.delete(pid);
-        const cleanId = pid.replace(/[^a-z0-9]/gi, '');
-        document.getElementById(`meshTile_${cleanId}`)?.remove();
-      }
-    }
-
-    let anyDcOpen = false;
     for (const peer of ch.peers) {
       if (peer.identity === myId) continue;
       const peerId = peer.identity;
       const peerLabel = await resolveDisplayName(peerId);
       const amInitiator = myId < peerId;
       const peerPub64 = await lookupPeerPub64(peerId);
-
       let entry = channelPeers.get(peerId);
-      if (
-        entry &&
-        (entry.session?.pc?.connectionState === 'closed' ||
-          entry.session?.pc?.connectionState === 'failed')
-      ) {
-        entry.audioMonitor?.stop();
-        entry.session?.close();
-        channelPeers.delete(peerId);
-        entry = null;
-      }
-
       if (!entry) {
         const createPeerSess = () =>
           new SlxWebRtcPeerSession({
             iceServers: getActiveIceServers(),
             localStream: channelStream,
             isInitiator: amInitiator,
-            onRemoteStream: (remStream) => {
-              ensureChannelTile(peerId, peerLabel, remStream, false);
-              if (entry && !entry.audioMonitor && remStream.getAudioTracks().length > 0) {
-                entry.audioMonitor = createAudioLevelMonitor(remStream, {
-                  onSpeakingChange: (spk) => updateSpeakingHighlight(peerId, spk),
-                });
-              }
-            },
-            onDataMessage: (msg) => {
-              appendChatBubble({
-                sender: msg.sender || peerLabel,
-                text: msg.text,
-                mine: false,
-                ts: msg.ts,
-              });
-            },
+            onRemoteStream: (remStream) => ensureChannelTile(peerId, peerLabel, remStream, false),
+            onDataMessage: (msg) =>
+              appendChatBubble({ sender: msg.sender || peerLabel, text: msg.text, mine: false, ts: msg.ts }),
           });
-
-        entry = {
-          session: createPeerSess(),
-          recreateSession: createPeerSess,
-          lastHandledSeq: 0,
-          offerSent: false,
-          answerApplied: false,
-          audioMonitor: null,
-        };
+        entry = { session: createPeerSess(), recreateSession: createPeerSess, lastHandledSeq: 0, offerSent: false };
         channelPeers.set(peerId, entry);
       }
-
       if (amInitiator && !entry.offerSent) {
         entry.offerSent = true;
         const offer = await entry.session.createBundledOffer({ iceWaitMs: 1800 });
         const env = await sealRtcSignalEnvelope(
-          {
-            v: 2,
-            type: 'offer',
-            sdp: offer.sdp,
-            candidates: offer.candidates,
-            senderPub33: myKeys.compressedPubKey,
-            ts: Date.now(),
-          },
+          { v: 2, type: 'offer', sdp: offer.sdp, candidates: offer.candidates, senderPub33: myKeys.compressedPubKey },
           { recipientPub64: peerPub64 }
         );
         await rtcClient.postChannelSignal({
-          wallet,
+          wallet: w,
           channelId: joinedChannelId,
           fromIdentity: myId,
           toIdentity: peerId,
@@ -1572,42 +3477,22 @@ async function reconcileActiveDiscordChannel() {
           envelopeBytes: env.bytes,
         });
       }
-
       const inbound = await rtcClient.getChannelPairSignal(joinedChannelId, peerId, myId);
       if (inbound && inbound.seq > entry.lastHandledSeq) {
         entry.lastHandledSeq = inbound.seq;
-        const opened = await openRtcSignalEnvelope(inbound.envelope, {
-          signalPrivHex: myKeys.signalPrivHex,
-        });
+        const opened = await openRtcSignalEnvelope(inbound.envelope, { signalPrivHex: myKeys.signalPrivHex });
         const pay = opened?.payload;
         if (pay?.type === 'offer' && !amInitiator) {
-          if (entry.session.pc.signalingState !== 'stable' || entry.session.pc.remoteDescription) {
-            entry.audioMonitor?.stop();
-            entry.audioMonitor = null;
-            entry.session.close();
-            entry.session = entry.recreateSession();
-          }
-          const ans = await entry.session.acceptOfferAndCreateBundledAnswer(
-            pay,
-            inbound.senderDtlsFp,
-            { iceWaitMs: 1800 }
-          );
-          const replyPub64 = pay.senderPub33
-            ? decompressSecp256k1Compressed33(pay.senderPub33)
-            : peerPub64;
+          const ans = await entry.session.acceptOfferAndCreateBundledAnswer(pay, inbound.senderDtlsFp, {
+            iceWaitMs: 1800,
+          });
+          const replyPub64 = pay.senderPub33 ? decompressSecp256k1Compressed33(pay.senderPub33) : peerPub64;
           const sealedAns = await sealRtcSignalEnvelope(
-            {
-              v: 2,
-              type: 'answer',
-              sdp: ans.sdp,
-              candidates: ans.candidates,
-              senderPub33: myKeys.compressedPubKey,
-              ts: Date.now(),
-            },
+            { v: 2, type: 'answer', sdp: ans.sdp, candidates: ans.candidates, senderPub33: myKeys.compressedPubKey },
             { recipientPub64: replyPub64 }
           );
           await rtcClient.postChannelSignal({
-            wallet,
+            wallet: w,
             channelId: joinedChannelId,
             fromIdentity: myId,
             toIdentity: peerId,
@@ -1617,858 +3502,102 @@ async function reconcileActiveDiscordChannel() {
           });
         } else if (pay?.type === 'answer' && amInitiator) {
           await entry.session.applyBundledAnswer(pay, inbound.senderDtlsFp);
-          entry.answerApplied = true;
         }
       }
-
-      if (entry.session?.dataChannel?.readyState === 'open') {
-        anyDcOpen = true;
-      }
-    }
-
-    const dcBadge = document.getElementById('dcStateBadge');
-    if (dcBadge && activeStageTab === 'channels') {
-      dcBadge.textContent = anyDcOpen ? '🟢 Mesh Open (0ms)' : `${ch.peerCount} in Channel`;
-      dcBadge.className = `ec-pill-mini${anyDcOpen ? ' online' : ''}`;
     }
   } finally {
     channelReconcileBusy = false;
   }
 }
 
-// ============================================================================
-// 4. Serverless K-ary P2P Fanout-Tree Live Broadcast & Discord Stage
-// ============================================================================
-
-function syncBroadcastControls() {
-  const inStream = activeBroadcastId > 0;
-  const bHand = document.getElementById('btnBcastRaiseHand');
-  const bMute = document.getElementById('btnBcastMuteMic');
-  const bScr = document.getElementById('btnBcastSwitchScreen');
-  const bRep = document.getElementById('btnBcastReparent');
-  const bLeave = document.getElementById('btnBcastLeaveOrEnd');
-  const bStage = document.getElementById('btnBcastJoinStageMedia');
-
-  const myId = getMyIdentityOrEoa();
-  const myNode = activeBroadcastState?.nodes?.find((n) => n.identity === myId && n.active);
-  const isSpeaker = myNode?.role === RTC_BROADCAST_ROLE.SPEAKER;
-  const canSpeak = amBroadcastHost || Boolean(stageLocalStream);
-
-  if (bHand) {
-    bHand.disabled = !inStream || amBroadcastHost || isSpeaker;
-    bHand.textContent = handRaised ? '🙌 Lower Hand' : '✋ Raise Hand';
-  }
-  if (bStage) {
-    bStage.style.display = inStream && isSpeaker && !stageLocalStream ? 'inline-flex' : 'none';
-  }
-  if (bMute) {
-    bMute.disabled = !inStream || !canSpeak;
-    bMute.textContent = bcastMicMuted ? '🔇 Mic Muted' : '🎙️ Mic On';
-    bMute.classList.toggle('muted', bcastMicMuted);
-  }
-  if (bScr) {
-    bScr.disabled = !inStream || !amBroadcastHost;
-  }
-  if (bRep) {
-    bRep.disabled = !inStream || amBroadcastHost;
-  }
-  if (bLeave) {
-    bLeave.disabled = !inStream;
-    bLeave.textContent = amBroadcastHost ? '⏹️ End Broadcast' : '📴 Leave Stream';
-  }
-}
-
+// Broadcast Stage
 function renderBroadcastsList() {
   const box = document.getElementById('broadcastsList');
   const liveDot = document.getElementById('tabBroadcastLiveDot');
   const liveStreams = broadcastsList.filter((b) => b.isLive);
-  if (liveDot) {
-    liveDot.style.display = liveStreams.length > 0 ? 'inline-flex' : 'none';
-  }
+  if (liveDot) liveDot.style.display = liveStreams.length > 0 ? 'inline-flex' : 'none';
   if (!box) return;
-
-  const sig =
-    `${activeBroadcastId}::` +
-    broadcastsList.map((b) => `${b.streamId}:${b.status}:${b.activeCount}:${b.peakViewers}`).join('|');
-  if (box.dataset.renderSig === sig) return;
-  box.dataset.renderSig = sig;
-
   if (!liveStreams.length) {
-    box.innerHTML = `<div class="ec-empty">No live broadcasts right now — click <strong>🔴 Go Live</strong> above!</div>`;
+    box.innerHTML = `<div class="lc-empty-sm">No live broadcasts — click <strong>🔴 Go Live</strong> above!</div>`;
     return;
   }
-
   box.innerHTML = liveStreams
     .map((b) => {
       const isJoined = b.streamId === activeBroadcastId;
-      const hostLabel = resolveCachedLabelSync(b.host);
       return `
-        <div class="ec-peer-row">
-          <div class="ec-peer-info">
-            <div class="ec-peer-name">
-              <span class="ec-dot ec-dot-3"></span>
-              <span>#${b.streamId} ${esc(b.title)}</span>
-            </div>
-            <div class="ec-peer-sub mono">
-              Host: ${esc(hostLabel)} • 👁️ ${b.viewerCount} watching (K=${b.fanoutK})
+        <div class="lc-chan-item${isJoined ? ' active' : ''}" data-watch-stream="${b.streamId}">
+          <div class="lc-chan-left">
+            <span>🔴</span>
+            <div style="min-width:0;">
+              <div class="lc-chan-name">#${b.streamId} ${esc(b.title)}</div>
+              <div class="mono" style="font-size:9.5px;color:var(--lc-txt-2);">👁️ ${b.viewerCount} watching (K=${b.fanoutK})</div>
             </div>
           </div>
-          <button type="button" class="ec-btn ${isJoined ? 'ec-btn-emerald' : 'ec-btn-rose'} ec-btn-xs" data-watch-stream="${b.streamId}">
-            ${isJoined ? 'Live' : '▶️ Watch'}
-          </button>
+          <span class="lc-mini-pill mono${isJoined ? ' online' : ''}">${isJoined ? 'Live' : '▶️ Watch'}</span>
         </div>
       `;
     })
     .join('');
-}
-
-function renderBroadcastTreeInspector(bcast) {
-  const box = document.getElementById('broadcastTreeList');
-  const depthBadge = document.getElementById('bcastTreeDepthBadge');
-  if (!box) return;
-  if (!bcast || !Array.isArray(bcast.nodes)) {
-    box.innerHTML = `<div class="ec-empty">Join or host a stream to inspect real-time P2P relay hops &amp; raised hands.</div>`;
-    if (depthBadge) depthBadge.textContent = 'Tier 0';
-    return;
-  }
-
-  if (depthBadge) {
-    depthBadge.textContent = `Max Tier ${bcast.maxDepth} (K=${bcast.fanoutK})`;
-  }
-
-  const myId = getMyIdentityOrEoa();
-  const activeNodes = bcast.nodes.filter((n) => n.active);
-  box.innerHTML = activeNodes
-    .map((n) => {
-      const indent = '&nbsp;&nbsp;'.repeat(Math.min(4, n.tierDepth));
-      const name = resolveCachedLabelSync(n.identity);
-      const isHostNode = n.role === RTC_BROADCAST_ROLE.HOST;
-      const isMe = n.identity === myId;
-      const roleIcon =
-        n.role === RTC_BROADCAST_ROLE.HOST
-          ? '📡'
-          : n.role === RTC_BROADCAST_ROLE.SPEAKER
-            ? '🎤'
-            : n.role === RTC_BROADCAST_ROLE.HAND_RAISED
-              ? '✋'
-              : '🌳';
-      let hostAction = '';
-      if (amBroadcastHost && !isHostNode) {
-        if (n.role === RTC_BROADCAST_ROLE.SPEAKER) {
-          hostAction = `<button type="button" class="ec-btn ec-btn-xs" data-demote-speaker="${esc(n.identity)}">Demote</button>`;
-        } else {
-          hostAction = `<button type="button" class="ec-btn ec-btn-emerald ec-btn-xs" data-promote-speaker="${esc(n.identity)}">🎤 Stage</button>`;
-        }
-      }
-      return `
-        <div class="ec-tree-node${isHostNode ? ' host' : ''}${isMe ? ' me' : ''}">
-          <span>${indent}${roleIcon} T${n.tierDepth} ${esc(name)}${isMe ? ' (You)' : ''} <small>(${n.activeChildren}/${bcast.fanoutK})</small></span>
-          ${hostAction}
-        </div>
-      `;
-    })
-    .join('');
-}
-
-function forwardBroadcastChatPacket(pkt, excludeChannel = null) {
-  if (!pkt || !pkt.msgId || seenBcastChatIds.has(pkt.msgId)) return;
-  seenBcastChatIds.add(pkt.msgId);
-  const raw = JSON.stringify(pkt);
-
-  if (upstreamSession?.dataChannel && upstreamSession.dataChannel !== excludeChannel) {
-    if (upstreamSession.dataChannel.readyState === 'open') {
-      try {
-        upstreamSession.dataChannel.send(raw);
-      } catch {
-        // ignore
-      }
-    }
-  }
-  for (const [, child] of downstreamChildren) {
-    const ch = child.session?.dataChannel;
-    if (ch && ch !== excludeChannel && ch.readyState === 'open') {
-      try {
-        ch.send(raw);
-      } catch {
-        // ignore
-      }
-    }
-  }
-}
-
-function handleInboundBroadcastChat(msg, sourceChannel) {
-  if (!msg || !msg.text) return;
-  const pkt = {
-    msgId: msg.msgId || `${msg.sender || 'peer'}_${msg.ts || Date.now()}`,
-    sender: msg.sender || 'Viewer',
-    text: msg.text,
-    ts: msg.ts || Date.now(),
-  };
-  if (seenBcastChatIds.has(pkt.msgId)) return;
-  appendChatBubble({ sender: pkt.sender, text: pkt.text, mine: false, ts: pkt.ts });
-  forwardBroadcastChatPacket(pkt, sourceChannel);
-}
-
-function cleanupBroadcastSession() {
-  if (upstreamSession) {
-    upstreamSession.close();
-    upstreamSession = null;
-  }
-  for (const [, child] of downstreamChildren) {
-    child.session?.close();
-  }
-  downstreamChildren.clear();
-  for (const [, sp] of stageMeshPeers) {
-    sp.audioMonitor?.stop();
-    sp.session?.close();
-  }
-  stageMeshPeers.clear();
-  if (hostBroadcastStream) {
-    stopCallMediaStream(hostBroadcastStream);
-    hostBroadcastStream = null;
-  }
-  if (stageLocalStream) {
-    stopCallMediaStream(stageLocalStream);
-    stageLocalStream = null;
-  }
-  viewerInboundStream = null;
-  activeBroadcastId = 0;
-  activeBroadcastState = null;
-  amBroadcastHost = false;
-  bcastMicMuted = false;
-  handRaised = false;
-  upstreamParentId = '';
-  upstreamLastSeq = 0;
-
-  const bv = document.getElementById('broadcastVideo');
-  if (bv) {
-    bv.onresize = null;
-    bv.onloadeddata = null;
-    bv._slxAutoplayMuted = false;
-    bv._slxTrackSetKey = '';
-    bv.srcObject = null;
-  }
-  document.getElementById('btnUnmuteBroadcast').style.display = 'none';
-  document.getElementById('bcastCenterOverlay')?.classList.remove('hidden');
-  document.getElementById('bcastHeadline').textContent = 'Serverless P2P Live Broadcasting';
-  document.getElementById('bcastSubline').textContent =
-    'Click 🔴 Go Live above to stream video, audio, or your screen — or click ▶️ Watch on any live stream with 0 camera/mic prompts!';
-  document.getElementById('hudBcastBadge').textContent = '⚪ Offline';
-  document.getElementById('hudBcastViewers').textContent = '👁️ 0 watching';
-  document.getElementById('hudBcastTier').style.display = 'none';
-  document.getElementById('hudBcastStats').textContent = 'K-ary WebRTC Relay Tree • 0 Media Servers';
-  const strip = document.getElementById('stageSpeakersStrip');
-  if (strip) {
-    strip.innerHTML = '';
-    strip.style.display = 'none';
-  }
-  renderBroadcastTreeInspector(null);
-  syncBroadcastControls();
 }
 
 async function startLiveBroadcastTx() {
   const titleInp = document.getElementById('inpBroadcastTitle');
-  const title = (titleInp?.value || '').trim() || 'Live Subnet 1 Broadcast';
+  const title = (titleInp?.value || '').trim() || 'Live Subnet 1 Townhall';
   preBlessVideoElement('broadcastVideo');
   try {
-    if (activeBroadcastId) {
-      await leaveOrEndBroadcastTx({ silent: true });
-    }
-    setStageTab('broadcast');
-    setStatus(`Acquiring broadcast source & launching P2P Fanout Tree stream "${title}"…`);
-    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'LexiCall Broadcast' });
-    const myId = (idRec?.identityAddr || wallet.keypair.address).toLowerCase();
+    setStageTab('broadcast', { openDrawer: true });
+    const { wallet, identityAddr: myId } = await ensureActiveIdentity('LexiComm Broadcast');
     const mediaKind = Number(document.getElementById('selBroadcastMedia')?.value || RTC_MEDIA_KIND.VIDEO);
     const fanoutK = Number(document.getElementById('selBroadcastFanout')?.value || 4);
-
     const mediaRes = await acquireConfiguredMedia(mediaKind, { allowSyntheticFallback: true });
     hostBroadcastStream = mediaRes.stream;
     amBroadcastHost = true;
-    bcastMicMuted = false;
 
     const bv = document.getElementById('broadcastVideo');
     await attachStreamToVideoElement(bv, hostBroadcastStream, { muted: true });
     if (hostBroadcastStream.getVideoTracks().length > 0) {
       document.getElementById('bcastCenterOverlay')?.classList.add('hidden');
-    } else {
-      document.getElementById('bcastHeadline').textContent = `🎙️ Live Audio Stage: ${title}`;
-      document.getElementById('bcastSubline').textContent = 'Broadcasting encrypted Opus audio down the K-ary P2P tree!';
     }
-
     const { streamId } = await rtcClient.createBroadcast({
       wallet,
       hostIdentity: myId,
-      guildAddr: guildFilterAddr || ZERO_ADDR,
+      guildAddr: ZERO_ADDR,
       mediaKind,
       fanoutK,
       hostDtlsFp: ZERO_BYTES32,
       title,
     });
-
     activeBroadcastId = streamId;
     if (titleInp) titleInp.value = '';
     document.getElementById('hudBcastBadge').textContent = `🔴 LIVE #${streamId} (Host)`;
-    document.getElementById('hudBcastTier').style.display = 'inline-flex';
-    document.getElementById('hudBcastTier').textContent = `📡 Root (K=${fanoutK})`;
-    syncBroadcastControls();
-    setStatus(`🔴 Live Broadcast #${streamId} active! Viewers attach automatically in a K=${fanoutK} P2P fanout tree.`);
-    await syncState();
-  } catch (err) {
-    cleanupBroadcastSession();
-    setStatus(err?.message || String(err), true);
-  }
-}
-
-async function watchBroadcastTx(streamId) {
-  if (!streamId || streamId === activeBroadcastId) return;
-  preBlessVideoElement('broadcastVideo');
-  try {
-    if (activeBroadcastId) {
-      await leaveOrEndBroadcastTx({ silent: true });
-    }
-    setStageTab('broadcast');
-    cleanupBroadcastSession();
-    document.getElementById('bcastHeadline').textContent = `Joining Stream #${streamId}…`;
-    document.getElementById('bcastSubline').textContent =
-      'Requesting P2P relay slot from webrtc_signal.wasm (0 camera/mic permissions needed)…';
-    setStatus(`Joining Live Broadcast #${streamId}…`);
-
-    const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'LexiCall Broadcast' });
-    const myId = (idRec?.identityAddr || wallet.keypair.address).toLowerCase();
-
-    await rtcClient.joinBroadcast({
-      wallet,
-      streamId,
-      viewerIdentity: myId,
-      viewerDtlsFp: ZERO_BYTES32,
-    });
-
-    activeBroadcastId = streamId;
-    amBroadcastHost = false;
-    document.getElementById('hudBcastBadge').textContent = `🟡 Connecting Stream #${streamId}…`;
-    syncBroadcastControls();
-    setStatus(`✅ Assigned P2P tree slot on Stream #${streamId} — waiting for upstream relay Offer…`);
-    await syncState();
-  } catch (err) {
-    cleanupBroadcastSession();
-    setStatus(err?.message || String(err), true);
-  }
-}
-
-async function reparentBroadcastViewerTx() {
-  if (!activeBroadcastId || amBroadcastHost) return;
-  try {
-    const myId = getMyIdentityOrEoa();
-    setStatus('Switching to a fresh upstream P2P relay parent on Subnet 1…');
-    if (upstreamSession) {
-      upstreamSession.close();
-      upstreamSession = null;
-    }
-    upstreamParentId = '';
-    upstreamLastSeq = 0;
-    await rtcClient.reparentViewer({ wallet, streamId: activeBroadcastId, viewerIdentity: myId });
+    document.getElementById('btnBcastLeaveOrEnd').disabled = false;
+    setStatus(`🔴 Live Broadcast #${streamId} active!`);
     await syncState();
   } catch (err) {
     setStatus(err?.message || String(err), true);
   }
 }
 
-async function toggleRaiseHandTx() {
-  if (!activeBroadcastId || amBroadcastHost) return;
-  try {
-    const myId = getMyIdentityOrEoa();
-    const next = !handRaised;
-    await rtcClient.setHandRaised({ wallet, streamId: activeBroadcastId, viewerIdentity: myId, raised: next });
-    handRaised = next;
-    syncBroadcastControls();
-    setStatus(next ? '✋ Raised hand — Host can invite you onto the Stage!' : 'Lowered hand.');
-    await syncState();
-  } catch (err) {
-    setStatus(err?.message || String(err), true);
-  }
-}
-
-async function setStageSpeakerRoleTx(targetIdentity, promote) {
-  if (!activeBroadcastId || !amBroadcastHost) return;
-  try {
-    const myId = getMyIdentityOrEoa();
-    await rtcClient.setStageRole({
-      wallet,
-      streamId: activeBroadcastId,
-      hostIdentity: myId,
-      targetIdentity,
-      role: promote ? RTC_BROADCAST_ROLE.SPEAKER : RTC_BROADCAST_ROLE.VIEWER,
-    });
-    setStatus(
-      promote
-        ? `🎤 Invited ${shortAddr(targetIdentity)} onto the Stage!`
-        : `Moved ${shortAddr(targetIdentity)} back to Audience.`
-    );
-    await syncState();
-  } catch (err) {
-    setStatus(err?.message || String(err), true);
-  }
-}
-
-async function enablePromotedStageMediaTx() {
-  if (!activeBroadcastId || amBroadcastHost || stageLocalStream) return;
-  try {
-    const res = await acquireConfiguredMedia(RTC_MEDIA_KIND.VIDEO, { allowSyntheticFallback: true });
-    stageLocalStream = res.stream;
-    syncBroadcastControls();
-    setStatus('🎤 Stage Microphone & Camera active — meshing live with Broadcast Host!');
-    await syncState();
-  } catch (err) {
-    setStatus(err?.message || String(err), true);
-  }
-}
-
-async function leaveOrEndBroadcastTx({ silent = false } = {}) {
+async function leaveOrEndBroadcastTx() {
   const sid = activeBroadcastId;
   const wasHost = amBroadcastHost;
-  cleanupBroadcastSession();
+  if (hostBroadcastStream) stopCallMediaStream(hostBroadcastStream);
+  hostBroadcastStream = null;
+  activeBroadcastId = 0;
+  amBroadcastHost = false;
+  document.getElementById('bcastCenterOverlay')?.classList.remove('hidden');
+  document.getElementById('hudBcastBadge').textContent = '⚪ Offline';
+  document.getElementById('btnBcastLeaveOrEnd').disabled = true;
   if (!sid) return;
   try {
-    const myId = getMyIdentityOrEoa();
-    if (wasHost) {
-      await rtcClient.endBroadcast({ wallet, streamId: sid, hostIdentity: myId });
-    } else {
-      await rtcClient.leaveBroadcast({ wallet, streamId: sid, peerIdentity: myId });
-    }
-    if (!silent) {
-      setStatus(wasHost ? `⏹️ Ended Live Broadcast #${sid}.` : `Left Live Broadcast #${sid}.`);
-      await syncState();
-    }
-  } catch (err) {
-    if (!silent) setStatus(err?.message || String(err), true);
-  }
-}
-
-function ensureStageSpeakerTile(peerId, labelText, streamObj, isSelf = false) {
-  const strip = document.getElementById('stageSpeakersStrip');
-  if (!strip) return;
-  strip.style.display = 'grid';
-  const cleanId = peerId.toLowerCase().replace(/[^a-z0-9]/gi, '');
-  const domId = `meshTile_stage_${cleanId}`;
-  let tile = document.getElementById(domId);
-  if (!tile) {
-    tile = document.createElement('div');
-    tile.id = domId;
-    tile.className = 'ec-mesh-tile';
-    tile.innerHTML = `<video autoplay playsinline ${isSelf ? 'muted' : ''}></video><span class="ec-mesh-label mono"></span>`;
-    strip.appendChild(tile);
-  }
-  attachStreamToVideoElement(tile.querySelector('video'), streamObj, { muted: isSelf });
-  tile.querySelector('.ec-mesh-label').textContent = `🎤 ${labelText}`;
-}
-
-async function reconcileActiveBroadcast() {
-  if (!activeBroadcastId || bcastReconcileBusy) return;
-  bcastReconcileBusy = true;
-  try {
-    const myId = getMyIdentityOrEoa();
-    const myKeys = deriveRtcSignalingKeys(wallet.keypair.privateKey, myId);
-    const bcast = await rtcClient.getBroadcastState(activeBroadcastId);
-    if (!bcast || !bcast.isLive) {
-      cleanupBroadcastSession();
-      setStatus(`Stream ended by broadcaster.`);
-      return;
-    }
-    activeBroadcastState = bcast;
-    renderBroadcastTreeInspector(bcast);
-
-    document.getElementById('hudBcastViewers').textContent =
-      `👁️ ${bcast.viewerCount} watching (Peak ${Math.max(0, bcast.peakViewers - 1)})`;
-
-    const myNode = bcast.nodes.find((n) => n.identity === myId && n.active);
-    if (myNode && !amBroadcastHost) {
-      handRaised = myNode.role === RTC_BROADCAST_ROLE.HAND_RAISED;
-      document.getElementById('hudBcastTier').style.display = 'inline-flex';
-      document.getElementById('hudBcastTier').textContent =
-        `🌳 Tier ${myNode.tierDepth} • Relaying ${myNode.activeChildren}/${bcast.fanoutK}`;
-    }
-    syncBroadcastControls();
-
-    // 1. Viewer Upstream Connection (Parent -> Me) + Self-Healing Reparenting
-    if (!amBroadcastHost && myNode && myNode.parentIdentity && myNode.parentIdentity !== ZERO_ADDR) {
-      const parentNode = bcast.nodes.find(
-        (n) => n.identity === myNode.parentIdentity && n.active
-      );
-      if (!parentNode) {
-        // Upstream relay peer closed their tab — automatically self-heal to an active parent!
-        await reparentBroadcastViewerTx();
-        return;
-      }
-
-      if (upstreamParentId !== myNode.parentIdentity) {
-        if (upstreamSession) {
-          upstreamSession.close();
-          upstreamSession = null;
-        }
-        upstreamParentId = myNode.parentIdentity;
-        upstreamLastSeq = 0;
-      }
-
-      const inbound = await rtcClient.getBroadcastPairSignal(
-        activeBroadcastId,
-        upstreamParentId,
-        myId
-      );
-      if (inbound && inbound.seq > upstreamLastSeq) {
-        upstreamLastSeq = inbound.seq;
-        const opened = await openRtcSignalEnvelope(inbound.envelope, {
-          signalPrivHex: myKeys.signalPrivHex,
-        });
-        const pay = opened?.payload;
-        if (pay?.type === 'offer') {
-          if (upstreamSession) upstreamSession.close();
-          upstreamSession = new SlxWebRtcPeerSession({
-            iceServers: getActiveIceServers(),
-            localStream: null,
-            isInitiator: false,
-            onRemoteStream: (remStream) => {
-              viewerInboundStream = remStream;
-              const bv = document.getElementById('broadcastVideo');
-              const unmuteBtn = document.getElementById('btnUnmuteBroadcast');
-              const revealBcast = () => {
-                if (
-                  bv.videoWidth > 0 ||
-                  remStream.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted)
-                ) {
-                  document.getElementById('bcastCenterOverlay')?.classList.add('hidden');
-                } else if (bcast.mediaKind === RTC_MEDIA_KIND.VOICE) {
-                  document.getElementById('bcastHeadline').textContent = `🎙️ ${bcast.title}`;
-                  document.getElementById('bcastSubline').textContent =
-                    `Connected via Tier ${myNode.tierDepth} P2P Relay (${shortAddr(upstreamParentId)})`;
-                }
-              };
-              bv.onresize = revealBcast;
-              bv.onloadeddata = revealBcast;
-              attachStreamToVideoElement(bv, remStream, {
-                muted: false,
-                onAutoplayMuted: () => {
-                  if (unmuteBtn) unmuteBtn.style.display = 'inline-flex';
-                },
-              }).then(revealBcast);
-            },
-            onConnectionState: ({ connectionState, iceConnectionState }) => {
-              const st = connectionState || iceConnectionState;
-              if (st === 'connected' || iceConnectionState === 'completed') {
-                document.getElementById('hudBcastBadge').textContent = `🔴 LIVE #${bcast.streamId}`;
-              } else if (st === 'failed') {
-                reparentBroadcastViewerTx();
-              }
-            },
-            onDataMessage: (msg) => handleInboundBroadcastChat(msg, upstreamSession?.dataChannel),
-          });
-
-          const ans = await upstreamSession.acceptOfferAndCreateBundledAnswer(
-            pay,
-            inbound.senderDtlsFp,
-            { iceWaitMs: 1800 }
-          );
-          const parentPub64 = pay.senderPub33
-            ? decompressSecp256k1Compressed33(pay.senderPub33)
-            : await lookupPeerPub64(upstreamParentId);
-          const sealedAns = await sealRtcSignalEnvelope(
-            {
-              v: 2,
-              type: 'answer',
-              sdp: ans.sdp,
-              candidates: ans.candidates,
-              senderPub33: myKeys.compressedPubKey,
-              ts: Date.now(),
-            },
-            { recipientPub64: parentPub64 }
-          );
-          await rtcClient.postBroadcastSignal({
-            wallet,
-            streamId: activeBroadcastId,
-            fromIdentity: myId,
-            toIdentity: upstreamParentId,
-            signalType: RTC_ROOM_SIGNAL_TYPE.ANSWER_WITH_ICE,
-            senderDtlsFp: ans.dtlsFp,
-            envelopeBytes: sealedAns.bytes,
-          });
-          setStatus(
-            `🟢 Connected to Stream #${activeBroadcastId} via P2P Parent ${shortAddr(upstreamParentId)} (Tier ${myNode.tierDepth})!`
-          );
-        }
-      }
-
-      if (upstreamSession) {
-        const st = await upstreamSession.pollStats();
-        document.getElementById('hudBcastStats').textContent =
-          `⚡ Tier ${myNode.tierDepth} Hop • ↓ ${(st.bytesReceived / 1024).toFixed(1)} KB • Relaying to ${myNode.activeChildren} children`;
-      }
-    }
-
-    // 2. Downstream Fanout Relay (Me -> My Assigned Tree Children!)
-    // Works identically whether I am Tier-0 Host OR a Tier-1/Tier-2 Viewer forwarding `viewerInboundStream`!
-    const relayStream = amBroadcastHost ? hostBroadcastStream : viewerInboundStream;
-    const relayReady = amBroadcastHost
-      ? Boolean(relayStream && relayStream.getTracks().length > 0)
-      : Boolean(
-          relayStream &&
-            (bcast.mediaKind === RTC_MEDIA_KIND.VOICE
-              ? relayStream.getAudioTracks().length > 0
-              : relayStream.getVideoTracks().length > 0)
-        );
-    if (relayReady) {
-      const assignedChildren = bcast.nodes.filter(
-        (n) => n.active && n.parentIdentity === myId && n.identity !== myId
-      );
-      const activeChildSet = new Set(assignedChildren.map((c) => c.identity));
-      for (const [cid, entry] of downstreamChildren.entries()) {
-        if (!activeChildSet.has(cid)) {
-          entry.session?.close();
-          downstreamChildren.delete(cid);
-        }
-      }
-
-      for (const child of assignedChildren) {
-        let entry = downstreamChildren.get(child.identity);
-        if (!entry) {
-          const sess = new SlxWebRtcPeerSession({
-            iceServers: getActiveIceServers(),
-            localStream: relayStream,
-            isInitiator: true,
-            onDataMessage: (msg) => handleInboundBroadcastChat(msg, sess.dataChannel),
-          });
-          entry = { session: sess, offerSent: false, lastAnswerSeq: 0 };
-          downstreamChildren.set(child.identity, entry);
-        }
-
-        if (!entry.offerSent) {
-          entry.offerSent = true;
-          const offer = await entry.session.createBundledOffer({ iceWaitMs: 1800 });
-          const childPub64 = await lookupPeerPub64(child.identity);
-          const sealedOffer = await sealRtcSignalEnvelope(
-            {
-              v: 2,
-              type: 'offer',
-              sdp: offer.sdp,
-              candidates: offer.candidates,
-              senderPub33: myKeys.compressedPubKey,
-              ts: Date.now(),
-            },
-            { recipientPub64: childPub64 }
-          );
-          await rtcClient.postBroadcastSignal({
-            wallet,
-            streamId: activeBroadcastId,
-            fromIdentity: myId,
-            toIdentity: child.identity,
-            signalType: RTC_ROOM_SIGNAL_TYPE.OFFER_WITH_ICE,
-            senderDtlsFp: offer.dtlsFp,
-            envelopeBytes: sealedOffer.bytes,
-          });
-        }
-
-        const childAns = await rtcClient.getBroadcastPairSignal(
-          activeBroadcastId,
-          child.identity,
-          myId
-        );
-        if (childAns && childAns.seq > entry.lastAnswerSeq) {
-          entry.lastAnswerSeq = childAns.seq;
-          const opened = await openRtcSignalEnvelope(childAns.envelope, {
-            signalPrivHex: myKeys.signalPrivHex,
-          });
-          if (opened?.payload?.type === 'answer') {
-            await entry.session.applyBundledAnswer(opened.payload, childAns.senderDtlsFp);
-          }
-        }
-      }
-
-      if (amBroadcastHost) {
-        document.getElementById('hudBcastStats').textContent =
-          `📡 Root Broadcaster • Uploading to ${assignedChildren.length}/${bcast.fanoutK} Tier-1 Relays • Total Audience: ${bcast.viewerCount}`;
-      }
-    }
-
-    // 3. Promoted Stage Co-Speaker Mesh (Promoted Speakers -> Host Live Audio/Video Strip)
-    if (!amBroadcastHost && stageLocalStream && myNode?.role !== RTC_BROADCAST_ROLE.SPEAKER) {
-      stopCallMediaStream(stageLocalStream);
-      stageLocalStream = null;
-      for (const [, sp] of stageMeshPeers) {
-        sp.audioMonitor?.stop();
-        sp.session?.close();
-      }
-      stageMeshPeers.clear();
-      const strip = document.getElementById('stageSpeakersStrip');
-      if (strip) {
-        strip.innerHTML = '';
-        strip.style.display = 'none';
-      }
-      syncBroadcastControls();
-    }
-
-    if (amBroadcastHost) {
-      const activeSpeakers = bcast.nodes.filter(
-        (n) => n.active && n.role === RTC_BROADCAST_ROLE.SPEAKER && n.identity !== myId
-      );
-      const speakerSet = new Set(activeSpeakers.map((s) => s.identity));
-      for (const [sid, sp] of stageMeshPeers.entries()) {
-        if (!speakerSet.has(sid)) {
-          sp.audioMonitor?.stop();
-          sp.session?.close();
-          stageMeshPeers.delete(sid);
-          const cleanId = sid.toLowerCase().replace(/[^a-z0-9]/gi, '');
-          document.getElementById(`meshTile_stage_${cleanId}`)?.remove();
-        }
-      }
-      const strip = document.getElementById('stageSpeakersStrip');
-      if (strip && strip.children.length === 0) {
-        strip.style.display = 'none';
-      }
-
-      for (const spkNode of activeSpeakers) {
-        const spkId = spkNode.identity;
-        const label = await resolveDisplayName(spkId);
-        let sp = stageMeshPeers.get(spkId);
-        if (!sp) {
-          sp = { session: null, lastOfferSeq: 0, audioMonitor: null };
-          stageMeshPeers.set(spkId, sp);
-        }
-        const sig = await rtcClient.getBroadcastPairSignal(activeBroadcastId, spkId, myId);
-        if (sig && sig.seq > sp.lastOfferSeq) {
-          const opened = await openRtcSignalEnvelope(sig.envelope, {
-            signalPrivHex: myKeys.signalPrivHex,
-          });
-          if (opened?.payload?.type === 'stage_offer') {
-            sp.lastOfferSeq = sig.seq;
-            sp.audioMonitor?.stop();
-            sp.session?.close();
-            sp.session = new SlxWebRtcPeerSession({
-              iceServers: getActiveIceServers(),
-              localStream: null,
-              isInitiator: false,
-              onRemoteStream: (remStream) => {
-                ensureStageSpeakerTile(spkId, label, remStream, false);
-                if (!sp.audioMonitor && remStream.getAudioTracks().length > 0) {
-                  sp.audioMonitor = createAudioLevelMonitor(remStream, {
-                    onSpeakingChange: (speaking) => {
-                      const cleanId = spkId.toLowerCase().replace(/[^a-z0-9]/gi, '');
-                      document
-                        .getElementById(`meshTile_stage_${cleanId}`)
-                        ?.classList.toggle('speaking', speaking);
-                    },
-                  });
-                }
-              },
-            });
-            const ans = await sp.session.acceptOfferAndCreateBundledAnswer(
-              opened.payload,
-              sig.senderDtlsFp,
-              { iceWaitMs: 1800 }
-            );
-            const spkPub64 = opened.payload.senderPub33
-              ? decompressSecp256k1Compressed33(opened.payload.senderPub33)
-              : await lookupPeerPub64(spkId);
-            const sealedAns = await sealRtcSignalEnvelope(
-              {
-                v: 2,
-                type: 'stage_answer',
-                sdp: ans.sdp,
-                candidates: ans.candidates,
-                senderPub33: myKeys.compressedPubKey,
-                ts: Date.now(),
-              },
-              { recipientPub64: spkPub64 }
-            );
-            await rtcClient.postBroadcastSignal({
-              wallet,
-              streamId: activeBroadcastId,
-              fromIdentity: myId,
-              toIdentity: spkId,
-              signalType: RTC_ROOM_SIGNAL_TYPE.ANSWER_WITH_ICE,
-              senderDtlsFp: ans.dtlsFp,
-              envelopeBytes: sealedAns.bytes,
-            });
-          }
-        }
-      }
-    } else if (stageLocalStream && myNode?.role === RTC_BROADCAST_ROLE.SPEAKER) {
-      ensureStageSpeakerTile(myId, 'You (On Stage)', stageLocalStream, true);
-      const hostId = bcast.host;
-      // Wait for initial Tier-1 viewer handshake if Host is also our direct tree parent
-      const parentTreeReady =
-        upstreamParentId !== hostId ||
-        upstreamSession?.pc?.connectionState === 'connected' ||
-        upstreamSession?.pc?.iceConnectionState === 'connected' ||
-        upstreamSession?.pc?.iceConnectionState === 'completed';
-
-      if (parentTreeReady && hostId && hostId !== myId) {
-        let sp = stageMeshPeers.get(hostId);
-        if (!sp) {
-          const sess = new SlxWebRtcPeerSession({
-            iceServers: getActiveIceServers(),
-            localStream: stageLocalStream,
-            isInitiator: true,
-          });
-          sp = { session: sess, offerSent: false, lastAnsSeq: 0, audioMonitor: null };
-          stageMeshPeers.set(hostId, sp);
-        }
-        if (!sp.offerSent) {
-          sp.offerSent = true;
-          const offer = await sp.session.createBundledOffer({ iceWaitMs: 1800 });
-          const hostPub64 = await lookupPeerPub64(hostId);
-          const sealedOffer = await sealRtcSignalEnvelope(
-            {
-              v: 2,
-              type: 'stage_offer',
-              sdp: offer.sdp,
-              candidates: offer.candidates,
-              senderPub33: myKeys.compressedPubKey,
-              ts: Date.now(),
-            },
-            { recipientPub64: hostPub64 }
-          );
-          await rtcClient.postBroadcastSignal({
-            wallet,
-            streamId: activeBroadcastId,
-            fromIdentity: myId,
-            toIdentity: hostId,
-            signalType: RTC_ROOM_SIGNAL_TYPE.OFFER_WITH_ICE,
-            senderDtlsFp: offer.dtlsFp,
-            envelopeBytes: sealedOffer.bytes,
-          });
-        }
-        const hostAns = await rtcClient.getBroadcastPairSignal(activeBroadcastId, hostId, myId);
-        if (hostAns && hostAns.seq > sp.lastAnsSeq) {
-          const opened = await openRtcSignalEnvelope(hostAns.envelope, {
-            signalPrivHex: myKeys.signalPrivHex,
-          });
-          if (opened?.payload?.type === 'stage_answer') {
-            sp.lastAnsSeq = hostAns.seq;
-            await sp.session.applyBundledAnswer(opened.payload, hostAns.senderDtlsFp);
-          }
-        }
-      }
-    }
-
-    const dcBadge = document.getElementById('dcStateBadge');
-    if (dcBadge && activeStageTab === 'broadcast') {
-      const treeDcOpen =
-        upstreamSession?.dataChannel?.readyState === 'open' ||
-        Array.from(downstreamChildren.values()).some(
-          (c) => c.session?.dataChannel?.readyState === 'open'
-        );
-      dcBadge.textContent = treeDcOpen
-        ? '🟢 Tree Chat Live (0ms)'
-        : amBroadcastHost
-          ? '📡 Ready for Viewers'
-          : '🟡 Connecting Tree…';
-      dcBadge.className = `ec-pill-mini${treeDcOpen ? ' online' : ''}`;
-    }
-  } finally {
-    bcastReconcileBusy = false;
-  }
+    if (wasHost) await rtcClient.endBroadcast({ wallet: getActiveWallet(), streamId: sid, hostIdentity: getMyIdentityOrEoa() });
+    else await rtcClient.leaveBroadcast({ wallet: getActiveWallet(), streamId: sid, peerIdentity: getMyIdentityOrEoa() });
+    await syncState();
+  } catch {}
 }
 
 // ============================================================================
-// 5. Re-Queued Single-Flight Synchronization & Delegated Boot Wiring
+// 4. Single-Flight Synchronization & Boot Wiring
 // ============================================================================
 
 async function syncState() {
@@ -2478,39 +3607,102 @@ async function syncState() {
   }
   syncInFlight = true;
   try {
-    hubOverview = await rtcClient.getOverview();
-    document.getElementById('statProfiles').textContent = String(hubOverview.totalProfiles);
-    document.getElementById('statCalls').textContent = String(hubOverview.totalCalls);
-    document.getElementById('statChannels').textContent = String(hubOverview.totalChannels ?? 0);
-    document.getElementById('statBroadcasts').textContent = String(hubOverview.totalBroadcasts ?? 0);
-    updateInspector();
+    const myId = getMyIdentityAddr();
+    const myIdOrEoa = getMyIdentityOrEoa();
 
-    const dirRes = await rtcClient.getDirectory(0, 32);
-    directoryProfiles = dirRes.profiles || [];
-    renderMyKeyPreview();
-    ensureMyProfilePublishedSilently();
+    const [overviewRes, dirRes, charterHex, relHex, feedHex, eventsHex, chSlice, bcSlice, eciesList] =
+      await Promise.all([
+        rtcClient.getOverview().catch(() => null),
+        rtcClient.getDirectory(0, 48).catch(() => ({ profiles: [] })),
+        slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.charter, data: SlxSocialAbi.getCharterSnapshot() }, 'latest']).catch(() => '0x'),
+        slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.relationships, data: SlxSocialAbi.getRelationshipsSnapshot() }, 'latest']).catch(() => '0x'),
+        slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.feed, data: SlxSocialAbi.getFeedSnapshot() }, 'latest']).catch(() => '0x'),
+        slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.events, data: SocialExtraAbi.getEventsSnapshot() }, 'latest']).catch(() => '0x'),
+        rtcClient.getChannels(0, 32).catch(() => ({ channels: [] })),
+        rtcClient.getBroadcasts(0, 24).catch(() => ({ broadcasts: [] })),
+        myId ? eciesClient.listIdentityChannels(myId).catch(() => []) : Promise.resolve([]),
+      ]);
 
-    const myId = getMyIdentityOrEoa();
-    if (myId) {
-      recentCalls = await rtcClient.getRecentCalls(myId);
+    if (overviewRes) {
+      hubOverview = overviewRes;
+      document.getElementById('statCalls').textContent = String(hubOverview.totalCalls ?? 0);
+      document.getElementById('statBroadcasts').textContent = String(hubOverview.totalBroadcasts ?? 0);
     }
-    await renderDirectoryAndRecents();
 
-    const [chSlice, bcSlice] = await Promise.all([
-      rtcClient.getChannels(0, 32).catch(() => ({ channels: [] })),
-      rtcClient.getBroadcasts(0, 24).catch(() => ({ broadcasts: [] })),
-    ]);
+    directoryProfiles = dirRes.profiles || [];
+    const parsedCharter = decodeFullCharterSnapshot(charterHex);
+    if (parsedCharter) {
+      charterState = parsedCharter;
+      for (const m of charterState.members) {
+        if (m.identityAddr && m.name) nickCache.set(m.identityAddr, m.name);
+      }
+    }
+    relState = decodeSocialRelSnapshotHex(relHex);
+    feedState = decodeFeedSnapshot(feedHex);
+    eventsState = decodeEventsSnapshot(eventsHex);
+    rebuildMergedPeers();
+
+    myEciesChannels = eciesList || [];
     channelsList = chSlice.channels || [];
     broadcastsList = bcSlice.broadcasts || [];
+
+    renderMyKeyPreview();
+    ensureMyProfilePublishedSilently();
+    updateInspector();
+
+    if (myIdOrEoa) {
+      recentCalls = await rtcClient.getRecentCalls(myIdOrEoa).catch(() => []);
+    }
+
+    if (!initialSelectionDone) {
+      initialSelectionDone = true;
+      if (pendingDeepLinkDm) {
+        const target = pendingDeepLinkDm;
+        pendingDeepLinkDm = '';
+        await openPeerDirectMessage(target);
+      } else if (pendingDeepLinkServer) {
+        const srvId = pendingDeepLinkServer;
+        pendingDeepLinkServer = '';
+        await selectGroupServer(srvId, 0);
+      } else if (pendingDeepLinkView === 'dms') {
+        pendingDeepLinkView = '';
+        setRailMode('dms');
+        const dms = getDmChannels();
+        if (dms.length > 0) {
+          activeConv = {
+            kind: 'channel',
+            channelId: dms[0].channelId,
+            topicId: dms[0].topics?.[0]?.topicId ?? 0,
+            messagingAddr: dms[0].messagingAddr || messagingAddr,
+          };
+        }
+      } else if (pendingDeepLinkView === 'server') {
+        pendingDeepLinkView = '';
+        const servers = getGroupServers();
+        if (servers.length > 0) await selectGroupServer(servers[0].channelId, 0);
+      } else if (activeRailMode === 'broadcast') {
+        setRailMode('broadcast');
+      } else {
+        setRailMode('social');
+      }
+    }
+
+    renderServerRail();
+    renderSocialViews();
+    renderDmThreadsSidebar();
+    if (activeRailMode === 'server') renderServerTopicsSidebar();
+    await renderDirectoryAndRecents();
     renderDiscordChannelsSidebar();
     renderBroadcastsList();
+    if (activeRailMode !== 'social') {
+      await loadAndRenderActiveConversation();
+    }
 
     await detectIncomingRingingCalls();
     await reconcileActiveDirectCall();
     await reconcileActiveDiscordChannel();
-    await reconcileActiveBroadcast();
   } catch (err) {
-    console.warn('[LexiCall v2 syncState]', err);
+    console.warn('[LexiComm v4 syncState]', err);
   } finally {
     syncInFlight = false;
     if (syncQueued) {
@@ -2524,15 +3716,13 @@ async function selectHub(nextAddr) {
   if (!nextAddr) return;
   hubAddr = nextAddr.toLowerCase();
   rtcClient.setHubAddress(hubAddr);
-  if (stopWatcher) {
-    if (typeof stopWatcher === 'function') stopWatcher();
-    else stopWatcher.unsubscribe?.();
-    stopWatcher = null;
+  for (const w of [stopWatcher, stopMsgWatcher, stopSocialWatcher]) {
+    if (typeof w === 'function') w();
+    else w?.unsubscribe?.();
   }
-  if (reactivePollTimer) {
-    clearInterval(reactivePollTimer);
-    reactivePollTimer = null;
-  }
+  stopWatcher = stopMsgWatcher = stopSocialWatcher = null;
+  if (reactivePollTimer) clearInterval(reactivePollTimer);
+
   await syncState();
 
   stopWatcher = slxWatchChainApp({
@@ -2540,457 +3730,506 @@ async function selectHub(nextAddr) {
     filter: () => (hubAddr ? { address: hubAddr } : null),
     onHead: () => syncState(),
     onLog: () => syncState(),
-    onRefresh: () => syncState(),
-    offlineFallbackMs: 3500,
+    offlineFallbackMs: 4000,
+    sortBackfill: false,
+  });
+  stopMsgWatcher = slxWatchChainApp({
+    rpcUrl: () => rpcUrl,
+    filter: () => (messagingAddr ? { address: messagingAddr } : null),
+    onLog: () => syncState(),
+    offlineFallbackMs: 5000,
+    sortBackfill: false,
+  });
+  stopSocialWatcher = slxWatchChainApp({
+    rpcUrl: () => rpcUrl,
+    filter: () => (socialSuite.charter ? { address: socialSuite.charter } : null),
+    onLog: () => syncState(),
+    offlineFallbackMs: 5000,
     sortBackfill: false,
   });
 
   reactivePollTimer = setInterval(() => {
-    if (typeof document === 'undefined' || !document.hidden) {
-      syncState();
-    }
-  }, 1800);
+    if (typeof document === 'undefined' || !document.hidden) syncState();
+  }, 2500);
 }
 
-function setStageTab(tab) {
-  activeStageTab = tab;
-  document.getElementById('tabBtnDirect').classList.toggle('active', tab === 'direct');
-  document.getElementById('tabBtnChannels').classList.toggle('active', tab === 'channels');
-  document.getElementById('tabBtnBroadcast').classList.toggle('active', tab === 'broadcast');
+async function switchPersona(nextKey) {
+  activePersonaKey = nextKey;
+  autoPublishedOnce = false;
+  activeConv = null;
+  activeConvDetails = null;
+  localDraftPos = null;
+  const sel = document.getElementById('selActivePersona');
+  if (sel && sel.value !== nextKey) sel.value = nextKey;
+  await syncState();
+}
 
-  document.getElementById('stageDirectPane').style.display = tab === 'direct' ? 'flex' : 'none';
-  document.getElementById('stageChannelsPane').style.display = tab === 'channels' ? 'flex' : 'none';
-  document.getElementById('stageBroadcastPane').style.display = tab === 'broadcast' ? 'flex' : 'none';
+function bindRadarDrag() {
+  const canvas = document.getElementById('rfProximityCanvas');
+  if (!canvas) return;
+  const updateFromEvent = (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+    const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    const px = ((clientX - rect.left) / rect.width) * canvas.width;
+    const py = ((clientY - rect.top) / rect.height) * canvas.height;
+    const cx = charterState?.centerX ?? 1500;
+    const cy = charterState?.centerY ?? 1500;
+    const scale = (canvas.width * 0.44) / 1600;
+    const xM = Math.max(100, Math.min(2900, Math.round(cx + (px - canvas.width / 2) / scale)));
+    const yM = Math.max(100, Math.min(2900, Math.round(cy + (py - canvas.height / 2) / scale)));
+    localDraftPos = { xM, yM };
+    rebuildMergedPeers();
+    renderSocialViews();
+  };
 
-  const chatTitle = document.getElementById('chatPanelTitle');
-  if (chatTitle) {
-    chatTitle.textContent =
-      tab === 'channels'
-        ? '💬 Channel Mesh Chat (0ms)'
-        : tab === 'broadcast'
-          ? '💬 Live Stream Tree Chat (0ms)'
-          : '💬 0ms P2P DataChannel Chat';
-  }
+  canvas.addEventListener('mousedown', (ev) => {
+    radarDragging = true;
+    updateFromEvent(ev);
+  });
+  window.addEventListener('mousemove', (ev) => {
+    if (radarDragging) updateFromEvent(ev);
+  });
+  window.addEventListener('mouseup', () => {
+    radarDragging = false;
+  });
 }
 
 async function boot() {
-  const unifiedHdr = mountSlxUnifiedHeader({
+  const personaSel = document.getElementById('selActivePersona');
+  if (personaSel) {
+    personaSel.innerHTML =
+      `<option value="wallet">🪪 My Wallet Identity</option>` +
+      DEMO_PERSONAS.map((p) => `<option value="demo:${p.slot}">🎭 Demo: ${esc(p.nick)}</option>`).join('');
+  }
+
+  const qp = new URLSearchParams(window.location.search);
+  const qpPersona = qp.get('persona');
+  if (qpPersona === 'wallet') activePersonaKey = 'wallet';
+  else if (qpPersona !== null && /^[0-4]$/.test(qpPersona)) activePersonaKey = `demo:${qpPersona}`;
+  else if (browserWallet.getIdentityRecord?.()?.identityAddr) activePersonaKey = 'wallet';
+  else activePersonaKey = 'demo:0';
+  if (personaSel) personaSel.value = activePersonaKey;
+
+  try {
+    const mResp = await fetch('/contracts/subnet1-deployments.json', { cache: 'no-cache' });
+    if (mResp.ok) {
+      const mJson = await mResp.json();
+      if (mJson?.fleetSocial?.messaging) {
+        messagingAddr = mJson.fleetSocial.messaging.toLowerCase();
+        eciesClient.defaultMessagingAddr = messagingAddr;
+      }
+      if (mJson?.fleetSocial?.charter) socialSuite.charter = mJson.fleetSocial.charter.toLowerCase();
+      if (mJson?.fleetSocial?.relationships) socialSuite.relationships = mJson.fleetSocial.relationships.toLowerCase();
+      if (mJson?.fleetSocial?.feed) socialSuite.feed = mJson.fleetSocial.feed.toLowerCase();
+      if (mJson?.fleetSocial?.events) socialSuite.events = mJson.fleetSocial.events.toLowerCase();
+    }
+  } catch {}
+
+  try {
+    const regMsg = await fetchRegisteredHfsByType('MESSAGING_ECIES', { rpcUrl });
+    if (regMsg?.[0]?.primaryAddr) {
+      messagingAddr = regMsg[0].primaryAddr.toLowerCase();
+      eciesClient.defaultMessagingAddr = messagingAddr;
+    }
+  } catch {}
+
+  unifiedHdrRef = mountSlxUnifiedHeader({
     mountContainer: document.getElementById('slxUnifiedHeaderMount'),
-    wallet,
+    wallet: browserWallet,
     activeAppId: 'telephony',
-    title: 'LexiCall — Calls, Discord Channels & Broadcasts',
+    title: 'LexiComm — Social Network, E2EE Messenger, Groups & Calls',
     subtitle:
-      'Halt-Free Signaling v2 (webrtc_signal.wasm) • Persistent Channels • K-ary P2P Broadcast Tree • $0 Gas',
+      'Social Feed & Mutual Connections • RF Proximity • secp256k1 ECIES + AES-256-GCM Groups & DMs • DTLS-SRTP Calls',
     rpcUrlFn: () => rpcUrl,
-    getContractAddr: () => hubAddr || '',
-    getContractLabel: () => 'Subnet 1 LexiCall v2 Hub',
-    onWalletSwitch: () => {
-      autoPublishedOnce = false;
-      syncState();
-    },
-    extraElements: [document.getElementById('btnHeaderLoopback')],
+    getContractAddr: () => messagingAddr || socialSuite.charter || hubAddr || '',
+    getContractLabel: () => 'LexiComm Social + ECIES + WebRTC',
+    onWalletSwitch: () => switchPersona('wallet'),
+    extraElements: [document.getElementById('lcHeaderExtras')],
   });
 
   checkSecureOriginBanner();
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) syncState();
-  });
+  bindRadarDrag();
 
-  // Check URL query deep-links (e.g. from CommonsRF Social Guilds: `?tab=channels&guild=0x...&name=...`)
-  const qp = new URLSearchParams(window.location.search);
+  // Deep-link query handling
+  const reqDm = qp.get('dm');
+  const reqSrv = qp.get('server');
+  const reqView = qp.get('view');
+  const reqSoc = qp.get('social');
   const reqTab = qp.get('tab');
   const reqGuild = qp.get('guild');
   const reqName = qp.get('name');
+
+  if (reqDm && /^0x[0-9a-fA-F]{40}$/.test(reqDm)) pendingDeepLinkDm = reqDm.toLowerCase();
+  if (reqSrv) pendingDeepLinkServer = reqSrv.toLowerCase();
+  if (reqView === 'dms' || reqView === 'server') pendingDeepLinkView = reqView;
+  if (reqSoc && ['feed', 'connections', 'groups', 'events', 'proximity'].includes(reqSoc)) {
+    activeSocialTab = reqSoc;
+  }
   if (reqGuild && /^0x[0-9a-fA-F]{40}$/.test(reqGuild)) {
     guildFilterAddr = reqGuild.toLowerCase();
     guildFilterName = reqName || shortAddr(guildFilterAddr);
-    const gBanner = document.getElementById('guildFilterBanner');
-    if (gBanner) {
-      document.getElementById('guildFilterLabel').textContent = `🏛️ Guild Channel Scope: ${guildFilterName}`;
-      gBanner.style.display = 'flex';
-    }
-    const chInp = document.getElementById('inpChannelName');
-    if (chInp && reqName) chInp.value = reqName;
+    document.getElementById('guildFilterLabel').textContent = `🏛️ ${guildFilterName}`;
+    document.getElementById('guildFilterBanner').style.display = 'flex';
   }
-  if (reqTab === 'channels' || reqTab === 'broadcast' || reqTab === 'direct') {
-    setStageTab(reqTab);
-  } else if (guildFilterAddr) {
-    setStageTab('channels');
+  if (reqTab === 'broadcast') {
+    activeRailMode = 'broadcast';
+    setStageTab('broadcast', { openDrawer: true });
+  } else if (reqTab === 'channels' || guildFilterAddr) {
+    pendingDeepLinkView = 'server';
+    setStageTab('channels', { openDrawer: true });
+  } else if (reqTab === 'direct') {
+    setStageTab('direct', { openDrawer: true });
   }
 
-  document.getElementById('btnClearGuildFilter')?.addEventListener('click', () => {
-    guildFilterAddr = '';
-    guildFilterName = '';
-    document.getElementById('guildFilterBanner').style.display = 'none';
-    renderDiscordChannelsSidebar();
+  // Modals
+  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
   });
+  document.querySelectorAll('.lc-modal-backdrop').forEach((bd) => {
+    bd.addEventListener('click', (ev) => {
+      if (ev.target === bd) bd.style.display = 'none';
+    });
+  });
+
+  personaSel?.addEventListener('change', (ev) => switchPersona(ev.target.value));
+  document.getElementById('btnOpenSettingsModal')?.addEventListener('click', () => openModal('modalMediaSettings'));
+
+  // Rail Navigation
+  document.getElementById('railBtnSocial')?.addEventListener('click', () => setRailMode('social'));
+  document.getElementById('railBtnDms')?.addEventListener('click', () => {
+    setRailMode('dms');
+    const dms = getDmChannels();
+    if ((!activeConv || activeConvDetails?.memberCount >= 3) && dms.length > 0) {
+      activeConv = {
+        kind: 'channel',
+        channelId: dms[0].channelId,
+        topicId: dms[0].topics?.[0]?.topicId ?? 0,
+        messagingAddr: dms[0].messagingAddr || messagingAddr,
+      };
+      renderDmThreadsSidebar();
+      loadAndRenderActiveConversation();
+    } else {
+      loadAndRenderActiveConversation();
+    }
+  });
+  document.getElementById('serverRailList')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-rail-server]');
+    if (btn) selectGroupServer(btn.getAttribute('data-rail-server'));
+  });
+  document.getElementById('railBtnCreateGroup')?.addEventListener('click', () =>
+    openCreateServerOrDmModal({ defaultGroupMode: true })
+  );
+  document.getElementById('railBtnBroadcast')?.addEventListener('click', () => setRailMode('broadcast'));
+
+  // Social Sub-Tab & Delegated Social Actions
+  document.addEventListener('click', (ev) => {
+    const socTabBtn = ev.target.closest('[data-social-tab]');
+    if (socTabBtn) {
+      setRailMode('social');
+      setSocialSubTab(socTabBtn.getAttribute('data-social-tab'));
+      return;
+    }
+    const dialVoice = ev.target.closest('[data-dial-voice]');
+    if (dialVoice) {
+      ev.stopPropagation();
+      placeCallTx(dialVoice.getAttribute('data-dial-voice'), RTC_MEDIA_KIND.VOICE);
+      return;
+    }
+    const dialVideo = ev.target.closest('[data-dial-video]');
+    if (dialVideo) {
+      ev.stopPropagation();
+      placeCallTx(dialVideo.getAttribute('data-dial-video'), RTC_MEDIA_KIND.VIDEO);
+      return;
+    }
+    const connBtn = ev.target.closest('[data-connect-peer]');
+    if (connBtn) {
+      ev.stopPropagation();
+      connectWithPeerTx(connBtn.getAttribute('data-connect-peer'));
+      return;
+    }
+    const accBtn = ev.target.closest('[data-accept-handshake]');
+    if (accBtn) {
+      ev.stopPropagation();
+      acceptPeerHandshakeTx(accBtn.getAttribute('data-accept-handshake'));
+      return;
+    }
+    const vouchBtn = ev.target.closest('[data-vouch-peer]');
+    if (vouchBtn) {
+      ev.stopPropagation();
+      vouchNeighborTx(vouchBtn.getAttribute('data-vouch-peer'));
+      return;
+    }
+    const reactBtn = ev.target.closest('[data-react-post]');
+    if (reactBtn) {
+      reactSocialPostTx(reactBtn.getAttribute('data-react-post'), reactBtn.getAttribute('data-react-kind'));
+      return;
+    }
+    const enterGrp = ev.target.closest('[data-enter-group]');
+    if (enterGrp) {
+      selectGroupServer(enterGrp.getAttribute('data-enter-group'), 0);
+      return;
+    }
+    const enterGrpVoice = ev.target.closest('[data-enter-group-voice]');
+    if (enterGrpVoice) {
+      selectGroupServer(enterGrpVoice.getAttribute('data-enter-group-voice'), 0);
+      if (channelsList[0]) joinDiscordChannelTx(channelsList[0].channelId);
+      else setStageTab('channels', { openDrawer: true });
+      return;
+    }
+    const chkEv = ev.target.closest('[data-checkin-event]');
+    if (chkEv) {
+      checkInSocialEventTx(
+        chkEv.getAttribute('data-checkin-event'),
+        Number(chkEv.getAttribute('data-ev-x') || 1500),
+        Number(chkEv.getAttribute('data-ev-y') || 1500)
+      );
+      return;
+    }
+    const peerDm = ev.target.closest('[data-open-peer-dm]');
+    if (peerDm) {
+      openPeerDirectMessage(peerDm.getAttribute('data-open-peer-dm'));
+    }
+  });
+
+  document.getElementById('socialFeedPostsList')?.addEventListener('submit', (ev) => {
+    const form = ev.target.closest('[data-comment-form]');
+    if (!form) return;
+    ev.preventDefault();
+    const inp = form.querySelector('input[name="cmt"]');
+    const txt = (inp?.value || '').trim();
+    if (!txt) return;
+    inp.value = '';
+    commentSocialPostTx(form.getAttribute('data-comment-form'), txt);
+  });
+
+  document.getElementById('formCreateSocialPost')?.addEventListener('submit', createSocialPostTx);
+  document.getElementById('formCreateSocialEvent')?.addEventListener('submit', createSocialEventTx);
+  document.getElementById('btnQuickPingPresence')?.addEventListener('click', () => pingMyRfPresenceTx());
+  document.getElementById('btnRfCenterHub')?.addEventListener('click', () => pingMyRfPresenceTx(1500, 1500));
+  document.getElementById('btnRfPingChain')?.addEventListener('click', () => pingMyRfPresenceTx());
+  document.getElementById('btnRfWalkNearest')?.addEventListener('click', () => {
+    const myId = getMyIdentityAddr();
+    const peer = mergedPeers.find((p) => p.identity !== myId && p.xM !== undefined);
+    if (peer) pingMyRfPresenceTx(peer.xM + 25, peer.yM + 20);
+  });
+
+  document.getElementById('btnTopFormGroup')?.addEventListener('click', () =>
+    openCreateServerOrDmModal({ defaultGroupMode: true })
+  );
+  document.getElementById('btnConnFormGroup')?.addEventListener('click', () =>
+    openCreateServerOrDmModal({ defaultGroupMode: true })
+  );
+  document.getElementById('btnSocialCreateGroup')?.addEventListener('click', () =>
+    openCreateServerOrDmModal({ defaultGroupMode: true })
+  );
+  document.getElementById('btnRightOpenConnections')?.addEventListener('click', () => {
+    setRailMode('social');
+    setSocialSubTab('connections');
+  });
+
+  // Sidebar & Channel Listeners
+  document.getElementById('btnSidebarPrimaryAction')?.addEventListener('click', () => {
+    if (activeRailMode === 'server' && activeConv?.kind === 'channel') openSubModal('topic');
+    else if (activeRailMode === 'dms') openCreateServerOrDmModal({ defaultGroupMode: false });
+    else openCreateServerOrDmModal({ defaultGroupMode: true });
+  });
+  document.getElementById('btnNewDmQuick')?.addEventListener('click', () =>
+    openCreateServerOrDmModal({ defaultGroupMode: false })
+  );
+  document.getElementById('btnAddTopicQuick')?.addEventListener('click', () => openSubModal('topic'));
+  document.getElementById('btnOpenNewVoiceModal')?.addEventListener('click', () => openModal('modalCreateVoiceRoom'));
+  document.getElementById('inpPeerSearch')?.addEventListener('input', (ev) => {
+    peerSearchQuery = ev.target.value || '';
+    renderDmThreadsSidebar();
+    renderDirectoryAndRecents();
+  });
+
+  document.getElementById('dmThreadsList')?.addEventListener('click', (ev) => {
+    const row = ev.target.closest('[data-open-dm-chan]');
+    if (row && !ev.target.closest('button')) {
+      const cid = row.getAttribute('data-open-dm-chan');
+      const dm = getDmChannels().find((d) => d.channelId === cid);
+      if (dm) {
+        activeConv = {
+          kind: 'channel',
+          channelId: dm.channelId,
+          topicId: dm.topics?.[0]?.topicId ?? 0,
+          messagingAddr: dm.messagingAddr || messagingAddr,
+        };
+        renderDmThreadsSidebar();
+        loadAndRenderActiveConversation();
+      }
+    }
+  });
+
+  document.getElementById('serverTextTopicsList')?.addEventListener('click', (ev) => {
+    const row = ev.target.closest('[data-open-server-topic]');
+    if (row) {
+      activeConv = {
+        kind: 'channel',
+        channelId: row.getAttribute('data-open-server-topic'),
+        topicId: Number(row.getAttribute('data-topic-id') || 0),
+        messagingAddr,
+      };
+      renderServerTopicsSidebar();
+      loadAndRenderActiveConversation();
+    }
+  });
+
+  document.getElementById('recentCallsList')?.addEventListener('click', (ev) => {
+    const redialBtn = ev.target.closest('[data-redial]');
+    if (redialBtn) {
+      placeCallTx(
+        redialBtn.getAttribute('data-redial'),
+        Number(redialBtn.getAttribute('data-kind')) || RTC_MEDIA_KIND.VIDEO
+      );
+    }
+  });
+
+  document.getElementById('channelMembersList')?.addEventListener('click', (ev) => {
+    const remBtn = ev.target.closest('[data-remove-member]');
+    if (remBtn) removeMemberFromActiveChannelTx(remBtn.getAttribute('data-remove-member'));
+  });
+
+  // Topbar, Composer & Stage Controls
+  document.getElementById('eciesComposerForm')?.addEventListener('submit', handleComposerSubmit);
+  document.getElementById('btnTopVoiceCall')?.addEventListener('click', () => {
+    const peer = getActiveDmPeerAddress();
+    if (peer) placeCallTx(peer, RTC_MEDIA_KIND.VOICE);
+  });
+  document.getElementById('btnTopVideoCall')?.addEventListener('click', () => {
+    const peer = getActiveDmPeerAddress();
+    if (peer) placeCallTx(peer, RTC_MEDIA_KIND.VIDEO);
+  });
+  document.getElementById('btnTopNewTopic')?.addEventListener('click', () => openSubModal('topic'));
+  document.getElementById('btnTopAddMember')?.addEventListener('click', () => openSubModal('invite'));
+  document.getElementById('btnRosterAdd')?.addEventListener('click', () => openSubModal('invite'));
+  document.getElementById('btnRosterLeave')?.addEventListener('click', leaveActiveChannelTx);
+  document.getElementById('btnTopRollKey')?.addEventListener('click', rollActiveChannelKeyTx);
+
+  document.getElementById('btnToggleStageDrawer')?.addEventListener('click', () => {
+    stageDrawerOpen = !stageDrawerOpen;
+    syncStageDrawerVisibility();
+  });
+  document.getElementById('btnStageSplit')?.addEventListener('click', () => {
+    stageDrawerFull = false;
+    syncStageDrawerVisibility();
+  });
+  document.getElementById('btnStageFull')?.addEventListener('click', () => {
+    stageDrawerFull = true;
+    syncStageDrawerVisibility();
+  });
+  document.getElementById('btnStageCollapse')?.addEventListener('click', () => {
+    stageDrawerOpen = false;
+    stageDrawerFull = false;
+    syncStageDrawerVisibility();
+  });
+  document.getElementById('btnToggleRightPane')?.addEventListener('click', (ev) => {
+    const ws = document.getElementById('lcWorkspace');
+    const right = document.getElementById('rightInspectorPane');
+    const hidden = ws.classList.toggle('hide-right');
+    right.style.display = hidden ? 'none' : 'flex';
+    ev.currentTarget.classList.toggle('active', !hidden);
+  });
+
+  document.getElementById('inpModalPeerFilter')?.addEventListener('input', renderCreateModalChecklist);
+  document.getElementById('modalPeersChecklist')?.addEventListener('change', (ev) => {
+    const chk = ev.target.closest('[data-chk-peer]');
+    if (!chk) return;
+    const id = chk.getAttribute('data-chk-peer');
+    if (chk.checked) modalCheckedPeers.add(id);
+    else modalCheckedPeers.delete(id);
+    document.getElementById('lblSelectedPeersCnt').textContent = String(modalCheckedPeers.size);
+  });
+  document.getElementById('formCreateEciesChannel')?.addEventListener('submit', handleCreateEciesChannelSubmit);
+  document.getElementById('formTopicOrInvite')?.addEventListener('submit', handleSubModalSubmit);
 
   const savedIce = localStorage.getItem(CUSTOM_ICE_STORAGE_KEY) || '';
   const iceInp = document.getElementById('inpCustomIceServers');
   if (iceInp) {
     iceInp.value = savedIce;
-    iceInp.addEventListener('change', () => {
-      localStorage.setItem(CUSTOM_ICE_STORAGE_KEY, iceInp.value.trim());
-    });
+    iceInp.addEventListener('change', () => localStorage.setItem(CUSTOM_ICE_STORAGE_KEY, iceInp.value.trim()));
   }
 
   document.getElementById('btnEnableSimFromBanner')?.addEventListener('click', () => {
     const chk = document.getElementById('chkForceSynthetic');
     if (chk) chk.checked = true;
     document.getElementById('insecureOriginBanner').style.display = 'none';
-    setStatus('🧪 Enabled Simulated Radar Camera & Tone — ready to call, join channels, or broadcast!');
+    setStatus('🧪 Enabled Simulated Radar Camera & Tone!');
   });
 
-  document.getElementById('btnUnmuteRemote')?.addEventListener('click', () => {
-    const rv = document.getElementById('remoteVideo');
-    if (rv) {
-      rv._slxAutoplayMuted = false;
-      rv.muted = false;
-      rv.play().catch(() => {});
-    }
-    document.getElementById('btnUnmuteRemote').style.display = 'none';
-  });
-
-  document.getElementById('btnUnmuteBroadcast')?.addEventListener('click', () => {
-    const bv = document.getElementById('broadcastVideo');
-    if (bv) {
-      bv._slxAutoplayMuted = false;
-      bv.muted = false;
-      bv.play().catch(() => {});
-    }
-    document.getElementById('btnUnmuteBroadcast').style.display = 'none';
-  });
-
-  // Delegated click listeners
-  document.getElementById('peerDirectoryList').addEventListener('click', (ev) => {
-    const voiceBtn = ev.target.closest('[data-dial-voice]');
-    if (voiceBtn) {
-      placeCallTx(voiceBtn.getAttribute('data-dial-voice'), RTC_MEDIA_KIND.VOICE);
-      return;
-    }
-    const videoBtn = ev.target.closest('[data-dial-video]');
-    if (videoBtn) {
-      placeCallTx(videoBtn.getAttribute('data-dial-video'), RTC_MEDIA_KIND.VIDEO);
-    }
-  });
-
-  document.getElementById('recentCallsList').addEventListener('click', (ev) => {
-    const redialBtn = ev.target.closest('[data-redial]');
-    if (redialBtn) {
-      const target = redialBtn.getAttribute('data-redial');
-      const kind = Number(redialBtn.getAttribute('data-kind')) || RTC_MEDIA_KIND.VIDEO;
-      placeCallTx(target, kind);
-    }
-  });
-
-  document.getElementById('discordChannelsList').addEventListener('click', (ev) => {
+  document.getElementById('discordChannelsList')?.addEventListener('click', (ev) => {
     const row = ev.target.closest('[data-join-channel]');
-    if (row) {
-      joinDiscordChannelTx(Number(row.getAttribute('data-join-channel')));
-    }
+    if (row) joinDiscordChannelTx(Number(row.getAttribute('data-join-channel')));
   });
-
-  document.getElementById('broadcastsList').addEventListener('click', (ev) => {
+  document.getElementById('broadcastsList')?.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-watch-stream]');
-    if (btn) {
-      watchBroadcastTx(Number(btn.getAttribute('data-watch-stream')));
-    }
+    if (btn) setStageTab('broadcast', { openDrawer: true });
   });
 
-  document.getElementById('broadcastTreeList').addEventListener('click', (ev) => {
-    const prom = ev.target.closest('[data-promote-speaker]');
-    if (prom) {
-      setStageSpeakerRoleTx(prom.getAttribute('data-promote-speaker'), true);
-      return;
-    }
-    const dem = ev.target.closest('[data-demote-speaker]');
-    if (dem) {
-      setStageSpeakerRoleTx(dem.getAttribute('data-demote-speaker'), false);
-    }
-  });
+  document.getElementById('tabBtnDirect')?.addEventListener('click', () => setStageTab('direct'));
+  document.getElementById('tabBtnChannels')?.addEventListener('click', () => setStageTab('channels'));
+  document.getElementById('tabBtnBroadcast')?.addEventListener('click', () => setStageTab('broadcast'));
 
-  // Stage Tabs
-  document.getElementById('tabBtnDirect').addEventListener('click', () => setStageTab('direct'));
-  document.getElementById('tabBtnChannels').addEventListener('click', () => setStageTab('channels'));
-  document.getElementById('tabBtnBroadcast').addEventListener('click', () => setStageTab('broadcast'));
+  document.getElementById('btnPublishPresence')?.addEventListener('click', publishPresenceTx);
+  document.getElementById('btnRefreshDir')?.addEventListener('click', syncState);
+  document.getElementById('btnRefreshChannels')?.addEventListener('click', syncState);
+  document.getElementById('btnRefreshBroadcasts')?.addEventListener('click', syncState);
 
-  // Presence & 1:1 Direct Calls
-  document.getElementById('btnPublishPresence').addEventListener('click', publishPresenceTx);
-  document.getElementById('btnRefreshDir').addEventListener('click', syncState);
-  document.getElementById('btnRefreshChannels').addEventListener('click', syncState);
-  document.getElementById('btnRefreshBroadcasts').addEventListener('click', syncState);
-
-  document.getElementById('btnDialVoice').addEventListener('click', () => {
-    placeCallTx(document.getElementById('inpDialIdentity').value, RTC_MEDIA_KIND.VOICE);
-  });
-  document.getElementById('btnDialVideo').addEventListener('click', () => {
-    placeCallTx(document.getElementById('inpDialIdentity').value, RTC_MEDIA_KIND.VIDEO);
-  });
-
-  document.getElementById('btnAcceptVideo').addEventListener('click', () =>
-    acceptIncomingCallTx(RTC_MEDIA_KIND.VIDEO)
+  document.getElementById('btnDialVoice')?.addEventListener('click', () =>
+    placeCallTx(document.getElementById('inpDialIdentity').value, RTC_MEDIA_KIND.VOICE)
   );
-  document.getElementById('btnAcceptVoice').addEventListener('click', () =>
-    acceptIncomingCallTx(RTC_MEDIA_KIND.VOICE)
+  document.getElementById('btnDialVideo')?.addEventListener('click', () =>
+    placeCallTx(document.getElementById('inpDialIdentity').value, RTC_MEDIA_KIND.VIDEO)
   );
-  document.getElementById('btnDeclineCall').addEventListener('click', declineIncomingCallTx);
+  document.getElementById('btnAcceptVideo')?.addEventListener('click', () => acceptIncomingCallTx(RTC_MEDIA_KIND.VIDEO));
+  document.getElementById('btnAcceptVoice')?.addEventListener('click', () => acceptIncomingCallTx(RTC_MEDIA_KIND.VOICE));
+  document.getElementById('btnDeclineCall')?.addEventListener('click', declineIncomingCallTx);
+  document.getElementById('btnHeaderLoopback')?.addEventListener('click', runLoopbackSelfTest);
+  document.getElementById('btnLoopbackStage')?.addEventListener('click', runLoopbackSelfTest);
+  document.getElementById('btnHangup')?.addEventListener('click', hangupActiveCallTx);
 
-  document.getElementById('btnHeaderLoopback').addEventListener('click', runLoopbackSelfTest);
-  document.getElementById('btnLoopbackStage').addEventListener('click', runLoopbackSelfTest);
-  document.getElementById('btnHangup').addEventListener('click', hangupActiveCallTx);
-
-  document.getElementById('btnPreviewCam').addEventListener('click', async () => {
+  document.getElementById('btnPreviewCam')?.addEventListener('click', async () => {
     try {
-      if (localStream && previewOnly) {
-        stopCallMediaStream(localStream);
-        localStream = null;
-        previewOnly = false;
-        document.getElementById('localVideo').srcObject = null;
-        document.getElementById('localPipTag').textContent = 'You (Preview Off)';
-        return;
-      }
       await ensureLocalStream(RTC_MEDIA_KIND.VIDEO, { allowSyntheticFallback: true });
       previewOnly = !activeCallId && !loopbackHandle;
     } catch (err) {
       setStatus(err?.message || String(err), true);
     }
   });
-
-  document.getElementById('btnToggleMic').addEventListener('click', () => {
+  document.getElementById('btnToggleMic')?.addEventListener('click', () => {
     if (!localStream) return;
     micMuted = !micMuted;
     for (const tr of localStream.getAudioTracks()) tr.enabled = !micMuted;
-    const btn = document.getElementById('btnToggleMic');
-    btn.textContent = micMuted ? '🔇 Mic Muted' : '🎙️ Mic On';
-    btn.classList.toggle('muted', micMuted);
+    document.getElementById('btnToggleMic').textContent = micMuted ? '🔇 Mic Muted' : '🎙️ Mic On';
   });
-
-  document.getElementById('btnToggleCam').addEventListener('click', () => {
+  document.getElementById('btnToggleCam')?.addEventListener('click', () => {
     if (!localStream) return;
     camMuted = !camMuted;
     for (const tr of localStream.getVideoTracks()) tr.enabled = !camMuted;
-    const btn = document.getElementById('btnToggleCam');
-    btn.textContent = camMuted ? '🚫 Cam Off' : '📹 Cam On';
-    btn.classList.toggle('muted', camMuted);
+    document.getElementById('btnToggleCam').textContent = camMuted ? '🚫 Cam Off' : '📹 Cam On';
   });
+  document.getElementById('btnCreateChannel')?.addEventListener('click', createDiscordChannelTx);
+  document.getElementById('btnChanDisconnect')?.addEventListener('click', () => leaveDiscordChannelTx());
+  document.getElementById('btnLeaveChannelQuick')?.addEventListener('click', () => leaveDiscordChannelTx());
+  document.getElementById('btnStartBroadcast')?.addEventListener('click', startLiveBroadcastTx);
+  document.getElementById('btnBcastLeaveOrEnd')?.addEventListener('click', leaveOrEndBroadcastTx);
 
-  document.getElementById('btnShareScreen').addEventListener('click', async () => {
-    try {
-      const res = await acquireCallMediaStream({ mediaKind: RTC_MEDIA_KIND.SCREEN });
-      const screenTrack = res.stream.getVideoTracks()[0];
-      if (!screenTrack) return;
-      const activeSess = peerSession || loopbackHandle?.callerSession;
-      if (activeSess) {
-        await activeSess.replaceVideoTrack(screenTrack);
-      }
-      await attachStreamToVideoElement(document.getElementById('localVideo'), res.stream, { muted: true });
-      document.getElementById('localPipTag').textContent = 'You (Screen)';
-      setStatus('🖥️ Sharing screen over P2P DTLS-SRTP track!');
-      screenTrack.onended = async () => {
-        if (localStream && localStream.getVideoTracks()[0] && activeSess) {
-          await activeSess.replaceVideoTrack(localStream.getVideoTracks()[0]);
-          await attachStreamToVideoElement(document.getElementById('localVideo'), localStream, { muted: true });
-          document.getElementById('localPipTag').textContent = 'You (Cam)';
-        }
-      };
-    } catch (err) {
-      setStatus(err?.message || 'Screen share canceled', true);
-    }
-  });
-
-  // Discord Channels Controls
-  document.getElementById('btnCreateChannel').addEventListener('click', createDiscordChannelTx);
-  document.getElementById('btnChanDisconnect').addEventListener('click', () => leaveDiscordChannelTx());
-  document.getElementById('btnLeaveChannelQuick').addEventListener('click', () => leaveDiscordChannelTx());
-
-  document.getElementById('btnChanMute').addEventListener('click', async () => {
-    if (!channelStream || !joinedChannelId) return;
-    chanMicMuted = !chanMicMuted;
-    for (const tr of channelStream.getAudioTracks()) tr.enabled = !chanMicMuted;
-    syncDiscordControlButtons();
-    rtcClient
-      .updateChannelMedia({
-        wallet,
-        channelId: joinedChannelId,
-        peerIdentity: getMyIdentityOrEoa(),
-        mediaFlags: computeMyChannelMediaFlags(),
-      })
-      .then(() => syncState())
-      .catch(() => {});
-  });
-
-  document.getElementById('btnChanDeafen').addEventListener('click', async () => {
-    if (!joinedChannelId) return;
-    chanDeafened = !chanDeafened;
-    if (chanDeafened) {
-      chanMicMuted = true;
-      if (channelStream) {
-        for (const tr of channelStream.getAudioTracks()) tr.enabled = false;
-      }
-    }
-    document.querySelectorAll('#channelVideoGrid video').forEach((v) => {
-      if (!v.parentElement?.id?.includes(getMyIdentityOrEoa().replace(/[^a-z0-9]/gi, ''))) {
-        v.muted = chanDeafened;
-      }
-    });
-    syncDiscordControlButtons();
-    rtcClient
-      .updateChannelMedia({
-        wallet,
-        channelId: joinedChannelId,
-        peerIdentity: getMyIdentityOrEoa(),
-        mediaFlags: computeMyChannelMediaFlags(),
-      })
-      .then(() => syncState())
-      .catch(() => {});
-  });
-
-  document.getElementById('btnChanVideo').addEventListener('click', async () => {
-    if (!channelStream || !joinedChannelId) return;
-    const existingVid = channelStream.getVideoTracks()[0];
-    if (existingVid) {
-      chanVideoOn = !chanVideoOn;
-      existingVid.enabled = chanVideoOn;
-    } else {
-      const camRes = await acquireConfiguredMedia(RTC_MEDIA_KIND.VIDEO, { allowSyntheticFallback: true });
-      const newVid = camRes.stream.getVideoTracks()[0];
-      if (newVid) {
-        channelStream.addTrack(newVid);
-        for (const [, entry] of channelPeers) {
-          await entry.session?.replaceVideoTrack(newVid);
-        }
-        const myId = getMyIdentityOrEoa();
-        ensureChannelTile(myId, `You (${shortAddr(myId)})`, channelStream, true);
-        chanVideoOn = true;
-      }
-    }
-    syncDiscordControlButtons();
-    rtcClient
-      .updateChannelMedia({
-        wallet,
-        channelId: joinedChannelId,
-        peerIdentity: getMyIdentityOrEoa(),
-        mediaFlags: computeMyChannelMediaFlags(),
-      })
-      .then(() => syncState())
-      .catch(() => {});
-  });
-
-  document.getElementById('btnChanScreen').addEventListener('click', async () => {
-    if (!joinedChannelId) return;
-    try {
-      const res = await acquireCallMediaStream({ mediaKind: RTC_MEDIA_KIND.SCREEN });
-      const screenTrack = res.stream.getVideoTracks()[0];
-      if (!screenTrack) return;
-      for (const [, entry] of channelPeers) {
-        await entry.session?.replaceVideoTrack(screenTrack);
-      }
-      const myId = getMyIdentityOrEoa();
-      ensureChannelTile(myId, `You (Screen Share)`, res.stream, true);
-      chanScreenOn = true;
-      syncDiscordControlButtons();
-      rtcClient
-        .updateChannelMedia({
-          wallet,
-          channelId: joinedChannelId,
-          peerIdentity: myId,
-          mediaFlags: computeMyChannelMediaFlags(),
-        })
-        .catch(() => {});
-      screenTrack.onended = async () => {
-        chanScreenOn = false;
-        const camTrack = channelStream?.getVideoTracks()?.[0] || null;
-        for (const [, entry] of channelPeers) {
-          await entry.session?.replaceVideoTrack(camTrack);
-        }
-        if (channelStream) ensureChannelTile(myId, `You (${shortAddr(myId)})`, channelStream, true);
-        syncDiscordControlButtons();
-        rtcClient
-          .updateChannelMedia({
-            wallet,
-            channelId: joinedChannelId,
-            peerIdentity: myId,
-            mediaFlags: computeMyChannelMediaFlags(),
-          })
-          .catch(() => {});
-      };
-    } catch (err) {
-      setStatus(err?.message || 'Screen share canceled', true);
-    }
-  });
-
-  // Broadcast & Stage Controls
-  document.getElementById('btnStartBroadcast').addEventListener('click', startLiveBroadcastTx);
-  document.getElementById('btnBcastRaiseHand').addEventListener('click', toggleRaiseHandTx);
-  document.getElementById('btnBcastJoinStageMedia').addEventListener('click', enablePromotedStageMediaTx);
-  document.getElementById('btnBcastReparent').addEventListener('click', reparentBroadcastViewerTx);
-  document.getElementById('btnBcastLeaveOrEnd').addEventListener('click', () => leaveOrEndBroadcastTx());
-
-  document.getElementById('btnBcastMuteMic').addEventListener('click', () => {
-    const targetStream = amBroadcastHost ? hostBroadcastStream : stageLocalStream;
-    if (!targetStream) return;
-    bcastMicMuted = !bcastMicMuted;
-    for (const tr of targetStream.getAudioTracks()) tr.enabled = !bcastMicMuted;
-    syncBroadcastControls();
-  });
-
-  document.getElementById('btnBcastSwitchScreen').addEventListener('click', async () => {
-    if (!amBroadcastHost || !hostBroadcastStream) return;
-    try {
-      const res = await acquireCallMediaStream({ mediaKind: RTC_MEDIA_KIND.SCREEN });
-      const scrTrack = res.stream.getVideoTracks()[0];
-      if (!scrTrack) return;
-      for (const [, child] of downstreamChildren) {
-        await child.session?.replaceVideoTrack(scrTrack);
-      }
-      await attachStreamToVideoElement(document.getElementById('broadcastVideo'), res.stream, { muted: true });
-      document.getElementById('bcastCenterOverlay')?.classList.add('hidden');
-      setStatus('🖥️ Broadcasting live screen share down the K-ary P2P tree!');
-      scrTrack.onended = async () => {
-        const camTrack = hostBroadcastStream?.getVideoTracks()?.[0] || null;
-        if (camTrack) {
-          for (const [, child] of downstreamChildren) {
-            await child.session?.replaceVideoTrack(camTrack);
-          }
-          await attachStreamToVideoElement(document.getElementById('broadcastVideo'), hostBroadcastStream, {
-            muted: true,
-          });
-        }
-      };
-    } catch (err) {
-      setStatus(err?.message || 'Screen share canceled', true);
-    }
-  });
-
-  // Unified P2P DataChannel Chat (1:1 Direct | Channel Mesh | Broadcast Tree Flood!)
-  document.getElementById('chatForm').addEventListener('submit', (ev) => {
+  document.getElementById('chatForm')?.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const inp = document.getElementById('inpChatMsg');
     const text = inp.value.trim();
     if (!text) return;
-    const senderLabel = wallet.getIdentityRecord?.()?.nickname || shortAddr(getMyIdentityOrEoa());
-
+    const senderLabel = getActiveActor().nickname || shortAddr(getMyIdentityOrEoa());
     let sent = false;
     const activeSess = peerSession || loopbackHandle?.callerSession;
-    if (activeSess && activeSess.sendChatMessage(text, senderLabel)) {
-      sent = true;
-    }
+    if (activeSess && activeSess.sendChatMessage(text, senderLabel)) sent = true;
     for (const [, entry] of channelPeers) {
       if (entry.session?.sendChatMessage(text, senderLabel)) sent = true;
     }
-    if (activeBroadcastId) {
-      const pkt = {
-        msgId: `${getMyIdentityOrEoa()}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        sender: senderLabel,
-        text,
-        ts: Date.now(),
-      };
-      forwardBroadcastChatPacket(pkt, null);
-      sent = true;
-    }
-
     if (!sent) {
-      setStatus('Start a call, join a Discord channel, or open a Live Broadcast first!', true);
+      setStatus('Start a call or join a Voice Lounge to use 0ms SCTP sideband!', true);
       return;
     }
     inp.value = '';
@@ -2998,19 +4237,19 @@ async function boot() {
   });
 
   await populateMediaDevices();
-  const resolved = await rtcClient.resolveHubAddress();
-  await selectHub(resolved);
-  unifiedHdr?.refresh?.();
+  const resolvedHub = await rtcClient.resolveHubAddress().catch(() => hubAddr);
+  await selectHub(resolvedHub || hubAddr);
+  unifiedHdrRef?.refresh?.();
 
   mountHfsRegistryDropdown({
-    mountContainer: unifiedHdr?.contextSlot,
-    wallet,
+    mountContainer: unifiedHdrRef?.contextSlot,
+    wallet: browserWallet,
     typeName: 'WEBRTC_SIGNAL',
     rpcUrlFn: () => rpcUrl,
     getCurrentPrimaryAddr: () => hubAddr || '',
     onSelectInstance: async (inst) => {
       await selectHub(inst.primaryAddr);
-      unifiedHdr?.refresh?.();
+      unifiedHdrRef?.refresh?.();
     },
   });
 }

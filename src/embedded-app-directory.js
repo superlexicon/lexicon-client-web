@@ -716,7 +716,7 @@ export function mountEmbeddedAppDirectory(
   const storeClient = new AppStoreClient({ rpcUrl: rpcUrlFn() });
 
   const state = {
-    apps: getCachedCatalogManifestLocal()?.apps || [],
+    apps: (getCachedCatalogManifestLocal()?.apps || []).filter((a) => a.slug !== 'social'),
     selectedCat: 0, // 0 = Discover, -1 = Installed, -2 = Updates, 1..6 = APP_CATEGORIES
     query: '',
     installingSlugs: new Set(),
@@ -896,14 +896,14 @@ export function mountEmbeddedAppDirectory(
     <div class="slx-store-heroes">
       <a href="/telephony.html" class="slx-hero-card slx-hero-lexicall">
         <div>
-          <div class="slx-hero-eyebrow">Featured Release • P2P Comms</div>
-          <div class="slx-hero-title">LexiCall — Calls, Lounges &amp; Live Stage</div>
-          <div class="slx-hero-desc">1:1 HD video calls, persistent 24/7 Discord channels &amp; K-ary P2P live broadcasts with zero SFU servers.</div>
+          <div class="slx-hero-eyebrow">Featured Release • Social &amp; E2EE Comms</div>
+          <div class="slx-hero-title">LexiComm — Social, E2EE Groups &amp; Calls</div>
+          <div class="slx-hero-desc">News Feed, mutual RF proximity connections, Discord-style AES-256-GCM group servers, 1:1 E2EE DMs &amp; DTLS-SRTP calls.</div>
         </div>
         <div class="slx-hero-foot">
           <div style="display:flex;align-items:center;gap:9px;">
-            <span class="slx-dock-sq" style="${getSquircleStyle('telephony')}">📹</span>
-            <span style="font-size:11.5px;font-weight:600;color:rgba(255,255,255,0.88);">webrtc_signal.wasm • 33 KB UI</span>
+            <span class="slx-dock-sq" style="${getSquircleStyle('telephony')}">🌐</span>
+            <span style="font-size:11.5px;font-weight:600;color:rgba(255,255,255,0.88);">messaging + webrtc_signal • E2EE</span>
           </div>
           <span class="slx-hero-pill">OPEN</span>
         </div>
@@ -1166,7 +1166,9 @@ export function mountEmbeddedAppDirectory(
           }
         }
       }
-      state.apps = Array.from(bySlug.values());
+      state.apps = Array.from(bySlug.values()).filter(
+        (a) => a.slug !== 'social' && !String(a.title || '').includes('CommonsRF')
+      );
       cacheCatalogManifestLocal({ apps: state.apps });
       SlxPersonalAppContainer.syncCatalogMetadata(state.apps);
       renderAll();
