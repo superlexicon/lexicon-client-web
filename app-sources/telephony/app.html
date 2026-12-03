@@ -552,35 +552,36 @@
             </div>
 
             <div class="lc-map-zoom-btns mono">
-              <button type="button" id="btnMapBasemap" class="lc-map-tool-btn active" title="Switch Open-Source Basemap (Dark OSM / Street OSM / OpenTopoMap / Offline Vector — Zero API Key)">🌑 Dark OSM</button>
-              <button type="button" id="btnMapToggleArcs" class="lc-map-tool-btn active" title="Toggle Social Connection Overlay Arcs">🔗 Arcs</button>
-              <button type="button" id="btnMapFocusHome" class="lc-map-tool-btn" title="Zoom to Street Level on Home Subnet (S1)">🏠 Home S1</button>
+              <button type="button" id="btnToggleTerrain" class="lc-map-tool-btn active" title="Toggle Elevation Contours &amp; Ridge Shadowing">⛰️ Ridges</button>
+              <button type="button" id="btnToggleClutter" class="lc-map-tool-btn active" title="Toggle High-Rise Concrete Clutter &amp; Wet Canopy Attenuation">🏙️ RF Clutter</button>
+              <button type="button" id="btnMapToggleArcs" class="lc-map-tool-btn active" title="Toggle Social Connection &amp; Blocked-LOS Overlay">🔗 Paths</button>
+              <button type="button" id="btnMapFocusHome" class="lc-map-tool-btn" title="Zoom into Home Subnet (S1) RF Zone">🏠 Home S1</button>
               <button type="button" id="btnMapWalkNearest" class="lc-map-tool-btn" title="Move within 500m RF range of nearest Subnet 1 peer">🚶 RF Walk</button>
-              <button type="button" id="btnMapZoomIn" class="lc-map-tool-btn" title="Zoom In (Scroll Wheel also zooms to cursor)">＋</button>
+              <button type="button" id="btnMapZoomIn" class="lc-map-tool-btn" title="Zoom In (Scroll Wheel zooms to cursor)">＋</button>
               <button type="button" id="btnMapZoomOut" class="lc-map-tool-btn" title="Zoom Out">－</button>
               <button type="button" id="btnMapResetView" class="lc-map-tool-btn" title="Auto-Fit All Mapped Subnets">⌖ Fit</button>
             </div>
           </div>
 
-          <!-- Stacked Zero-Key OpenStreetMap Basemap Canvas + Crisp Vector Subnet Overlay Canvas -->
-          <canvas id="subnetBasemapCanvas" class="lc-basemap-canvas dark-osm"></canvas>
+          <!-- 100% Self-Contained On-Chain RF Propagation & Subnet Vector Canvas (Zero External APIs) -->
           <canvas id="subnetNetworkCanvas" class="lc-netmap-canvas"></canvas>
 
-          <!-- Floating Bottom-Right Geographic Scale Bar, Coordinates & Legend -->
+          <!-- Floating Bottom-Right Geographic Scale Bar, Coordinates & RF Attenuation Legend -->
           <div class="lc-map-hud-stack mono">
             <div class="lc-map-geo-bar" id="mapGeoHud">
-              <span id="lblMapLatLon">1.3145° N, 103.8720° E • z11.8</span>
+              <span id="lblMapLatLon">1.3145° N, 103.8720° E • z12.1</span>
               <span class="lc-scale-wrap">
                 <i class="lc-scale-line" id="mapScaleBarLine" style="width:78px;"></i>
                 <strong id="mapScaleBarLabel">2 km</strong>
               </span>
-              <span class="lc-map-attrib">© OpenStreetMap (Zero Key)</span>
+              <span class="lc-map-attrib">⛓️ 100% Local RF Propagation Map (0 APIs)</span>
             </div>
             <div class="lc-map-legend">
-              <span class="lc-leg-item"><i class="lc-leg-dot t0"></i>Same Subnet (0 Hops)</span>
-              <span class="lc-leg-item"><i class="lc-leg-dot t1"></i>Repeater (1–2 Hops)</span>
-              <span class="lc-leg-item"><i class="lc-leg-dot t3"></i>🚗 Car Mule (ECP)</span>
-              <span class="lc-leg-item"><i class="lc-leg-ring"></i>&le;500m RF Ring</span>
+              <span class="lc-leg-item"><i class="lc-leg-swatch clutter"></i>High-Rise/Steel (-18..28 dB)</span>
+              <span class="lc-leg-item"><i class="lc-leg-swatch ridge"></i>Ridge Crest (45..163m)</span>
+              <span class="lc-leg-item"><i class="lc-leg-swatch canopy"></i>Wet Canopy (-12 dB/km)</span>
+              <span class="lc-leg-item"><i class="lc-leg-dot t1"></i>Repeater LOS</span>
+              <span class="lc-leg-item"><i class="lc-leg-dot t3"></i>🚗 Highway Mule</span>
             </div>
           </div>
 
@@ -597,14 +598,17 @@
 
             <div class="lc-mi-subnet-box">
               <div class="lc-mi-lbl-row mono">
-                <span class="lc-mi-lbl">HOME SUBNET &amp; SHORTEST ROUTE</span>
-                <button type="button" id="btnMiZoomHere" class="lc-mi-zoom-btn mono" title="Fly &amp; zoom camera to street level">🎯 Zoom Here</button>
+                <span class="lc-mi-lbl">HOME SUBNET &amp; RF PROPAGATION ROUTE</span>
+                <button type="button" id="btnMiZoomHere" class="lc-mi-zoom-btn mono" title="Fly &amp; zoom camera into this RF zone">🎯 Zoom Here</button>
               </div>
               <div class="lc-mi-home-row">
                 <strong id="miHomeSubnetName">Subnet 1 — Marine Parade RF</strong>
                 <span class="lc-mini-pill online mono" id="miFreqBadge">915.0 MHz</span>
               </div>
               <div class="lc-mi-geo-line mono" id="miGeoCoords">📍 1.3031° N, 103.9127° E</div>
+              <div class="lc-mi-rf-note mono" id="miRfImpedimentNote">
+                ✅ Clear Intra-Subnet 915 MHz LOS (0 dB urban clutter)
+              </div>
               <div class="lc-mi-path-chain mono" id="miRouteChain">
                 <!-- Populated dynamically with hop-by-hop visual route -->
               </div>

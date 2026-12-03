@@ -1997,12 +1997,37 @@ body.theme-light .lc-netmap-wrap {
   background: #fbbf24;
   box-shadow: 0 0 7px #fbbf24;
 }
-.lc-leg-ring {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1.5px dashed #34d399;
+.lc-leg-swatch {
+  width: 11px;
+  height: 9px;
+  border-radius: 3px;
   display: inline-block;
+}
+.lc-leg-swatch.clutter {
+  background: rgba(244, 63, 94, 0.36);
+  border: 1px solid #fb7185;
+}
+.lc-leg-swatch.ridge {
+  background: rgba(217, 119, 6, 0.28);
+  border: 1px dashed #fbbf24;
+}
+.lc-leg-swatch.canopy {
+  background: rgba(22, 163, 74, 0.28);
+  border: 1px solid #4ade80;
+}
+.lc-mi-rf-note {
+  font-size: 9.6px;
+  line-height: 1.35;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(244, 63, 94, 0.11);
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  color: #fecdd3;
+}
+.lc-mi-rf-note.clear {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(52, 211, 153, 0.32);
+  color: #a7f3d0;
 }
 
 /* Floating Right Selected Connection / Subnet Route Inspector Card */

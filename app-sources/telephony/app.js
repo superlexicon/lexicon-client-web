@@ -420,7 +420,7 @@ let pendingDeepLinkView = '';
 let subModalMode = 'topic';
 const modalCheckedPeers = new Set();
 
-// Subnet Network Map & Geographic Slippy-Tile Routing State
+// Subnet Network Map & 100% Local RF Propagation Vector State (Zero External APIs)
 let ownHomeSubnetId = '00000001';
 let liveRouteTable = [];
 let roamingTelemetry = null;
@@ -428,12 +428,12 @@ let deliveredCrossEnvelopes = [];
 let mapFilterMode = 'connections'; // 'connections' | 'all' | 'local' | 'bridged' | 'mule'
 let mapSearchQuery = '';
 let mapShowArcs = true;
-let mapBasemapMode = 'dark'; // 'dark' | 'voyager' | 'vector'
+let mapShowTerrain = true;
+let mapShowClutter = true;
 let mapCam = { lat: 1.3195, lon: 103.866, zoom: 11.82 };
 let mapCamInitialized = false;
 let mapFlyAnim = null; // { startLat, startLon, startZ, endLat, endLon, endZ, startTs, durMs }
 let mapHoverGeo = null; // { lat, lon }
-const slippyTileCache = new Map(); // `${style}:${z}:${x}:${y}` -> { img, loaded, failed, ts }
 let mapDragging = false;
 let mapDragStart = { x: 0, y: 0, startMercX: 0, startMercY: 0, z: 11.82, moved: false };
 let mapPinchStartDist = 0;
@@ -2036,29 +2036,277 @@ function buildHopChainHtml(subInfo) {
   return steps.join('');
 }
 
-const TILE_SUBDOMAINS = ['a', 'b', 'c', 'd'];
-const MAP_MIN_ZOOM = 2.4;
-const MAP_MAX_ZOOM = 17.5;
+const MAP_MIN_ZOOM = 9.6;
+const MAP_MAX_ZOOM = 16.8;
 
-// Offline Singapore Vector Coastlines & Expressways (seamless underlay while tiles stream or when air-gapped)
-const SG_COAST_RINGS = [
+// ════════════════════════════════════════════════════════════════════════════
+// 100% LOCAL ON-CHAIN RF PROPAGATION & IMPEDIMENT VECTOR DATASET (0 APIs)
+// Models only physical features that attenuate, shadow, diffract, or duct 915 MHz RF:
+//   1. Landmasses & Open-Water Ducting Channels (0 dB Fresnel clearance)
+//   2. Topographic Ridges & Knife-Edge Diffraction Obstacles (45m..163m ASL)
+//   3. High-Rise Reinforced-Concrete Canyons & Steel Port Clutter (-18..-28 dB)
+//   4. Dense Wet Tropical Canopy Absorption Zones (-12..-14 dB/km at 915 MHz)
+//   5. Wide Highway Urban Waveguide / Vehicle Roamer Corridors
+// ════════════════════════════════════════════════════════════════════════════
+
+const LOCAL_RF_LANDMASSES = [
+  // Singapore Mainland (high-detail coastal contour)
   [
-    [103.622, 1.262], [103.616, 1.312], [103.638, 1.345], [103.666, 1.398],
-    [103.702, 1.434], [103.758, 1.448], [103.805, 1.454], [103.852, 1.444],
-    [103.884, 1.422], [103.914, 1.414], [103.962, 1.392], [104.008, 1.378],
-    [104.018, 1.344], [103.992, 1.318], [103.942, 1.306], [103.888, 1.294],
-    [103.864, 1.274], [103.834, 1.265], [103.788, 1.276], [103.742, 1.296],
-    [103.694, 1.298], [103.652, 1.288], [103.636, 1.244],
+    [103.608, 1.242], [103.605, 1.284], [103.618, 1.325], [103.636, 1.356],
+    [103.658, 1.392], [103.684, 1.422], [103.715, 1.442], [103.758, 1.451],
+    [103.788, 1.462], [103.822, 1.459], [103.854, 1.446], [103.878, 1.425],
+    [103.908, 1.418], [103.936, 1.402], [103.968, 1.391], [103.998, 1.388],
+    [104.016, 1.368], [104.019, 1.342], [104.005, 1.321], [103.972, 1.314],
+    [103.938, 1.306], [103.908, 1.298], [103.882, 1.293], [103.868, 1.276],
+    [103.852, 1.269], [103.832, 1.264], [103.806, 1.268], [103.782, 1.278],
+    [103.758, 1.292], [103.732, 1.301], [103.702, 1.299], [103.672, 1.295],
+    [103.646, 1.288], [103.634, 1.246],
   ],
+  // Sentosa Island
   [
-    [103.809, 1.259], [103.826, 1.261], [103.839, 1.249], [103.829, 1.241], [103.812, 1.247],
+    [103.809, 1.259], [103.826, 1.261], [103.841, 1.248], [103.829, 1.239], [103.811, 1.247],
   ],
+  // Jurong Island (Petrochemical Steel Complex)
   [
-    [103.666, 1.278], [103.715, 1.282], [103.726, 1.262], [103.684, 1.253], [103.661, 1.264],
+    [103.662, 1.279], [103.716, 1.284], [103.728, 1.261], [103.684, 1.251], [103.658, 1.264],
+  ],
+  // Pulau Ubin
+  [
+    [103.926, 1.416], [103.964, 1.422], [103.996, 1.409], [103.988, 1.399], [103.942, 1.404],
+  ],
+  // Pulau Tekong
+  [
+    [104.018, 1.428], [104.068, 1.432], [104.082, 1.398], [104.035, 1.388], [104.014, 1.405],
+  ],
+  // Southern Johor Coastline (Northern Boundary across Johor Strait)
+  [
+    [103.58, 1.435], [103.66, 1.448], [103.735, 1.466], [103.795, 1.474],
+    [103.865, 1.465], [103.935, 1.448], [104.015, 1.445], [104.12, 1.44],
+    [104.12, 1.56], [103.58, 1.56],
   ],
 ];
 
-// Real East Coast Parkway (ECP) Highway Waypoints from Marine Parade (S1) -> Changi Corridor (S4)
+// Open Inland Water Bodies (0 dB Clear Fresnel LOS Channels)
+const LOCAL_RF_WATER_BASINS = [
+  {
+    name: 'Marina & Kallang Basin (0 dB Over-Water LOS)',
+    shortLabel: '🌊 Marina Over-Water LOS',
+    lat: 1.2895,
+    lon: 103.869,
+    ring: [
+      [103.854, 1.281], [103.864, 1.298], [103.878, 1.302], [103.882, 1.293],
+      [103.869, 1.279], [103.857, 1.277],
+    ],
+  },
+  {
+    name: 'MacRitchie & Peirce Reservoirs',
+    shortLabel: '🌊 Reservoir LOS',
+    lat: 1.358,
+    lon: 103.818,
+    ring: [
+      [103.802, 1.345], [103.818, 1.374], [103.836, 1.368], [103.829, 1.342],
+    ],
+  },
+  {
+    name: 'Jurong & Pandan Basin',
+    shortLabel: '🌊 Pandan Basin',
+    lat: 1.316,
+    lon: 103.744,
+    ring: [
+      [103.736, 1.308], [103.749, 1.326], [103.756, 1.312], [103.742, 1.303],
+    ],
+  },
+  {
+    name: 'Bedok Reservoir',
+    shortLabel: '🌊 Bedok Res.',
+    lat: 1.341,
+    lon: 103.926,
+    ring: [
+      [103.918, 1.338], [103.932, 1.344], [103.935, 1.339], [103.921, 1.335],
+    ],
+  },
+];
+
+// Topographic Ridges & Knife-Edge Diffraction Obstacles (Elevation Contours in Meters ASL)
+const LOCAL_RF_TERRAIN_RIDGES = [
+  {
+    id: 'bukit_timah',
+    name: 'Bukit Timah Summit',
+    peakM: 163,
+    lossLabel: '-26 dB Shadow',
+    lat: 1.3547,
+    lon: 103.7764,
+    rxDeg: 0.022,
+    ryDeg: 0.031,
+    rotDeg: -18,
+    levels: [40, 80, 120, 160],
+  },
+  {
+    id: 'southern_ridges',
+    name: 'Mt Faber & Southern Ridges',
+    peakM: 106,
+    lossLabel: '-22 dB Diffraction',
+    lat: 1.2765,
+    lon: 103.8165,
+    rxDeg: 0.032,
+    ryDeg: 0.011,
+    rotDeg: -16,
+    levels: [30, 60, 95],
+  },
+  {
+    id: 'kent_ridge',
+    name: 'Kent Ridge Crest',
+    peakM: 72,
+    lossLabel: 'Relay Crest +9 dB',
+    lat: 1.3045,
+    lon: 103.7915,
+    rxDeg: 0.024,
+    ryDeg: 0.011,
+    rotDeg: -24,
+    levels: [25, 50, 70],
+  },
+  {
+    id: 'jurong_ridge',
+    name: 'Bukit Batok / Jurong Ridge',
+    peakM: 95,
+    lossLabel: '-18 dB Shadow',
+    lat: 1.3515,
+    lon: 103.7535,
+    rxDeg: 0.021,
+    ryDeg: 0.024,
+    rotDeg: 14,
+    levels: [30, 60, 90],
+  },
+  {
+    id: 'mandai_uplands',
+    name: 'Mandai Uplands',
+    peakM: 110,
+    lossLabel: '-19 dB Shadow',
+    lat: 1.396,
+    lon: 103.792,
+    rxDeg: 0.034,
+    ryDeg: 0.018,
+    rotDeg: -8,
+    levels: [35, 70, 105],
+  },
+  {
+    id: 'bedok_rise',
+    name: 'Tanah Merah / Bedok Rise',
+    peakM: 46,
+    lossLabel: '-14 dB NLOS Rise',
+    lat: 1.3285,
+    lon: 103.9465,
+    rxDeg: 0.026,
+    ryDeg: 0.013,
+    rotDeg: -10,
+    levels: [20, 42],
+  },
+];
+
+// High-Attenuation Reinforced Concrete Skyscraper Canyons & Industrial Steel Multipath Clutter
+const LOCAL_RF_URBAN_CLUTTER = [
+  {
+    id: 'cbd_core',
+    name: 'Downtown CBD Towers (280m)',
+    lossDb: -28,
+    kind: 'skyscraper',
+    lat: 1.2815,
+    lon: 103.8495,
+    ring: [
+      [103.836, 1.271], [103.841, 1.294], [103.861, 1.293], [103.863, 1.275], [103.848, 1.269],
+    ],
+  },
+  {
+    id: 'orchard_bugis',
+    name: 'Orchard–Bugis Concrete Spine',
+    lossDb: -21,
+    kind: 'highrise',
+    lat: 1.3045,
+    lon: 103.838,
+    ring: [
+      [103.821, 1.298], [103.826, 1.314], [103.859, 1.309], [103.856, 1.295],
+    ],
+  },
+  {
+    id: 'paya_lebar',
+    name: 'Kallang–Paya Lebar HDB/Ind. Wall',
+    lossDb: -18,
+    kind: 'highrise',
+    lat: 1.3215,
+    lon: 103.891,
+    ring: [
+      [103.872, 1.312], [103.878, 1.332], [103.911, 1.329], [103.906, 1.311],
+    ],
+  },
+  {
+    id: 'marine_parade_blocks',
+    name: 'Katong–Marine Parade Slab Blocks',
+    lossDb: -15,
+    kind: 'highrise',
+    lat: 1.3088,
+    lon: 103.9085,
+    ring: [
+      [103.896, 1.3045], [103.899, 1.3135], [103.922, 1.3145], [103.921, 1.3065],
+    ],
+  },
+  {
+    id: 'jurong_gateway',
+    name: 'Jurong Gateway High-Rise Core',
+    lossDb: -19,
+    kind: 'highrise',
+    lat: 1.334,
+    lon: 103.742,
+    ring: [
+      [103.731, 1.326], [103.734, 1.343], [103.754, 1.341], [103.751, 1.325],
+    ],
+  },
+  {
+    id: 'tuas_jurong_steel',
+    name: 'Jurong/Tuas Port Steel & Tanks',
+    lossDb: -24,
+    kind: 'steel',
+    lat: 1.272,
+    lon: 103.692,
+    ring: [
+      [103.662, 1.281], [103.716, 1.284], [103.726, 1.262], [103.664, 1.258],
+    ],
+  },
+  {
+    id: 'changi_hangars',
+    name: 'Changi Terminal & Hangar Steel',
+    lossDb: -22,
+    kind: 'steel',
+    lat: 1.361,
+    lon: 103.991,
+    ring: [
+      [103.978, 1.344], [103.984, 1.378], [104.006, 1.376], [104.001, 1.342],
+    ],
+  },
+];
+
+// Dense Wet Tropical Rainforest Canopy (915 MHz Water-Content Foliage Absorption)
+const LOCAL_RF_FOLIAGE_ZONES = [
+  {
+    name: 'Central Catchment Canopy (-14 dB/km)',
+    shortLabel: '🌳 Wet Canopy (-14 dB/km)',
+    lat: 1.369,
+    lon: 103.804,
+    ring: [
+      [103.772, 1.344], [103.776, 1.396], [103.828, 1.402], [103.839, 1.352], [103.806, 1.338],
+    ],
+  },
+  {
+    name: 'Western Catchment Canopy (-12 dB/km)',
+    shortLabel: '🌳 Canopy (-12 dB/km)',
+    lat: 1.378,
+    lon: 103.686,
+    ring: [
+      [103.658, 1.352], [103.668, 1.408], [103.712, 1.402], [103.704, 1.354],
+    ],
+  },
+];
+
+// Real East Coast Parkway (ECP) Highway Waveguide from Marine Parade (S1) -> Changi Corridor (S4)
 const ECP_HIGHWAY_WAYPOINTS = [
   [1.3031, 103.9127],
   [1.3075, 103.9345],
@@ -2068,17 +2316,78 @@ const ECP_HIGHWAY_WAYPOINTS = [
   [1.3562, 103.9885],
 ];
 
-// PIE / AYE Cross-Island Expressways for Offline Vector Context
-const SG_EXPRESSWAYS = [
-  ECP_HIGHWAY_WAYPOINTS,
-  [
-    [1.3335, 103.7436], [1.3395, 103.782], [1.331, 103.826], [1.324, 103.875],
-    [1.334, 103.928], [1.346, 103.964], [1.3562, 103.9885],
-  ],
-  [
-    [1.3335, 103.7436], [1.3085, 103.7965], [1.2838, 103.8592], [1.2945, 103.886], [1.3031, 103.9127],
-  ],
+// Open Expressway RF Waveguide Cuts
+const LOCAL_RF_WAVEGUIDES = [
+  { label: 'ECP Coastal Waveguide', pts: ECP_HIGHWAY_WAYPOINTS },
+  {
+    label: 'PIE Corridor',
+    pts: [
+      [1.3335, 103.7436], [1.3395, 103.782], [1.331, 103.826], [1.324, 103.875],
+      [1.334, 103.928], [1.346, 103.964], [1.3562, 103.9885],
+    ],
+  },
+  {
+    label: 'AYE Corridor',
+    pts: [
+      [1.3335, 103.7436], [1.3085, 103.7965], [1.2838, 103.8592], [1.2945, 103.886], [1.3031, 103.9127],
+    ],
+  },
 ];
+
+let _clutterHatchPattern = null;
+function getClutterHatchPattern(ctx) {
+  if (_clutterHatchPattern) return _clutterHatchPattern;
+  const pCan = document.createElement('canvas');
+  pCan.width = 10;
+  pCan.height = 10;
+  const pCtx = pCan.getContext('2d');
+  pCtx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+  pCtx.fillRect(0, 0, 10, 10);
+  pCtx.strokeStyle = 'rgba(251, 113, 133, 0.34)';
+  pCtx.lineWidth = 1.2;
+  pCtx.beginPath();
+  pCtx.moveTo(0, 10);
+  pCtx.lineTo(10, 0);
+  pCtx.stroke();
+  _clutterHatchPattern = ctx.createPattern(pCan, 'repeat');
+  return _clutterHatchPattern;
+}
+
+function describeRouteRfImpediment(subInfo) {
+  if (!subInfo || subInfo.tier === 0) {
+    return {
+      clear: true,
+      text: '✅ Unobstructed Coastal 915 MHz LOS inside S1 Marine Parade (0 dB sky-view)',
+      blockedCallout: '',
+    };
+  }
+  if (subInfo.subnetId === '6eaa3da4') {
+    return {
+      clear: false,
+      text: '🌊 Direct land path shadowed by Katong Slab Blocks (-15 dB); Repeater .4 relays across Marina Over-Water LOS (0 dB)',
+      blockedCallout: '✕ Land NLOS (-15 dB)',
+    };
+  }
+  if (subInfo.subnetId === '00000003') {
+    return {
+      clear: false,
+      text: '⛰️ Direct 19 km RF blocked by CBD 280m Towers (-28 dB) & Southern Ridges (106m); routed via Marina Water LOS → Kent Ridge Crest (72m)',
+      blockedCallout: '✕ Direct RF Blocked: CBD (-28 dB) + Ridges (106m)',
+    };
+  }
+  if (subInfo.subnetId === '00000004') {
+    return {
+      clear: false,
+      text: '🚗 Direct 10.4 km RF degraded by Tanah Merah Rise (46m) & Changi Steel (-22 dB); carried by Car Roamer V-07 along ECP Waveguide',
+      blockedCallout: '✕ Blocked: Bedok Rise (46m) + Hangar Steel (-22 dB)',
+    };
+  }
+  return {
+    clear: false,
+    text: `📡 Multi-hop relay clears urban NLOS clutter (${subInfo.minRssiDbm} dBm link margin)`,
+    blockedCallout: '✕ NLOS Attenuated',
+  };
+}
 
 function formatWgs84(lat, lon, dec = 4) {
   const la = Number(lat || 0);
@@ -2233,57 +2542,6 @@ function samplePolylineLatLon(pts, t01) {
   };
 }
 
-function getSlippyTileProviderKey(mode) {
-  return mode === 'topo' ? 'topo' : 'osm';
-}
-
-function getSlippyTileEntry(providerKey, tz, tx, ty) {
-  const key = `${providerKey}:${tz}:${tx}:${ty}`;
-  const hit = slippyTileCache.get(key);
-  if (hit) {
-    hit.ts = performance.now();
-    return hit;
-  }
-  if (slippyTileCache.size > 360) {
-    let oldestKey = '';
-    let oldestTs = Infinity;
-    for (const [k, v] of slippyTileCache.entries()) {
-      if (v.ts < oldestTs) {
-        oldestTs = v.ts;
-        oldestKey = k;
-      }
-    }
-    if (oldestKey) slippyTileCache.delete(oldestKey);
-  }
-  const osmSubs = ['a', 'b', 'c'];
-  const sub = osmSubs[(tx + ty) % 3];
-  const primaryUrl =
-    providerKey === 'topo'
-      ? `https://${sub}.tile.opentopomap.org/${tz}/${tx}/${ty}.png`
-      : `https://${sub}.tile.openstreetmap.fr/hot/${tz}/${tx}/${ty}.png`;
-  const fallbackUrl = `https://tile.openstreetmap.de/${tz}/${tx}/${ty}.png`;
-
-  // Note: Do NOT set `img.crossOrigin` so open-source OSM mirrors without CORS headers render freely
-  // onto `#subnetBasemapCanvas` (we never call `toDataURL` or `getImageData`).
-  const img = new Image();
-  const entry = { img, loaded: false, failed: false, retriedFallback: false, ts: performance.now() };
-  img.onload = () => {
-    entry.loaded = true;
-    drawSubnetNetworkMap();
-  };
-  img.onerror = () => {
-    if (!entry.retriedFallback && providerKey === 'osm') {
-      entry.retriedFallback = true;
-      img.src = fallbackUrl;
-      return;
-    }
-    entry.failed = true;
-  };
-  img.src = primaryUrl;
-  slippyTileCache.set(key, entry);
-  return entry;
-}
-
 function chooseScaleBarSpec(metersPerPx, maxBarPx = 110) {
   const maxM = metersPerPx * maxBarPx;
   const steps = [25, 50, 100, 200, 500, 1000, 2000, 5000, 10_000, 25_000, 50_000, 100_000, 500_000];
@@ -2311,6 +2569,7 @@ function updateMapInspectorCard() {
   const homeEl = document.getElementById('miHomeSubnetName');
   const freqEl = document.getElementById('miFreqBadge');
   const geoEl = document.getElementById('miGeoCoords');
+  const rfNoteEl = document.getElementById('miRfImpedimentNote');
   const zoomBtn = document.getElementById('btnMiZoomHere');
   const chainEl = document.getElementById('miRouteChain');
   const metEl = document.getElementById('miRouteMetrics');
@@ -2326,6 +2585,7 @@ function updateMapInspectorCard() {
     if (!s) return;
     const peersInSub = mergedPeers.filter((p) => p.homeSubnet === s.subnetId);
     const friendsInSub = peersInSub.filter((p) => p.friendTier > 0);
+    const rfDesc = describeRouteRfImpediment(s);
     avEl.textContent = s.shortCode;
     avEl.style.background = `linear-gradient(135deg, ${s.accent}, #1e293b)`;
     nameEl.textContent = s.name;
@@ -2334,6 +2594,10 @@ function updateMapInspectorCard() {
     homeEl.textContent = `${friendsInSub.length} Direct Connection(s) • ${peersInSub.length} Total`;
     freqEl.textContent = s.freqMhz;
     if (geoEl) geoEl.textContent = `📍 ${formatWgs84(s.lat, s.lon, 4)}`;
+    if (rfNoteEl) {
+      rfNoteEl.textContent = rfDesc.text;
+      rfNoteEl.classList.toggle('clear', rfDesc.clear);
+    }
     if (zoomBtn) {
       zoomBtn.dataset.lat = String(s.lat);
       zoomBtn.dataset.lon = String(s.lon);
@@ -2363,6 +2627,7 @@ function updateMapInspectorCard() {
   const peersInSameSub = mergedPeers.filter((p) => p.identity !== myId && p.homeSubnet === (peer.homeSubnet || ownHomeSubnetId));
   const idxInSub = Math.max(0, peersInSameSub.findIndex((p) => p.identity === peer.identity));
   const peerGeo = getPeerGeoLocation(peer, s, idxInSub, peersInSameSub.length);
+  const rfDesc = describeRouteRfImpediment(s);
   const tier = s?.tier ?? 0;
   avEl.textContent = initialsOf(peer.displayLabel);
   avEl.style.background =
@@ -2377,6 +2642,10 @@ function updateMapInspectorCard() {
   homeEl.textContent = s?.name || 'Subnet 1';
   freqEl.textContent = s?.freqMhz || '915.0 MHz';
   if (geoEl) geoEl.textContent = `📍 ${formatWgs84(peerGeo.lat, peerGeo.lon, 4)}`;
+  if (rfNoteEl) {
+    rfNoteEl.textContent = rfDesc.text;
+    rfNoteEl.classList.toggle('clear', rfDesc.clear);
+  }
   if (zoomBtn) {
     zoomBtn.dataset.lat = String(peerGeo.lat);
     zoomBtn.dataset.lon = String(peerGeo.lon);
@@ -2440,117 +2709,227 @@ function drawRoundedPill(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawOfflineVectorGeography(ctx, cssW, cssH, viewCx, viewCy, subtleUnderTiles = false) {
-  ctx.save();
-  if (!subtleUnderTiles) {
-    const seaGrad = ctx.createRadialGradient(viewCx, viewCy, 40, viewCx, viewCy, Math.max(cssW, cssH) * 0.85);
-    seaGrad.addColorStop(0, '#071224');
-    seaGrad.addColorStop(1, '#030712');
-    ctx.fillStyle = seaGrad;
-    ctx.fillRect(0, 0, cssW, cssH);
-  }
+function drawLocalRfPropagationBaseMap(ctx, cssW, cssH, viewCx, viewCy, metersPerPx) {
+  const toScreen = (lat, lon) => geoToScreenPt(lat, lon, mapCam, viewCx, viewCy);
 
-  // Singapore Landmass Polygons
-  for (const ring of SG_COAST_RINGS) {
+  // 1. Open Sea / Strait Over-Water Ducting Medium (`0 dB` Clear Fresnel Zone)
+  const seaGrad = ctx.createRadialGradient(viewCx, viewCy, 40, viewCx, viewCy, Math.max(cssW, cssH) * 0.9);
+  seaGrad.addColorStop(0, '#07162b');
+  seaGrad.addColorStop(1, '#040b18');
+  ctx.fillStyle = seaGrad;
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  // Subtle sea-surface RF ducting wave ticks in Singapore & Johor Straits
+  ctx.save();
+  ctx.font = 'italic 9.5px JetBrains Mono, monospace';
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+  ctx.textAlign = 'center';
+  const [straitX, straitY] = toScreen(1.258, 103.895);
+  if (straitX > 40 && straitX < cssW - 40 && straitY > 40 && straitY < cssH - 30) {
+    ctx.fillText('🌊 SINGAPORE STRAIT — OVER-WATER LOS DUCTING (0 dB CLUTTER)', straitX, straitY);
+  }
+  const [johorX, johorY] = toScreen(1.438, 103.895);
+  if (johorX > 40 && johorX < cssW - 40 && johorY > 40 && johorY < cssH - 30) {
+    ctx.fillText('🌊 JOHOR STRAIT (0 dB WATER CHANNEL)', johorX, johorY);
+  }
+  ctx.restore();
+
+  // 2. Landmass Base Ground Plane
+  ctx.save();
+  for (let i = 0; i < LOCAL_RF_LANDMASSES.length; i++) {
+    const ring = LOCAL_RF_LANDMASSES[i];
+    const isNeighborCoast = i === LOCAL_RF_LANDMASSES.length - 1;
     ctx.beginPath();
     ring.forEach(([lon, lat], idx) => {
-      const [sx, sy] = geoToScreenPt(lat, lon, mapCam, viewCx, viewCy);
+      const [sx, sy] = toScreen(lat, lon);
       if (idx === 0) ctx.moveTo(sx, sy);
       else ctx.lineTo(sx, sy);
     });
     ctx.closePath();
-    ctx.fillStyle = subtleUnderTiles ? 'rgba(15, 28, 48, 0.72)' : 'rgba(15, 31, 56, 0.92)';
+    ctx.fillStyle = isNeighborCoast ? '#0b1526' : '#0f1d33';
     ctx.fill();
-    ctx.strokeStyle = subtleUnderTiles ? 'rgba(56, 189, 248, 0.16)' : 'rgba(56, 189, 248, 0.36)';
-    ctx.lineWidth = 1.3;
-    ctx.stroke();
-  }
-
-  // Major Expressways (ECP, PIE, AYE)
-  for (const road of SG_EXPRESSWAYS) {
-    ctx.beginPath();
-    road.forEach(([lat, lon], idx) => {
-      const [sx, sy] = geoToScreenPt(lat, lon, mapCam, viewCx, viewCy);
-      if (idx === 0) ctx.moveTo(sx, sy);
-      else ctx.lineTo(sx, sy);
-    });
-    ctx.strokeStyle = subtleUnderTiles ? 'rgba(148, 163, 184, 0.14)' : 'rgba(148, 163, 184, 0.28)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = isNeighborCoast ? 'rgba(56, 189, 248, 0.16)' : 'rgba(56, 189, 248, 0.36)';
+    ctx.lineWidth = isNeighborCoast ? 1.0 : 1.4;
     ctx.stroke();
   }
   ctx.restore();
-}
 
-function drawSlippyTilesAndGraticule(baseCtx, overlayCtx, cssW, cssH, viewCx, viewCy) {
-  if (baseCtx) {
-    if (mapBasemapMode === 'vector') {
-      drawOfflineVectorGeography(baseCtx, cssW, cssH, viewCx, viewCy, false);
-    } else {
-      // Note: When `.dark-osm` CSS filter (`invert(1)...`) is active on `#subnetBasemapCanvas`,
-      // fill light sea `#cddde8` before inversion so inverted sea becomes deep navy `#081424`!
-      baseCtx.fillStyle = mapBasemapMode === 'dark' ? '#c9dce8' : '#0b172a';
-      baseCtx.fillRect(0, 0, cssW, cssH);
-
-      const providerKey = getSlippyTileProviderKey(mapBasemapMode);
-      const maxProviderZ = providerKey === 'topo' ? 17 : 18;
-      const tz = Math.max(2, Math.min(maxProviderZ, Math.round(mapCam.zoom)));
-      const maxTile = 1 << tz;
-      const scale = Math.pow(2, mapCam.zoom - tz);
-      const tileScreenPx = 256 * scale;
-      const camTileX = lonToMercPx(mapCam.lon, tz);
-      const camTileY = latToMercPx(mapCam.lat, tz);
-
-      const txMin = Math.floor((camTileX - viewCx / scale) / 256);
-      const txMax = Math.floor((camTileX + (cssW - viewCx) / scale) / 256);
-      const tyMin = Math.max(0, Math.floor((camTileY - viewCy / scale) / 256));
-      const tyMax = Math.min(maxTile - 1, Math.floor((camTileY + (cssH - viewCy) / scale) / 256));
-
-      let anyMissing = false;
-      if ((txMax - txMin + 1) * (tyMax - tyMin + 1) <= 64) {
-        for (let ty = tyMin; ty <= tyMax; ty++) {
-          for (let tx = txMin; tx <= txMax; tx++) {
-            const wrappedTx = ((tx % maxTile) + maxTile) % maxTile;
-            const dx = viewCx + (tx * 256 - camTileX) * scale;
-            const dy = viewCy + (ty * 256 - camTileY) * scale;
-            const dw = tileScreenPx + 0.65;
-            const dh = tileScreenPx + 0.65;
-
-            const fine = getSlippyTileEntry(providerKey, tz, wrappedTx, ty);
-            if (fine.loaded) {
-              baseCtx.drawImage(fine.img, dx, dy, dw, dh);
-            } else {
-              let drewAncestor = false;
-              for (let dz = 1; dz <= 3 && tz - dz >= 2; dz++) {
-                const pz = tz - dz;
-                const pScale = 1 << dz;
-                const px = wrappedTx >> dz;
-                const py = ty >> dz;
-                const parent = slippyTileCache.get(`${providerKey}:${pz}:${px}:${py}`);
-                if (parent?.loaded) {
-                  const subW = parent.img.naturalWidth / pScale;
-                  const subH = parent.img.naturalHeight / pScale;
-                  const sx = (wrappedTx % pScale) * subW;
-                  const sy = (ty % pScale) * subH;
-                  baseCtx.drawImage(parent.img, sx, sy, subW, subH, dx, dy, dw, dh);
-                  drewAncestor = true;
-                  break;
-                }
-              }
-              if (!drewAncestor) anyMissing = true;
-            }
-          }
-        }
-      }
-      if (anyMissing && mapBasemapMode !== 'dark') {
-        drawOfflineVectorGeography(baseCtx, cssW, cssH, viewCx, viewCy, true);
-      }
+  // 3. Inland Reservoirs & Marina Over-Water LOS Basins
+  ctx.save();
+  for (const wb of LOCAL_RF_WATER_BASINS) {
+    ctx.beginPath();
+    wb.ring.forEach(([lon, lat], idx) => {
+      const [sx, sy] = toScreen(lat, lon);
+      if (idx === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.closePath();
+    ctx.fillStyle = '#06182e';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    if (mapCam.zoom >= 12.6) {
+      const [lx, ly] = toScreen(wb.lat, wb.lon);
+      ctx.font = '8.8px JetBrains Mono, monospace';
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.65)';
+      ctx.textAlign = 'center';
+      ctx.fillText(wb.shortLabel, lx, ly);
     }
   }
+  ctx.restore();
 
-  // Adaptive WGS84 Graticule Grid drawn crisply on top overlay canvas
-  const ctx = overlayCtx;
+  // 4. Dense Wet Tropical Canopy Absorption Zones (`-12..-14 dB/km` at 915 MHz)
+  if (mapShowClutter) {
+    ctx.save();
+    for (const fz of LOCAL_RF_FOLIAGE_ZONES) {
+      ctx.beginPath();
+      fz.ring.forEach(([lon, lat], idx) => {
+        const [sx, sy] = toScreen(lat, lon);
+        if (idx === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(22, 163, 74, 0.13)';
+      ctx.fill();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.36)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const [fx, fy] = toScreen(fz.lat, fz.lon);
+      ctx.font = '600 9px JetBrains Mono, monospace';
+      ctx.fillStyle = 'rgba(134, 239, 172, 0.72)';
+      ctx.textAlign = 'center';
+      ctx.fillText(fz.shortLabel, fx, fy);
+    }
+    ctx.restore();
+  }
+
+  // 5. Topographic Elevation Contours & Knife-Edge Ridge Obstacles (`45m..163m ASL`)
+  if (mapShowTerrain) {
+    ctx.save();
+    for (const rd of LOCAL_RF_TERRAIN_RIDGES) {
+      const [cx, cy] = toScreen(rd.lat, rd.lon);
+      const [ex] = toScreen(rd.lat, rd.lon + rd.rxDeg);
+      const [, ey] = toScreen(rd.lat + rd.ryDeg, rd.lon);
+      const baseRx = Math.max(16, Math.abs(ex - cx));
+      const baseRy = Math.max(11, Math.abs(ey - cy));
+      const rotRad = (rd.rotDeg * Math.PI) / 180;
+
+      rd.levels.forEach((lvl, idx) => {
+        const frac = 1 - idx / (rd.levels.length + 0.45);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, baseRx * frac, baseRy * frac, rotRad, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(217, 119, 6, ${(0.045 + idx * 0.03).toFixed(3)})`;
+        ctx.fill();
+        ctx.setLineDash(idx === 0 ? [5, 4] : []);
+        ctx.strokeStyle = `rgba(251, 191, 36, ${(0.24 + idx * 0.14).toFixed(2)})`;
+        ctx.lineWidth = idx === rd.levels.length - 1 ? 1.5 : 1.0;
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+
+      // Ridge Peak Triangle + Elevation / RF Diffraction Callout
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 5);
+      ctx.lineTo(cx + 5, cy + 4);
+      ctx.lineTo(cx - 5, cy + 4);
+      ctx.closePath();
+      ctx.fillStyle = '#fbbf24';
+      ctx.fill();
+
+      const tag = `⛰️ ${rd.name} (${rd.peakM}m • ${rd.lossLabel})`;
+      ctx.font = '600 8.8px JetBrains Mono, monospace';
+      ctx.fillStyle = 'rgba(253, 230, 138, 0.86)';
+      ctx.textAlign = 'center';
+      ctx.fillText(tag, cx, cy - baseRy - 5);
+    }
+    ctx.restore();
+  }
+
+  // 6. High-Rise Concrete Canyons & Industrial Steel Clutter (`-15..-28 dB` Multipath/NLOS)
+  if (mapShowClutter) {
+    const hatch = getClutterHatchPattern(ctx);
+    ctx.save();
+    for (const uz of LOCAL_RF_URBAN_CLUTTER) {
+      ctx.beginPath();
+      uz.ring.forEach(([lon, lat], idx) => {
+        const [sx, sy] = toScreen(lat, lon);
+        if (idx === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.closePath();
+      ctx.fillStyle = hatch || 'rgba(244, 63, 94, 0.18)';
+      ctx.fill();
+      ctx.strokeStyle = uz.lossDb <= -24 ? 'rgba(251, 113, 133, 0.65)' : 'rgba(251, 113, 133, 0.42)';
+      ctx.lineWidth = uz.lossDb <= -24 ? 1.5 : 1.1;
+      ctx.stroke();
+
+      // When zoomed in (`z >= 13.0`), render deterministic structural tower block footprints inside clutter polygon
+      if (mapCam.zoom >= 13.0) {
+        ctx.save();
+        ctx.clip();
+        const stepDeg = 0.0028;
+        const lons = uz.ring.map((p) => p[0]);
+        const lats = uz.ring.map((p) => p[1]);
+        const minLo = Math.min(...lons);
+        const maxLo = Math.max(...lons);
+        const minLa = Math.min(...lats);
+        const maxLa = Math.max(...lats);
+        const bw = Math.max(4, Math.min(22, 115 / metersPerPx));
+        const bh = Math.max(4, Math.min(16, 75 / metersPerPx));
+        for (let la = minLa; la <= maxLa; la += stepDeg) {
+          for (let lo = minLo; lo <= maxLo; lo += stepDeg) {
+            const jitter = Math.sin(la * 9500 + lo * 7300) * 0.0007;
+            const [bx, by] = toScreen(la + jitter, lo - jitter);
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.24)';
+            ctx.strokeStyle = 'rgba(253, 164, 175, 0.45)';
+            ctx.lineWidth = 0.8;
+            ctx.fillRect(bx - bw / 2, by - bh / 2, bw, bh);
+            ctx.strokeRect(bx - bw / 2, by - bh / 2, bw, bh);
+          }
+        }
+        ctx.restore();
+      }
+
+      const [ux, uy] = toScreen(uz.lat, uz.lon);
+      const lbl = `🏙️ ${uz.name} (${uz.lossDb} dB)`;
+      ctx.font = 'bold 8.8px JetBrains Mono, monospace';
+      const lw = ctx.measureText(lbl).width + 10;
+      drawRoundedPill(ctx, ux - lw / 2, uy - 8, lw, 16, 5);
+      ctx.fillStyle = 'rgba(38, 10, 22, 0.84)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      ctx.fillStyle = '#fecdd3';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, ux, uy);
+    }
+    ctx.restore();
+  }
+
+  // 7. Wide Highway Urban Waveguides / Vehicle Roamer Corridors
+  ctx.save();
+  for (const wg of LOCAL_RF_WAVEGUIDES) {
+    ctx.beginPath();
+    wg.pts.forEach(([lat, lon], idx) => {
+      const [sx, sy] = toScreen(lat, lon);
+      if (idx === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 3.0;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 8. Adaptive WGS84 Coordinate Graticule
   const degSpanLon = (cssW / (256 * Math.pow(2, mapCam.zoom))) * 360;
-  const steps = [30, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005];
+  const steps = [1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005];
   let step = 0.05;
   for (const st of steps) {
     step = st;
@@ -2561,8 +2940,8 @@ function drawSlippyTilesAndGraticule(baseCtx, overlayCtx, cssW, cssH, viewCx, vi
   const dec = step < 0.01 ? 3 : step < 0.1 ? 2 : 1;
 
   ctx.save();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.09)';
-  ctx.fillStyle = mapBasemapMode === 'street' ? 'rgba(15, 23, 42, 0.65)' : 'rgba(148, 163, 184, 0.5)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.075)';
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
   ctx.font = '9px JetBrains Mono, monospace';
   ctx.lineWidth = 1;
 
@@ -2594,7 +2973,6 @@ function drawSlippyTilesAndGraticule(baseCtx, overlayCtx, cssW, cssH, viewCx, vi
 
 function drawSubnetNetworkMap(nowTs = performance.now()) {
   const canvas = document.getElementById('subnetNetworkCanvas');
-  const baseCanvas = document.getElementById('subnetBasemapCanvas');
   if (!canvas) return;
   const rect = canvas.parentElement?.getBoundingClientRect();
   if (!rect || rect.width < 40 || rect.height < 40) return;
@@ -2607,15 +2985,6 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW;
     canvas.height = targetH;
-  }
-  if (baseCanvas) {
-    if (baseCanvas.width !== targetW || baseCanvas.height !== targetH) {
-      baseCanvas.width = targetW;
-      baseCanvas.height = targetH;
-    }
-    baseCanvas.classList.toggle('dark-osm', mapBasemapMode === 'dark');
-    baseCanvas.classList.toggle('street-osm', mapBasemapMode === 'street');
-    baseCanvas.classList.toggle('topo-osm', mapBasemapMode === 'topo');
   }
 
   if (!mapCamInitialized && cssW > 200 && cssH > 200) {
@@ -2651,20 +3020,12 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
   if (scaleLine) scaleLine.style.width = `${scaleSpec.px}px`;
   if (scaleLbl) scaleLbl.textContent = scaleSpec.label;
 
-  const baseCtx = baseCanvas ? baseCanvas.getContext('2d') : null;
-  if (baseCtx) {
-    baseCtx.save();
-    baseCtx.scale(dpr, dpr);
-  }
-
   const ctx = canvas.getContext('2d');
   ctx.save();
   ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, cssW, cssH);
 
-  // 1. Render Zero-Key OpenStreetMap Tiles onto `#subnetBasemapCanvas` + Graticule onto `#subnetNetworkCanvas`
-  drawSlippyTilesAndGraticule(baseCtx, ctx, cssW, cssH, viewCx, viewCy);
-  if (baseCtx) baseCtx.restore();
+  // 1. Render 100% Local On-Chain RF Propagation & Impediment Base Map (Zero External APIs)
+  drawLocalRfPropagationBaseMap(ctx, cssW, cssH, viewCx, viewCy, metersPerPx);
 
   const catalog = getSubnetCatalog();
   const s1 = catalog.get(ownHomeSubnetId);
@@ -2901,6 +3262,39 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
             : isSelected
               ? '#7dd3fc'
               : 'rgba(56, 189, 248, 0.52)';
+
+      // When a cross-subnet peer is selected, also show the obstructed direct-LOS line so the user
+      // immediately sees which ridge or concrete clutter zone blocked 0-hop 915 MHz RF!
+      if (isSelected && tier > 0) {
+        const rfDesc = describeRouteRfImpediment(sub);
+        if (rfDesc.blockedCallout) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(myScreen[0], myScreen[1]);
+          ctx.lineTo(x, y);
+          ctx.setLineDash([4, 5]);
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.58)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const mx = myScreen[0] * 0.52 + x * 0.48;
+          const my = myScreen[1] * 0.52 + y * 0.48 - 14;
+          ctx.font = 'bold 8.8px JetBrains Mono, monospace';
+          const bw = ctx.measureText(rfDesc.blockedCallout).width + 12;
+          drawRoundedPill(ctx, mx - bw / 2, my - 8, bw, 16, 6);
+          ctx.fillStyle = 'rgba(69, 10, 22, 0.92)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(251, 113, 133, 0.72)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = '#fda4af';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(rfDesc.blockedCallout, mx, my);
+          ctx.restore();
+        }
+      }
 
       ctx.save();
       ctx.beginPath();
@@ -5693,16 +6087,14 @@ async function boot() {
     renderNetworkMapSidebar();
     drawSubnetNetworkMap();
   });
-  document.getElementById('btnMapBasemap')?.addEventListener('click', (ev) => {
-    const order = ['dark', 'street', 'topo', 'vector'];
-    mapBasemapMode = order[(order.indexOf(mapBasemapMode) + 1) % order.length];
-    const labels = {
-      dark: '🌑 Dark OSM',
-      street: '🗺️ Street OSM',
-      topo: '⛰️ OpenTopo',
-      vector: '📡 Vector RF',
-    };
-    ev.currentTarget.textContent = labels[mapBasemapMode];
+  document.getElementById('btnToggleTerrain')?.addEventListener('click', (ev) => {
+    mapShowTerrain = !mapShowTerrain;
+    ev.currentTarget.classList.toggle('active', mapShowTerrain);
+    drawSubnetNetworkMap();
+  });
+  document.getElementById('btnToggleClutter')?.addEventListener('click', (ev) => {
+    mapShowClutter = !mapShowClutter;
+    ev.currentTarget.classList.toggle('active', mapShowClutter);
     drawSubnetNetworkMap();
   });
   document.getElementById('btnMapToggleArcs')?.addEventListener('click', (ev) => {
