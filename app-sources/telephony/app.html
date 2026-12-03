@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🌐 LexiComm — Social Network, E2EE Messenger, Discord Groups &amp; WebRTC Calls</title>
+  <title>🌐 LexiComm — Subnet Network Map, E2EE Messenger, Groups &amp; Calls</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/slx-wallet.css" />
   <link rel="stylesheet" href="/src/slx-inst.css" />
@@ -12,27 +12,30 @@
   <div class="lc-app-root">
     <div id="slxUnifiedHeaderMount"></div>
 
-    <!-- Header Quick Actions (mounted into Unified Header) -->
+    <!-- Compact Header Controls (mounted into Unified Header) -->
     <div id="lcHeaderExtras" class="lc-hdr-extras">
-      <label class="lc-persona-pill mono" title="Use your own Sovereign Wallet or test instant Social Connections, E2EE Group Servers &amp; 2-party Calls as a Subnet 1 Demo Persona">
-        <span>🎭</span>
+      <label class="lc-persona-pill mono" title="Switch active Sovereign Identity or Demo Persona">
+        <span>🪪</span>
         <select id="selActivePersona" class="lc-persona-select mono">
           <option value="wallet">My Wallet Identity</option>
         </select>
       </label>
-      <button id="btnHeaderLoopback" class="lc-hdr-btn lc-hdr-emerald mono" type="button" title="Run instant in-browser Caller ⇄ HFS ECDH Envelope ⇄ Callee WebRTC P2P verification">
-        🧪 E2EE Loopback
+      <button id="btnHeaderLoopback" class="lc-hdr-btn lc-hdr-emerald mono" type="button" title="Verify Caller ⇄ ECDH Envelope ⇄ Callee DTLS-SRTP WebRTC Loopback">
+        🧪 Loopback
       </button>
-      <button id="btnOpenSettingsModal" class="lc-hdr-btn mono" type="button" title="Camera, Microphone, Simulated Feed &amp; TURN Relay Settings">
-        ⚙️ Devices
+      <button id="btnOpenCryptoModal" class="lc-hdr-btn mono" type="button" title="Inspect E2EE Ciphers, Route Table &amp; SCTP Sideband">
+        🔐 E2EE Inspector
+      </button>
+      <button id="btnOpenSettingsModal" class="lc-hdr-btn mono" type="button" title="Camera, Microphone &amp; Direct Dialer Settings">
+        ⚙️ Media
       </button>
     </div>
 
     <!-- Optional Plain HTTP / Headless Camera Notice -->
     <section id="insecureOriginBanner" class="lc-warn-banner" style="display:none;">
       <div>
-        <strong>🔒 HTTPS Required for Physical Webcam/Mic:</strong>
-        Browser media permissions require <strong>https://…</strong> or <strong>localhost</strong> (<span id="insecureOriginText" class="mono"></span>) — click to enable the built-in Simulated Radar Camera &amp; Tone for live calls and channels!
+        <strong>🔒 Simulated Media Ready for HTTP/LAN:</strong>
+        Physical webcam requires <strong>https://</strong> or <strong>localhost</strong> (<span id="insecureOriginText" class="mono"></span>) — click to enable Simulated Camera &amp; Tone for instant calls.
       </div>
       <button id="btnEnableSimFromBanner" type="button" class="lc-btn lc-btn-emerald lc-btn-xs mono">
         🧪 Enable Simulated Camera
@@ -56,30 +59,40 @@
     </section>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
-         4-ZONE UNIFIED SOCIAL NETWORK + DISCORD E2EE + WEBRTC WORKSPACE
-         [1. Mode & Group Rail] | [2. Social/Channel Sidebar] | [3. Feed / E2EE Chat + Stage] | [4. Connections / Roster & Crypto]
+         CLEAN 3-ZONE WORKSPACE (Zero Duplicate Nav Bars • Full-Canvas Network Map)
+         [1. Mode & Server Rail] | [2. Connections / Channel Sidebar] | [3. Network Map / Chat / Feed]
          ═══════════════════════════════════════════════════════════════════════ -->
     <main class="lc-workspace" id="lcWorkspace">
-      <!-- ZONE 1: Leftmost Mode & Group Server Rail -->
-      <nav class="lc-rail" aria-label="Social Network, Direct Messages, and Group Servers">
+      <!-- ZONE 1: Left Mode & Group Server Rail -->
+      <nav class="lc-rail" aria-label="Network Map, Direct Messages, Group Servers, and Social Feed">
         <button
           type="button"
-          id="railBtnSocial"
-          class="lc-rail-item is-social active"
-          title="Social Network Home: News Feed, Connections, Groups, Events &amp; RF Proximity"
+          id="railBtnMap"
+          class="lc-rail-item is-map active"
+          title="Subnet Network Map &amp; Direct Connections Overlay"
         >
-          <span class="lc-rail-glyph">🌐</span>
-          <span class="lc-rail-badge mono" id="badgePendingConn" style="display:none;">0</span>
+          <span class="lc-rail-glyph">🗺️</span>
+          <span class="lc-rail-badge mono" id="badgeMapRoutes" style="display:none;">0</span>
         </button>
 
         <button
           type="button"
           id="railBtnDms"
           class="lc-rail-item is-home"
-          title="1:1 Peer-to-Peer E2EE Direct Messages &amp; Calls"
+          title="1:1 Peer-to-Peer E2EE Direct Messages &amp; Cross-Subnet Envelopes"
         >
           <span class="lc-rail-glyph">💬</span>
           <span class="lc-rail-badge mono" id="badgeDmCount" style="display:none;">0</span>
+        </button>
+
+        <button
+          type="button"
+          id="railBtnSocial"
+          class="lc-rail-item is-social"
+          title="Social Wall, Friend Requests, Communities &amp; Events"
+        >
+          <span class="lc-rail-glyph">📰</span>
+          <span class="lc-rail-badge mono" id="badgePendingConn" style="display:none;">0</span>
         </button>
 
         <div class="lc-rail-sep"></div>
@@ -109,12 +122,12 @@
         </button>
       </nav>
 
-      <!-- ZONE 2: Contextual Social / DM / Discord Channel Tree Sidebar -->
+      <!-- ZONE 2: Contextual Sidebar -->
       <aside class="lc-sidebar">
         <div class="lc-sb-header" id="sidebarHeader">
           <div class="lc-sb-hdr-main">
-            <strong class="lc-sb-title" id="lblSidebarTitle">Social Network</strong>
-            <span class="lc-cipher-tag mono" id="lblSidebarSub">Feed • Friends • RF Proximity</span>
+            <strong class="lc-sb-title" id="lblSidebarTitle">Subnet Network</strong>
+            <span class="lc-cipher-tag mono" id="lblSidebarSub">Connections • Shortest Routes</span>
           </div>
           <button type="button" id="btnSidebarPrimaryAction" class="lc-icon-pill mono" title="Create Group or Conversation">
             ＋ Group
@@ -127,51 +140,93 @@
         </div>
 
         <div class="lc-sb-scroll">
-          <!-- SIDEBAR PANE S: Facebook-Style Social Network & RF Proximity Navigation -->
-          <div id="sidebarSocialPane">
-            <div class="lc-standing-mini" id="mySocialStandingMini">
-              <div class="lc-sm-top">
-                <div>
-                  <div class="lc-sm-name" id="lblStandingName">Commander Lin</div>
-                  <div class="lc-sm-meta mono" id="lblStandingCoords">📍 (1500m, 1500m) • Trust 88</div>
+          <!-- SIDEBAR PANE M: Network Map — Direct Connections Grouped by Subnet Reachability -->
+          <div id="sidebarMapPane">
+            <div class="lc-my-subnet-card">
+              <div class="lc-msc-top">
+                <span class="lc-msc-dot"></span>
+                <div style="min-width:0;flex:1;">
+                  <div class="lc-msc-title" id="lblStandingName">Commander Lin</div>
+                  <div class="lc-msc-sub mono" id="lblMyHomeSubnetTag">Home: Subnet 1 • 915.0 MHz</div>
                 </div>
-                <button type="button" id="btnQuickPingPresence" class="lc-mini-btn mono" title="Broadcast RF Heartbeat on SocialCharter">📍 Ping</button>
+                <button type="button" id="btnQuickPingPresence" class="lc-mini-btn mono" title="Broadcast RF Heartbeat">📍 Ping</button>
+              </div>
+              <div class="lc-msc-metrics mono" id="lblStandingCoords">
+                RF Pos (1500m, 1500m) • Trust 68
               </div>
             </div>
 
-            <div class="lc-sb-section" style="margin-top:10px;">
-              <div class="lc-sb-sec-hdr mono"><span>🌐 SOCIAL PLATFORM</span></div>
+            <div class="lc-sb-search-wrap" style="padding:8px 0 4px;">
+              <input
+                id="inpMapSearch"
+                class="lc-inp lc-inp-sm"
+                type="search"
+                placeholder="Filter connections or subnets…"
+              />
+            </div>
+
+            <div class="lc-sb-section">
+              <div class="lc-sb-sec-hdr mono">
+                <span>🟢 SAME SUBNET (<span id="cntTier0Peers">0</span>)</span>
+                <span class="lc-tier-hint">0 Hops</span>
+              </div>
+              <div id="mapTier0List" class="lc-nav-list"></div>
+            </div>
+
+            <div class="lc-sb-section">
+              <div class="lc-sb-sec-hdr mono">
+                <span>🔵 REPEATER BRIDGED (<span id="cntTier12Peers">0</span>)</span>
+                <span class="lc-tier-hint">1–2 Hops</span>
+              </div>
+              <div id="mapTier12List" class="lc-nav-list"></div>
+            </div>
+
+            <div class="lc-sb-section">
+              <div class="lc-sb-sec-hdr mono">
+                <span>🟡 VEHICLE MULE / DTN (<span id="cntTier3Peers">0</span>)</span>
+                <span class="lc-tier-hint">Store-Carry</span>
+              </div>
+              <div id="mapTier3List" class="lc-nav-list"></div>
+            </div>
+
+            <div class="lc-sb-section">
+              <div class="lc-sb-sec-hdr mono">
+                <span>🛣️ SUBNET ROUTE TABLE (<span id="cntKnownSubnets">1</span>)</span>
+              </div>
+              <div id="sidebarRouteTableList" class="lc-route-mini-list"></div>
+            </div>
+          </div>
+
+          <!-- SIDEBAR PANE S: Social Wall, Connections, Groups & Events -->
+          <div id="sidebarSocialPane" style="display:none;">
+            <div class="lc-sb-section">
+              <div class="lc-sb-sec-hdr mono"><span>🌐 COMMUNITY VIEWS</span></div>
               <div id="socialSubNav" class="lc-nav-list">
                 <div class="lc-chan-item active" data-social-tab="feed">
-                  <div class="lc-chan-left"><span>📰</span><span class="lc-chan-name">News Feed</span></div>
+                  <div class="lc-chan-left"><span>📰</span><span class="lc-chan-name">News Feed &amp; Wall</span></div>
                   <span class="lc-mini-cnt mono" id="cntSocialPosts">0</span>
                 </div>
                 <div class="lc-chan-item" data-social-tab="connections">
-                  <div class="lc-chan-left"><span>🤝</span><span class="lc-chan-name">Connections &amp; People</span></div>
+                  <div class="lc-chan-left"><span>🤝</span><span class="lc-chan-name">Connections &amp; Requests</span></div>
                   <span class="lc-mini-cnt mono" id="cntSocialFriends">0</span>
                 </div>
                 <div class="lc-chan-item" data-social-tab="groups">
-                  <div class="lc-chan-left"><span>🏛️</span><span class="lc-chan-name">Groups &amp; Servers</span></div>
+                  <div class="lc-chan-left"><span>🏛️</span><span class="lc-chan-name">Encrypted Groups</span></div>
                   <span class="lc-mini-cnt mono" id="cntSocialGroups">0</span>
                 </div>
                 <div class="lc-chan-item" data-social-tab="events">
-                  <div class="lc-chan-left"><span>📅</span><span class="lc-chan-name">Events &amp; Meetups</span></div>
+                  <div class="lc-chan-left"><span>📅</span><span class="lc-chan-name">Events &amp; RF Check-Ins</span></div>
                   <span class="lc-mini-cnt mono" id="cntSocialEvents">0</span>
-                </div>
-                <div class="lc-chan-item" data-social-tab="proximity">
-                  <div class="lc-chan-left"><span>📶</span><span class="lc-chan-name">RF Proximity Radar</span></div>
-                  <span class="lc-mini-pill online mono" id="cntNearbyPeers">0 near</span>
                 </div>
               </div>
             </div>
 
-            <div class="lc-sb-section" style="margin-top:10px;">
+            <div class="lc-sb-section" style="margin-top:12px;">
               <div class="lc-sb-sec-hdr mono">
-                <span>📶 NEARBY VIA RF (&le;500m)</span>
+                <span>📶 IN DIRECT RF RANGE (&le;500m)</span>
+                <span class="lc-mini-pill online mono" id="cntNearbyPeers">0 near</span>
               </div>
-              <div id="sidebarNearbyMiniList" class="lc-nav-list">
-                <div class="lc-empty-sm">Scanning local RF range…</div>
-              </div>
+              <div id="sidebarNearbyMiniList" class="lc-nav-list"></div>
             </div>
           </div>
 
@@ -182,23 +237,23 @@
                 id="inpPeerSearch"
                 class="lc-inp lc-inp-sm"
                 type="search"
-                placeholder="Find friend or start E2EE DM…"
+                placeholder="Search connection or 0x… address"
               />
             </div>
 
             <div class="lc-sb-section">
               <div class="lc-sb-sec-hdr mono">
-                <span>🔐 ENCRYPTED 1:1 DMs</span>
+                <span>🔐 ENCRYPTED 1:1 THREADS</span>
                 <button type="button" id="btnNewDmQuick" class="lc-sec-plus" title="New 1:1 E2EE DM">＋</button>
               </div>
               <div id="dmThreadsList" class="lc-nav-list">
-                <div class="lc-empty-sm">No 1:1 E2EE threads yet — click any peer below!</div>
+                <div class="lc-empty-sm">Click any connection to start an E2EE thread.</div>
               </div>
             </div>
 
             <div class="lc-sb-section">
               <div class="lc-sb-sec-hdr mono">
-                <span>🌐 VERIFIED E2EE PEERS (<span id="statProfiles">0</span>)</span>
+                <span>🌐 DIRECTORY ACROSS SUBNETS (<span id="statProfiles">0</span>)</span>
                 <button type="button" id="btnRefreshDir" class="lc-sec-plus" title="Refresh directory">↻</button>
               </div>
               <div id="peerDirectoryList" class="lc-nav-list"></div>
@@ -206,7 +261,7 @@
 
             <div class="lc-sb-section">
               <div class="lc-sb-sec-hdr mono">
-                <span>🕒 RECENT 1:1 CALLS (<span id="statCalls">0</span>)</span>
+                <span>🕒 RECENT CALLS (<span id="statCalls">0</span>)</span>
               </div>
               <div id="recentCallsList" class="lc-nav-list"></div>
             </div>
@@ -216,7 +271,7 @@
           <div id="sidebarServerPane" style="display:none;">
             <div class="lc-sb-section">
               <div class="lc-sb-sec-hdr mono">
-                <span>▾ TEXT CHANNELS (E2EE AES-256-GCM)</span>
+                <span>▾ TEXT CHANNELS (AES-256-GCM)</span>
                 <button type="button" id="btnAddTopicQuick" class="lc-sec-plus" title="Create new #topic in this E2EE Group">＋</button>
               </div>
               <div id="serverTextTopicsList" class="lc-nav-list"></div>
@@ -229,13 +284,24 @@
               </div>
               <div id="discordChannelsList" class="lc-discord-tree"></div>
             </div>
+
+            <div class="lc-sb-section">
+              <div class="lc-sb-sec-hdr mono">
+                <span id="lblRosterCount">👥 GROUP MEMBERS (0)</span>
+                <div style="display:flex;gap:4px;">
+                  <button type="button" id="btnRosterAdd" class="lc-sec-plus" style="display:none;" title="Invite friend &amp; rotate key">＋</button>
+                  <button type="button" id="btnRosterLeave" class="lc-sec-plus" style="display:none;color:var(--lc-rose);" title="Leave group">✕</button>
+                </div>
+              </div>
+              <div id="channelMembersList" class="lc-nav-list"></div>
+            </div>
           </div>
 
           <!-- SIDEBAR PANE C: Serverless P2P Live Broadcast Stage -->
           <div id="sidebarBroadcastPane" style="display:none;">
             <div class="lc-bcast-launch-card">
               <div class="lc-lbl mono">🔴 START P2P FANOUT BROADCAST</div>
-              <input id="inpBroadcastTitle" class="lc-inp lc-inp-sm" type="text" maxlength="64" placeholder="Stream title (e.g. Protocol Townhall)" />
+              <input id="inpBroadcastTitle" class="lc-inp lc-inp-sm" type="text" maxlength="64" placeholder="Stream title (e.g. Mesh Ops Briefing)" />
               <div class="lc-row-2">
                 <select id="selBroadcastMedia" class="lc-sel lc-sel-sm">
                   <option value="2" selected>📹 Cam + Mic</option>
@@ -281,33 +347,36 @@
           </div>
         </div>
 
-        <!-- Discord Bottom User Presence Bar -->
+        <!-- Bottom User Presence Bar -->
         <div class="lc-user-bar">
-          <div class="lc-user-avatar" id="myUserAvatar">🪪</div>
+          <div class="lc-user-avatar" id="myUserAvatar">CL</div>
           <div class="lc-user-meta">
-            <div class="lc-user-name" id="lblMyHandle">Guest Wallet</div>
+            <div class="lc-user-name" id="lblMyHandle">Commander Lin</div>
             <div class="lc-user-sub mono" id="mySignalKeyPreview">ECIES Key Ready</div>
           </div>
-          <select id="selAvailability" class="lc-status-dot-sel mono" title="WebRTC Directory Presence">
+          <select id="selAvailability" class="lc-status-dot-sel mono" title="Presence Status">
             <option value="1">🟢</option>
             <option value="2">🟡</option>
             <option value="3">🔴</option>
             <option value="0">⚪</option>
           </select>
-          <button id="btnPublishPresence" type="button" class="lc-icon-btn" title="Publish E2EE Presence to Subnet 1 Directory">📡</button>
+          <button id="btnPublishPresence" type="button" class="lc-icon-btn" title="Publish Presence to WebRTC Directory">📡</button>
         </div>
       </aside>
 
-      <!-- ZONE 3: Center Social Canvas OR Unified E2EE Chat + Collapsible Audio/Video Stage -->
+      <!-- ZONE 3: Fluid Center Stage (Network Map OR E2EE Chat OR Social Wall + Collapsible Video Stage) -->
       <section class="lc-center">
-        <!-- Top Context Header -->
+        <!-- Single Crisp Top Context Bar -->
         <header class="lc-topbar">
           <div class="lc-topbar-left">
-            <span class="lc-conv-glyph mono" id="lblConvGlyph">🌐</span>
+            <span class="lc-conv-glyph mono" id="lblConvGlyph">🗺️</span>
             <div class="lc-conv-titles">
-              <strong class="lc-conv-name" id="activeConvTitle">News Feed &amp; Social Network</strong>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong class="lc-conv-name" id="activeConvTitle">Subnet Network Map &amp; Direct Connections</strong>
+                <span class="lc-route-pill mono" id="activeConvRouteBadge" style="display:none;">🟢 Same Subnet</span>
+              </div>
               <span class="lc-e2ee-pill mono" id="activeConvCipherPill">
-                🛡️ Verified Identity • ECIES + DTLS-SRTP
+                4 Subnets Mapped • Shortest-Path Repeater &amp; Vehicle Roamer Overlay
               </span>
             </div>
           </div>
@@ -315,10 +384,10 @@
           <div class="lc-topbar-actions">
             <!-- Contextual 1:1 Call Buttons -->
             <button type="button" id="btnTopVoiceCall" class="lc-hdr-act mono" style="display:none;" title="Start 1:1 E2EE Voice Call">
-              🎙️ Call
+              🎙️ Voice
             </button>
             <button type="button" id="btnTopVideoCall" class="lc-hdr-act lc-hdr-act-emerald mono" style="display:none;" title="Start 1:1 E2EE HD Video Call">
-              📹 Video
+              📹 Video Call
             </button>
 
             <!-- Contextual Group E2EE Buttons -->
@@ -332,39 +401,35 @@
               👥＋ Invite
             </button>
 
-            <!-- Quick Mode Shortcuts when in Social View -->
             <button type="button" id="btnTopFormGroup" class="lc-hdr-act lc-hdr-act-emerald mono" title="Form a new E2EE Group Server with friends">
-              🏛️＋ Form Group
+              🏛️＋ New Group
             </button>
 
             <button type="button" id="btnToggleStageDrawer" class="lc-hdr-act mono" title="Show / Hide Call &amp; Channel Video Stage">
-              🎬 Stage
-            </button>
-            <button type="button" id="btnToggleRightPane" class="lc-hdr-act active mono" title="Toggle Connections, Roster &amp; E2EE Inspector">
-              🛡️ E2EE
+              🎬 Video Stage
             </button>
           </div>
         </header>
 
-        <!-- Live Transaction / Signaling Status Strip -->
+        <!-- Subtle Status Toast Strip (only prominent during active tx/relay updates) -->
         <div class="lc-status-strip mono" id="txStatusStrip">
-          <span id="txStatusMsg">🔐 Sovereign Social &amp; Comms: Mutual RF Connections • ECIES + AES-256-GCM Groups &amp; DMs • DTLS-SRTP Calls</span>
+          <span id="txStatusMsg">🗺️ Click any connection or subnet on the map to inspect the shortest repeater/roamer path, message end-to-end, or place a call.</span>
         </div>
 
-        <!-- Integrated Call / Discord Voice-Video Mesh / Live Stage Drawer (Split above Feed or Chat!) -->
+        <!-- Integrated Call / Discord Voice-Video Mesh / Live Stage Drawer -->
         <div id="mediaStageDrawer" class="lc-stage-drawer" style="display:none;">
           <div class="lc-stage-modebar">
             <div class="lc-stage-tabs">
               <button id="tabBtnDirect" type="button" class="lc-stage-tab active">📹 1:1 Direct Call</button>
               <button id="tabBtnChannels" type="button" class="lc-stage-tab">
-                🔊 Voice/Video Mesh <span id="tabChannelsCount" class="lc-mini-cnt mono">0</span>
+                🔊 Voice/Video Lounge <span id="tabChannelsCount" class="lc-mini-cnt mono">0</span>
               </button>
               <button id="tabBtnBroadcast" type="button" class="lc-stage-tab">📡 Live Broadcast</button>
             </div>
             <div class="lc-stage-size-btns mono">
-              <button type="button" id="btnStageSplit" class="lc-mini-btn active" title="Split Video Stage above Feed / E2EE Chat">⚡ Split</button>
-              <button type="button" id="btnStageFull" class="lc-mini-btn" title="Maximize Video Stage">⛶ Full</button>
-              <button type="button" id="btnStageCollapse" class="lc-mini-btn" title="Collapse Video Stage">✕ Hide</button>
+              <button type="button" id="btnStageSplit" class="lc-mini-btn active">⚡ Split</button>
+              <button type="button" id="btnStageFull" class="lc-mini-btn">⛶ Maximize</button>
+              <button type="button" id="btnStageCollapse" class="lc-mini-btn">✕ Hide</button>
             </div>
           </div>
 
@@ -377,7 +442,7 @@
                 <div class="lc-avatar-ring" id="stageAvatarIcon">📹</div>
                 <div class="lc-stage-headline" id="stageHeadline">1:1 DTLS-SRTP Encrypted Call Ready</div>
                 <div class="lc-stage-sub" id="stageSubline">
-                  Click <strong>🎙️ Call</strong> or <strong>📹 Video</strong> on any Friend / DM, or run <strong>🧪 E2EE Loopback</strong> to verify secp256k1 ECDH + DTLS-SRTP media!
+                  Select any connection in your Home Subnet or IP-bridged Subnet to launch a zero-server P2P call, or click <strong>🧪 Loopback</strong>.
                 </div>
               </div>
 
@@ -413,7 +478,7 @@
             <div class="lc-mesh-hdr">
               <div>
                 <strong id="activeChannelTitle">🔊 Select any Voice/Video Lounge in a Group Server</strong>
-                <span class="lc-mesh-sub mono" id="activeChannelTopic">Zero ringing • Instant P2P drop-in • Green speaking rings</span>
+                <span class="lc-mesh-sub mono" id="activeChannelTopic">Instant P2P drop-in • Green speaking rings</span>
               </div>
               <div style="display:flex;align-items:center;gap:6px;">
                 <span id="activeChannelPeerBadge" class="lc-mini-pill mono">Standby</span>
@@ -422,7 +487,7 @@
             </div>
 
             <div id="channelVideoGrid" class="lc-mesh-grid">
-              <div class="lc-empty-sm">Click any <strong>🔊 Voice</strong> or <strong>📹 Video</strong> lounge to connect!</div>
+              <div class="lc-empty-sm">Click any <strong>🔊 Voice</strong> or <strong>📹 Video</strong> lounge in a Group Server to connect.</div>
             </div>
 
             <div class="lc-controls-dock">
@@ -443,7 +508,7 @@
                 <div class="lc-avatar-ring">📡</div>
                 <div class="lc-stage-headline" id="bcastHeadline">Serverless K-ary P2P Broadcast Stage</div>
                 <div class="lc-stage-sub" id="bcastSubline">
-                  Click <strong>🔴 Go Live</strong> in the left sidebar or <strong>▶️ Watch</strong> any active stream with 0 SFU servers!
+                  Click <strong>🔴 Go Live</strong> in the left sidebar or <strong>▶️ Watch</strong> any active stream with 0 SFU servers.
                 </div>
               </div>
 
@@ -473,19 +538,85 @@
         </div>
 
         <!-- ═══════════════════════════════════════════════════════════════════
-             CENTER VIEW A: FACEBOOK-STYLE SOCIAL NETWORK & RF PROXIMITY CANVAS
+             HERO VIEW 1: INTERACTIVE SUBNET NETWORK MAP & CONNECTIONS OVERLAY
              ═══════════════════════════════════════════════════════════════════ -->
-        <div id="socialCenterPane" class="lc-social-scroll">
-          <!-- Sub-tab pill bar for quick switching right in center too -->
-          <div class="lc-soc-tabbar" id="centerSocialTabs">
-            <button type="button" class="lc-soc-pill active" data-social-tab="feed">📰 News Feed</button>
-            <button type="button" class="lc-soc-pill" data-social-tab="connections">🤝 Connections</button>
-            <button type="button" class="lc-soc-pill" data-social-tab="groups">🏛️ Groups</button>
-            <button type="button" class="lc-soc-pill" data-social-tab="events">📅 Events</button>
-            <button type="button" class="lc-soc-pill" data-social-tab="proximity">📶 RF Proximity</button>
+        <div id="networkMapPane" class="lc-netmap-wrap">
+          <!-- Floating Top-Left Filter & Layer Bar -->
+          <div class="lc-map-toolbar">
+            <div class="lc-map-filter-group mono" id="mapFilterBar">
+              <button type="button" class="lc-map-chip active" data-map-filter="connections">🤝 Direct Connections</button>
+              <button type="button" class="lc-map-chip" data-map-filter="all">🌐 All Subnet Peers</button>
+              <button type="button" class="lc-map-chip" data-map-filter="local">🟢 Same Subnet</button>
+              <button type="button" class="lc-map-chip" data-map-filter="bridged">🔵 Repeater Hop</button>
+              <button type="button" class="lc-map-chip" data-map-filter="mule">🚗 Vehicle Mule</button>
+            </div>
+
+            <div class="lc-map-zoom-btns mono">
+              <button type="button" id="btnMapToggleArcs" class="lc-map-tool-btn active" title="Toggle Social Connection Overlay Arcs">🔗 Arcs</button>
+              <button type="button" id="btnMapWalkNearest" class="lc-map-tool-btn" title="Move within 500m RF range of nearest Subnet 1 peer">🚶 RF Walk</button>
+              <button type="button" id="btnMapZoomIn" class="lc-map-tool-btn" title="Zoom In">＋</button>
+              <button type="button" id="btnMapZoomOut" class="lc-map-tool-btn" title="Zoom Out">－</button>
+              <button type="button" id="btnMapResetView" class="lc-map-tool-btn" title="Center &amp; Fit Network Map">⌖ Fit</button>
+            </div>
           </div>
 
-          <!-- SOCIAL TAB 1: Facebook-Style News Feed -->
+          <!-- Full-Bleed HiDPI Interactive Topology Canvas -->
+          <canvas id="subnetNetworkCanvas" class="lc-netmap-canvas"></canvas>
+
+          <!-- Floating Bottom-Left Topology Legend -->
+          <div class="lc-map-legend mono">
+            <span class="lc-leg-item"><i class="lc-leg-dot t0"></i>Same Subnet (0 Hops • ~4s)</span>
+            <span class="lc-leg-item"><i class="lc-leg-dot t1"></i>Repeater Bridge (1–2 Hops • ~8–16s)</span>
+            <span class="lc-leg-item"><i class="lc-leg-dot t3"></i>🚗 Car Roamer Mule (Store-Carry)</span>
+            <span class="lc-leg-item"><i class="lc-leg-ring"></i>&le;500m Direct RF Ring</span>
+          </div>
+
+          <!-- Floating Right-Side Selected Connection / Subnet Route Card -->
+          <aside class="lc-map-inspector" id="mapInspectorCard">
+            <div class="lc-mi-hdr">
+              <div class="lc-mi-avatar" id="miAvatar">PN</div>
+              <div style="min-width:0;flex:1;">
+                <div class="lc-mi-name" id="miName">Priya Nair</div>
+                <div class="lc-mi-role mono" id="miSubline">@priya.wasm • Wasmtime Runtime Eng</div>
+              </div>
+              <span class="lc-mi-tier mono" id="miTierBadge">💎 Close Circle</span>
+            </div>
+
+            <div class="lc-mi-subnet-box">
+              <div class="lc-mi-lbl mono">HOME SUBNET &amp; SHORTEST ROUTE</div>
+              <div class="lc-mi-home-row">
+                <strong id="miHomeSubnetName">Subnet 1 — Marine Parade RF</strong>
+                <span class="lc-mini-pill online mono" id="miFreqBadge">915.0 MHz</span>
+              </div>
+              <div class="lc-mi-path-chain mono" id="miRouteChain">
+                <!-- Populated dynamically with hop-by-hop visual route -->
+              </div>
+              <div class="lc-mi-metrics mono" id="miRouteMetrics">
+                Tier 0 • 0 Hops • -18 dBm • ~4s Finality
+              </div>
+            </div>
+
+            <div class="lc-mi-actions" id="miActionButtons">
+              <button type="button" id="btnMiMessage" class="lc-btn lc-btn-emerald lc-w-full mono">
+                💬 Open E2EE Direct Message
+              </button>
+              <div class="lc-row-2">
+                <button type="button" id="btnMiVoice" class="lc-btn lc-btn-cyan mono">🎙️ Voice Call</button>
+                <button type="button" id="btnMiVideo" class="lc-btn mono">📹 Video Call</button>
+              </div>
+              <div class="lc-row-2" id="miSecondarySocialBtns">
+                <button type="button" id="btnMiConnect" class="lc-btn lc-btn-xs mono" style="display:none;">🤝 Connect</button>
+                <button type="button" id="btnMiVouch" class="lc-btn lc-btn-xs mono" style="display:none;">🛡️ Vouch</button>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             VIEW 2: SOCIAL WALL, CONNECTIONS DIRECTORY, GROUPS & EVENTS
+             ═══════════════════════════════════════════════════════════════════ -->
+        <div id="socialCenterPane" class="lc-social-scroll" style="display:none;">
+          <!-- SOCIAL TAB 1: News Feed -->
           <div id="socialTabFeed" class="lc-soc-section">
             <form id="formCreateSocialPost" class="lc-fb-composer">
               <div class="lc-fb-comp-top">
@@ -495,7 +626,7 @@
                   class="lc-inp"
                   type="text"
                   maxlength="360"
-                  placeholder="What's on your mind? Share updates with your Subnet or Connected Friends…"
+                  placeholder="Share an update with your Subnet or Connected Friends…"
                 />
               </div>
               <div class="lc-fb-comp-ftr">
@@ -504,7 +635,7 @@
                     <option value="0">🌐 Public Subnet Feed</option>
                     <option value="1">🤝 Connected Friends Only</option>
                   </select>
-                  <span class="mono" style="font-size:10.5px;color:var(--lc-txt-2);">Signed by Verified Identity HFS • $0 Gas</span>
+                  <span class="mono" style="font-size:11px;color:var(--lc-txt-2);">Signed by Sovereign Identity HFS • $0 Gas</span>
                 </div>
                 <button type="submit" id="btnSubmitSocialPost" class="lc-btn lc-btn-emerald mono">🚀 Post</button>
               </div>
@@ -520,10 +651,13 @@
             <div class="lc-soc-block">
               <div class="lc-soc-block-hdr">
                 <div>
-                  <strong>🤝 Connected Friends &amp; Trusted Circle</strong>
-                  <div class="lc-soc-sub">Mutual on-chain connections — jump straight into 1:1 E2EE DMs, Audio/Video Calls, or Groups</div>
+                  <strong>🤝 Direct Connections Across Subnets</strong>
+                  <div class="lc-soc-sub">Each connection shows their Home Subnet &amp; live shortest repeater/roamer path</div>
                 </div>
-                <button type="button" id="btnConnFormGroup" class="lc-btn lc-btn-emerald lc-btn-xs mono">＋ Form Group with Friends</button>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" id="btnViewConnectionsOnMap" class="lc-btn lc-btn-cyan lc-btn-xs mono">🗺️ Plot on Network Map</button>
+                  <button type="button" id="btnConnFormGroup" class="lc-btn lc-btn-emerald lc-btn-xs mono">＋ Form Group</button>
+                </div>
               </div>
               <div id="connectedFriendsGrid" class="lc-people-grid"></div>
             </div>
@@ -531,8 +665,8 @@
             <div class="lc-soc-block">
               <div class="lc-soc-block-hdr">
                 <div>
-                  <strong>🌐 People You May Know on Subnet 1</strong>
-                  <div class="lc-soc-sub">Connect via mutual handshake, vouch neighbors within RF proximity, or open an E2EE DM</div>
+                  <strong>🌐 Discover Peers Across Known Subnets</strong>
+                  <div class="lc-soc-sub">Connect via mutual RF handshake locally or message across bridged subnets</div>
                 </div>
               </div>
               <div id="discoverPeopleGrid" class="lc-people-grid"></div>
@@ -545,7 +679,7 @@
               <div class="lc-soc-block-hdr">
                 <div>
                   <strong>🏛️ Encrypted Groups &amp; Discord-Style Servers</strong>
-                  <div class="lc-soc-sub">Form groups with friends or colleagues — every group gets multi-topic <code>AES-256-GCM</code> channels &amp; 24/7 Voice/Video lounges!</div>
+                  <div class="lc-soc-sub">Multi-topic <code>AES-256-GCM</code> channels &amp; 24/7 Voice/Video lounges</div>
                 </div>
                 <button type="button" id="btnSocialCreateGroup" class="lc-btn lc-btn-emerald mono">＋ Create New Group</button>
               </div>
@@ -568,49 +702,16 @@
             </form>
             <div id="socialEventsList" class="lc-fb-feed-list"></div>
           </div>
-
-          <!-- SOCIAL TAB 5: RF-Based Proximity Feature -->
-          <div id="socialTabProximity" class="lc-soc-section" style="display:none;">
-            <div class="lc-rf-layout">
-              <div class="lc-soc-block">
-                <div class="lc-soc-block-hdr">
-                  <div>
-                    <strong>📡 Live RF Proximity Radar</strong>
-                    <div class="lc-soc-sub">Drag your node on the radar to move across the <code>5 km</code> Subnet &amp; test <code>&le;500m</code> physical RF proximity!</div>
-                  </div>
-                  <span class="lc-mini-pill online mono" id="lblRfRangeSummary">500m RF Ring</span>
-                </div>
-
-                <div class="lc-radar-box">
-                  <canvas id="rfProximityCanvas" width="380" height="380"></canvas>
-                </div>
-
-                <div class="lc-radar-actions">
-                  <button type="button" id="btnRfCenterHub" class="lc-btn lc-btn-xs mono">📍 Move to Hub (1500, 1500)</button>
-                  <button type="button" id="btnRfWalkNearest" class="lc-btn lc-btn-cyan lc-btn-xs mono">🚶 Walk to Nearest Peer</button>
-                  <button type="button" id="btnRfPingChain" class="lc-btn lc-btn-emerald lc-btn-xs mono">📡 Commit RF Position On-Chain</button>
-                </div>
-              </div>
-
-              <div class="lc-soc-block">
-                <div class="lc-soc-block-hdr">
-                  <div>
-                    <strong>📶 Peers in Direct RF Range (&le;500m)</strong>
-                    <div class="lc-soc-sub">In-range RF discovery unlocks mutual Encounter Handshakes (`SLX_RF_ENC_V1`) &amp; Civic Vouching</div>
-                  </div>
-                </div>
-                <div id="rfProximityPeersList" class="lc-fb-feed-list"></div>
-              </div>
-            </div>
-          </div>
         </div>
 
         <!-- ═══════════════════════════════════════════════════════════════════
-             CENTER VIEW B: CHRONOLOGICAL ECIES + AES-256-GCM CHAT & COMPOSER
+             VIEW 3: CHRONOLOGICAL ECIES + AES-256-GCM CHAT & CROSS-SUBNET RELAY
              ═══════════════════════════════════════════════════════════════════ -->
         <div id="eciesChatPane" class="lc-chat-pane-wrap" style="display:none;">
+          <div id="chatRouteBanner" class="lc-route-banner mono" style="display:none;"></div>
+
           <div id="rekeyRequiredBanner" class="lc-rekey-banner mono" style="display:none;">
-            ⚡ A former member left this channel (`rekeyRequired = 1`). Your next message will atomically rotate `AES-256-GCM` to a fresh Key Epoch via `rotateAndPostTopicMessage`!
+            ⚡ A former member left this channel (`rekeyRequired = 1`). Your next message will atomically rotate `AES-256-GCM` to a fresh Key Epoch!
           </div>
 
           <div id="eciesMessagesFeed" class="lc-msg-feed"></div>
@@ -622,7 +723,7 @@
               class="lc-comp-input"
               type="text"
               maxlength="420"
-              placeholder="Message #general — End-to-End Encrypted via secp256k1 ECIES + AES-256-GCM…"
+              placeholder="Message — End-to-End Encrypted via secp256k1 ECIES + AES-256-GCM…"
             />
             <button type="submit" id="btnSendEciesMsg" class="lc-btn lc-btn-emerald mono">
               🔐 Encrypt &amp; Send
@@ -630,102 +731,6 @@
           </form>
         </div>
       </section>
-
-      <!-- ZONE 4: Right Connections / Member Roster & Cryptographic Inspector -->
-      <aside class="lc-right" id="rightInspectorPane">
-        <!-- Card A (Social Mode): Connected Friends Quick-Launch -->
-        <div class="lc-rcard" id="rightConnectionsCard">
-          <div class="lc-rcard-hdr">
-            <span class="lc-rcard-title mono" id="lblRightFriendsCnt">🤝 CONNECTIONS (0)</span>
-            <button type="button" id="btnRightOpenConnections" class="lc-mini-btn mono">See All</button>
-          </div>
-          <div id="rightFriendsQuickList" class="lc-members-list">
-            <div class="lc-empty-sm">Connect with peers to chat &amp; call in 1 click.</div>
-          </div>
-        </div>
-
-        <!-- Card B (DM / Group Mode): Active Conversation Member Roster -->
-        <div class="lc-rcard" id="rightRosterCard" style="display:none;">
-          <div class="lc-rcard-hdr">
-            <span class="lc-rcard-title mono" id="lblRosterCount">👥 MEMBERS (0)</span>
-            <div style="display:flex;gap:4px;">
-              <button type="button" id="btnRosterAdd" class="lc-mini-btn mono" style="display:none;" title="Add member &amp; rotate key">＋ Add</button>
-              <button type="button" id="btnRosterLeave" class="lc-mini-btn lc-mini-rose mono" style="display:none;" title="Leave channel &amp; trigger rekey">Leave</button>
-            </div>
-          </div>
-          <div id="channelMembersList" class="lc-members-list">
-            <div class="lc-empty-sm">Select a 1:1 DM or Group Server to inspect verified member keys.</div>
-          </div>
-        </div>
-
-        <!-- Live E2EE & WebRTC DTLS-SRTP Cryptographic Inspector -->
-        <div class="lc-rcard">
-          <div class="lc-rcard-hdr">
-            <span class="lc-rcard-title mono">🔬 E2EE CRYPTO INSPECTOR</span>
-          </div>
-          <div class="lc-kv-list mono">
-            <div class="lc-kv-row">
-              <span>Msg HFS</span>
-              <strong id="insMsgHfsAddr">0x9e59…ae4d</strong>
-            </div>
-            <div class="lc-kv-row">
-              <span>Msg Cipher</span>
-              <strong style="color:#6ee7b7;">ECIES → AES-256-GCM</strong>
-            </div>
-            <div class="lc-kv-row">
-              <span>Roster Hash</span>
-              <strong id="insRosterHash">SLX_ECIES_PK_V1</strong>
-            </div>
-            <div class="lc-kv-row">
-              <span>Key Epoch</span>
-              <strong id="insKeyEpoch" style="color:#38bdf8;">Epoch #—</strong>
-            </div>
-            <div class="lc-kv-row">
-              <span>Social HFS</span>
-              <strong id="insCharterAddr">0xa852…2759</strong>
-            </div>
-            <div class="lc-kv-row">
-              <span>RTC Hub HFS</span>
-              <strong id="insHubAddr">0x67bc…64e6</strong>
-            </div>
-            <div class="lc-kv-row">
-              <span>SDP Cipher</span>
-              <strong id="insCipherMode">ECDH + Gzip</strong>
-            </div>
-            <div class="lc-kv-row">
-              <span>SDP Wire</span>
-              <strong id="insEnvelopeSize">—</strong>
-            </div>
-            <div class="lc-kv-row">
-              <span>Caller DTLS</span>
-              <strong id="insCallerFp">—</strong>
-            </div>
-            <div class="lc-kv-row">
-              <span>Callee DTLS</span>
-              <strong id="insCalleeFp">—</strong>
-            </div>
-            <div class="lc-kv-row">
-              <span>MITM Pin</span>
-              <strong id="insMitmStatus" style="color:#6ee7b7;">Pinned to Identity</strong>
-            </div>
-          </div>
-        </div>
-
-        <!-- Ephemeral 0ms WebRTC SCTP DataChannel Sideband -->
-        <div class="lc-rcard lc-dc-card">
-          <div class="lc-rcard-hdr">
-            <span class="lc-rcard-title mono" id="chatPanelTitle">⚡ 0ms SCTP SIDEBAND</span>
-            <span id="dcStateBadge" class="lc-mini-pill mono">Standby</span>
-          </div>
-          <div id="chatMessages" class="lc-dc-log">
-            <div class="lc-empty-sm">Off-chain 0ms SCTP/DTLS sideband active during live 1:1 calls, voice lounges, &amp; broadcasts.</div>
-          </div>
-          <form id="chatForm" class="lc-dc-form">
-            <input id="inpChatMsg" class="lc-inp lc-inp-sm" type="text" maxlength="240" placeholder="0ms P2P DataChannel ping…" />
-            <button type="submit" class="lc-btn lc-btn-cyan lc-btn-xs mono">⚡</button>
-          </form>
-        </div>
-      </aside>
     </main>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
@@ -743,7 +748,7 @@
 
         <form id="formCreateEciesChannel" class="lc-modal-body">
           <p class="lc-modal-hint">
-            Select <strong>1 peer</strong> for a private <code>1:1</code> E2EE Direct Message, or <strong>2–15 friends/peers</strong> to form a Discord-style <strong>Peer-to-Group E2EE Server</strong> with multiple <code>#topics</code>. A random 256-bit <code>AES-GCM</code> key is wrapped individually for each member’s on-chain <code>secp256k1</code> public key.
+            Select <strong>1 peer</strong> for a private <code>1:1</code> E2EE Direct Message, or <strong>2–15 connections</strong> to form a Discord-style <strong>Group Server</strong> with multiple <code>#topics</code>.
           </p>
 
           <div class="lc-row-2">
@@ -758,8 +763,8 @@
           </div>
 
           <label class="lc-field">
-            <span>Select Connected Friends &amp; Verified Peers (<span id="lblSelectedPeersCnt">0</span> selected)</span>
-            <input id="inpModalPeerFilter" class="lc-inp lc-inp-sm" type="search" placeholder="Filter by @handle or 0x… Identity address" />
+            <span>Select Connections &amp; Verified Peers (<span id="lblSelectedPeersCnt">0</span> selected)</span>
+            <input id="inpModalPeerFilter" class="lc-inp lc-inp-sm" type="search" placeholder="Filter by @handle, Home Subnet, or 0x… address" />
           </label>
           <div id="modalPeersChecklist" class="lc-peer-checklist"></div>
 
@@ -799,7 +804,7 @@
 
           <div id="boxSubModalInvite" style="display:none;">
             <label class="lc-field">
-              <span>Select Friend / Peer to Add (Atomically Rotates Group `AES-256-GCM` Key `Ep++`)</span>
+              <span>Select Peer to Add (Atomically Rotates Group `AES-256-GCM` Key `Ep++`)</span>
               <select id="selInvitePeer" class="lc-sel mono"></select>
             </label>
           </div>
@@ -895,6 +900,50 @@
             <button id="btnDialVoice" type="button" class="lc-btn lc-btn-cyan">🎙️ Dial Voice</button>
             <button id="btnDialVideo" type="button" class="lc-btn lc-btn-emerald">📹 Dial Video</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 5: On-Demand E2EE Cryptographic & SCTP Sideband Inspector (De-cluttered from Main View) -->
+    <div id="modalCryptoInspector" class="lc-modal-backdrop" style="display:none;">
+      <div class="lc-modal lc-modal-sm">
+        <div class="lc-modal-hdr">
+          <div>
+            <div class="lc-eyebrow mono">ZERO-TRUST CRYPTOGRAPHY &amp; SIDEBAND</div>
+            <h3>🔐 E2EE Ciphers, HFS Anchors &amp; 0ms SCTP</h3>
+          </div>
+          <button type="button" class="lc-close-btn" data-close-modal="modalCryptoInspector">✕</button>
+        </div>
+
+        <div class="lc-modal-body">
+          <div class="lc-kv-list mono">
+            <div class="lc-kv-row"><span>Msg HFS</span><strong id="insMsgHfsAddr">0x9e59…ae4d</strong></div>
+            <div class="lc-kv-row"><span>Msg Cipher</span><strong style="color:#6ee7b7;">ECIES → AES-256-GCM</strong></div>
+            <div class="lc-kv-row"><span>Cross-Subnet</span><strong style="color:#38bdf8;">0x5345 Nonce-Free Env</strong></div>
+            <div class="lc-kv-row"><span>Roster Hash</span><strong id="insRosterHash">SLX_ECIES_PK_V1</strong></div>
+            <div class="lc-kv-row"><span>Key Epoch</span><strong id="insKeyEpoch" style="color:#38bdf8;">Epoch #—</strong></div>
+            <div class="lc-kv-row"><span>Social HFS</span><strong id="insCharterAddr">0xa852…2759</strong></div>
+            <div class="lc-kv-row"><span>RTC Hub HFS</span><strong id="insHubAddr">0x67bc…64e6</strong></div>
+            <div class="lc-kv-row"><span>SDP Cipher</span><strong id="insCipherMode">ECDH + Gzip</strong></div>
+            <div class="lc-kv-row"><span>SDP Wire</span><strong id="insEnvelopeSize">—</strong></div>
+            <div class="lc-kv-row"><span>Caller DTLS</span><strong id="insCallerFp">—</strong></div>
+            <div class="lc-kv-row"><span>Callee DTLS</span><strong id="insCalleeFp">—</strong></div>
+            <div class="lc-kv-row"><span>MITM Pin</span><strong id="insMitmStatus" style="color:#6ee7b7;">Pinned to Identity</strong></div>
+          </div>
+
+          <div class="lc-divider"></div>
+
+          <div class="lc-rcard-hdr" style="padding:0;">
+            <span class="lc-rcard-title mono" id="chatPanelTitle">⚡ 0ms SCTP SIDEBAND</span>
+            <span id="dcStateBadge" class="lc-mini-pill mono">Standby</span>
+          </div>
+          <div id="chatMessages" class="lc-dc-log" style="max-height:140px;">
+            <div class="lc-empty-sm">Off-chain 0ms SCTP/DTLS sideband active during live WebRTC calls &amp; lounges.</div>
+          </div>
+          <form id="chatForm" class="lc-dc-form">
+            <input id="inpChatMsg" class="lc-inp lc-inp-sm" type="text" maxlength="240" placeholder="0ms P2P DataChannel ping…" />
+            <button type="submit" class="lc-btn lc-btn-cyan lc-btn-xs mono">⚡</button>
+          </form>
         </div>
       </div>
     </div>
