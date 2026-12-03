@@ -552,23 +552,36 @@
             </div>
 
             <div class="lc-map-zoom-btns mono">
+              <button type="button" id="btnMapBasemap" class="lc-map-tool-btn active" title="Switch Open-Source Basemap (Dark OSM / Street OSM / OpenTopoMap / Offline Vector — Zero API Key)">🌑 Dark OSM</button>
               <button type="button" id="btnMapToggleArcs" class="lc-map-tool-btn active" title="Toggle Social Connection Overlay Arcs">🔗 Arcs</button>
+              <button type="button" id="btnMapFocusHome" class="lc-map-tool-btn" title="Zoom to Street Level on Home Subnet (S1)">🏠 Home S1</button>
               <button type="button" id="btnMapWalkNearest" class="lc-map-tool-btn" title="Move within 500m RF range of nearest Subnet 1 peer">🚶 RF Walk</button>
-              <button type="button" id="btnMapZoomIn" class="lc-map-tool-btn" title="Zoom In">＋</button>
+              <button type="button" id="btnMapZoomIn" class="lc-map-tool-btn" title="Zoom In (Scroll Wheel also zooms to cursor)">＋</button>
               <button type="button" id="btnMapZoomOut" class="lc-map-tool-btn" title="Zoom Out">－</button>
-              <button type="button" id="btnMapResetView" class="lc-map-tool-btn" title="Center &amp; Fit Network Map">⌖ Fit</button>
+              <button type="button" id="btnMapResetView" class="lc-map-tool-btn" title="Auto-Fit All Mapped Subnets">⌖ Fit</button>
             </div>
           </div>
 
-          <!-- Full-Bleed HiDPI Interactive Topology Canvas -->
+          <!-- Stacked Zero-Key OpenStreetMap Basemap Canvas + Crisp Vector Subnet Overlay Canvas -->
+          <canvas id="subnetBasemapCanvas" class="lc-basemap-canvas dark-osm"></canvas>
           <canvas id="subnetNetworkCanvas" class="lc-netmap-canvas"></canvas>
 
-          <!-- Floating Bottom-Left Topology Legend -->
-          <div class="lc-map-legend mono">
-            <span class="lc-leg-item"><i class="lc-leg-dot t0"></i>Same Subnet (0 Hops • ~4s)</span>
-            <span class="lc-leg-item"><i class="lc-leg-dot t1"></i>Repeater Bridge (1–2 Hops • ~8–16s)</span>
-            <span class="lc-leg-item"><i class="lc-leg-dot t3"></i>🚗 Car Roamer Mule (Store-Carry)</span>
-            <span class="lc-leg-item"><i class="lc-leg-ring"></i>&le;500m Direct RF Ring</span>
+          <!-- Floating Bottom-Right Geographic Scale Bar, Coordinates & Legend -->
+          <div class="lc-map-hud-stack mono">
+            <div class="lc-map-geo-bar" id="mapGeoHud">
+              <span id="lblMapLatLon">1.3145° N, 103.8720° E • z11.8</span>
+              <span class="lc-scale-wrap">
+                <i class="lc-scale-line" id="mapScaleBarLine" style="width:78px;"></i>
+                <strong id="mapScaleBarLabel">2 km</strong>
+              </span>
+              <span class="lc-map-attrib">© OpenStreetMap (Zero Key)</span>
+            </div>
+            <div class="lc-map-legend">
+              <span class="lc-leg-item"><i class="lc-leg-dot t0"></i>Same Subnet (0 Hops)</span>
+              <span class="lc-leg-item"><i class="lc-leg-dot t1"></i>Repeater (1–2 Hops)</span>
+              <span class="lc-leg-item"><i class="lc-leg-dot t3"></i>🚗 Car Mule (ECP)</span>
+              <span class="lc-leg-item"><i class="lc-leg-ring"></i>&le;500m RF Ring</span>
+            </div>
           </div>
 
           <!-- Floating Right-Side Selected Connection / Subnet Route Card -->
@@ -583,11 +596,15 @@
             </div>
 
             <div class="lc-mi-subnet-box">
-              <div class="lc-mi-lbl mono">HOME SUBNET &amp; SHORTEST ROUTE</div>
+              <div class="lc-mi-lbl-row mono">
+                <span class="lc-mi-lbl">HOME SUBNET &amp; SHORTEST ROUTE</span>
+                <button type="button" id="btnMiZoomHere" class="lc-mi-zoom-btn mono" title="Fly &amp; zoom camera to street level">🎯 Zoom Here</button>
+              </div>
               <div class="lc-mi-home-row">
                 <strong id="miHomeSubnetName">Subnet 1 — Marine Parade RF</strong>
                 <span class="lc-mini-pill online mono" id="miFreqBadge">915.0 MHz</span>
               </div>
+              <div class="lc-mi-geo-line mono" id="miGeoCoords">📍 1.3031° N, 103.9127° E</div>
               <div class="lc-mi-path-chain mono" id="miRouteChain">
                 <!-- Populated dynamically with hop-by-hop visual route -->
               </div>

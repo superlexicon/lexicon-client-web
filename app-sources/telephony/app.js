@@ -420,7 +420,7 @@ let pendingDeepLinkView = '';
 let subModalMode = 'topic';
 const modalCheckedPeers = new Set();
 
-// Subnet Network Map & Shortest-Path Routing State
+// Subnet Network Map & Geographic Slippy-Tile Routing State
 let ownHomeSubnetId = '00000001';
 let liveRouteTable = [];
 let roamingTelemetry = null;
@@ -428,11 +428,16 @@ let deliveredCrossEnvelopes = [];
 let mapFilterMode = 'connections'; // 'connections' | 'all' | 'local' | 'bridged' | 'mule'
 let mapSearchQuery = '';
 let mapShowArcs = true;
-let mapZoom = 1.0;
-let mapPanX = 0;
-let mapPanY = 0;
+let mapBasemapMode = 'dark'; // 'dark' | 'voyager' | 'vector'
+let mapCam = { lat: 1.3195, lon: 103.866, zoom: 11.82 };
+let mapCamInitialized = false;
+let mapFlyAnim = null; // { startLat, startLon, startZ, endLat, endLon, endZ, startTs, durMs }
+let mapHoverGeo = null; // { lat, lon }
+const slippyTileCache = new Map(); // `${style}:${z}:${x}:${y}` -> { img, loaded, failed, ts }
 let mapDragging = false;
-let mapDragStart = { x: 0, y: 0, panX: 0, panY: 0, moved: false };
+let mapDragStart = { x: 0, y: 0, startMercX: 0, startMercY: 0, z: 11.82, moved: false };
+let mapPinchStartDist = 0;
+let mapPinchStartZoom = 11.82;
 let selectedMapEntity = null; // { kind: 'peer' | 'subnet' | 'bridge', id: string }
 let hoveredMapEntity = null;
 let mapHitRegions = [];
@@ -795,9 +800,10 @@ function getSubnetCatalog() {
         viaRepeaters: [],
         minRssiDbm: -16,
         etaLabel: '~4s Local BFT',
-        wx: -275,
-        wy: 5,
-        radius: 130,
+        lat: 1.3031,
+        lon: 103.9127,
+        rfRadiusM: 1550,
+        directRfM: 500,
         accent: '#34d399',
         validatorCount: 4,
         tipHeight: charterState?.currentBlock || 0,
@@ -808,7 +814,7 @@ function getSubnetCatalog() {
       {
         subnetId: '6eaa3da4',
         shortCode: 'S2',
-        name: 'Subnet 2 — Downtown Harbor',
+        name: 'Subnet 2 — Marina Bay Harbor',
         freqMhz: '917.0 MHz',
         channelHz: 917_000_000,
         tier: 1,
@@ -817,9 +823,10 @@ function getSubnetCatalog() {
         viaRepeaters: ['Repeater .4'],
         minRssiDbm: -42,
         etaLabel: '~8s (1 Repeater Hop)',
-        wx: 65,
-        wy: -135,
-        radius: 108,
+        lat: 1.2838,
+        lon: 103.8592,
+        rfRadiusM: 1250,
+        directRfM: 500,
         accent: '#38bdf8',
         validatorCount: 4,
         tipHeight: 0,
@@ -839,9 +846,10 @@ function getSubnetCatalog() {
         viaRepeaters: ['Repeater .4', 'Ridge Relay R-08'],
         minRssiDbm: -64,
         etaLabel: '~16s (2 Repeater Hops)',
-        wx: 345,
-        wy: 95,
-        radius: 100,
+        lat: 1.3335,
+        lon: 103.7436,
+        rfRadiusM: 1300,
+        directRfM: 500,
         accent: '#818cf8',
         validatorCount: 3,
         tipHeight: 0,
@@ -861,9 +869,10 @@ function getSubnetCatalog() {
         viaRepeaters: ['Car Roamer V-07'],
         minRssiDbm: -89,
         etaLabel: 'Store-Carry (~3m Car Mule)',
-        wx: 45,
-        wy: 165,
-        radius: 100,
+        lat: 1.3562,
+        lon: 103.9885,
+        rfRadiusM: 1300,
+        directRfM: 500,
         accent: '#fbbf24',
         validatorCount: 3,
         tipHeight: 0,
@@ -871,17 +880,16 @@ function getSubnetCatalog() {
     ],
   ]);
 
-  const dynSlots = [
-    [-255, -185],
-    [-255, 195],
-    [225, 200],
+  const dynGeoSlots = [
+    [1.372, 103.848], // Bishan / Ang Mo Kio North
+    [1.398, 103.906], // Punggol Northeast
+    [1.251, 103.823], // Sentosa South
   ];
   let dynIdx = 0;
   for (const r of liveRouteTable) {
     const rawSid = String(r?.target_subnet || '').toLowerCase();
     if (!rawSid || rawSid === '00000000') continue;
     const rNameLow = String(r?.name || '').toLowerCase();
-    // Map legacy `00000001` Subnet 1 alias onto `ownId` so Home Subnet is never plotted twice
     const sid =
       rawSid === '00000001' || (rawSid !== ownId && rNameLow.includes('subnet 1'))
         ? ownId
@@ -896,6 +904,13 @@ function getSubnetCatalog() {
       Array.isArray(r.via_repeaters) && r.via_repeaters.length > 0
         ? r.via_repeaters
         : cur?.viaRepeaters || (tier === 0 ? [] : ['Repeater .4']);
+    const liveLat = Number(r.lat_e7) ? Number(r.lat_e7) / 1e7 : 0;
+    const liveLon = Number(r.lon_e7) ? Number(r.lon_e7) / 1e7 : 0;
+    const hasValidLiveGps =
+      Math.abs(liveLat) > 0.01 &&
+      Math.abs(liveLon) > 0.01 &&
+      // Keep S2 distinct on Marina Bay when co-located dev node shares S1 Marine Parade bench GPS
+      !(sid === '6eaa3da4' && Math.hypot(liveLat - 1.3031, liveLon - 103.9127) < 0.005);
     if (cur) {
       cur.name = r.name || cur.name;
       cur.freqMhz = freqMhz;
@@ -905,6 +920,10 @@ function getSubnetCatalog() {
       cur.pathSubnets = Array.isArray(r.path_subnets) && r.path_subnets.length ? r.path_subnets : cur.pathSubnets;
       cur.viaRepeaters = via;
       cur.minRssiDbm = Number(r.min_rssi_dbm ?? cur.minRssiDbm);
+      if (hasValidLiveGps) {
+        cur.lat = liveLat;
+        cur.lon = liveLon;
+      }
       if (Number(r.tip_height) > 0) cur.tipHeight = Number(r.tip_height);
       if (Number(r.validator_count) > 0) cur.validatorCount = Number(r.validator_count);
       cur.etaLabel =
@@ -914,7 +933,7 @@ function getSubnetCatalog() {
             ? 'Store-Carry (Car Mule)'
             : `~${Math.max(1, hops) * 8}s (${hops} Hop${hops > 1 ? 's' : ''})`;
     } else {
-      const slot = dynSlots[dynIdx % dynSlots.length];
+      const slot = dynGeoSlots[dynIdx % dynGeoSlots.length];
       dynIdx += 1;
       base.set(sid, {
         subnetId: sid,
@@ -928,9 +947,10 @@ function getSubnetCatalog() {
         viaRepeaters: via,
         minRssiDbm: Number(r.min_rssi_dbm ?? -68),
         etaLabel: tier === 3 ? 'Store-Carry (Car Mule)' : `~${Math.max(1, hops) * 8}s (${hops} Hops)`,
-        wx: slot[0],
-        wy: slot[1],
-        radius: 96,
+        lat: hasValidLiveGps ? liveLat : slot[0],
+        lon: hasValidLiveGps ? liveLon : slot[1],
+        rfRadiusM: 1200,
+        directRfM: 500,
         accent: tier === 3 ? '#fbbf24' : '#38bdf8',
         validatorCount: Number(r.validator_count || 3),
         tipHeight: Number(r.tip_height || 0),
@@ -2016,6 +2036,268 @@ function buildHopChainHtml(subInfo) {
   return steps.join('');
 }
 
+const TILE_SUBDOMAINS = ['a', 'b', 'c', 'd'];
+const MAP_MIN_ZOOM = 2.4;
+const MAP_MAX_ZOOM = 17.5;
+
+// Offline Singapore Vector Coastlines & Expressways (seamless underlay while tiles stream or when air-gapped)
+const SG_COAST_RINGS = [
+  [
+    [103.622, 1.262], [103.616, 1.312], [103.638, 1.345], [103.666, 1.398],
+    [103.702, 1.434], [103.758, 1.448], [103.805, 1.454], [103.852, 1.444],
+    [103.884, 1.422], [103.914, 1.414], [103.962, 1.392], [104.008, 1.378],
+    [104.018, 1.344], [103.992, 1.318], [103.942, 1.306], [103.888, 1.294],
+    [103.864, 1.274], [103.834, 1.265], [103.788, 1.276], [103.742, 1.296],
+    [103.694, 1.298], [103.652, 1.288], [103.636, 1.244],
+  ],
+  [
+    [103.809, 1.259], [103.826, 1.261], [103.839, 1.249], [103.829, 1.241], [103.812, 1.247],
+  ],
+  [
+    [103.666, 1.278], [103.715, 1.282], [103.726, 1.262], [103.684, 1.253], [103.661, 1.264],
+  ],
+];
+
+// Real East Coast Parkway (ECP) Highway Waypoints from Marine Parade (S1) -> Changi Corridor (S4)
+const ECP_HIGHWAY_WAYPOINTS = [
+  [1.3031, 103.9127],
+  [1.3075, 103.9345],
+  [1.3155, 103.9595],
+  [1.3315, 103.9795],
+  [1.3465, 103.9855],
+  [1.3562, 103.9885],
+];
+
+// PIE / AYE Cross-Island Expressways for Offline Vector Context
+const SG_EXPRESSWAYS = [
+  ECP_HIGHWAY_WAYPOINTS,
+  [
+    [1.3335, 103.7436], [1.3395, 103.782], [1.331, 103.826], [1.324, 103.875],
+    [1.334, 103.928], [1.346, 103.964], [1.3562, 103.9885],
+  ],
+  [
+    [1.3335, 103.7436], [1.3085, 103.7965], [1.2838, 103.8592], [1.2945, 103.886], [1.3031, 103.9127],
+  ],
+];
+
+function formatWgs84(lat, lon, dec = 4) {
+  const la = Number(lat || 0);
+  const lo = Number(lon || 0);
+  return `${Math.abs(la).toFixed(dec)}° ${la >= 0 ? 'N' : 'S'}, ${Math.abs(lo).toFixed(dec)}° ${lo >= 0 ? 'E' : 'W'}`;
+}
+
+function lonToMercPx(lon, z) {
+  return ((Number(lon || 0) + 180) / 360) * 256 * Math.pow(2, z);
+}
+
+function latToMercPx(lat, z) {
+  const clamped = Math.max(-85.0511, Math.min(85.0511, Number(lat || 0)));
+  const s = Math.sin((clamped * Math.PI) / 180);
+  return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * Math.pow(2, z);
+}
+
+function mercPxToLon(px, z) {
+  const world = 256 * Math.pow(2, z);
+  let lon = (px / world) * 360 - 180;
+  while (lon > 180) lon -= 360;
+  while (lon < -180) lon += 360;
+  return lon;
+}
+
+function mercPxToLat(py, z) {
+  const world = 256 * Math.pow(2, z);
+  const n = Math.PI - (2 * Math.PI * py) / world;
+  return Math.max(-85, Math.min(85, (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))));
+}
+
+function getMapViewportCenter(cssW, cssH) {
+  const rightPad = cssW > 1060 ? 318 : 0;
+  const topPad = 50;
+  return {
+    cx: (cssW - rightPad) * 0.5,
+    cy: topPad + (cssH - topPad) * 0.5,
+    usableW: Math.max(240, cssW - rightPad),
+    usableH: Math.max(180, cssH - topPad),
+  };
+}
+
+function geoToScreenPt(lat, lon, cam, viewCx, viewCy) {
+  const cxPx = lonToMercPx(cam.lon, cam.zoom);
+  const cyPx = latToMercPx(cam.lat, cam.zoom);
+  return [viewCx + (lonToMercPx(lon, cam.zoom) - cxPx), viewCy + (latToMercPx(lat, cam.zoom) - cyPx)];
+}
+
+function screenPtToGeo(sx, sy, cam, viewCx, viewCy) {
+  const px = lonToMercPx(cam.lon, cam.zoom) + (sx - viewCx);
+  const py = latToMercPx(cam.lat, cam.zoom) + (sy - viewCy);
+  return {
+    lat: mercPxToLat(py, cam.zoom),
+    lon: mercPxToLon(px, cam.zoom),
+  };
+}
+
+function getMyGeoLocation(s1) {
+  const baseLat = s1?.lat ?? 1.3031;
+  const baseLon = s1?.lon ?? 103.9127;
+  const me = getMyCharterMember();
+  const xM = localDraftPos ? localDraftPos.xM : me?.posX ?? 1500;
+  const yM = localDraftPos ? localDraftPos.yM : me?.posY ?? 1500;
+  const dLat = -(yM - 1500) / 111_320;
+  const dLon = (xM - 1500) / (111_320 * Math.cos((baseLat * Math.PI) / 180));
+  return { lat: baseLat + dLat, lon: baseLon + dLon };
+}
+
+function getPeerGeoLocation(peer, sub, idxInSub = 0, totalInSub = 1) {
+  const baseLat = sub?.lat ?? 1.3031;
+  const baseLon = sub?.lon ?? 103.9127;
+  const cosLat = Math.cos((baseLat * Math.PI) / 180);
+  if ((sub?.subnetId || '') === ownHomeSubnetId && peer.xM !== undefined && peer.yM !== undefined) {
+    const dx = peer.xM - 1500;
+    const dy = peer.yM - 1500;
+    if (Math.hypot(dx, dy) > 15) {
+      return {
+        lat: baseLat - dy / 111_320,
+        lon: baseLon + dx / (111_320 * cosLat),
+      };
+    }
+  }
+  const radiusM = totalInSub === 1 && (sub?.subnetId || '') !== ownHomeSubnetId ? 90 : 265;
+  const angle = -Math.PI / 3 + (Math.PI * 2 * idxInSub) / Math.max(1, totalInSub);
+  return {
+    lat: baseLat + (Math.sin(angle) * radiusM) / 111_320,
+    lon: baseLon + (Math.cos(angle) * radiusM) / (111_320 * cosLat),
+  };
+}
+
+function flyMapTo(targetLat, targetLon, targetZoom, durMs = 580) {
+  const endZ = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, Number(targetZoom ?? mapCam.zoom)));
+  const endLat = Math.max(-82, Math.min(82, Number(targetLat ?? mapCam.lat)));
+  const endLon = Number(targetLon ?? mapCam.lon);
+  if (durMs <= 0) {
+    mapFlyAnim = null;
+    mapCam = { lat: endLat, lon: endLon, zoom: endZ };
+    drawSubnetNetworkMap();
+    return;
+  }
+  mapFlyAnim = {
+    startLat: mapCam.lat,
+    startLon: mapCam.lon,
+    startZ: mapCam.zoom,
+    endLat,
+    endLon,
+    endZ,
+    startTs: performance.now(),
+    durMs,
+  };
+  startNetworkMapLoop();
+}
+
+function fitAllSubnetsCamera(animate = true) {
+  const canvas = document.getElementById('subnetNetworkCanvas');
+  const rect = canvas?.parentElement?.getBoundingClientRect();
+  const cssW = Math.max(480, Math.floor(rect?.width || 1100));
+  const cssH = Math.max(320, Math.floor(rect?.height || 680));
+  const { usableW, usableH } = getMapViewportCenter(cssW, cssH);
+  const subs = [...getSubnetCatalog().values()];
+  if (!subs.length) return;
+
+  const xs = subs.map((s) => lonToMercPx(s.lon, 0));
+  const ys = subs.map((s) => latToMercPx(s.lat, 0));
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+
+  const centerLon = mercPxToLon((minX + maxX) * 0.5, 0);
+  const centerLat = mercPxToLat((minY + maxY) * 0.5, 0);
+  const minSpan = (0.012 / 360) * 256;
+  const dx = Math.max(maxX - minX, minSpan);
+  const dy = Math.max(maxY - minY, minSpan * 0.7);
+  const padW = Math.max(180, usableW - 220);
+  const padH = Math.max(140, usableH - 210);
+  const zoom = Math.max(MAP_MIN_ZOOM, Math.min(15.2, Math.min(Math.log2(padW / dx), Math.log2(padH / dy))));
+  flyMapTo(centerLat, centerLon, zoom, animate ? 620 : 0);
+}
+
+function samplePolylineLatLon(pts, t01) {
+  if (!pts.length) return { lat: 1.3031, lon: 103.9127 };
+  if (pts.length === 1) return { lat: pts[0][0], lon: pts[0][1] };
+  const clamped = Math.max(0, Math.min(1, t01));
+  const segCount = pts.length - 1;
+  const scaled = clamped * segCount;
+  const idx = Math.min(segCount - 1, Math.floor(scaled));
+  const f = scaled - idx;
+  return {
+    lat: pts[idx][0] + (pts[idx + 1][0] - pts[idx][0]) * f,
+    lon: pts[idx][1] + (pts[idx + 1][1] - pts[idx][1]) * f,
+  };
+}
+
+function getSlippyTileProviderKey(mode) {
+  return mode === 'topo' ? 'topo' : 'osm';
+}
+
+function getSlippyTileEntry(providerKey, tz, tx, ty) {
+  const key = `${providerKey}:${tz}:${tx}:${ty}`;
+  const hit = slippyTileCache.get(key);
+  if (hit) {
+    hit.ts = performance.now();
+    return hit;
+  }
+  if (slippyTileCache.size > 360) {
+    let oldestKey = '';
+    let oldestTs = Infinity;
+    for (const [k, v] of slippyTileCache.entries()) {
+      if (v.ts < oldestTs) {
+        oldestTs = v.ts;
+        oldestKey = k;
+      }
+    }
+    if (oldestKey) slippyTileCache.delete(oldestKey);
+  }
+  const osmSubs = ['a', 'b', 'c'];
+  const sub = osmSubs[(tx + ty) % 3];
+  const primaryUrl =
+    providerKey === 'topo'
+      ? `https://${sub}.tile.opentopomap.org/${tz}/${tx}/${ty}.png`
+      : `https://${sub}.tile.openstreetmap.fr/hot/${tz}/${tx}/${ty}.png`;
+  const fallbackUrl = `https://tile.openstreetmap.de/${tz}/${tx}/${ty}.png`;
+
+  // Note: Do NOT set `img.crossOrigin` so open-source OSM mirrors without CORS headers render freely
+  // onto `#subnetBasemapCanvas` (we never call `toDataURL` or `getImageData`).
+  const img = new Image();
+  const entry = { img, loaded: false, failed: false, retriedFallback: false, ts: performance.now() };
+  img.onload = () => {
+    entry.loaded = true;
+    drawSubnetNetworkMap();
+  };
+  img.onerror = () => {
+    if (!entry.retriedFallback && providerKey === 'osm') {
+      entry.retriedFallback = true;
+      img.src = fallbackUrl;
+      return;
+    }
+    entry.failed = true;
+  };
+  img.src = primaryUrl;
+  slippyTileCache.set(key, entry);
+  return entry;
+}
+
+function chooseScaleBarSpec(metersPerPx, maxBarPx = 110) {
+  const maxM = metersPerPx * maxBarPx;
+  const steps = [25, 50, 100, 200, 500, 1000, 2000, 5000, 10_000, 25_000, 50_000, 100_000, 500_000];
+  let best = steps[0];
+  for (const s of steps) {
+    if (s <= maxM) best = s;
+    else break;
+  }
+  return {
+    px: Math.max(24, Math.round(best / metersPerPx)),
+    label: best >= 1000 ? `${best / 1000} km` : `${best} m`,
+  };
+}
+
 function updateMapInspectorCard() {
   const card = document.getElementById('mapInspectorCard');
   if (!card) return;
@@ -2028,6 +2310,8 @@ function updateMapInspectorCard() {
   const tierEl = document.getElementById('miTierBadge');
   const homeEl = document.getElementById('miHomeSubnetName');
   const freqEl = document.getElementById('miFreqBadge');
+  const geoEl = document.getElementById('miGeoCoords');
+  const zoomBtn = document.getElementById('btnMiZoomHere');
   const chainEl = document.getElementById('miRouteChain');
   const metEl = document.getElementById('miRouteMetrics');
   const actBox = document.getElementById('miActionButtons');
@@ -2049,6 +2333,12 @@ function updateMapInspectorCard() {
     tierEl.textContent = s.tier === 0 ? '🏠 Home Subnet' : s.tier === 3 ? '🚗 DTN Mule' : `${s.hopCount} Hop Bridge`;
     homeEl.textContent = `${friendsInSub.length} Direct Connection(s) • ${peersInSub.length} Total`;
     freqEl.textContent = s.freqMhz;
+    if (geoEl) geoEl.textContent = `📍 ${formatWgs84(s.lat, s.lon, 4)}`;
+    if (zoomBtn) {
+      zoomBtn.dataset.lat = String(s.lat);
+      zoomBtn.dataset.lon = String(s.lon);
+      zoomBtn.dataset.zoom = '14.4';
+    }
     chainEl.innerHTML = buildHopChainHtml(s);
     metEl.textContent = `Tier ${s.tier} • ${s.hopCount} Hop(s) • ${s.minRssiDbm} dBm • ${s.etaLabel}`;
     if (actBox) actBox.style.display = friendsInSub.length ? 'flex' : 'none';
@@ -2070,6 +2360,9 @@ function updateMapInspectorCard() {
   if (!peer) return;
 
   const s = peer.subnetInfo || catalog.get(ownHomeSubnetId);
+  const peersInSameSub = mergedPeers.filter((p) => p.identity !== myId && p.homeSubnet === (peer.homeSubnet || ownHomeSubnetId));
+  const idxInSub = Math.max(0, peersInSameSub.findIndex((p) => p.identity === peer.identity));
+  const peerGeo = getPeerGeoLocation(peer, s, idxInSub, peersInSameSub.length);
   const tier = s?.tier ?? 0;
   avEl.textContent = initialsOf(peer.displayLabel);
   avEl.style.background =
@@ -2083,6 +2376,12 @@ function updateMapInspectorCard() {
   tierEl.textContent = peer.friendTier ? TIER_LABELS[peer.friendTier] : '🌐 Verified Peer';
   homeEl.textContent = s?.name || 'Subnet 1';
   freqEl.textContent = s?.freqMhz || '915.0 MHz';
+  if (geoEl) geoEl.textContent = `📍 ${formatWgs84(peerGeo.lat, peerGeo.lon, 4)}`;
+  if (zoomBtn) {
+    zoomBtn.dataset.lat = String(peerGeo.lat);
+    zoomBtn.dataset.lon = String(peerGeo.lon);
+    zoomBtn.dataset.zoom = '14.8';
+  }
   chainEl.innerHTML = buildHopChainHtml(s);
   metEl.textContent =
     tier === 0
@@ -2141,8 +2440,161 @@ function drawRoundedPill(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function drawOfflineVectorGeography(ctx, cssW, cssH, viewCx, viewCy, subtleUnderTiles = false) {
+  ctx.save();
+  if (!subtleUnderTiles) {
+    const seaGrad = ctx.createRadialGradient(viewCx, viewCy, 40, viewCx, viewCy, Math.max(cssW, cssH) * 0.85);
+    seaGrad.addColorStop(0, '#071224');
+    seaGrad.addColorStop(1, '#030712');
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(0, 0, cssW, cssH);
+  }
+
+  // Singapore Landmass Polygons
+  for (const ring of SG_COAST_RINGS) {
+    ctx.beginPath();
+    ring.forEach(([lon, lat], idx) => {
+      const [sx, sy] = geoToScreenPt(lat, lon, mapCam, viewCx, viewCy);
+      if (idx === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.closePath();
+    ctx.fillStyle = subtleUnderTiles ? 'rgba(15, 28, 48, 0.72)' : 'rgba(15, 31, 56, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = subtleUnderTiles ? 'rgba(56, 189, 248, 0.16)' : 'rgba(56, 189, 248, 0.36)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  }
+
+  // Major Expressways (ECP, PIE, AYE)
+  for (const road of SG_EXPRESSWAYS) {
+    ctx.beginPath();
+    road.forEach(([lat, lon], idx) => {
+      const [sx, sy] = geoToScreenPt(lat, lon, mapCam, viewCx, viewCy);
+      if (idx === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.strokeStyle = subtleUnderTiles ? 'rgba(148, 163, 184, 0.14)' : 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawSlippyTilesAndGraticule(baseCtx, overlayCtx, cssW, cssH, viewCx, viewCy) {
+  if (baseCtx) {
+    if (mapBasemapMode === 'vector') {
+      drawOfflineVectorGeography(baseCtx, cssW, cssH, viewCx, viewCy, false);
+    } else {
+      // Note: When `.dark-osm` CSS filter (`invert(1)...`) is active on `#subnetBasemapCanvas`,
+      // fill light sea `#cddde8` before inversion so inverted sea becomes deep navy `#081424`!
+      baseCtx.fillStyle = mapBasemapMode === 'dark' ? '#c9dce8' : '#0b172a';
+      baseCtx.fillRect(0, 0, cssW, cssH);
+
+      const providerKey = getSlippyTileProviderKey(mapBasemapMode);
+      const maxProviderZ = providerKey === 'topo' ? 17 : 18;
+      const tz = Math.max(2, Math.min(maxProviderZ, Math.round(mapCam.zoom)));
+      const maxTile = 1 << tz;
+      const scale = Math.pow(2, mapCam.zoom - tz);
+      const tileScreenPx = 256 * scale;
+      const camTileX = lonToMercPx(mapCam.lon, tz);
+      const camTileY = latToMercPx(mapCam.lat, tz);
+
+      const txMin = Math.floor((camTileX - viewCx / scale) / 256);
+      const txMax = Math.floor((camTileX + (cssW - viewCx) / scale) / 256);
+      const tyMin = Math.max(0, Math.floor((camTileY - viewCy / scale) / 256));
+      const tyMax = Math.min(maxTile - 1, Math.floor((camTileY + (cssH - viewCy) / scale) / 256));
+
+      let anyMissing = false;
+      if ((txMax - txMin + 1) * (tyMax - tyMin + 1) <= 64) {
+        for (let ty = tyMin; ty <= tyMax; ty++) {
+          for (let tx = txMin; tx <= txMax; tx++) {
+            const wrappedTx = ((tx % maxTile) + maxTile) % maxTile;
+            const dx = viewCx + (tx * 256 - camTileX) * scale;
+            const dy = viewCy + (ty * 256 - camTileY) * scale;
+            const dw = tileScreenPx + 0.65;
+            const dh = tileScreenPx + 0.65;
+
+            const fine = getSlippyTileEntry(providerKey, tz, wrappedTx, ty);
+            if (fine.loaded) {
+              baseCtx.drawImage(fine.img, dx, dy, dw, dh);
+            } else {
+              let drewAncestor = false;
+              for (let dz = 1; dz <= 3 && tz - dz >= 2; dz++) {
+                const pz = tz - dz;
+                const pScale = 1 << dz;
+                const px = wrappedTx >> dz;
+                const py = ty >> dz;
+                const parent = slippyTileCache.get(`${providerKey}:${pz}:${px}:${py}`);
+                if (parent?.loaded) {
+                  const subW = parent.img.naturalWidth / pScale;
+                  const subH = parent.img.naturalHeight / pScale;
+                  const sx = (wrappedTx % pScale) * subW;
+                  const sy = (ty % pScale) * subH;
+                  baseCtx.drawImage(parent.img, sx, sy, subW, subH, dx, dy, dw, dh);
+                  drewAncestor = true;
+                  break;
+                }
+              }
+              if (!drewAncestor) anyMissing = true;
+            }
+          }
+        }
+      }
+      if (anyMissing && mapBasemapMode !== 'dark') {
+        drawOfflineVectorGeography(baseCtx, cssW, cssH, viewCx, viewCy, true);
+      }
+    }
+  }
+
+  // Adaptive WGS84 Graticule Grid drawn crisply on top overlay canvas
+  const ctx = overlayCtx;
+  const degSpanLon = (cssW / (256 * Math.pow(2, mapCam.zoom))) * 360;
+  const steps = [30, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005];
+  let step = 0.05;
+  for (const st of steps) {
+    step = st;
+    if (degSpanLon / st >= 3.2) break;
+  }
+  const tl = screenPtToGeo(0, 0, mapCam, viewCx, viewCy);
+  const br = screenPtToGeo(cssW, cssH, mapCam, viewCx, viewCy);
+  const dec = step < 0.01 ? 3 : step < 0.1 ? 2 : 1;
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.09)';
+  ctx.fillStyle = mapBasemapMode === 'street' ? 'rgba(15, 23, 42, 0.65)' : 'rgba(148, 163, 184, 0.5)';
+  ctx.font = '9px JetBrains Mono, monospace';
+  ctx.lineWidth = 1;
+
+  const minLat = Math.floor(Math.min(tl.lat, br.lat) / step) * step;
+  const maxLat = Math.ceil(Math.max(tl.lat, br.lat) / step) * step;
+  for (let la = minLat, guard = 0; la <= maxLat && guard < 16; la += step, guard++) {
+    const [, sy] = geoToScreenPt(la, mapCam.lon, mapCam, viewCx, viewCy);
+    if (sy < 48 || sy > cssH - 24) continue;
+    ctx.beginPath();
+    ctx.moveTo(0, sy);
+    ctx.lineTo(cssW, sy);
+    ctx.stroke();
+    ctx.fillText(`${Math.abs(la).toFixed(dec)}°${la >= 0 ? 'N' : 'S'}`, 8, sy - 3);
+  }
+
+  const minLon = Math.floor(Math.min(tl.lon, br.lon) / step) * step;
+  const maxLon = Math.ceil(Math.max(tl.lon, br.lon) / step) * step;
+  for (let lo = minLon, guard = 0; lo <= maxLon && guard < 16; lo += step, guard++) {
+    const [sx] = geoToScreenPt(mapCam.lat, lo, mapCam, viewCx, viewCy);
+    if (sx < 20 || sx > cssW - 20) continue;
+    ctx.beginPath();
+    ctx.moveTo(sx, 0);
+    ctx.lineTo(sx, cssH);
+    ctx.stroke();
+    ctx.fillText(`${Math.abs(lo).toFixed(dec)}°${lo >= 0 ? 'E' : 'W'}`, sx + 4, cssH - 8);
+  }
+  ctx.restore();
+}
+
 function drawSubnetNetworkMap(nowTs = performance.now()) {
   const canvas = document.getElementById('subnetNetworkCanvas');
+  const baseCanvas = document.getElementById('subnetBasemapCanvas');
   if (!canvas) return;
   const rect = canvas.parentElement?.getBoundingClientRect();
   if (!rect || rect.width < 40 || rect.height < 40) return;
@@ -2150,9 +2602,59 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cssW = Math.floor(rect.width);
   const cssH = Math.floor(rect.height);
-  if (canvas.width !== Math.floor(cssW * dpr) || canvas.height !== Math.floor(cssH * dpr)) {
-    canvas.width = Math.floor(cssW * dpr);
-    canvas.height = Math.floor(cssH * dpr);
+  const targetW = Math.floor(cssW * dpr);
+  const targetH = Math.floor(cssH * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  if (baseCanvas) {
+    if (baseCanvas.width !== targetW || baseCanvas.height !== targetH) {
+      baseCanvas.width = targetW;
+      baseCanvas.height = targetH;
+    }
+    baseCanvas.classList.toggle('dark-osm', mapBasemapMode === 'dark');
+    baseCanvas.classList.toggle('street-osm', mapBasemapMode === 'street');
+    baseCanvas.classList.toggle('topo-osm', mapBasemapMode === 'topo');
+  }
+
+  if (!mapCamInitialized && cssW > 200 && cssH > 200) {
+    mapCamInitialized = true;
+    fitAllSubnetsCamera(false);
+  }
+
+  // Advance smooth camera fly-to animation if active
+  if (mapFlyAnim) {
+    const t = Math.min(1, (nowTs - mapFlyAnim.startTs) / mapFlyAnim.durMs);
+    const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    mapCam.lat = mapFlyAnim.startLat + (mapFlyAnim.endLat - mapFlyAnim.startLat) * ease;
+    mapCam.lon = mapFlyAnim.startLon + (mapFlyAnim.endLon - mapFlyAnim.startLon) * ease;
+    mapCam.zoom = mapFlyAnim.startZ + (mapFlyAnim.endZ - mapFlyAnim.startZ) * ease;
+    if (t >= 1) mapFlyAnim = null;
+  }
+
+  const { cx: viewCx, cy: viewCy } = getMapViewportCenter(cssW, cssH);
+  const toScreen = (lat, lon) => geoToScreenPt(lat, lon, mapCam, viewCx, viewCy);
+  const metersPerPx =
+    (156543.03392 * Math.cos((mapCam.lat * Math.PI) / 180)) / Math.pow(2, mapCam.zoom);
+
+  // Update Live Coordinate & Scale Bar HUD
+  const hudLatLon = document.getElementById('lblMapLatLon');
+  if (hudLatLon) {
+    const dispGeo = mapHoverGeo || mapCam;
+    const gDec = mapCam.zoom >= 13.5 ? 4 : 3;
+    hudLatLon.textContent = `${formatWgs84(dispGeo.lat, dispGeo.lon, gDec)} • z${mapCam.zoom.toFixed(1)}`;
+  }
+  const scaleSpec = chooseScaleBarSpec(metersPerPx, 105);
+  const scaleLine = document.getElementById('mapScaleBarLine');
+  const scaleLbl = document.getElementById('mapScaleBarLabel');
+  if (scaleLine) scaleLine.style.width = `${scaleSpec.px}px`;
+  if (scaleLbl) scaleLbl.textContent = scaleSpec.label;
+
+  const baseCtx = baseCanvas ? baseCanvas.getContext('2d') : null;
+  if (baseCtx) {
+    baseCtx.save();
+    baseCtx.scale(dpr, dpr);
   }
 
   const ctx = canvas.getContext('2d');
@@ -2160,29 +2662,9 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, cssW, cssH);
 
-  // Reserve right 150px visual center offset on wide viewports so floating inspector card never crowds nodes
-  const usableCenterW = cssW > 1060 ? cssW - 155 : cssW;
-  const originX = usableCenterW * 0.44 + mapPanX;
-  const originY = cssH * 0.52 + mapPanY;
-  const autoScale = Math.min(usableCenterW / 920, cssH / 540, 1.12) * mapZoom;
-  const toScreen = (wx, wy) => [originX + wx * autoScale, originY + wy * autoScale];
-
-  // 1. Subtle Tactical Coordinate Grid
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.055)';
-  ctx.lineWidth = 1;
-  const gridStep = Math.max(36, Math.round(64 * autoScale));
-  for (let x = ((originX % gridStep) + gridStep) % gridStep; x < cssW; x += gridStep) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, cssH);
-    ctx.stroke();
-  }
-  for (let y = ((originY % gridStep) + gridStep) % gridStep; y < cssH; y += gridStep) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(cssW, y);
-    ctx.stroke();
-  }
+  // 1. Render Zero-Key OpenStreetMap Tiles onto `#subnetBasemapCanvas` + Graticule onto `#subnetNetworkCanvas`
+  drawSlippyTilesAndGraticule(baseCtx, ctx, cssW, cssH, viewCx, viewCy);
+  if (baseCtx) baseCtx.restore();
 
   const catalog = getSubnetCatalog();
   const s1 = catalog.get(ownHomeSubnetId);
@@ -2191,33 +2673,47 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
   const s4 = catalog.get('00000004');
   const hitList = [];
 
-  // Intermediate Stationary Repeaters & Moving Vehicle Router coordinates in world space
-  const rep04 = { id: 'rep_04', label: 'Repeater .4', sub: '915⇄917 MHz • -42 dBm', wx: -110, wy: -72, kind: 'stationary' };
-  const rep08 = { id: 'rep_08', label: 'Ridge Relay R-08', sub: '917⇄919 MHz • -64 dBm', wx: 215, wy: -22, kind: 'stationary' };
-  const carPhase = (Math.sin(nowTs / 2600) + 1) * 0.5; // 0..1 smooth highway commute between S1 & S4
+  // Real Geographic Stationary Repeaters & Moving ECP Highway Car Roamer
+  const rep04 = {
+    id: 'rep_04',
+    label: '📡 Repeater .4',
+    sub: 'Marina East • -42 dBm',
+    lat: 1.2945,
+    lon: 103.886,
+    kind: 'stationary',
+  };
+  const rep08 = {
+    id: 'rep_08',
+    label: '📡 Ridge Relay R-08',
+    sub: 'One-North • -64 dBm',
+    lat: 1.3085,
+    lon: 103.7965,
+    kind: 'stationary',
+  };
+  const carPhase = (Math.sin(nowTs / 3400) + 1) * 0.5; // 0..1 smooth commute along ECP highway
+  const carGeo = samplePolylineLatLon(ECP_HIGHWAY_WAYPOINTS, 0.14 + carPhase * 0.72);
   const carMule = {
     id: 'car_v07',
     label: '🚗 Car Roamer V-07',
-    sub: 'Store-Carry Mule',
-    wx: -150 + carPhase * 95,
-    wy: 72 + carPhase * 45,
+    sub: 'ECP Store-Carry Mule',
+    lat: carGeo.lat,
+    lon: carGeo.lon,
     kind: 'vehicle',
   };
 
-  // 2. Draw Inter-Subnet Shortest-Path Backbones
-  const drawBackboneLink = (ax, ay, bx, by, color, dashed = false, pulseSpeed = 2400) => {
-    const [x1, y1] = toScreen(ax, ay);
-    const [x2, y2] = toScreen(bx, by);
+  // 2. Draw Geographic Inter-Subnet Shortest-Path Backbones & ECP Highway Mule Route
+  const drawGeoLink = (latA, lonA, latB, lonB, color, dashed = false, pulseSpeed = 2400) => {
+    const [x1, y1] = toScreen(latA, lonA);
+    const [x2, y2] = toScreen(latB, lonB);
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     if (dashed) ctx.setLineDash([7, 6]);
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.stroke();
 
-    // Animated packet pulse along active route spine
     const t = (nowTs % pulseSpeed) / pulseSpeed;
     const px = x1 + (x2 - x1) * t;
     const py = y1 + (y2 - y1) * t;
@@ -2232,86 +2728,107 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
   };
 
   if (s1 && s2) {
-    drawBackboneLink(s1.wx, s1.wy, rep04.wx, rep04.wy, 'rgba(56, 189, 248, 0.55)', false, 2100);
-    drawBackboneLink(rep04.wx, rep04.wy, s2.wx, s2.wy, 'rgba(56, 189, 248, 0.55)', false, 2100);
+    drawGeoLink(s1.lat, s1.lon, rep04.lat, rep04.lon, 'rgba(56, 189, 248, 0.68)', false, 2100);
+    drawGeoLink(rep04.lat, rep04.lon, s2.lat, s2.lon, 'rgba(56, 189, 248, 0.68)', false, 2100);
   }
   if (s2 && s3) {
-    drawBackboneLink(s2.wx, s2.wy, rep08.wx, rep08.wy, 'rgba(129, 140, 248, 0.5)', false, 2600);
-    drawBackboneLink(rep08.wx, rep08.wy, s3.wx, s3.wy, 'rgba(129, 140, 248, 0.5)', false, 2600);
+    drawGeoLink(s2.lat, s2.lon, rep08.lat, rep08.lon, 'rgba(129, 140, 248, 0.64)', false, 2600);
+    drawGeoLink(rep08.lat, rep08.lon, s3.lat, s3.lon, 'rgba(129, 140, 248, 0.64)', false, 2600);
   }
   if (s1 && s4) {
-    drawBackboneLink(s1.wx, s1.wy, carMule.wx, carMule.wy, 'rgba(251, 191, 36, 0.55)', true, 3200);
-    drawBackboneLink(carMule.wx, carMule.wy, s4.wx, s4.wy, 'rgba(251, 191, 36, 0.45)', true, 3200);
+    // Draw actual multi-segment ECP coastal highway path for Vehicle Mule
+    ctx.save();
+    ctx.beginPath();
+    ECP_HIGHWAY_WAYPOINTS.forEach(([la, lo], idx) => {
+      const [sx, sy] = toScreen(la, lo);
+      if (idx === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.68)';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.restore();
   }
 
-  // 3. Draw Subnet RF Territories (Hex + Concentric RF Field + Header Plate)
+  // 3. Draw Geographic Subnet RF Territories (Physical-Meter Footprint + Hex Boundary + Header Pill)
   for (const sub of catalog.values()) {
-    const [sx, sy] = toScreen(sub.wx, sub.wy);
-    const sr = sub.radius * autoScale;
+    const [sx, sy] = toScreen(sub.lat, sub.lon);
+    const physPx = (sub.rfRadiusM || 1350) / metersPerPx;
+    const sr = Math.max(54, Math.min(360, physPx));
     const isSubSel = selectedMapEntity?.kind === 'subnet' && selectedMapEntity.id === sub.subnetId;
 
     ctx.save();
     drawHexContour(ctx, sx, sy, sr);
-    const grad = ctx.createRadialGradient(sx, sy, sr * 0.1, sx, sy, sr);
+    const grad = ctx.createRadialGradient(sx, sy, sr * 0.08, sx, sy, sr);
     if (sub.tier === 0) {
-      grad.addColorStop(0, 'rgba(16, 185, 129, 0.18)');
-      grad.addColorStop(1, 'rgba(16, 185, 129, 0.03)');
+      grad.addColorStop(0, 'rgba(16, 185, 129, 0.24)');
+      grad.addColorStop(1, 'rgba(16, 185, 129, 0.04)');
     } else if (sub.tier === 3) {
-      grad.addColorStop(0, 'rgba(245, 158, 11, 0.15)');
-      grad.addColorStop(1, 'rgba(245, 158, 11, 0.02)');
+      grad.addColorStop(0, 'rgba(245, 158, 11, 0.2)');
+      grad.addColorStop(1, 'rgba(245, 158, 11, 0.03)');
     } else {
-      grad.addColorStop(0, 'rgba(14, 165, 233, 0.16)');
-      grad.addColorStop(1, 'rgba(14, 165, 233, 0.025)');
+      grad.addColorStop(0, 'rgba(14, 165, 233, 0.22)');
+      grad.addColorStop(1, 'rgba(14, 165, 233, 0.035)');
     }
     ctx.fillStyle = grad;
     ctx.fill();
     ctx.strokeStyle = isSubSel ? '#ffffff' : sub.accent;
-    ctx.globalAlpha = isSubSel ? 0.95 : 0.48;
-    ctx.lineWidth = isSubSel ? 2.4 : 1.5;
+    ctx.globalAlpha = isSubSel ? 0.96 : 0.62;
+    ctx.lineWidth = isSubSel ? 2.5 : 1.7;
     ctx.stroke();
     ctx.restore();
 
-    // Inner RF ring inside Home Subnet (`<=500m` direct RF encounter ring)
+    // True-scale 500m Direct RF Encounter Ring inside Home Subnet
     if (sub.tier === 0) {
+      const rf500Px = Math.max(24, Math.min(280, (sub.directRfM || 500) / metersPerPx));
       ctx.save();
       ctx.beginPath();
-      ctx.arc(sx, sy, sr * 0.44, 0, Math.PI * 2);
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
-      ctx.lineWidth = 1.3;
+      ctx.arc(sx, sy, rf500Px, 0, Math.PI * 2);
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
+      if (mapCam.zoom >= 13.4) {
+        ctx.setLineDash([]);
+        ctx.font = 'bold 9.5px JetBrains Mono, monospace';
+        ctx.fillStyle = '#6ee7b7';
+        ctx.textAlign = 'center';
+        ctx.fillText('≤500m Direct RF Encounter Zone', sx, sy - rf500Px - 6);
+      }
       ctx.restore();
     }
 
-    // Subnet Header Pill above territory
-    const hdrTxt = `${sub.shortCode} • ${sub.name.replace(/^Subnet \d+\s*[—-]\s*/, '')} (${sub.freqMhz})`;
-    ctx.font = 'bold 11px Inter, system-ui, sans-serif';
+    // Subnet Header Pill anchored above territory
+    const cleanName = sub.name.replace(/^Subnet \d+\s*[—-]\s*/, '');
+    const hdrTxt = `${sub.shortCode} • ${cleanName} (${sub.freqMhz})`;
+    ctx.font = 'bold 10.8px Inter, system-ui, sans-serif';
     const tw = ctx.measureText(hdrTxt).width + 18;
     const hx = sx - tw / 2;
-    const hy = sy - sr - 14;
+    const hy = sy - sr - 20;
     ctx.save();
-    drawRoundedPill(ctx, hx, hy, tw, 22, 11);
-    ctx.fillStyle = 'rgba(8, 15, 30, 0.92)';
+    drawRoundedPill(ctx, hx, hy, tw, 21, 10.5);
+    ctx.fillStyle = 'rgba(7, 13, 26, 0.92)';
     ctx.fill();
     ctx.strokeStyle = sub.accent;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.3;
     ctx.stroke();
     ctx.fillStyle = '#f8fafc';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(hdrTxt, sx, hy + 11);
+    ctx.fillText(hdrTxt, sx, hy + 10.5);
     ctx.restore();
 
-    hitList.push({ kind: 'subnet', id: sub.subnetId, x: sx, y: hy + 11, r: Math.max(24, tw / 2) });
+    hitList.push({ kind: 'subnet', id: sub.subnetId, x: sx, y: hy + 10.5, r: Math.max(24, tw / 2) });
   }
 
-  // 4. Draw Stationary Repeaters & Moving Vehicle Router Bridge Nodes
+  // 4. Draw Stationary Repeaters & Moving ECP Vehicle Router Badges
   for (const br of [rep04, rep08, carMule]) {
-    const [bx, by] = toScreen(br.wx, br.wy);
+    const [bx, by] = toScreen(br.lat, br.lon);
     const isCar = br.kind === 'vehicle';
     ctx.save();
-    drawRoundedPill(ctx, bx - 54, by - 14, 108, 28, 9);
-    ctx.fillStyle = isCar ? 'rgba(69, 26, 3, 0.94)' : 'rgba(12, 25, 48, 0.94)';
+    drawRoundedPill(ctx, bx - 58, by - 14, 116, 28, 9);
+    ctx.fillStyle = isCar ? 'rgba(69, 26, 3, 0.94)' : 'rgba(10, 22, 44, 0.94)';
     ctx.fill();
     ctx.strokeStyle = isCar ? '#fbbf24' : '#38bdf8';
     ctx.lineWidth = 1.4;
@@ -2321,15 +2838,16 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
     ctx.fillStyle = isCar ? '#fde68a' : '#e0f2fe';
     ctx.textAlign = 'center';
     ctx.fillText(br.label, bx, by - 2);
-    ctx.font = '8.8px JetBrains Mono, monospace';
+    ctx.font = '8.6px JetBrains Mono, monospace';
     ctx.fillStyle = '#94a3b8';
     ctx.fillText(br.sub, bx, by + 9);
     ctx.restore();
   }
 
-  // 5. Compute Collision-Free Orbital Positions for `YOU` + Plotted Peers Inside Each Home Subnet
+  // 5. Compute Multi-Scale Geographic + Collision-Free Screen Positions for Plotted Peers
   const actor = getActiveActor();
-  const myScreen = s1 ? toScreen(s1.wx, s1.wy) : [originX, originY];
+  const myGeo = getMyGeoLocation(s1);
+  const myScreen = toScreen(myGeo.lat, myGeo.lon);
   const visiblePeers = getMapVisiblePeers();
   const peersBySub = new Map();
   for (const p of visiblePeers) {
@@ -2338,28 +2856,32 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
     peersBySub.get(sid).push(p);
   }
 
+  // At street zoom (`z >= 13.8`), place pins at exact street GPS; at wider zoom, blend smoothly onto orbital ring
+  const orbitBlend = Math.max(0, Math.min(1, (13.8 - mapCam.zoom) / 1.4));
   const peerCoords = new Map();
   for (const [sid, list] of peersBySub.entries()) {
     const sub = catalog.get(sid) || s1;
     if (!sub) continue;
-    const [cx, cy] = toScreen(sub.wx, sub.wy);
-    const sr = sub.radius * autoScale;
+    const [cx, cy] = toScreen(sub.lat, sub.lon);
+    const physPx = (sub.rfRadiusM || 1350) / metersPerPx;
+    const sr = Math.max(54, Math.min(360, physPx));
     const count = list.length;
+
     list.forEach((p, idx) => {
-      // Place in-RF-range friends on inner ring in Home Subnet, others on clean outer ring
-      const useInner = sid === ownHomeSubnetId && p.inRfRange && count > 3;
-      const orbitR = sid === ownHomeSubnetId
-        ? (useInner ? sr * 0.36 : sr * 0.68)
-        : (count === 1 ? 0 : sr * 0.56);
+      const pGeo = getPeerGeoLocation(p, sub, idx, count);
+      const [gx, gy] = toScreen(pGeo.lat, pGeo.lon);
+      const orbitR = sid === ownHomeSubnetId ? sr * 0.64 : count === 1 ? 0 : sr * 0.56;
       const angleOffset = sid === ownHomeSubnetId ? -Math.PI / 3 : -Math.PI / 2;
       const angle = count === 1 && sid !== ownHomeSubnetId ? 0 : angleOffset + (Math.PI * 2 * idx) / count;
-      const px = cx + Math.cos(angle) * orbitR;
-      const py = cy + Math.sin(angle) * orbitR;
-      peerCoords.set(p.identity, { x: px, y: py, peer: p, sub });
+      const ox = cx + Math.cos(angle) * orbitR;
+      const oy = cy + Math.sin(angle) * orbitR;
+      const px = gx * (1 - orbitBlend) + ox * orbitBlend;
+      const py = gy * (1 - orbitBlend) + oy * orbitBlend;
+      peerCoords.set(p.identity, { x: px, y: py, peer: p, sub, geo: pGeo });
     });
   }
 
-  // 6. Draw Direct Connection Overlay Arcs from `YOU` (Home Subnet) to Connections in Their Home Subnets
+  // 6. Draw Direct Connection Reachability Arcs Across Real Geography
   if (mapShowArcs) {
     for (const { x, y, peer, sub } of peerCoords.values()) {
       const isSelected = selectedMapEntity?.kind === 'peer' && selectedMapEntity.id === peer.identity;
@@ -2371,14 +2893,14 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
         tier === 0
           ? isSelected
             ? '#6ee7b7'
-            : 'rgba(52, 211, 153, 0.52)'
+            : 'rgba(52, 211, 153, 0.58)'
           : tier === 3
             ? isSelected
               ? '#fde047'
-              : 'rgba(251, 191, 36, 0.48)'
+              : 'rgba(251, 191, 36, 0.55)'
             : isSelected
               ? '#7dd3fc'
-              : 'rgba(56, 189, 248, 0.45)';
+              : 'rgba(56, 189, 248, 0.52)';
 
       ctx.save();
       ctx.beginPath();
@@ -2388,14 +2910,14 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
         const my = (myScreen[1] + y) / 2 - 18;
         ctx.quadraticCurveTo(mx, my, x, y);
       } else if (sub.subnetId === '6eaa3da4') {
-        const [rx, ry] = toScreen(rep04.wx, rep04.wy);
+        const [rx, ry] = toScreen(rep04.lat, rep04.lon);
         ctx.quadraticCurveTo(rx, ry, x, y);
       } else if (sub.subnetId === '00000003') {
-        const [r1x, r1y] = toScreen(rep04.wx, rep04.wy);
-        const [r2x, r2y] = toScreen(rep08.wx, rep08.wy);
+        const [r1x, r1y] = toScreen(rep04.lat, rep04.lon);
+        const [r2x, r2y] = toScreen(rep08.lat, rep08.lon);
         ctx.bezierCurveTo(r1x, r1y, r2x, r2y, x, y);
       } else if (sub.subnetId === '00000004') {
-        const [cx, cy] = toScreen(carMule.wx, carMule.wy);
+        const [cx, cy] = toScreen(carMule.lat, carMule.lon);
         ctx.quadraticCurveTo(cx, cy, x, y);
         ctx.setLineDash([6, 5]);
       } else {
@@ -2404,7 +2926,7 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
         ctx.quadraticCurveTo(mx, my, x, y);
       }
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = isSelected || isHovered ? 2.8 : 1.5;
+      ctx.lineWidth = isSelected || isHovered ? 2.8 : 1.6;
       if (isSelected) {
         ctx.shadowColor = strokeColor;
         ctx.shadowBlur = 12;
@@ -2414,11 +2936,11 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
     }
   }
 
-  // 7. Draw Peer Avatars & Collision-Free Pill Nameplates
+  // 7. Draw Plotted Peer Avatars & Nameplates
   for (const { x, y, peer, sub } of peerCoords.values()) {
     const isSelected = selectedMapEntity?.kind === 'peer' && selectedMapEntity.id === peer.identity;
     const isHovered = hoveredMapEntity?.kind === 'peer' && hoveredMapEntity.id === peer.identity;
-    const avR = isSelected ? 17 : 14.5;
+    const avR = isSelected ? 16.5 : 14;
 
     ctx.save();
     if (isSelected || isHovered) {
@@ -2438,35 +2960,37 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 10.5px Inter, system-ui, sans-serif';
+    ctx.font = 'bold 10px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(initialsOf(peer.displayLabel), x, y);
 
-    // Compact dark label pill beneath avatar
-    const shortName = peer.displayLabel.length > 13 ? `${peer.displayLabel.slice(0, 12)}…` : peer.displayLabel;
-    ctx.font = '600 9.8px Inter, system-ui, sans-serif';
-    const lw = ctx.measureText(shortName).width + 12;
+    const distSuffix =
+      mapCam.zoom >= 13.6 && sub.tier === 0 && peer.distanceM !== null ? ` • ${peer.distanceM}m` : '';
+    const baseName = peer.displayLabel.length > 13 ? `${peer.displayLabel.slice(0, 12)}…` : peer.displayLabel;
+    const tagTxt = `${baseName}${distSuffix}`;
+    ctx.font = '600 9.6px Inter, system-ui, sans-serif';
+    const lw = ctx.measureText(tagTxt).width + 12;
     drawRoundedPill(ctx, x - lw / 2, y + avR + 3, lw, 16, 6);
-    ctx.fillStyle = 'rgba(7, 13, 26, 0.88)';
+    ctx.fillStyle = 'rgba(7, 13, 26, 0.9)';
     ctx.fill();
     ctx.fillStyle = isSelected ? '#6ee7b7' : '#e2e8f0';
-    ctx.fillText(shortName, x, y + avR + 11);
+    ctx.fillText(tagTxt, x, y + avR + 11);
     ctx.restore();
 
     hitList.push({ kind: 'peer', id: peer.identity, x, y, r: avR + 8 });
   }
 
-  // 8. Draw `YOU` Anchor Node at Home Subnet Center
+  // 8. Draw `YOU` Anchor Node at Your Real Position in Home Subnet
   ctx.save();
-  const pulseR = 22 + Math.sin(nowTs / 420) * 3;
+  const pulseR = 21 + Math.sin(nowTs / 420) * 3;
   ctx.beginPath();
   ctx.arc(myScreen[0], myScreen[1], pulseR, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(52, 211, 153, 0.2)';
+  ctx.fillStyle = 'rgba(52, 211, 153, 0.22)';
   ctx.fill();
 
   ctx.beginPath();
-  ctx.arc(myScreen[0], myScreen[1], 17, 0, Math.PI * 2);
+  ctx.arc(myScreen[0], myScreen[1], 16.5, 0, Math.PI * 2);
   ctx.fillStyle = '#10b981';
   ctx.fill();
   ctx.strokeStyle = '#ffffff';
@@ -2474,22 +2998,22 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 10px Inter, system-ui, sans-serif';
+  ctx.font = 'bold 9.8px Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('YOU', myScreen[0], myScreen[1]);
 
   const myTag = `${actor.nickname} (You)`;
-  ctx.font = 'bold 10px Inter, system-ui, sans-serif';
+  ctx.font = 'bold 9.8px Inter, system-ui, sans-serif';
   const mw = ctx.measureText(myTag).width + 14;
-  drawRoundedPill(ctx, myScreen[0] - mw / 2, myScreen[1] + 20, mw, 17, 7);
+  drawRoundedPill(ctx, myScreen[0] - mw / 2, myScreen[1] + 19, mw, 17, 7);
   ctx.fillStyle = 'rgba(6, 78, 59, 0.95)';
   ctx.fill();
   ctx.strokeStyle = '#34d399';
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.fillStyle = '#ecfdf5';
-  ctx.fillText(myTag, myScreen[0], myScreen[1] + 28.5);
+  ctx.fillText(myTag, myScreen[0], myScreen[1] + 27.5);
   ctx.restore();
 
   ctx.restore();
@@ -2520,11 +3044,14 @@ function bindNetworkMapInteractions() {
   const canvas = document.getElementById('subnetNetworkCanvas');
   if (!canvas) return;
 
-  const findHit = (ev) => {
+  const getLocalXY = (ev) => {
     const rect = canvas.getBoundingClientRect();
-    const cx = (ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left;
-    const cy = (ev.touches ? ev.touches[0].clientY : ev.clientY) - rect.top;
-    // Check peers first (top layer), then subnet headers
+    const pt = ev.touches && ev.touches.length ? ev.touches[0] : ev;
+    return { x: pt.clientX - rect.left, y: pt.clientY - rect.top, w: rect.width, h: rect.height };
+  };
+
+  const findHit = (ev) => {
+    const { x: cx, y: cy } = getLocalXY(ev);
     for (let i = mapHitRegions.length - 1; i >= 0; i--) {
       const h = mapHitRegions[i];
       if (Math.hypot(cx - h.x, cy - h.y) <= h.r) return h;
@@ -2532,9 +3059,19 @@ function bindNetworkMapInteractions() {
     return null;
   };
 
+  // Pointer Drag-to-Pan in Web Mercator Pixel Space
   canvas.addEventListener('mousedown', (ev) => {
+    if (ev.button !== 0) return;
+    mapFlyAnim = null;
     mapDragging = true;
-    mapDragStart = { x: ev.clientX, y: ev.clientY, panX: mapPanX, panY: mapPanY, moved: false };
+    mapDragStart = {
+      x: ev.clientX,
+      y: ev.clientY,
+      startMercX: lonToMercPx(mapCam.lon, mapCam.zoom),
+      startMercY: latToMercPx(mapCam.lat, mapCam.zoom),
+      z: mapCam.zoom,
+      moved: false,
+    };
   });
 
   window.addEventListener('mousemove', (ev) => {
@@ -2542,12 +3079,15 @@ function bindNetworkMapInteractions() {
       const dx = ev.clientX - mapDragStart.x;
       const dy = ev.clientY - mapDragStart.y;
       if (Math.hypot(dx, dy) > 4) mapDragStart.moved = true;
-      mapPanX = mapDragStart.panX + dx;
-      mapPanY = mapDragStart.panY + dy;
+      mapCam.lon = mercPxToLon(mapDragStart.startMercX - dx, mapDragStart.z);
+      mapCam.lat = mercPxToLat(mapDragStart.startMercY - dy, mapDragStart.z);
       drawSubnetNetworkMap();
       return;
     }
     if (activeRailMode === 'map' && ev.target === canvas) {
+      const { x, y, w, h } = getLocalXY(ev);
+      const { cx, cy } = getMapViewportCenter(w, h);
+      mapHoverGeo = screenPtToGeo(x, y, mapCam, cx, cy);
       const hit = findHit(ev);
       hoveredMapEntity = hit ? { kind: hit.kind, id: hit.id } : null;
       canvas.style.cursor = hit ? 'pointer' : 'grab';
@@ -2568,16 +3108,97 @@ function bindNetworkMapInteractions() {
     }
   });
 
+  canvas.addEventListener('mouseleave', () => {
+    mapHoverGeo = null;
+  });
+
+  // Double-click to zoom in smoothly on any geographic point (or hit entity)
+  canvas.addEventListener('dblclick', (ev) => {
+    ev.preventDefault();
+    const { x, y, w, h } = getLocalXY(ev);
+    const { cx, cy } = getMapViewportCenter(w, h);
+    const targetGeo = screenPtToGeo(x, y, mapCam, cx, cy);
+    flyMapTo(targetGeo.lat, targetGeo.lon, Math.min(MAP_MAX_ZOOM, mapCam.zoom + 1.5), 420);
+  });
+
+  // Cursor-Pinned Continuous Wheel Zoom (`EPSG:3857`)
   canvas.addEventListener(
     'wheel',
     (ev) => {
       ev.preventDefault();
-      const factor = ev.deltaY < 0 ? 1.1 : 0.91;
-      mapZoom = Math.max(0.62, Math.min(1.85, mapZoom * factor));
+      mapFlyAnim = null;
+      const { x, y, w, h } = getLocalXY(ev);
+      const { cx, cy } = getMapViewportCenter(w, h);
+      const anchor = screenPtToGeo(x, y, mapCam, cx, cy);
+
+      const delta = ev.deltaMode === 1 ? ev.deltaY * 28 : ev.deltaY;
+      const nextZ = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, mapCam.zoom - delta * 0.002));
+      mapCam.zoom = nextZ;
+      mapCam.lon = mercPxToLon(lonToMercPx(anchor.lon, nextZ) - (x - cx), nextZ);
+      mapCam.lat = mercPxToLat(latToMercPx(anchor.lat, nextZ) - (y - cy), nextZ);
       drawSubnetNetworkMap();
     },
     { passive: false }
   );
+
+  // Touch 1-Finger Pan + 2-Finger Pinch Zoom
+  canvas.addEventListener(
+    'touchstart',
+    (ev) => {
+      mapFlyAnim = null;
+      if (ev.touches.length === 2) {
+        mapDragging = false;
+        mapPinchStartDist = Math.hypot(
+          ev.touches[0].clientX - ev.touches[1].clientX,
+          ev.touches[0].clientY - ev.touches[1].clientY
+        );
+        mapPinchStartZoom = mapCam.zoom;
+      } else if (ev.touches.length === 1) {
+        mapDragging = true;
+        mapDragStart = {
+          x: ev.touches[0].clientX,
+          y: ev.touches[0].clientY,
+          startMercX: lonToMercPx(mapCam.lon, mapCam.zoom),
+          startMercY: latToMercPx(mapCam.lat, mapCam.zoom),
+          z: mapCam.zoom,
+          moved: false,
+        };
+      }
+    },
+    { passive: true }
+  );
+
+  canvas.addEventListener(
+    'touchmove',
+    (ev) => {
+      if (ev.touches.length === 2 && mapPinchStartDist > 10) {
+        ev.preventDefault();
+        const dist = Math.hypot(
+          ev.touches[0].clientX - ev.touches[1].clientX,
+          ev.touches[0].clientY - ev.touches[1].clientY
+        );
+        mapCam.zoom = Math.max(
+          MAP_MIN_ZOOM,
+          Math.min(MAP_MAX_ZOOM, mapPinchStartZoom + Math.log2(dist / mapPinchStartDist))
+        );
+        drawSubnetNetworkMap();
+      } else if (ev.touches.length === 1 && mapDragging) {
+        ev.preventDefault();
+        const dx = ev.touches[0].clientX - mapDragStart.x;
+        const dy = ev.touches[0].clientY - mapDragStart.y;
+        if (Math.hypot(dx, dy) > 4) mapDragStart.moved = true;
+        mapCam.lon = mercPxToLon(mapDragStart.startMercX - dx, mapDragStart.z);
+        mapCam.lat = mercPxToLat(mapDragStart.startMercY - dy, mapDragStart.z);
+        drawSubnetNetworkMap();
+      }
+    },
+    { passive: false }
+  );
+
+  canvas.addEventListener('touchend', () => {
+    mapDragging = false;
+    mapPinchStartDist = 0;
+  });
 
   window.addEventListener('resize', () => {
     if (activeRailMode === 'map') drawSubnetNetworkMap();
@@ -5072,10 +5693,30 @@ async function boot() {
     renderNetworkMapSidebar();
     drawSubnetNetworkMap();
   });
+  document.getElementById('btnMapBasemap')?.addEventListener('click', (ev) => {
+    const order = ['dark', 'street', 'topo', 'vector'];
+    mapBasemapMode = order[(order.indexOf(mapBasemapMode) + 1) % order.length];
+    const labels = {
+      dark: '🌑 Dark OSM',
+      street: '🗺️ Street OSM',
+      topo: '⛰️ OpenTopo',
+      vector: '📡 Vector RF',
+    };
+    ev.currentTarget.textContent = labels[mapBasemapMode];
+    drawSubnetNetworkMap();
+  });
   document.getElementById('btnMapToggleArcs')?.addEventListener('click', (ev) => {
     mapShowArcs = !mapShowArcs;
     ev.currentTarget.classList.toggle('active', mapShowArcs);
     drawSubnetNetworkMap();
+  });
+  document.getElementById('btnMapFocusHome')?.addEventListener('click', () => {
+    const s1 = getSubnetCatalog().get(ownHomeSubnetId);
+    if (s1) {
+      selectedMapEntity = { kind: 'subnet', id: s1.subnetId };
+      renderNetworkMapSidebar();
+      flyMapTo(s1.lat, s1.lon, 14.65, 580);
+    }
   });
   document.getElementById('btnMapWalkNearest')?.addEventListener('click', () => {
     const myId = getMyIdentityAddr();
@@ -5083,18 +5724,21 @@ async function boot() {
     if (peer) pingMyRfPresenceTx(peer.xM + 25, peer.yM + 20);
   });
   document.getElementById('btnMapZoomIn')?.addEventListener('click', () => {
-    mapZoom = Math.min(1.85, mapZoom * 1.16);
-    drawSubnetNetworkMap();
+    flyMapTo(mapCam.lat, mapCam.lon, Math.min(MAP_MAX_ZOOM, mapCam.zoom + 1.0), 260);
   });
   document.getElementById('btnMapZoomOut')?.addEventListener('click', () => {
-    mapZoom = Math.max(0.62, mapZoom * 0.86);
-    drawSubnetNetworkMap();
+    flyMapTo(mapCam.lat, mapCam.lon, Math.max(MAP_MIN_ZOOM, mapCam.zoom - 1.0), 260);
   });
   document.getElementById('btnMapResetView')?.addEventListener('click', () => {
-    mapZoom = 1.0;
-    mapPanX = 0;
-    mapPanY = 0;
-    drawSubnetNetworkMap();
+    fitAllSubnetsCamera(true);
+  });
+  document.getElementById('btnMiZoomHere')?.addEventListener('click', (ev) => {
+    const lat = Number(ev.currentTarget.dataset.lat);
+    const lon = Number(ev.currentTarget.dataset.lon);
+    const z = Number(ev.currentTarget.dataset.zoom || 14.6);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      flyMapTo(lat, lon, z, 580);
+    }
   });
   document.getElementById('btnViewConnectionsOnMap')?.addEventListener('click', () => setRailMode('map'));
 
@@ -5130,16 +5774,26 @@ async function boot() {
     }
     const mapSubRow = ev.target.closest('[data-select-map-subnet]');
     if (mapSubRow) {
-      selectedMapEntity = { kind: 'subnet', id: mapSubRow.getAttribute('data-select-map-subnet') };
+      const sid = mapSubRow.getAttribute('data-select-map-subnet');
+      selectedMapEntity = { kind: 'subnet', id: sid };
       renderNetworkMapSidebar();
-      drawSubnetNetworkMap();
+      const s = getSubnetCatalog().get(sid);
+      if (s) flyMapTo(s.lat, s.lon, Math.max(mapCam.zoom, 13.6), 520);
+      else drawSubnetNetworkMap();
       return;
     }
     const focusMapPeer = ev.target.closest('[data-focus-map-peer]');
     if (focusMapPeer) {
-      selectedMapEntity = { kind: 'peer', id: focusMapPeer.getAttribute('data-focus-map-peer') };
+      const pid = focusMapPeer.getAttribute('data-focus-map-peer');
+      selectedMapEntity = { kind: 'peer', id: pid };
       setRailMode('map');
-      drawSubnetNetworkMap();
+      renderNetworkMapSidebar();
+      const zoomBtn = document.getElementById('btnMiZoomHere');
+      if (zoomBtn && zoomBtn.dataset.lat) {
+        flyMapTo(Number(zoomBtn.dataset.lat), Number(zoomBtn.dataset.lon), 14.5, 580);
+      } else {
+        drawSubnetNetworkMap();
+      }
       return;
     }
     const socTabBtn = ev.target.closest('[data-social-tab]');
