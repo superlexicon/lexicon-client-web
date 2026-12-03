@@ -39,6 +39,8 @@ import {
   deterministicEncounterNonce,
   computeEncounterCommit,
   fetchRegisteredHfsByType,
+  fetchOnChainSubnets,
+  upsertSubnetOnChain,
   slxNodeRpc,
   slxFetchSubnetRoutes,
   slxSendCrossSubnetEnvelope,
@@ -116,8 +118,8 @@ const DEMO_PERSONAS = [
     slot: 2,
     nick: 'Marcus Tan',
     handle: '@marcus.rf',
-    role: 'Sub-GHz RF Systems • Harbor',
-    homeSubnet: '6eaa3da4',
+    role: 'Sub-GHz RF Systems Eng',
+    homeSubnet: '00000001',
     identityAddr: '0x0d9af58cd6f45765ce9d9e8673bbc206883d9a88',
     priv: '0xc1ce4753fd89f0393434bf43436dbb2c3032476882701498328ab7ab1f6299ed',
   },
@@ -134,43 +136,15 @@ const DEMO_PERSONAS = [
     slot: 4,
     nick: 'Ops Lead Rook',
     handle: '@rook.ops',
-    role: 'Jurong Ridge Validator Ops',
-    homeSubnet: '00000003',
+    role: 'Mesh Validator Ops',
+    homeSubnet: '00000001',
     identityAddr: '0xf0e71ab5a9a39663f23e7ef09f3efafaef2928a5',
     priv: '0x9f3bceca6a22d52e1168671f399ca4aa160e3aaf62268e4d470f77ed192c6699',
   },
 ];
 
-// Cross-subnet direct connections so multi-hop repeater & vehicle-mule paths are immediately inspectable
-const CROSS_SUBNET_CONNECTIONS = [
-  {
-    identityAddr: '0x7b44e19c52d0a8146b3e1190c42a77f902116e21',
-    nick: 'Elena Rostova',
-    handle: '@elena.harbor',
-    role: 'Harbor Relay Architect',
-    homeSubnet: '6eaa3da4',
-    defaultTier: 2,
-    trustScore: 74,
-  },
-  {
-    identityAddr: '0x94d2c0881f35e67a04b211c9e8a33015f44192b4',
-    nick: 'Kairos Chen',
-    handle: '@kairos.convoy',
-    role: 'Changi Convoy Telemetry',
-    homeSubnet: '00000004',
-    defaultTier: 2,
-    trustScore: 71,
-  },
-  {
-    identityAddr: '0x3a91f702c84be12095d47711a6bc08e319044d72',
-    nick: 'Nadia Vale',
-    handle: '@nadia.east',
-    role: 'East Corridor Field Med',
-    homeSubnet: '00000004',
-    defaultTier: 3,
-    trustScore: 79,
-  },
-];
+// Zero fake foreign subnet personas — all mapped sectors & nodes come from live telemetry + on-chain SubnetRegistry claims
+const CROSS_SUBNET_CONNECTIONS = [];
 
 // ============================================================================
 // Social Suite Binary Decoders & Extra Calldata Helpers
@@ -420,25 +394,27 @@ let pendingDeepLinkView = '';
 let subModalMode = 'topic';
 const modalCheckedPeers = new Set();
 
-// Subnet Network Map & 100% Local RF Propagation Vector State (Zero External APIs)
-let ownHomeSubnetId = '00000001';
+// Subnet Coverage Hex Grid & On-Chain Territory Conquest State
+let ownHomeSubnetId = '6822e8cd';
 let liveRouteTable = [];
 let roamingTelemetry = null;
+let onChainRegistrySubnets = [];
+let subnetRegistryAddr = '';
 let deliveredCrossEnvelopes = [];
-let mapFilterMode = 'connections'; // 'connections' | 'all' | 'local' | 'bridged' | 'mule'
+let mapFilterMode = 'all'; // 'all' | 'unclaimed' | 'forming' | 'verified' | 'repeaters'
 let mapSearchQuery = '';
 let mapShowArcs = true;
 let mapShowTerrain = true;
 let mapShowClutter = true;
-let mapCam = { lat: 1.3195, lon: 103.866, zoom: 11.82 };
+let mapCam = { lat: 1.3195, lon: 103.875, zoom: 11.95 };
 let mapCamInitialized = false;
-let mapFlyAnim = null; // { startLat, startLon, startZ, endLat, endLon, endZ, startTs, durMs }
-let mapHoverGeo = null; // { lat, lon }
+let mapFlyAnim = null;
+let mapHoverGeo = null;
 let mapDragging = false;
-let mapDragStart = { x: 0, y: 0, startMercX: 0, startMercY: 0, z: 11.82, moved: false };
+let mapDragStart = { x: 0, y: 0, startMercX: 0, startMercY: 0, z: 11.95, moved: false };
 let mapPinchStartDist = 0;
-let mapPinchStartZoom = 11.82;
-let selectedMapEntity = null; // { kind: 'peer' | 'subnet' | 'bridge', id: string }
+let mapPinchStartZoom = 11.95;
+let selectedMapEntity = null; // { kind: 'sector' | 'repeater' | 'peer', id: string }
 let hoveredMapEntity = null;
 let mapHitRegions = [];
 let mapAnimRaf = 0;
@@ -592,6 +568,7 @@ async function ensureActiveIdentity(appLabel = 'LexiComm Social & E2EE') {
     return {
       wallet: actor.wallet,
       identityAddr: actor.identityAddr,
+      eoa: (actor.wallet?.keypair?.address || actor.eoa || '').toLowerCase(),
       nickname: actor.nickname,
       handle: actor.handle,
       role: actor.role,
@@ -606,6 +583,7 @@ async function ensureActiveIdentity(appLabel = 'LexiComm Social & E2EE') {
   return {
     wallet: browserWallet,
     identityAddr,
+    eoa: (browserWallet.keypair?.address || '').toLowerCase(),
     nickname,
     handle: '@' + nickname.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 14),
     role: 'Sovereign Member',
@@ -783,194 +761,329 @@ function getConnectedFriendIds() {
   return out;
 }
 
-function getSubnetCatalog() {
-  const ownId = String(ownHomeSubnetId || '00000001').toLowerCase();
-  const base = new Map([
-    [
-      ownId,
-      {
-        subnetId: ownId,
-        shortCode: 'S1',
-        name: 'Subnet 1 — Marine Parade RF',
-        freqMhz: '915.0 MHz',
-        channelHz: 915_000_000,
-        tier: 0,
-        hopCount: 0,
-        pathSubnets: [ownId],
-        viaRepeaters: [],
-        minRssiDbm: -16,
-        etaLabel: '~4s Local BFT',
-        lat: 1.3031,
-        lon: 103.9127,
-        rfRadiusM: 1550,
-        directRfM: 500,
-        accent: '#34d399',
-        validatorCount: 4,
-        tipHeight: charterState?.currentBlock || 0,
-      },
-    ],
-    [
-      '6eaa3da4',
-      {
-        subnetId: '6eaa3da4',
-        shortCode: 'S2',
-        name: 'Subnet 2 — Marina Bay Harbor',
-        freqMhz: '917.0 MHz',
-        channelHz: 917_000_000,
-        tier: 1,
-        hopCount: 1,
-        pathSubnets: [ownId, '6eaa3da4'],
-        viaRepeaters: ['Repeater .4'],
-        minRssiDbm: -42,
-        etaLabel: '~8s (1 Repeater Hop)',
-        lat: 1.2838,
-        lon: 103.8592,
-        rfRadiusM: 1250,
-        directRfM: 500,
-        accent: '#38bdf8',
-        validatorCount: 4,
-        tipHeight: 0,
-      },
-    ],
-    [
-      '00000003',
-      {
-        subnetId: '00000003',
-        shortCode: 'S3',
-        name: 'Subnet 3 — Jurong Ridge',
-        freqMhz: '919.0 MHz',
-        channelHz: 919_000_000,
-        tier: 2,
-        hopCount: 2,
-        pathSubnets: [ownId, '6eaa3da4', '00000003'],
-        viaRepeaters: ['Repeater .4', 'Ridge Relay R-08'],
-        minRssiDbm: -64,
-        etaLabel: '~16s (2 Repeater Hops)',
-        lat: 1.3335,
-        lon: 103.7436,
-        rfRadiusM: 1300,
-        directRfM: 500,
-        accent: '#818cf8',
-        validatorCount: 3,
-        tipHeight: 0,
-      },
-    ],
-    [
-      '00000004',
-      {
-        subnetId: '00000004',
-        shortCode: 'S4',
-        name: 'Subnet 4 — Changi Corridor',
-        freqMhz: '921.0 MHz',
-        channelHz: 921_000_000,
-        tier: 3,
-        hopCount: 1,
-        pathSubnets: [ownId, '00000004'],
-        viaRepeaters: ['Car Roamer V-07'],
-        minRssiDbm: -89,
-        etaLabel: 'Store-Carry (~3m Car Mule)',
-        lat: 1.3562,
-        lon: 103.9885,
-        rfRadiusM: 1300,
-        directRfM: 500,
-        accent: '#fbbf24',
-        validatorCount: 3,
-        tipHeight: 0,
-      },
-    ],
-  ]);
+const HEX_RADIUS_M = 1480;
+const HEX_ORIGIN_LAT = 1.3031;
+const HEX_ORIGIN_LON = 103.9128;
+const MIN_QUORUM_VALIDATORS = 3;
+const OPTIMAL_TPS_VALIDATORS = 5;
+const MAX_SECTOR_VALIDATORS = 7;
+const FOUR_COLOR_HZ = [915_000_000, 917_000_000, 919_000_000, 921_000_000];
 
-  const dynGeoSlots = [
-    [1.372, 103.848], // Bishan / Ang Mo Kio North
-    [1.398, 103.906], // Punggol Northeast
-    [1.251, 103.823], // Sentosa South
-  ];
-  let dynIdx = 0;
-  for (const r of liveRouteTable) {
-    const rawSid = String(r?.target_subnet || '').toLowerCase();
-    if (!rawSid || rawSid === '00000000') continue;
-    const rNameLow = String(r?.name || '').toLowerCase();
-    const sid =
-      rawSid === '00000001' || (rawSid !== ownId && rNameLow.includes('subnet 1'))
-        ? ownId
-        : rawSid;
-    if (sid === ownId && rawSid !== ownId) continue;
-    const cur = base.get(sid);
-    const hz = Number(r.channel_hz || cur?.channelHz || 0);
-    const freqMhz = hz >= 100_000_000 ? `${(hz / 1_000_000).toFixed(1)} MHz` : cur?.freqMhz || 'TCP/IP';
-    const tier = sid === ownId ? 0 : Number(r.tier ?? cur?.tier ?? 1);
-    const hops = sid === ownId ? 0 : Number(r.hop_count ?? cur?.hopCount ?? 1);
-    const via =
-      Array.isArray(r.via_repeaters) && r.via_repeaters.length > 0
-        ? r.via_repeaters
-        : cur?.viaRepeaters || (tier === 0 ? [] : ['Repeater .4']);
-    const liveLat = Number(r.lat_e7) ? Number(r.lat_e7) / 1e7 : 0;
-    const liveLon = Number(r.lon_e7) ? Number(r.lon_e7) / 1e7 : 0;
-    const hasValidLiveGps =
-      Math.abs(liveLat) > 0.01 &&
-      Math.abs(liveLon) > 0.01 &&
-      // Keep S2 distinct on Marina Bay when co-located dev node shares S1 Marine Parade bench GPS
-      !(sid === '6eaa3da4' && Math.hypot(liveLat - 1.3031, liveLon - 103.9127) < 0.005);
-    if (cur) {
-      cur.name = r.name || cur.name;
-      cur.freqMhz = freqMhz;
-      cur.channelHz = hz || cur.channelHz;
-      cur.tier = tier;
-      cur.hopCount = hops;
-      cur.pathSubnets = Array.isArray(r.path_subnets) && r.path_subnets.length ? r.path_subnets : cur.pathSubnets;
-      cur.viaRepeaters = via;
-      cur.minRssiDbm = Number(r.min_rssi_dbm ?? cur.minRssiDbm);
-      if (hasValidLiveGps) {
-        cur.lat = liveLat;
-        cur.lon = liveLon;
-      }
-      if (Number(r.tip_height) > 0) cur.tipHeight = Number(r.tip_height);
-      if (Number(r.validator_count) > 0) cur.validatorCount = Number(r.validator_count);
-      cur.etaLabel =
-        tier === 0
-          ? '~4s Local BFT'
-          : tier === 3
-            ? 'Store-Carry (Car Mule)'
-            : `~${Math.max(1, hops) * 8}s (${hops} Hop${hops > 1 ? 's' : ''})`;
-    } else {
-      const slot = dynGeoSlots[dynIdx % dynGeoSlots.length];
-      dynIdx += 1;
-      base.set(sid, {
-        subnetId: sid,
-        shortCode: `S${base.size + 1}`,
-        name: r.name || `Subnet ${sid.slice(0, 4).toUpperCase()}`,
-        freqMhz,
-        channelHz: hz,
-        tier,
-        hopCount: hops,
-        pathSubnets: Array.isArray(r.path_subnets) && r.path_subnets.length ? r.path_subnets : [ownId, sid],
-        viaRepeaters: via,
-        minRssiDbm: Number(r.min_rssi_dbm ?? -68),
-        etaLabel: tier === 3 ? 'Store-Carry (Car Mule)' : `~${Math.max(1, hops) * 8}s (${hops} Hops)`,
-        lat: hasValidLiveGps ? liveLat : slot[0],
-        lon: hasValidLiveGps ? liveLon : slot[1],
-        rfRadiusM: 1200,
-        directRfM: 500,
-        accent: tier === 3 ? '#fbbf24' : '#38bdf8',
-        validatorCount: Number(r.validator_count || 3),
-        tipHeight: Number(r.tip_height || 0),
-      });
-    }
+// Contiguous Flat-Top Axial Honeycomb Coverage Grid (`(q, r)` around `(0, 0)` = Marine Parade S1)
+const HEX_GRID_BLUEPRINT = [
+  { id: 'e3', code: 'E3', q: 0, r: 0, area: 'Marine Parade', rfClass: 'clear', lossDb: 0, antenna: '+6 dBi Omni', note: 'Clear Coastal 915 MHz LOS (~1.6 km range, 0 dB clutter)' },
+  { id: 'c3', code: 'C3', q: -1, r: 0, area: 'Marina East', rfClass: 'water', lossDb: -4, antenna: '+6 dBi Omni', note: 'Over-Water Marina Basin LOS (0 dB water channel)' },
+  { id: 'c2', code: 'C2', q: -2, r: 0, area: 'Marina Bay', rfClass: 'canyon', lossDb: -24, antenna: '+9 dBi Sector', note: 'Bayfront High-Rise Multipath (-24 dB concrete/glass)' },
+  { id: 'c1', code: 'C1', q: -2, r: 1, area: 'Downtown / Bugis', rfClass: 'canyon', lossDb: -28, antenna: '+9 dBi Rooftop', note: '280m CBD Skyscraper Canyon (-28 dB heavy NLOS)' },
+  { id: 's1', code: 'S1', q: -3, r: 0, area: 'HarbourFront / Sentosa', rfClass: 'ridge', lossDb: -22, antenna: '+8 dBi Mast', note: 'Mt Faber 106m Knife-Edge Diffraction (-22 dB shadow)' },
+  { id: 'w1', code: 'W1', q: -3, r: 1, area: 'Orchard / Tanglin', rfClass: 'urban', lossDb: -21, antenna: '+8 dBi Rooftop', note: 'Orchard Concrete Spine (-21 dB mid/high-rise)' },
+  { id: 'w2', code: 'W2', q: -4, r: 1, area: 'Queenstown / One-North', rfClass: 'ridge', lossDb: -12, antenna: '+6 dBi Crest', note: 'Kent Ridge 72m Crest (+9 dB relay elevation gain)' },
+  { id: 'w3', code: 'W3', q: -5, r: 2, area: 'Clementi / Dover', rfClass: 'urban', lossDb: -16, antenna: '+6 dBi Omni', note: 'Mid-Rise Residential & Campus Clutter (-16 dB)' },
+  { id: 'w4', code: 'W4', q: -6, r: 3, area: 'Jurong Gateway', rfClass: 'canyon', lossDb: -19, antenna: '+8 dBi Rooftop', note: 'Jurong Regional High-Rise Core (-19 dB NLOS)' },
+  { id: 'w5', code: 'W5', q: -6, r: 4, area: 'Bukit Batok Ridge', rfClass: 'ridge', lossDb: -18, antenna: '+6 dBi Crest', note: '95m Granite Ridge Shadow (-18 dB diffraction)' },
+  { id: 'n1', code: 'N1', q: -4, r: 3, area: 'Bukit Timah', rfClass: 'ridge', lossDb: -26, antenna: '+9 dBi Summit', note: '163m Summit Shadow + Wet Canopy (-26 dB)' },
+  { id: 'n2', code: 'N2', q: -2, r: 2, area: 'Novena / Toa Payoh', rfClass: 'urban', lossDb: -17, antenna: '+6 dBi Rooftop', note: 'Central HDB Slab Clutter (-17 dB)' },
+  { id: 'n3', code: 'N3', q: -2, r: 3, area: 'Bishan / MacRitchie', rfClass: 'canopy', lossDb: -14, antenna: '+8 dBi Mast', note: 'Wet Tropical Rainforest Canopy (-14 dB/km absorption)' },
+  { id: 'n4', code: 'N4', q: -1, r: 2, area: 'Serangoon', rfClass: 'urban', lossDb: -15, antenna: '+6 dBi Omni', note: 'Suburban Mid-Rise Heartland (-15 dB)' },
+  { id: 'c4', code: 'C4', q: -1, r: 1, area: 'Kallang / Geylang', rfClass: 'urban', lossDb: -16, antenna: '+6 dBi Omni', note: 'Dense Low/Mid-Rise Shophouse & HDB Grid (-16 dB)' },
+  { id: 'c5', code: 'C5', q: 0, r: 1, area: 'Paya Lebar', rfClass: 'urban', lossDb: -18, antenna: '+8 dBi Rooftop', note: 'Industrial & HDB Slab Wall (-18 dB)' },
+  { id: 'e4', code: 'E4', q: 1, r: -1, area: 'Siglap / Bedok Coast', rfClass: 'clear', lossDb: -6, antenna: '+6 dBi Omni', note: 'Clear ECP Coastal Waveguide (-6 dB light clutter)' },
+  { id: 'e5', code: 'E5', q: 2, r: -1, area: 'Tanah Merah Coast', rfClass: 'ridge', lossDb: -14, antenna: '+8 dBi Mast', note: 'Tanah Merah 46m Rise (-14 dB coastal crest)' },
+  { id: 'e6', code: 'E6', q: 3, r: 0, area: 'Changi South', rfClass: 'canyon', lossDb: -22, antenna: '+9 dBi Sector', note: 'Wide-Span Hangar & Cargo Steel Multipath (-22 dB)' },
+  { id: 'e7', code: 'E7', q: 3, r: 1, area: 'Changi North / Loyang', rfClass: 'clear', lossDb: -8, antenna: '+6 dBi Omni', note: 'Johor Strait Over-Water Coastal LOS (-8 dB)' },
+  { id: 'e8', code: 'E8', q: 2, r: 1, area: 'Tampines', rfClass: 'urban', lossDb: -17, antenna: '+6 dBi Rooftop', note: 'Regional HDB Town Clutter (-17 dB)' },
+  { id: 'e9', code: 'E9', q: 1, r: 1, area: 'Bedok Reservoir', rfClass: 'water', lossDb: -9, antenna: '+6 dBi Omni', note: 'Open Reservoir Basin Fresnel Clearance (-9 dB)' },
+];
+
+// Recommended Stationary Repeater Positions at Strategic Hex Junctions (Ridges & Water Crossings)
+const REPEATER_SITE_BLUEPRINT = [
+  {
+    id: 'rep-1',
+    code: 'REP-1',
+    name: 'Marina East Water Bridge',
+    lat: 1.2985,
+    lon: 103.8995,
+    bridges: ['e3', 'c3', 'c2'],
+    gainNote: '0 dB Over-Water Fresnel Shot (915⇄917 MHz)',
+    builtinLiveMatch: true,
+  },
+  {
+    id: 'rep-2',
+    code: 'REP-2',
+    name: 'Kent Ridge Crest (72m)',
+    lat: 1.3045,
+    lon: 103.7915,
+    bridges: ['w1', 'w2', 'w3'],
+    gainNote: '+9 dB Crest Clearance into West Corridor',
+    builtinLiveMatch: false,
+  },
+  {
+    id: 'rep-3',
+    code: 'REP-3',
+    name: 'Mt Faber Ridge (106m)',
+    lat: 1.2765,
+    lon: 103.8185,
+    bridges: ['c2', 's1', 'w2'],
+    gainNote: 'Bypasses -28 dB Downtown CBD Skyscraper Canyon',
+    builtinLiveMatch: false,
+  },
+  {
+    id: 'rep-4',
+    code: 'REP-4',
+    name: 'Tanah Merah Crest (46m)',
+    lat: 1.3195,
+    lon: 103.9535,
+    bridges: ['e4', 'e5', 'e6'],
+    gainNote: 'Clears 46m East Rise into Changi Sectors',
+    builtinLiveMatch: false,
+  },
+  {
+    id: 'rep-5',
+    code: 'REP-5',
+    name: 'Bukit Timah Summit (163m)',
+    lat: 1.3547,
+    lon: 103.7764,
+    bridges: ['n1', 'w5', 'n3'],
+    gainNote: '163m Island Apex Relay over Wet Canopy',
+    builtinLiveMatch: false,
+  },
+  {
+    id: 'rep-6',
+    code: 'REP-6',
+    name: 'Paya Lebar Link',
+    lat: 1.3185,
+    lon: 103.9035,
+    bridges: ['e3', 'c5', 'e9'],
+    gainNote: 'Rooftop Relay across -18 dB HDB Wall',
+    builtinLiveMatch: false,
+  },
+];
+
+function axialHexGeo(q, r) {
+  const cos0 = Math.cos((HEX_ORIGIN_LAT * Math.PI) / 180);
+  const dxM = 1.5 * HEX_RADIUS_M * q;
+  const dyM = Math.sqrt(3) * HEX_RADIUS_M * (r + q * 0.5);
+  const lat = HEX_ORIGIN_LAT + dyM / 111_320;
+  const lon = HEX_ORIGIN_LON + dxM / (111_320 * cos0);
+  const corners = [];
+  for (let i = 0; i < 6; i++) {
+    const ang = (Math.PI / 3) * i; // Flat-top hexagon: shared edges with all 6 axial neighbors!
+    const cLat = lat + (HEX_RADIUS_M * Math.sin(ang)) / 111_320;
+    const cLon = lon + (HEX_RADIUS_M * Math.cos(ang)) / (111_320 * cos0);
+    corners.push([cLat, cLon]);
   }
-  return base;
+  return { lat, lon, corners };
 }
 
-function assignPeerHomeSubnet(identityAddr, memberObj, ownId) {
-  const low = String(identityAddr || '').toLowerCase();
-  const demoSpec = DEMO_PERSONAS.find((d) => d.identityAddr.toLowerCase() === low);
-  if (demoSpec?.homeSubnet) {
-    return demoSpec.homeSubnet === '00000001' ? ownId : demoSpec.homeSubnet;
+function areHexesAdjacent(secA, secB) {
+  if (!secA || !secB) return false;
+  const dq = secA.q - secB.q;
+  const dr = secA.r - secB.r;
+  const ds = -dq - dr;
+  return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(ds)) === 1;
+}
+
+function getRepeaterSites() {
+  const liveRepRoute = liveRouteTable.find(
+    (r) => Array.isArray(r?.via_repeaters) && r.via_repeaters.length > 0
+  );
+  const liveRepId = liveRepRoute?.via_repeaters?.[0] || (roamingTelemetry ? '192.168.50.4' : '');
+
+  return REPEATER_SITE_BLUEPRINT.map((spec) => {
+    const onChainClaim = onChainRegistrySubnets.find(
+      (s) =>
+        s.subnetId === spec.id ||
+        s.endpoints?.repeaterId === spec.id ||
+        (s.endpoints?.kind === 'stationary_repeater' && s.subnetId.startsWith(spec.id))
+    );
+    const isLive = Boolean((spec.builtinLiveMatch && (liveRepId || liveRouteTable.length >= 2)) || onChainClaim);
+    return {
+      ...spec,
+      claimed: isLive,
+      liveHardware: Boolean(spec.builtinLiveMatch && (liveRepId || liveRouteTable.length >= 2)),
+      operatorNick:
+        onChainClaim?.endpoints?.operatorNick ||
+        (spec.builtinLiveMatch ? `Repeater .4 (${liveRepId ? liveRepId.slice(0, 8) : 'Live RF'})` : ''),
+      txHash: onChainClaim?.endpoints?.claimTxHash || '',
+    };
+  });
+}
+
+function getCoverageHexSectors() {
+  const ownId = String(ownHomeSubnetId || '6822e8cd').toLowerCase();
+  const s2Route = liveRouteTable.find((r) => String(r?.target_subnet || '').toLowerCase() === '6eaa3da4');
+  const s1RegistryRec = onChainRegistrySubnets.find(
+    (s) => !s.endpoints?.kind && (s.channelHz === 915_000_000 || s.subnetId === 'e40af3dd' || s.subnetId === ownId)
+  );
+
+  const out = new Map();
+  for (const spec of HEX_GRID_BLUEPRINT) {
+    const geo = axialHexGeo(spec.q, spec.r);
+    const colorIdx = (((-spec.q + 2 * spec.r) % 4) + 4) % 4;
+    const assignedHz = FOUR_COLOR_HZ[colorIdx];
+    const freqMhz = `${(assignedHz / 1_000_000).toFixed(1)} MHz`;
+
+    // Gather running hardware validators + on-chain claimed validator slots for this hex sector
+    const validators = [];
+    if (spec.id === 'e3') {
+      const lanUrls = s1RegistryRec?.lanRpcUrls?.length
+        ? s1RegistryRec.lanRpcUrls
+        : ['ws://192.168.50.91:8545', 'ws://192.168.50.92:8555', 'ws://192.168.50.94:8545'];
+      lanUrls.slice(0, MAX_SECTOR_VALIDATORS).forEach((u, idx) => {
+        const host = String(u).replace(/^wss?:\/\//, '').split('/')[0];
+        validators.push({
+          slot: idx + 1,
+          label: `Validator #${idx + 1} (${host})`,
+          shortTag: `V${idx + 1}`,
+          liveHardware: true,
+          operator: 'Subnet 1 Hardware',
+        });
+      });
+    } else if (spec.id === 'c3' && s2Route && Number(s2Route.validator_count || 0) >= 3) {
+      const n = Math.min(MAX_SECTOR_VALIDATORS, Number(s2Route.validator_count || 3));
+      for (let i = 0; i < n; i++) {
+        validators.push({
+          slot: i + 1,
+          label: `S2 Validator #${i + 1} (917M/TCP)`,
+          shortTag: `S2-${i + 1}`,
+          liveHardware: true,
+          operator: 'Subnet 2 Node',
+        });
+      }
+    }
+
+    // Merge on-chain `sec-${spec.id}-*` validator claims from `SubnetRegistry`
+    const claimRecords = onChainRegistrySubnets.filter(
+      (s) =>
+        s.endpoints?.kind === 'sector_validator' &&
+        String(s.endpoints?.sectorId || '').toLowerCase() === spec.id
+    );
+    for (const rec of claimRecords) {
+      if (validators.length >= MAX_SECTOR_VALIDATORS) break;
+      const opNick = rec.endpoints?.operatorNick || shortAddr(rec.operatorIdentity || rec.ownerEoa);
+      validators.push({
+        slot: validators.length + 1,
+        label: `${opNick}${rec.endpoints?.kitOrdered ? ' (Kit Ordered)' : ''}`,
+        shortTag: initialsOf(opNick),
+        liveHardware: false,
+        operator: opNick,
+        ownerEoa: rec.ownerEoa,
+      });
+    }
+
+    // Check cryptographic verification receipt record (`ver-${spec.id}`) or anchor status
+    const verRec = onChainRegistrySubnets.find(
+      (s) =>
+        s.endpoints?.kind === 'sector_verification' &&
+        String(s.endpoints?.sectorId || '').toLowerCase() === spec.id
+    );
+
+    const valCount = validators.length;
+    let state = 'unclaimed'; // 'unclaimed' | 'forming' | 'active_unverified' | 'roamer_verified' | 'verified'
+    let verifyReceiptHash = '';
+    let verifyBlock = 0;
+    let verifyVia = '';
+
+    if (spec.id === 'e3') {
+      state = 'verified';
+      verifyReceiptHash = 'Anchor Genesis';
+      verifyBlock = charterState?.currentBlock || 480;
+      verifyVia = 'Local BFT Anchor (0 Hops)';
+    } else if (valCount === 0) {
+      state = 'unclaimed';
+    } else if (valCount < MIN_QUORUM_VALIDATORS) {
+      state = 'forming';
+    } else if (verRec) {
+      state = verRec.endpoints?.verifyMode === 'roamer' ? 'roamer_verified' : 'verified';
+      verifyReceiptHash = verRec.endpoints?.envelopeId
+        ? `Env #${String(verRec.endpoints.envelopeId).slice(0, 10)} • Blk #${verRec.updatedBlock || 0}`
+        : `On-Chain Blk #${verRec.updatedBlock || 0}`;
+      verifyBlock = Number(verRec.endpoints?.receiptBlock || verRec.updatedBlock || 0);
+      verifyVia = verRec.endpoints?.verifyVia || 'Repeater Bridge';
+    } else if (spec.id === 'c3' && Number(roamingTelemetry?.confirmed_foreign_responses || 0) > 0) {
+      state = 'verified';
+      verifyReceiptHash = 'ForeignSubnetTxnResponse';
+      verifyVia = 'Repeater .4';
+    } else {
+      state = 'active_unverified';
+    }
+
+    const hexSubnetId = `5345${((spec.q + 16) & 0xff).toString(16).padStart(2, '0')}${((spec.r + 16) & 0xff).toString(16).padStart(2, '0')}`;
+    const subnetId = spec.id === 'e3' ? ownId : spec.id === 'c3' ? '6eaa3da4' : hexSubnetId;
+    const accent =
+      state === 'verified'
+        ? '#34d399'
+        : state === 'roamer_verified'
+          ? '#a3e635'
+          : state === 'active_unverified'
+            ? '#38bdf8'
+            : state === 'forming'
+              ? '#fbbf24'
+              : '#64748b';
+
+    out.set(spec.id, {
+      ...spec,
+      subnetId,
+      shortCode: spec.code,
+      name: `HEX ${spec.code} — ${spec.area}`,
+      freqMhz,
+      channelHz: assignedHz,
+      lat: geo.lat,
+      lon: geo.lon,
+      corners: geo.corners,
+      rfRadiusM: HEX_RADIUS_M,
+      directRfM: 500,
+      validators,
+      validatorCount: valCount,
+      maxValidators: MAX_SECTOR_VALIDATORS,
+      minValidators: MIN_QUORUM_VALIDATORS,
+      state,
+      verified: state === 'verified' || state === 'roamer_verified',
+      verifyReceiptHash,
+      verifyBlock,
+      verifyVia,
+      accent,
+      tier: spec.id === 'e3' ? 0 : state === 'roamer_verified' ? 3 : 1,
+      hopCount: spec.id === 'e3' ? 0 : 1,
+      viaRepeaters: spec.id === 'e3' ? [] : ['Repeater .4'],
+      minRssiDbm: -20 + spec.lossDb,
+      etaLabel:
+        spec.id === 'e3'
+          ? '~4s Local BFT'
+          : state === 'verified'
+            ? '~8s Repeater Verified'
+            : state === 'roamer_verified'
+              ? 'Roamer Bootstrapped'
+              : state === 'active_unverified'
+                ? 'Unverified (Send Tx!)'
+                : state === 'forming'
+                  ? `Forming (${valCount}/3 Quorum)`
+                  : 'Unclaimed (0/7)',
+    });
   }
-  const crossSpec = CROSS_SUBNET_CONNECTIONS.find((c) => c.identityAddr.toLowerCase() === low);
-  if (crossSpec?.homeSubnet) return crossSpec.homeSubnet;
-  const label = String(memberObj?.name || '').toLowerCase();
-  if (label.includes('capt_shin') || label.includes('capt. shin')) return '00000003';
-  if (label.includes('broker rook')) return '6eaa3da4';
+  return out;
+}
+
+function getSubnetCatalog() {
+  const sectors = getCoverageHexSectors();
+  const bySubnetId = new Map();
+  for (const sec of sectors.values()) {
+    bySubnetId.set(sec.subnetId, sec);
+  }
+  return bySubnetId;
+}
+
+function assignPeerHomeSubnet(identityAddr, _memberObj, ownId) {
+  const low = String(identityAddr || '').toLowerCase();
+  const claimed = onChainRegistrySubnets.find(
+    (s) =>
+      s.endpoints?.kind === 'sector_validator' &&
+      String(s.operatorIdentity || '').toLowerCase() === low
+  );
+  if (claimed?.endpoints?.sectorId) {
+    const sec = getCoverageHexSectors().get(String(claimed.endpoints.sectorId).toLowerCase());
+    if (sec && sec.subnetId) return sec.subnetId;
+  }
   return ownId;
 }
 
@@ -1398,9 +1511,7 @@ function setRailMode(mode, serverChannelId = '') {
       const myId = getMyIdentityAddr();
       const directCnt = mergedPeers.filter((p) => p.identity !== myId && p.friendTier > 0).length;
       document.getElementById('lblConvGlyph').textContent = '🗺️';
-      document.getElementById('activeConvTitle').textContent = 'Subnet Network Map & Direct Connections';
-      document.getElementById('activeConvCipherPill').textContent =
-        `${catalog.size} Subnets • ${directCnt} Direct Connections Plotted • Option-B Shortest-Path Routing`;
+      document.getElementById('activeConvTitle').textContent = 'RF Coverage Hex Conquest & Live Mesh Topology';
     }
   }
 
@@ -1409,8 +1520,8 @@ function setRailMode(mode, serverChannelId = '') {
   const sbAct = document.getElementById('btnSidebarPrimaryAction');
 
   if (mode === 'map') {
-    if (sbTitle) sbTitle.textContent = 'Network Map';
-    if (sbSub) sbSub.textContent = 'Connections by Subnet Route';
+    if (sbTitle) sbTitle.textContent = 'Coverage Conquest';
+    if (sbSub) sbSub.textContent = '22-Sector RF Hex Board';
     if (sbAct) {
       sbAct.textContent = '＋ Group';
       sbAct.style.display = 'inline-flex';
@@ -1860,11 +1971,12 @@ function getMapVisiblePeers() {
   const q = mapSearchQuery.trim().toLowerCase();
   return mergedPeers.filter((p) => {
     if (p.identity === myId) return false;
-    const tier = p.subnetInfo?.tier ?? 0;
-    if (mapFilterMode === 'connections' && !p.friendTier) return false;
-    if (mapFilterMode === 'local' && tier !== 0) return false;
-    if (mapFilterMode === 'bridged' && tier !== 1 && tier !== 2) return false;
-    if (mapFilterMode === 'mule' && tier !== 3) return false;
+    // Only plot peers that belong to real charter / directory / ECIES channels (zero fake foreign mocks)
+    const isRealMember =
+      p.uid !== undefined ||
+      directoryProfiles.some((d) => String(d.identity || '').toLowerCase() === p.identity) ||
+      myEciesChannels.some((ch) => (ch.members || []).some((m) => String(m).toLowerCase() === p.identity));
+    if (!isRealMember) return false;
     if (q) {
       const hay = `${p.displayLabel} ${p.handle || ''} ${p.subnetInfo?.name || ''} ${p.identity}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -1874,166 +1986,214 @@ function getMapVisiblePeers() {
 }
 
 function ensureDefaultMapSelection() {
+  const sectors = getCoverageHexSectors();
+  const repeaters = getRepeaterSites();
   const myId = getMyIdentityAddr();
+  if (selectedMapEntity?.kind === 'sector' && sectors.has(selectedMapEntity.id)) return;
+  if (selectedMapEntity?.kind === 'repeater' && repeaters.some((r) => r.id === selectedMapEntity.id)) return;
   if (selectedMapEntity?.kind === 'peer') {
-    const found = mergedPeers.find((p) => p.identity === selectedMapEntity.id && p.identity !== myId);
+    const found = getMapVisiblePeers().find((p) => p.identity === selectedMapEntity.id && p.identity !== myId);
     if (found) return;
   }
-  if (selectedMapEntity?.kind === 'subnet') {
-    if (getSubnetCatalog().has(selectedMapEntity.id)) return;
-  }
-  const preferred =
-    mergedPeers.find((p) => p.identity !== myId && p.friendTier > 0 && (p.subnetInfo?.tier ?? 0) === 2) ||
-    mergedPeers.find((p) => p.identity !== myId && p.friendTier > 0 && (p.subnetInfo?.tier ?? 0) === 1) ||
-    mergedPeers.find((p) => p.identity !== myId && p.friendTier > 0 && (p.subnetInfo?.tier ?? 0) > 0) ||
-    mergedPeers.find((p) => p.identity !== myId && p.friendTier > 0) ||
-    mergedPeers.find((p) => p.identity !== myId);
-  if (preferred) {
-    selectedMapEntity = { kind: 'peer', id: preferred.identity };
-  }
+  // Default-select Home Verified Sector `e3` (or `c3` if active & awaiting verification)
+  const unverifiedActive = [...sectors.values()].find((s) => s.state === 'active_unverified');
+  selectedMapEntity = { kind: 'sector', id: unverifiedActive ? unverifiedActive.id : 'e3' };
 }
 
 function renderNetworkMapSidebar() {
-  const myId = getMyIdentityAddr();
-  const catalog = getSubnetCatalog();
-  const ownSub = catalog.get(ownHomeSubnetId);
+  const sectors = [...getCoverageHexSectors().values()];
+  const repeaters = getRepeaterSites();
+  const homeSec = sectors.find((s) => s.id === 'e3') || sectors[0];
+
   const homeTag = document.getElementById('lblMyHomeSubnetTag');
-  if (homeTag && ownSub) {
-    homeTag.textContent = `Home: ${ownSub.shortCode} (${ownSub.freqMhz}) • #${ownHomeSubnetId.slice(0, 6)}`;
+  if (homeTag && homeSec) {
+    homeTag.textContent = `Home: HEX ${homeSec.code} (${homeSec.freqMhz}) • ${homeSec.validatorCount}/7 Vals`;
   }
+
+  const verifiedList = sectors.filter((s) => s.verified);
+  const formingOrUnverList = sectors.filter((s) => s.state === 'forming' || s.state === 'active_unverified');
+  const unclaimedList = sectors.filter((s) => s.state === 'unclaimed');
+  const liveRepCount = repeaters.filter((r) => r.claimed).length;
+
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(val);
+  };
+  setTxt('cntVerifiedSectors', verifiedList.length);
+  setTxt('cntFormingSectors', formingOrUnverList.length);
+  setTxt('cntUnclaimedSectors', unclaimedList.length);
+  setTxt('cntActiveRepeaters', `${liveRepCount}/${repeaters.length}`);
+  setTxt('cntKnownSubnets', verifiedList.length);
+  setTxt('cntTier12Peers', formingOrUnverList.length);
+  setTxt('cntOpenSidebar', unclaimedList.length);
+  setTxt('cntTier3Peers', repeaters.length);
 
   const routeBadge = document.getElementById('badgeMapRoutes');
   if (routeBadge) {
     routeBadge.style.display = 'inline-flex';
-    routeBadge.textContent = `${catalog.size}S`;
+    routeBadge.textContent = `${verifiedList.length}/${sectors.length}`;
+  }
+
+  // Update top header summary pill dynamically
+  const topPill = document.getElementById('activeConvCipherPill');
+  if (activeRailMode === 'map' && topPill) {
+    topPill.textContent = `${verifiedList.length} Verified • ${formingOrUnverList.length} Forming/Unverified • ${unclaimedList.length} Open Sectors • ${liveRepCount}/${repeaters.length} Repeaters`;
   }
 
   const q = mapSearchQuery.trim().toLowerCase();
-  const basePeers = mergedPeers.filter((p) => {
-    if (p.identity === myId) return false;
-    if (mapFilterMode !== 'all' && !p.friendTier) return false;
-    if (!q) return true;
-    return `${p.displayLabel} ${p.subnetInfo?.name || ''} ${p.handle || ''}`.toLowerCase().includes(q);
-  });
-
-  const t0 = basePeers.filter((p) => (p.subnetInfo?.tier ?? 0) === 0);
-  const t12 = basePeers.filter((p) => (p.subnetInfo?.tier ?? 0) === 1 || (p.subnetInfo?.tier ?? 0) === 2);
-  const t3 = basePeers.filter((p) => (p.subnetInfo?.tier ?? 0) === 3);
-
-  const setCnt = (id, n) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = String(n);
-  };
-  setCnt('cntTier0Peers', t0.length);
-  setCnt('cntTier12Peers', t12.length);
-  setCnt('cntTier3Peers', t3.length);
-  setCnt('cntKnownSubnets', catalog.size);
-
-  const renderPeerRows = (list, emptyMsg) => {
-    if (!list.length) return `<div class="lc-empty-sm">${emptyMsg}</div>`;
-    return list
-      .map((p) => {
-        const isSel = selectedMapEntity?.kind === 'peer' && selectedMapEntity.id === p.identity;
-        const subShort = p.subnetInfo?.shortCode || 'S1';
-        const hopTxt =
-          (p.subnetInfo?.tier ?? 0) === 0
-            ? p.inRfRange && p.distanceM !== null
-              ? `📶 ${p.distanceM}m RF`
-              : '0 Hops'
-            : (p.subnetInfo?.tier ?? 0) === 3
-              ? '🚗 Mule'
-              : `${p.subnetInfo.hopCount} Hop${p.subnetInfo.hopCount > 1 ? 's' : ''}`;
-        return `
-          <div class="lc-chan-item${isSel ? ' active' : ''}" data-select-map-peer="${esc(p.identity)}">
-            <div class="lc-chan-left">
-              <span class="mono" style="font-size:10px;font-weight:800;color:${esc(p.subnetInfo?.accent || '#34d399')};">${esc(subShort)}</span>
-              <div style="min-width:0;">
-                <div class="lc-chan-name">${esc(p.displayLabel)}</div>
-                <div class="mono" style="font-size:9.4px;color:var(--lc-txt-2);">${esc(hopTxt)} • ${esc(p.subnetInfo?.freqMhz || '915 MHz')}</div>
-              </div>
-            </div>
-            <div class="lc-chan-QuickActs">
-              <button type="button" class="lc-qicon" data-open-peer-dm="${esc(p.identity)}" title="Open E2EE DM">💬</button>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-  };
-
-  const b0 = document.getElementById('mapTier0List');
-  const b12 = document.getElementById('mapTier12List');
-  const b3 = document.getElementById('mapTier3List');
-  if (b0) b0.innerHTML = renderPeerRows(t0, 'No connections in Home Subnet.');
-  if (b12) b12.innerHTML = renderPeerRows(t12, 'No repeater-bridged connections.');
-  if (b3) b3.innerHTML = renderPeerRows(t3, 'No vehicle-mule connections.');
+  const matchSec = (s) => !q || `${s.code} ${s.area} ${s.freqMhz} ${s.state}`.toLowerCase().includes(q);
 
   const rtBox = document.getElementById('sidebarRouteTableList');
   if (rtBox) {
-    rtBox.innerHTML = [...catalog.values()]
-      .map((s) => {
-        const isSel = selectedMapEntity?.kind === 'subnet' && selectedMapEntity.id === s.subnetId;
-        const via =
-          s.tier === 0
-            ? 'Local BFT Anchor'
-            : s.viaRepeaters.length
-              ? `via ${s.viaRepeaters.join(' → ')}`
-              : `${s.hopCount} hop(s)`;
+    const rows = verifiedList.filter(matchSec);
+    rtBox.innerHTML = rows.length
+      ? rows
+          .map((s) => {
+            const isSel = selectedMapEntity?.kind === 'sector' && selectedMapEntity.id === s.id;
+            const badge = s.state === 'roamer_verified' ? '🟡 Roamer-Verified' : '🟩 Verified';
+            return `
+              <div class="lc-route-mini-card${isSel ? ' active' : ''}" data-select-map-sector="${esc(s.id)}">
+                <div class="lc-rmc-top">
+                  <span>HEX ${esc(s.code)} • ${esc(s.area)}</span>
+                  <span class="mono" style="color:${esc(s.accent)};font-size:10px;">${s.validatorCount}/7</span>
+                </div>
+                <div class="lc-rmc-sub mono">${badge} • ${esc(s.freqMhz)} • ${esc(s.verifyVia || 'Anchor')}</div>
+              </div>
+            `;
+          })
+          .join('')
+      : `<div class="lc-empty-sm">No verified sectors match filter.</div>`;
+  }
+
+  const formBox = document.getElementById('mapFormingSectorsList');
+  if (formBox) {
+    const rows = formingOrUnverList.filter(matchSec);
+    formBox.innerHTML = rows.length
+      ? rows
+          .map((s) => {
+            const isSel = selectedMapEntity?.kind === 'sector' && selectedMapEntity.id === s.id;
+            const statusHint =
+              s.state === 'forming'
+                ? `🟨 ${s.validatorCount}/7 (Needs +${MIN_QUORUM_VALIDATORS - s.validatorCount} for BFT)`
+                : `🟦 ${s.validatorCount}/7 (Needs Verify Tx!)`;
+            return `
+              <div class="lc-route-mini-card${isSel ? ' active' : ''}" data-select-map-sector="${esc(s.id)}">
+                <div class="lc-rmc-top">
+                  <span>HEX ${esc(s.code)} • ${esc(s.area)}</span>
+                  <span class="mono" style="color:${esc(s.accent)};font-size:10px;">${esc(s.freqMhz)}</span>
+                </div>
+                <div class="lc-rmc-sub mono">${esc(statusHint)}</div>
+              </div>
+            `;
+          })
+          .join('')
+      : `<div class="lc-empty-sm">Click any 🚩 Open Sector below or on the map to claim Slot #1!</div>`;
+  }
+
+  const uncBox = document.getElementById('mapUnclaimedSectorsList');
+  if (uncBox) {
+    const rows = unclaimedList.filter(matchSec);
+    uncBox.innerHTML = rows.length
+      ? rows
+          .slice(0, 8)
+          .map((s) => {
+            const isSel = selectedMapEntity?.kind === 'sector' && selectedMapEntity.id === s.id;
+            return `
+              <div class="lc-route-mini-card${isSel ? ' active' : ''}" data-select-map-sector="${esc(s.id)}">
+                <div class="lc-rmc-top">
+                  <span>HEX ${esc(s.code)} • ${esc(s.area)}</span>
+                  <span class="mono" style="color:#94a3b8;font-size:9.6px;">🚩 0/7</span>
+                </div>
+                <div class="lc-rmc-sub mono">${esc(s.freqMhz)} • ${s.lossDb} dB (${esc(s.antenna)})</div>
+              </div>
+            `;
+          })
+          .join('')
+      : `<div class="lc-empty-sm">All matching sectors claimed!</div>`;
+  }
+
+  const repBox = document.getElementById('mapRepeaterSitesList');
+  if (repBox) {
+    const rows = repeaters.filter(
+      (r) => !q || `${r.code} ${r.name} ${r.bridges.join(' ')}`.toLowerCase().includes(q)
+    );
+    repBox.innerHTML = rows
+      .map((r) => {
+        const isSel = selectedMapEntity?.kind === 'repeater' && selectedMapEntity.id === r.id;
         return `
-          <div class="lc-route-mini-card${isSel ? ' active' : ''}" data-select-map-subnet="${esc(s.subnetId)}">
+          <div class="lc-route-mini-card${isSel ? ' active' : ''}" data-select-map-repeater="${esc(r.id)}">
             <div class="lc-rmc-top">
-              <span>${esc(s.shortCode)} • ${esc(s.name.replace(/^Subnet \d+\s*[—-]\s*/, ''))}</span>
-              <span class="mono" style="color:${esc(s.accent)};font-size:10px;">${esc(s.freqMhz)}</span>
+              <span>📡 ${esc(r.code)} • ${esc(r.name)}</span>
+              <span class="mono" style="color:${r.claimed ? '#38bdf8' : '#fbbf24'};font-size:9.5px;">${r.claimed ? '🟢 LIVE' : '🚩 CLAIM'}</span>
             </div>
-            <div class="lc-rmc-sub mono">${esc(via)} • ${s.minRssiDbm} dBm • ${esc(s.etaLabel)}</div>
+            <div class="lc-rmc-sub mono">Bridges ${esc(r.bridges.map((b) => b.toUpperCase()).join('↔'))}</div>
           </div>
         `;
       })
       .join('');
+  }
+
+  const peerList = getMapVisiblePeers();
+  setTxt('cntTier0Peers', peerList.length);
+  const b0 = document.getElementById('mapTier0List');
+  if (b0) {
+    b0.innerHTML = peerList.length
+      ? peerList
+          .map((p) => {
+            const isSel = selectedMapEntity?.kind === 'peer' && selectedMapEntity.id === p.identity;
+            const dTxt = p.distanceM !== null ? `📶 ${p.distanceM}m RF` : 'HEX E3';
+            return `
+              <div class="lc-chan-item${isSel ? ' active' : ''}" data-select-map-peer="${esc(p.identity)}">
+                <div class="lc-chan-left">
+                  <span class="mono" style="font-size:10px;font-weight:800;color:#34d399;">${esc(p.subnetInfo?.shortCode || 'E3')}</span>
+                  <div style="min-width:0;">
+                    <div class="lc-chan-name">${esc(p.displayLabel)}</div>
+                    <div class="mono" style="font-size:9.4px;color:var(--lc-txt-2);">${esc(dTxt)} • ${esc(p.subnetInfo?.freqMhz || '915.0 MHz')}</div>
+                  </div>
+                </div>
+                <div class="lc-chan-QuickActs">
+                  <button type="button" class="lc-qicon" data-open-peer-dm="${esc(p.identity)}" title="Open E2EE DM">💬</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('')
+      : `<div class="lc-empty-sm">No peers online yet.</div>`;
   }
 
   ensureDefaultMapSelection();
   updateMapInspectorCard();
 }
 
-function buildHopChainHtml(subInfo) {
-  const catalog = getSubnetCatalog();
-  const ownSub = catalog.get(ownHomeSubnetId);
-  if (!subInfo || subInfo.tier === 0) {
+function buildHopChainHtml(sec) {
+  if (!sec) return '';
+  if (!sec.validators || sec.validators.length === 0) {
     return `
       <div class="lc-mi-hop-step">
-        <span>🟢 <strong>YOU</strong> (${esc(ownSub?.shortCode || 'S1')} • ${esc(ownSub?.freqMhz || '915.0 MHz')})</span>
+        <span>🚩 <strong>0 / 7 Validators Claimed</strong> — Open Frontier Territory</span>
       </div>
       <div class="lc-mi-hop-step">
         <span class="lc-mi-hop-arrow">↳</span>
-        <span>Direct Intra-Subnet BFT &amp; P2P Mesh (0 Repeater Hops)</span>
+        <span>Claim at least <strong>3 slots</strong> to reach BFT quorum, then send <strong>1 verification txn + receipt</strong> via Repeater or Mobile Roamer.</span>
       </div>
     `;
   }
-  const steps = [
-    `<div class="lc-mi-hop-step"><span>🟢 <strong>${esc(ownSub?.shortCode || 'S1')}</strong> (${esc(ownSub?.freqMhz || '915.0 MHz')})</span></div>`,
-  ];
-  const pathSubs = subInfo.pathSubnets || [ownHomeSubnetId, subInfo.subnetId];
-  const vias = subInfo.viaRepeaters || [];
-  for (let i = 0; i < vias.length; i++) {
-    const icon = subInfo.tier === 3 || vias[i].toLowerCase().includes('car') ? '🚗' : '📡';
-    steps.push(
-      `<div class="lc-mi-hop-step"><span class="lc-mi-hop-arrow">──▶</span><span>${icon} <strong>${esc(vias[i])}</strong></span></div>`
-    );
-    const interSubId = pathSubs[i + 1];
-    if (interSubId && interSubId !== subInfo.subnetId) {
-      const inter = catalog.get(interSubId);
-      if (inter) {
-        steps.push(
-          `<div class="lc-mi-hop-step"><span class="lc-mi-hop-arrow">──▶</span><span>🔷 <strong>${esc(inter.shortCode)}</strong> (${esc(inter.freqMhz)})</span></div>`
-        );
-      }
-    }
-  }
-  steps.push(
-    `<div class="lc-mi-hop-step"><span class="lc-mi-hop-arrow">──▶</span><span>🎯 <strong>${esc(subInfo.shortCode)}</strong> (${esc(subInfo.freqMhz)} • ${subInfo.minRssiDbm} dBm)</span></div>`
-  );
-  return steps.join('');
+  const rows = sec.validators
+    .map(
+      (v) => `
+      <div class="lc-mi-hop-step">
+        <span>${v.liveHardware ? '🟢' : '🛡️'} <strong>Slot #${v.slot}:</strong> ${esc(v.label)}</span>
+      </div>
+    `
+    )
+    .join('');
+  const footer =
+    sec.state === 'forming'
+      ? `<div class="lc-mi-hop-step"><span class="lc-mi-hop-arrow">⏳</span><span style="color:#fde68a;">Waiting for <strong>+${MIN_QUORUM_VALIDATORS - sec.validatorCount} more validator(s)</strong> to start confirming BFT blocks.</span></div>`
+      : sec.verified
+        ? `<div class="lc-mi-hop-step"><span class="lc-mi-hop-arrow">✅</span><span style="color:#6ee7b7;">Verified via <strong>${esc(sec.verifyVia)}</strong> (${esc(sec.verifyReceiptHash.startsWith('0x') ? shortHex(sec.verifyReceiptHash, 8, 6) : sec.verifyReceiptHash)})</span></div>`
+        : `<div class="lc-mi-hop-step"><span class="lc-mi-hop-arrow">⚡</span><span style="color:#7dd3fc;">Quorum Active (${sec.validatorCount}/7) — <strong>Awaiting 1 Cross-Subnet Txn Receipt</strong> to verify on map!</span></div>`;
+  return rows + footer;
 }
 
 const MAP_MIN_ZOOM = 9.6;
@@ -2556,133 +2716,288 @@ function chooseScaleBarSpec(metersPerPx, maxBarPx = 110) {
   };
 }
 
+function renderSlotPipsHtml(count, state) {
+  const cls =
+    state === 'verified' || state === 'roamer_verified'
+      ? 'verified'
+      : state === 'active_unverified'
+        ? 'active'
+        : 'forming';
+  let html = '';
+  for (let i = 1; i <= MAX_SECTOR_VALIDATORS; i++) {
+    const filled = i <= count ? ` filled ${cls}` : '';
+    const gate = i === MIN_QUORUM_VALIDATORS ? ' quorum-gate' : '';
+    html += `<span class="lc-slot-pip${filled}${gate}" title="Slot #${i} of ${MAX_SECTOR_VALIDATORS}"></span>`;
+  }
+  return html;
+}
+
+function findSectorReachabilityBridge(targetSec, sectorsMap, repeaters) {
+  if (!targetSec) return { mode: 'roamer', label: 'Mobile Roamer Bootstrap' };
+  if (targetSec.id === 'e3') return { mode: 'anchor', label: 'Home Anchor Sector' };
+
+  // 1. Check if a Live/Claimed Stationary Repeater directly bridges targetSec to a Verified Sector
+  for (const rep of repeaters) {
+    if (!rep.claimed || !rep.bridges.includes(targetSec.id)) continue;
+    const connectsVerified = rep.bridges.some((bid) => bid !== targetSec.id && sectorsMap.get(bid)?.verified);
+    if (connectsVerified) {
+      return { mode: 'repeater', label: `Stationary ${rep.code} (${rep.name})`, repeater: rep };
+    }
+  }
+
+  // 2. Check if directly adjacent to an already-verified hex sector (border-to-border RF overlap)
+  for (const s of sectorsMap.values()) {
+    if (s.id !== targetSec.id && s.verified && areHexesAdjacent(targetSec, s)) {
+      return { mode: 'repeater', label: `Adjacent Verified HEX ${s.code} Border RF` };
+    }
+  }
+
+  // 3. Otherwise requires Mobile Roamer (`🚗`) highway store-carry-forward bootstrapping!
+  const recommendedRep = repeaters.find((r) => !r.claimed && r.bridges.includes(targetSec.id));
+  return {
+    mode: 'roamer',
+    label: '🚗 Mobile Roamer Highway Mule',
+    recommendedRep,
+  };
+}
+
 function updateMapInspectorCard() {
   const card = document.getElementById('mapInspectorCard');
   if (!card) return;
-  const catalog = getSubnetCatalog();
+  const sectors = getCoverageHexSectors();
+  const repeaters = getRepeaterSites();
   ensureDefaultMapSelection();
 
   const avEl = document.getElementById('miAvatar');
   const nameEl = document.getElementById('miName');
   const subEl = document.getElementById('miSubline');
   const tierEl = document.getElementById('miTierBadge');
+  const boxHdrEl = document.getElementById('miBoxHeaderLbl');
   const homeEl = document.getElementById('miHomeSubnetName');
   const freqEl = document.getElementById('miFreqBadge');
+  const slotWrap = document.getElementById('miSlotBarWrap');
+  const slotPips = document.getElementById('miSlotPips');
   const geoEl = document.getElementById('miGeoCoords');
   const rfNoteEl = document.getElementById('miRfImpedimentNote');
   const zoomBtn = document.getElementById('btnMiZoomHere');
   const chainEl = document.getElementById('miRouteChain');
   const metEl = document.getElementById('miRouteMetrics');
-  const actBox = document.getElementById('miActionButtons');
+
+  const secActBox = document.getElementById('miSectorActionButtons');
+  const btnClaimSlot = document.getElementById('btnClaimSectorSlot');
+  const btnVerifyTx = document.getElementById('btnVerifySectorTxn');
+  const btnClaimRep = document.getElementById('btnClaimRepeaterSite');
+  const btnOrderKit = document.getElementById('btnOrderSectorHardware');
+
+  const peerActBox = document.getElementById('miActionButtons');
   const btnMsg = document.getElementById('btnMiMessage');
   const btnVoice = document.getElementById('btnMiVoice');
   const btnVideo = document.getElementById('btnMiVideo');
   const btnConn = document.getElementById('btnMiConnect');
   const btnVouch = document.getElementById('btnMiVouch');
 
-  if (selectedMapEntity?.kind === 'subnet') {
-    const s = catalog.get(selectedMapEntity.id) || catalog.get(ownHomeSubnetId);
-    if (!s) return;
-    const peersInSub = mergedPeers.filter((p) => p.homeSubnet === s.subnetId);
-    const friendsInSub = peersInSub.filter((p) => p.friendTier > 0);
-    const rfDesc = describeRouteRfImpediment(s);
-    avEl.textContent = s.shortCode;
-    avEl.style.background = `linear-gradient(135deg, ${s.accent}, #1e293b)`;
-    nameEl.textContent = s.name;
-    subEl.textContent = `Subnet ID #${s.subnetId} • ${s.validatorCount} Validators`;
-    tierEl.textContent = s.tier === 0 ? '🏠 Home Subnet' : s.tier === 3 ? '🚗 DTN Mule' : `${s.hopCount} Hop Bridge`;
-    homeEl.textContent = `${friendsInSub.length} Direct Connection(s) • ${peersInSub.length} Total`;
-    freqEl.textContent = s.freqMhz;
-    if (geoEl) geoEl.textContent = `📍 ${formatWgs84(s.lat, s.lon, 4)}`;
+  // MODE A: Recommended Stationary Repeater Junction Selected
+  if (selectedMapEntity?.kind === 'repeater') {
+    const rep = repeaters.find((r) => r.id === selectedMapEntity.id) || repeaters[0];
+    if (!rep) return;
+    avEl.textContent = '📡';
+    avEl.style.background = rep.claimed
+      ? 'linear-gradient(135deg, #0ea5e9, #1d4ed8)'
+      : 'linear-gradient(135deg, #f59e0b, #b45309)';
+    nameEl.textContent = `${rep.code} — ${rep.name}`;
+    subEl.textContent = `Recommended Stationary Dual-Channel Repeater`;
+    tierEl.textContent = rep.claimed ? '🟢 Active Bridge' : '🚩 Unclaimed Site';
+    if (boxHdrEl) boxHdrEl.textContent = 'BRIDGED HEX SECTORS & ELEVATION GAIN';
+    homeEl.textContent = `Bridges ${rep.bridges.map((b) => `HEX ${b.toUpperCase()}`).join(' ⇄ ')}`;
+    freqEl.textContent = 'Dual-Ch Hop';
+    if (slotWrap) slotWrap.style.display = 'none';
+    if (geoEl) geoEl.textContent = `📍 ${formatWgs84(rep.lat, rep.lon, 4)}`;
     if (rfNoteEl) {
-      rfNoteEl.textContent = rfDesc.text;
-      rfNoteEl.classList.toggle('clear', rfDesc.clear);
+      rfNoteEl.textContent = `📡 ${rep.gainNote}`;
+      rfNoteEl.classList.toggle('clear', rep.claimed);
     }
     if (zoomBtn) {
-      zoomBtn.dataset.lat = String(s.lat);
-      zoomBtn.dataset.lon = String(s.lon);
-      zoomBtn.dataset.zoom = '14.4';
+      zoomBtn.dataset.lat = String(rep.lat);
+      zoomBtn.dataset.lon = String(rep.lon);
+      zoomBtn.dataset.zoom = '14.2';
     }
-    chainEl.innerHTML = buildHopChainHtml(s);
-    metEl.textContent = `Tier ${s.tier} • ${s.hopCount} Hop(s) • ${s.minRssiDbm} dBm • ${s.etaLabel}`;
-    if (actBox) actBox.style.display = friendsInSub.length ? 'flex' : 'none';
-    if (friendsInSub[0]) {
-      btnMsg.dataset.peerTarget = friendsInSub[0].identity;
-      btnMsg.textContent = `💬 Message ${friendsInSub[0].displayLabel}`;
-      btnVoice.style.display = 'none';
-      btnVideo.style.display = 'none';
-      btnConn.style.display = 'none';
-      btnVouch.style.display = 'none';
+    chainEl.innerHTML = rep.bridges
+      .map((bid) => {
+        const bs = sectors.get(bid);
+        return `<div class="lc-mi-hop-step"><span>🔷 <strong>HEX ${esc(bid.toUpperCase())} (${esc(bs?.area || '')})</strong> • ${esc(bs?.freqMhz || '')} • ${bs?.validatorCount || 0}/7 Vals</span></div>`;
+      })
+      .join('');
+    metEl.textContent = rep.claimed
+      ? `Deployed by ${rep.operatorNick || 'Operator'} • Live ~8s Inter-Subnet Relay`
+      : `Unclaimed Junction • Deploy Stationary Repeater to replace slow Mobile Roamer hops!`;
+
+    if (peerActBox) peerActBox.style.display = 'none';
+    if (secActBox) secActBox.style.display = 'flex';
+    if (btnClaimSlot) btnClaimSlot.style.display = 'none';
+    if (btnVerifyTx) btnVerifyTx.style.display = 'none';
+    if (btnClaimRep) {
+      btnClaimRep.style.display = 'inline-flex';
+      btnClaimRep.disabled = rep.claimed;
+      btnClaimRep.dataset.repeaterId = rep.id;
+      btnClaimRep.textContent = rep.claimed
+        ? `✅ Stationary Repeater Active (${rep.code})`
+        : `📡 Claim & Deploy Repeater (${rep.code}) — $0 Gas`;
+    }
+    if (btnOrderKit) {
+      btnOrderKit.style.display = 'inline-flex';
+      btnOrderKit.dataset.kitKind = 'repeater';
+      btnOrderKit.dataset.targetId = rep.id;
+      btnOrderKit.textContent = `📦 Order Dual-Channel Repeater Kit (${rep.code})`;
     }
     return;
   }
 
-  const myId = getMyIdentityAddr();
-  const peer =
-    mergedPeers.find((p) => p.identity === selectedMapEntity?.id && p.identity !== myId) ||
-    mergedPeers.find((p) => p.identity !== myId);
-  if (!peer) return;
+  // MODE B: Live Peer Selected Inside a Sector
+  if (selectedMapEntity?.kind === 'peer') {
+    const myId = getMyIdentityAddr();
+    const peer = getMapVisiblePeers().find((p) => p.identity === selectedMapEntity.id && p.identity !== myId);
+    if (peer) {
+      const s = peer.subnetInfo || sectors.get('e3');
+      const peersInSameSub = getMapVisiblePeers().filter((p) => p.homeSubnet === (peer.homeSubnet || ownHomeSubnetId));
+      const idxInSub = Math.max(0, peersInSameSub.findIndex((p) => p.identity === peer.identity));
+      const peerGeo = getPeerGeoLocation(peer, s, idxInSub, peersInSameSub.length);
+      avEl.textContent = initialsOf(peer.displayLabel);
+      avEl.style.background = 'linear-gradient(135deg, #10b981, #0284c7)';
+      nameEl.textContent = peer.displayLabel;
+      subEl.textContent = `${peer.handle || shortAddr(peer.identity)} • ${peer.subLabel || 'Subnet Member'}`;
+      tierEl.textContent = peer.friendTier ? TIER_LABELS[peer.friendTier] : '🌐 Verified Peer';
+      if (boxHdrEl) boxHdrEl.textContent = 'HOME COVERAGE SECTOR & RF LINK';
+      homeEl.textContent = `HEX ${s?.shortCode || 'E3'} — ${s?.area || 'Marine Parade'}`;
+      freqEl.textContent = s?.freqMhz || '915.0 MHz';
+      if (slotWrap) slotWrap.style.display = 'none';
+      if (geoEl) geoEl.textContent = `📍 ${formatWgs84(peerGeo.lat, peerGeo.lon, 4)}`;
+      if (rfNoteEl) {
+        rfNoteEl.textContent = `✅ Active in Verified Sector HEX ${s?.shortCode || 'E3'} (${peer.distanceM !== null ? `${peer.distanceM}m RF` : '0 Hops'})`;
+        rfNoteEl.classList.add('clear');
+      }
+      if (zoomBtn) {
+        zoomBtn.dataset.lat = String(peerGeo.lat);
+        zoomBtn.dataset.lon = String(peerGeo.lon);
+        zoomBtn.dataset.zoom = '14.8';
+      }
+      chainEl.innerHTML = buildHopChainHtml(s);
+      metEl.textContent = `Same Sector • ${peer.distanceM !== null ? `${peer.distanceM}m RF` : '0 Hops'} • Trust ${peer.trustScore ?? 68}`;
 
-  const s = peer.subnetInfo || catalog.get(ownHomeSubnetId);
-  const peersInSameSub = mergedPeers.filter((p) => p.identity !== myId && p.homeSubnet === (peer.homeSubnet || ownHomeSubnetId));
-  const idxInSub = Math.max(0, peersInSameSub.findIndex((p) => p.identity === peer.identity));
-  const peerGeo = getPeerGeoLocation(peer, s, idxInSub, peersInSameSub.length);
-  const rfDesc = describeRouteRfImpediment(s);
-  const tier = s?.tier ?? 0;
-  avEl.textContent = initialsOf(peer.displayLabel);
-  avEl.style.background =
-    tier === 0
-      ? 'linear-gradient(135deg, #10b981, #0284c7)'
-      : tier === 3
-        ? 'linear-gradient(135deg, #f59e0b, #b45309)'
-        : 'linear-gradient(135deg, #0ea5e9, #4f46e5)';
-  nameEl.textContent = peer.displayLabel;
-  subEl.textContent = `${peer.handle || shortAddr(peer.identity)} • ${peer.subLabel || 'Verified Peer'}`;
-  tierEl.textContent = peer.friendTier ? TIER_LABELS[peer.friendTier] : '🌐 Verified Peer';
-  homeEl.textContent = s?.name || 'Subnet 1';
-  freqEl.textContent = s?.freqMhz || '915.0 MHz';
-  if (geoEl) geoEl.textContent = `📍 ${formatWgs84(peerGeo.lat, peerGeo.lon, 4)}`;
+      if (secActBox) secActBox.style.display = 'none';
+      if (peerActBox) peerActBox.style.display = 'flex';
+      btnMsg.dataset.peerTarget = peer.identity;
+      btnMsg.textContent = `💬 Open E2EE DM (${peer.displayLabel.split(' ')[0]})`;
+      btnVoice.style.display = 'inline-flex';
+      btnVideo.style.display = 'inline-flex';
+      btnVoice.dataset.peerTarget = peer.identity;
+      btnVideo.dataset.peerTarget = peer.identity;
+      btnVoice.textContent = '🎙️ Voice Call';
+      btnVideo.textContent = '📹 HD Video';
+      if (btnConn) {
+        btnConn.style.display = !peer.friendTier ? 'inline-flex' : 'none';
+        btnConn.dataset.peerTarget = peer.identity;
+      }
+      if (btnVouch) {
+        btnVouch.style.display = peer.inRfRange ? 'inline-flex' : 'none';
+        btnVouch.dataset.peerTarget = peer.identity;
+      }
+      return;
+    }
+  }
+
+  // MODE C (Default): Coverage Hex Sector Selected (`selectedMapEntity.kind === 'sector'`)
+  const sec = sectors.get(selectedMapEntity?.id) || sectors.get('e3');
+  if (!sec) return;
+  const bridgeInfo = findSectorReachabilityBridge(sec, sectors, repeaters);
+
+  avEl.textContent = sec.code;
+  avEl.style.background = `linear-gradient(135deg, ${sec.accent}, #1e293b)`;
+  nameEl.textContent = sec.area;
+  subEl.textContent = `HEX ${sec.code} • Rec. ${sec.antenna}`;
+
+  const stateBadges = {
+    verified: '🟩 Verified',
+    roamer_verified: '🟡 Roamer-Verified',
+    active_unverified: '🟦 Unverified (3+)',
+    forming: `🟨 Forming (${sec.validatorCount}/3)`,
+    unclaimed: '🚩 Unclaimed (0/7)',
+  };
+  tierEl.textContent = stateBadges[sec.state] || '🚩 Unclaimed';
+  if (boxHdrEl) boxHdrEl.textContent = 'VALIDATOR QUORUM & TPS SLOTS (MIN 3 • MAX 7)';
+  homeEl.textContent = `${sec.validatorCount} / ${MAX_SECTOR_VALIDATORS} Validators Active`;
+  freqEl.textContent = sec.freqMhz;
+
+  if (slotWrap && slotPips) {
+    slotWrap.style.display = 'flex';
+    slotPips.innerHTML = renderSlotPipsHtml(sec.validatorCount, sec.state);
+  }
+  if (geoEl) geoEl.textContent = `📍 ${formatWgs84(sec.lat, sec.lon, 4)}`;
   if (rfNoteEl) {
-    rfNoteEl.textContent = rfDesc.text;
-    rfNoteEl.classList.toggle('clear', rfDesc.clear);
+    rfNoteEl.textContent = `${sec.lossDb >= -8 ? '✅' : '🏙️'} ${sec.note}`;
+    rfNoteEl.classList.toggle('clear', sec.lossDb >= -8);
   }
   if (zoomBtn) {
-    zoomBtn.dataset.lat = String(peerGeo.lat);
-    zoomBtn.dataset.lon = String(peerGeo.lon);
-    zoomBtn.dataset.zoom = '14.8';
+    zoomBtn.dataset.lat = String(sec.lat);
+    zoomBtn.dataset.lon = String(sec.lon);
+    zoomBtn.dataset.zoom = '14.1';
   }
-  chainEl.innerHTML = buildHopChainHtml(s);
+  chainEl.innerHTML = buildHopChainHtml(sec);
   metEl.textContent =
-    tier === 0
-      ? `Same Subnet • ${peer.distanceM !== null ? `${peer.distanceM}m RF` : '0 Hops'} • Trust ${peer.trustScore ?? 68}`
-      : `Tier ${tier} • ${s.hopCount} Hop(s) • ${s.minRssiDbm} dBm • ${s.etaLabel}`;
+    sec.state === 'verified'
+      ? `Mesh-Verified • ${sec.validatorCount}/7 Vals • ${sec.verifyVia}`
+      : sec.state === 'roamer_verified'
+        ? `Bootstrapped via Mobile Roamer • Claim Stationary Repeater for 8s Live Link!`
+        : sec.state === 'active_unverified'
+          ? `Quorum Ready (${sec.validatorCount}/7) • Verify via ${bridgeInfo.label}`
+          : sec.state === 'forming'
+            ? `Forming Subnet • Add ${MIN_QUORUM_VALIDATORS - sec.validatorCount} more validator(s) to unlock BFT`
+            : `Open Territory • Claim Slot #1 of 7 ($0.00 Gas on SubnetRegistry)`;
 
-  if (actBox) actBox.style.display = 'flex';
-  btnMsg.dataset.peerTarget = peer.identity;
-  btnMsg.textContent =
-    tier === 0
-      ? `💬 Open E2EE DM (${peer.displayLabel.split(' ')[0]})`
-      : `💬 Send Cross-Subnet E2EE DM (${s.shortCode})`;
+  if (peerActBox) peerActBox.style.display = 'none';
+  if (secActBox) secActBox.style.display = 'flex';
+  if (btnClaimRep) btnClaimRep.style.display = 'none';
 
-  btnVoice.style.display = 'inline-flex';
-  btnVideo.style.display = 'inline-flex';
-  btnVoice.dataset.peerTarget = peer.identity;
-  btnVideo.dataset.peerTarget = peer.identity;
-  if (tier === 0) {
-    btnVoice.textContent = '🎙️ Voice Call';
-    btnVideo.textContent = '📹 HD Video';
-  } else {
-    btnVoice.textContent = '🎙️ Dial (Relay/ICE)';
-    btnVideo.textContent = '📹 Video (ICE)';
+  if (btnClaimSlot) {
+    btnClaimSlot.style.display = 'inline-flex';
+    btnClaimSlot.dataset.sectorId = sec.id;
+    const nextSlot = sec.validatorCount + 1;
+    if (sec.validatorCount >= MAX_SECTOR_VALIDATORS) {
+      btnClaimSlot.disabled = true;
+      btnClaimSlot.textContent = `🔒 7/7 Max TPS Cap Full — Claim Adjacent Hex`;
+    } else {
+      btnClaimSlot.disabled = false;
+      btnClaimSlot.textContent =
+        sec.validatorCount === 0
+          ? `🚩 Claim Sector Slot (1/7) — $0 Gas`
+          : sec.validatorCount < MIN_QUORUM_VALIDATORS
+            ? `🤝 Join Quorum Slot (${nextSlot}/7 • ${MIN_QUORUM_VALIDATORS - sec.validatorCount} to BFT)`
+            : `➕ Add Validator Slot (${nextSlot}/7 TPS Scale)`;
+    }
   }
 
-  if (btnConn) {
-    btnConn.style.display = !peer.friendTier && tier === 0 ? 'inline-flex' : 'none';
-    btnConn.dataset.peerTarget = peer.identity;
+  if (btnVerifyTx) {
+    btnVerifyTx.dataset.sectorId = sec.id;
+    if (sec.validatorCount >= MIN_QUORUM_VALIDATORS && !sec.verified) {
+      btnVerifyTx.style.display = 'inline-flex';
+      btnVerifyTx.disabled = false;
+      btnVerifyTx.textContent =
+        bridgeInfo.mode === 'roamer'
+          ? `🚗 Verify Sector via Mobile Roamer Tx + Receipt`
+          : `⚡ Verify Sector via ${bridgeInfo.repeater ? bridgeInfo.repeater.code : 'Adjacent'} Tx + Receipt`;
+    } else if (sec.validatorCount > 0 && sec.validatorCount < MIN_QUORUM_VALIDATORS) {
+      btnVerifyTx.style.display = 'inline-flex';
+      btnVerifyTx.disabled = true;
+      btnVerifyTx.textContent = `🔒 Verify Locked (Need ${MIN_QUORUM_VALIDATORS}/7 Quorum First)`;
+    } else {
+      btnVerifyTx.style.display = 'none';
+    }
   }
-  if (btnVouch) {
-    btnVouch.style.display = peer.inRfRange && tier === 0 ? 'inline-flex' : 'none';
-    btnVouch.dataset.peerTarget = peer.identity;
+
+  if (btnOrderKit) {
+    btnOrderKit.style.display = 'inline-flex';
+    btnOrderKit.dataset.kitKind = 'validator';
+    btnOrderKit.dataset.targetId = sec.id;
+    btnOrderKit.textContent = `📦 Order Pre-Flashed ${sec.freqMhz} Node (${sec.code})`;
   }
 }
 
@@ -3027,391 +3342,511 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
   // 1. Render 100% Local On-Chain RF Propagation & Impediment Base Map (Zero External APIs)
   drawLocalRfPropagationBaseMap(ctx, cssW, cssH, viewCx, viewCy, metersPerPx);
 
-  const catalog = getSubnetCatalog();
-  const s1 = catalog.get(ownHomeSubnetId);
-  const s2 = catalog.get('6eaa3da4');
-  const s3 = catalog.get('00000003');
-  const s4 = catalog.get('00000004');
-  const hitList = [];
+  const sectors = getCoverageHexSectors();
+  const repeaters = getRepeaterSites();
+  const homeSec = sectors.get('e3');
+  const sectorHitList = [];
+  const topHitList = [];
 
-  // Real Geographic Stationary Repeaters & Moving ECP Highway Car Roamer
-  const rep04 = {
-    id: 'rep_04',
-    label: '📡 Repeater .4',
-    sub: 'Marina East • -42 dBm',
-    lat: 1.2945,
-    lon: 103.886,
-    kind: 'stationary',
-  };
-  const rep08 = {
-    id: 'rep_08',
-    label: '📡 Ridge Relay R-08',
-    sub: 'One-North • -64 dBm',
-    lat: 1.3085,
-    lon: 103.7965,
-    kind: 'stationary',
-  };
-  const carPhase = (Math.sin(nowTs / 3400) + 1) * 0.5; // 0..1 smooth commute along ECP highway
-  const carGeo = samplePolylineLatLon(ECP_HIGHWAY_WAYPOINTS, 0.14 + carPhase * 0.72);
-  const carMule = {
-    id: 'car_v07',
-    label: '🚗 Car Roamer V-07',
-    sub: 'ECP Store-Carry Mule',
-    lat: carGeo.lat,
-    lon: carGeo.lon,
-    kind: 'vehicle',
-  };
+  // 2. Draw Tessellated Coverage Hex Sectors (Risk / Decentraland Conquest Grid)
+  for (const sec of sectors.values()) {
+    const dimByFilter =
+      (mapFilterMode === 'unclaimed' && sec.state !== 'unclaimed') ||
+      (mapFilterMode === 'forming' && sec.state !== 'forming' && sec.state !== 'active_unverified') ||
+      (mapFilterMode === 'verified' && !sec.verified);
 
-  // 2. Draw Geographic Inter-Subnet Shortest-Path Backbones & ECP Highway Mule Route
-  const drawGeoLink = (latA, lonA, latB, lonB, color, dashed = false, pulseSpeed = 2400) => {
-    const [x1, y1] = toScreen(latA, lonA);
-    const [x2, y2] = toScreen(latB, lonB);
+    const [cx, cy] = toScreen(sec.lat, sec.lon);
+    const screenCorners = sec.corners.map(([la, lo]) => toScreen(la, lo));
+    const approxR = Math.hypot(screenCorners[0][0] - cx, screenCorners[0][1] - cy);
+
+    const isSel = selectedMapEntity?.kind === 'sector' && selectedMapEntity.id === sec.id;
+    const isHov = hoveredMapEntity?.kind === 'sector' && hoveredMapEntity.id === sec.id;
+
     ctx.save();
+    ctx.globalAlpha = dimByFilter ? 0.24 : 1.0;
     ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    if (dashed) ctx.setLineDash([7, 6]);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-
-    const t = (nowTs % pulseSpeed) / pulseSpeed;
-    const px = x1 + (x2 - x1) * t;
-    const py = y1 + (y2 - y1) * t;
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(px, py, 3.6, 0, Math.PI * 2);
-    ctx.fillStyle = '#f8fafc';
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 10;
-    ctx.fill();
-    ctx.restore();
-  };
-
-  if (s1 && s2) {
-    drawGeoLink(s1.lat, s1.lon, rep04.lat, rep04.lon, 'rgba(56, 189, 248, 0.68)', false, 2100);
-    drawGeoLink(rep04.lat, rep04.lon, s2.lat, s2.lon, 'rgba(56, 189, 248, 0.68)', false, 2100);
-  }
-  if (s2 && s3) {
-    drawGeoLink(s2.lat, s2.lon, rep08.lat, rep08.lon, 'rgba(129, 140, 248, 0.64)', false, 2600);
-    drawGeoLink(rep08.lat, rep08.lon, s3.lat, s3.lon, 'rgba(129, 140, 248, 0.64)', false, 2600);
-  }
-  if (s1 && s4) {
-    // Draw actual multi-segment ECP coastal highway path for Vehicle Mule
-    ctx.save();
-    ctx.beginPath();
-    ECP_HIGHWAY_WAYPOINTS.forEach(([la, lo], idx) => {
-      const [sx, sy] = toScreen(la, lo);
-      if (idx === 0) ctx.moveTo(sx, sy);
-      else ctx.lineTo(sx, sy);
+    screenCorners.forEach(([px, py], i) => {
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
     });
-    ctx.setLineDash([8, 6]);
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.68)';
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-    ctx.restore();
-  }
+    ctx.closePath();
 
-  // 3. Draw Geographic Subnet RF Territories (Physical-Meter Footprint + Hex Boundary + Header Pill)
-  for (const sub of catalog.values()) {
-    const [sx, sy] = toScreen(sub.lat, sub.lon);
-    const physPx = (sub.rfRadiusM || 1350) / metersPerPx;
-    const sr = Math.max(54, Math.min(360, physPx));
-    const isSubSel = selectedMapEntity?.kind === 'subnet' && selectedMapEntity.id === sub.subnetId;
-
-    ctx.save();
-    drawHexContour(ctx, sx, sy, sr);
-    const grad = ctx.createRadialGradient(sx, sy, sr * 0.08, sx, sy, sr);
-    if (sub.tier === 0) {
-      grad.addColorStop(0, 'rgba(16, 185, 129, 0.24)');
-      grad.addColorStop(1, 'rgba(16, 185, 129, 0.04)');
-    } else if (sub.tier === 3) {
-      grad.addColorStop(0, 'rgba(245, 158, 11, 0.2)');
-      grad.addColorStop(1, 'rgba(245, 158, 11, 0.03)');
-    } else {
-      grad.addColorStop(0, 'rgba(14, 165, 233, 0.22)');
-      grad.addColorStop(1, 'rgba(14, 165, 233, 0.035)');
-    }
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.strokeStyle = isSubSel ? '#ffffff' : sub.accent;
-    ctx.globalAlpha = isSubSel ? 0.96 : 0.62;
-    ctx.lineWidth = isSubSel ? 2.5 : 1.7;
-    ctx.stroke();
-    ctx.restore();
-
-    // True-scale 500m Direct RF Encounter Ring inside Home Subnet
-    if (sub.tier === 0) {
-      const rf500Px = Math.max(24, Math.min(280, (sub.directRfM || 500) / metersPerPx));
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(sx, sy, rf500Px, 0, Math.PI * 2);
+    if (sec.state === 'verified') {
+      ctx.fillStyle = isSel ? 'rgba(16, 185, 129, 0.30)' : 'rgba(16, 185, 129, 0.19)';
+      ctx.strokeStyle = isSel ? '#ffffff' : '#34d399';
+      ctx.lineWidth = isSel ? 2.8 : 1.9;
+    } else if (sec.state === 'roamer_verified') {
+      ctx.fillStyle = isSel ? 'rgba(132, 204, 22, 0.28)' : 'rgba(132, 204, 22, 0.17)';
+      ctx.strokeStyle = isSel ? '#ffffff' : '#a3e635';
+      ctx.lineWidth = isSel ? 2.6 : 1.8;
+    } else if (sec.state === 'active_unverified') {
+      ctx.fillStyle = isSel ? 'rgba(14, 165, 233, 0.28)' : 'rgba(14, 165, 233, 0.17)';
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = isSel ? '#ffffff' : '#38bdf8';
+      ctx.lineWidth = isSel ? 2.6 : 1.9;
+    } else if (sec.state === 'forming') {
+      const pulse = 0.14 + Math.sin(nowTs / 380) * 0.05;
+      ctx.fillStyle = `rgba(245, 158, 11, ${isSel ? 0.28 : pulse.toFixed(2)})`;
       ctx.setLineDash([5, 4]);
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = isSel ? '#ffffff' : '#fbbf24';
+      ctx.lineWidth = isSel ? 2.6 : 1.8;
+    } else {
+      ctx.fillStyle = isSel || isHov ? 'rgba(56, 189, 248, 0.14)' : 'rgba(15, 23, 42, 0.22)';
+      ctx.strokeStyle = isSel ? '#ffffff' : isHov ? 'rgba(125, 211, 252, 0.7)' : 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = isSel ? 2.4 : 1.15;
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Sector Code + Assigned 4-Color Channel Header inside top of Hex
+    if (approxR >= 26) {
+      const freqShort = sec.freqMhz.replace('.0 MHz', 'M');
+      const topLbl = mapCam.zoom >= 12.7 ? `${sec.code} • ${sec.area} (${freqShort})` : `${sec.code} • ${freqShort}`;
+      ctx.font = mapCam.zoom >= 12.7 ? 'bold 9.8px Inter, system-ui, sans-serif' : 'bold 9.2px JetBrains Mono, monospace';
+      ctx.fillStyle = sec.state === 'unclaimed' ? 'rgba(203, 213, 225, 0.78)' : '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(topLbl, cx, cy - Math.min(approxR * 0.56, 38));
+    }
+
+    // Center Action / Quorum Status Badge + Plotted Running Validator Nodes inside Hex
+    if (sec.state === 'unclaimed' && approxR >= 28) {
+      const claimTxt = mapCam.zoom >= 12.4 ? '🚩 CLAIM (0/7)' : '🚩 CLAIM';
+      ctx.font = 'bold 9px JetBrains Mono, monospace';
+      const cw = ctx.measureText(claimTxt).width + 12;
+      drawRoundedPill(ctx, cx - cw / 2, cy - 8, cw, 17, 6);
+      ctx.fillStyle = isSel || isHov ? 'rgba(16, 185, 129, 0.88)' : 'rgba(15, 23, 42, 0.82)';
+      ctx.fill();
+      ctx.strokeStyle = isSel || isHov ? '#a7f3d0' : 'rgba(148, 163, 184, 0.42)';
+      ctx.lineWidth = 1;
       ctx.stroke();
-      if (mapCam.zoom >= 13.4) {
-        ctx.setLineDash([]);
-        ctx.font = 'bold 9.5px JetBrains Mono, monospace';
-        ctx.fillStyle = '#6ee7b7';
+      ctx.fillStyle = isSel || isHov ? '#022c22' : '#cbd5e1';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(claimTxt, cx, cy + 0.5);
+    } else if (sec.validatorCount > 0 && approxR >= 24) {
+      // Plot running / claimed validator nodes in a compact ring inside the sector
+      const vRingR = Math.min(approxR * 0.34, 24);
+      sec.validators.forEach((v, idx) => {
+        const ang = -Math.PI / 2 + (Math.PI * 2 * idx) / sec.validators.length;
+        const vx = sec.id === 'e3' ? cx + Math.cos(ang) * (vRingR + 10) : cx + Math.cos(ang) * vRingR;
+        const vy = sec.id === 'e3' ? cy + Math.sin(ang) * (vRingR + 10) : cy + Math.sin(ang) * vRingR;
+        ctx.beginPath();
+        ctx.arc(vx, vy, 7.5, 0, Math.PI * 2);
+        ctx.fillStyle = v.liveHardware ? '#059669' : '#0284c7';
+        ctx.fill();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 7.5px JetBrains Mono, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('≤500m Direct RF Encounter Zone', sx, sy - rf500Px - 6);
-      }
-      ctx.restore();
-    }
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`V${v.slot}`, vx, vy);
+      });
 
-    // Subnet Header Pill anchored above territory
-    const cleanName = sub.name.replace(/^Subnet \d+\s*[—-]\s*/, '');
-    const hdrTxt = `${sub.shortCode} • ${cleanName} (${sub.freqMhz})`;
-    ctx.font = 'bold 10.8px Inter, system-ui, sans-serif';
-    const tw = ctx.measureText(hdrTxt).width + 18;
-    const hx = sx - tw / 2;
-    const hy = sy - sr - 20;
-    ctx.save();
-    drawRoundedPill(ctx, hx, hy, tw, 21, 10.5);
-    ctx.fillStyle = 'rgba(7, 13, 26, 0.92)';
-    ctx.fill();
-    ctx.strokeStyle = sub.accent;
-    ctx.lineWidth = 1.3;
-    ctx.stroke();
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(hdrTxt, sx, hy + 10.5);
-    ctx.restore();
-
-    hitList.push({ kind: 'subnet', id: sub.subnetId, x: sx, y: hy + 10.5, r: Math.max(24, tw / 2) });
-  }
-
-  // 4. Draw Stationary Repeaters & Moving ECP Vehicle Router Badges
-  for (const br of [rep04, rep08, carMule]) {
-    const [bx, by] = toScreen(br.lat, br.lon);
-    const isCar = br.kind === 'vehicle';
-    ctx.save();
-    drawRoundedPill(ctx, bx - 58, by - 14, 116, 28, 9);
-    ctx.fillStyle = isCar ? 'rgba(69, 26, 3, 0.94)' : 'rgba(10, 22, 44, 0.94)';
-    ctx.fill();
-    ctx.strokeStyle = isCar ? '#fbbf24' : '#38bdf8';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    ctx.font = 'bold 10px Inter, system-ui, sans-serif';
-    ctx.fillStyle = isCar ? '#fde68a' : '#e0f2fe';
-    ctx.textAlign = 'center';
-    ctx.fillText(br.label, bx, by - 2);
-    ctx.font = '8.6px JetBrains Mono, monospace';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText(br.sub, bx, by + 9);
-    ctx.restore();
-  }
-
-  // 5. Compute Multi-Scale Geographic + Collision-Free Screen Positions for Plotted Peers
-  const actor = getActiveActor();
-  const myGeo = getMyGeoLocation(s1);
-  const myScreen = toScreen(myGeo.lat, myGeo.lon);
-  const visiblePeers = getMapVisiblePeers();
-  const peersBySub = new Map();
-  for (const p of visiblePeers) {
-    const sid = p.homeSubnet || ownHomeSubnetId;
-    if (!peersBySub.has(sid)) peersBySub.set(sid, []);
-    peersBySub.get(sid).push(p);
-  }
-
-  // At street zoom (`z >= 13.8`), place pins at exact street GPS; at wider zoom, blend smoothly onto orbital ring
-  const orbitBlend = Math.max(0, Math.min(1, (13.8 - mapCam.zoom) / 1.4));
-  const peerCoords = new Map();
-  for (const [sid, list] of peersBySub.entries()) {
-    const sub = catalog.get(sid) || s1;
-    if (!sub) continue;
-    const [cx, cy] = toScreen(sub.lat, sub.lon);
-    const physPx = (sub.rfRadiusM || 1350) / metersPerPx;
-    const sr = Math.max(54, Math.min(360, physPx));
-    const count = list.length;
-
-    list.forEach((p, idx) => {
-      const pGeo = getPeerGeoLocation(p, sub, idx, count);
-      const [gx, gy] = toScreen(pGeo.lat, pGeo.lon);
-      const orbitR = sid === ownHomeSubnetId ? sr * 0.64 : count === 1 ? 0 : sr * 0.56;
-      const angleOffset = sid === ownHomeSubnetId ? -Math.PI / 3 : -Math.PI / 2;
-      const angle = count === 1 && sid !== ownHomeSubnetId ? 0 : angleOffset + (Math.PI * 2 * idx) / count;
-      const ox = cx + Math.cos(angle) * orbitR;
-      const oy = cy + Math.sin(angle) * orbitR;
-      const px = gx * (1 - orbitBlend) + ox * orbitBlend;
-      const py = gy * (1 - orbitBlend) + oy * orbitBlend;
-      peerCoords.set(p.identity, { x: px, y: py, peer: p, sub, geo: pGeo });
-    });
-  }
-
-  // 6. Draw Direct Connection Reachability Arcs Across Real Geography
-  if (mapShowArcs) {
-    for (const { x, y, peer, sub } of peerCoords.values()) {
-      const isSelected = selectedMapEntity?.kind === 'peer' && selectedMapEntity.id === peer.identity;
-      const isHovered = hoveredMapEntity?.kind === 'peer' && hoveredMapEntity.id === peer.identity;
-      if (!peer.friendTier && !isSelected && !isHovered) continue;
-
-      const tier = sub.tier;
-      const strokeColor =
-        tier === 0
-          ? isSelected
-            ? '#6ee7b7'
-            : 'rgba(52, 211, 153, 0.58)'
-          : tier === 3
-            ? isSelected
-              ? '#fde047'
-              : 'rgba(251, 191, 36, 0.55)'
-            : isSelected
-              ? '#7dd3fc'
-              : 'rgba(56, 189, 248, 0.52)';
-
-      // When a cross-subnet peer is selected, also show the obstructed direct-LOS line so the user
-      // immediately sees which ridge or concrete clutter zone blocked 0-hop 915 MHz RF!
-      if (isSelected && tier > 0) {
-        const rfDesc = describeRouteRfImpediment(sub);
-        if (rfDesc.blockedCallout) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(myScreen[0], myScreen[1]);
-          ctx.lineTo(x, y);
-          ctx.setLineDash([4, 5]);
-          ctx.strokeStyle = 'rgba(244, 63, 94, 0.58)';
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          const mx = myScreen[0] * 0.52 + x * 0.48;
-          const my = myScreen[1] * 0.52 + y * 0.48 - 14;
-          ctx.font = 'bold 8.8px JetBrains Mono, monospace';
-          const bw = ctx.measureText(rfDesc.blockedCallout).width + 12;
-          drawRoundedPill(ctx, mx - bw / 2, my - 8, bw, 16, 6);
-          ctx.fillStyle = 'rgba(69, 10, 22, 0.92)';
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(251, 113, 133, 0.72)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          ctx.fillStyle = '#fda4af';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(rfDesc.blockedCallout, mx, my);
-          ctx.restore();
-        }
-      }
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(myScreen[0], myScreen[1]);
-      if (tier === 0) {
-        const mx = (myScreen[0] + x) / 2;
-        const my = (myScreen[1] + y) / 2 - 18;
-        ctx.quadraticCurveTo(mx, my, x, y);
-      } else if (sub.subnetId === '6eaa3da4') {
-        const [rx, ry] = toScreen(rep04.lat, rep04.lon);
-        ctx.quadraticCurveTo(rx, ry, x, y);
-      } else if (sub.subnetId === '00000003') {
-        const [r1x, r1y] = toScreen(rep04.lat, rep04.lon);
-        const [r2x, r2y] = toScreen(rep08.lat, rep08.lon);
-        ctx.bezierCurveTo(r1x, r1y, r2x, r2y, x, y);
-      } else if (sub.subnetId === '00000004') {
-        const [cx, cy] = toScreen(carMule.lat, carMule.lon);
-        ctx.quadraticCurveTo(cx, cy, x, y);
-        ctx.setLineDash([6, 5]);
-      } else {
-        const mx = (myScreen[0] + x) / 2;
-        const my = (myScreen[1] + y) / 2 - 34;
-        ctx.quadraticCurveTo(mx, my, x, y);
-      }
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = isSelected || isHovered ? 2.8 : 1.6;
-      if (isSelected) {
-        ctx.shadowColor = strokeColor;
-        ctx.shadowBlur = 12;
-      }
+      // Status ribbon at bottom of occupied hex
+      const stTxt =
+        sec.state === 'verified'
+          ? `🟩 ${sec.validatorCount}/7 VERIFIED`
+          : sec.state === 'roamer_verified'
+            ? `🟡 ${sec.validatorCount}/7 ROAMER-VER.`
+            : sec.state === 'active_unverified'
+              ? `⚡ ${sec.validatorCount}/7 VERIFY TX!`
+              : `🟨 ${sec.validatorCount}/3 FORMING`;
+      ctx.font = 'bold 8.6px JetBrains Mono, monospace';
+      const sw = ctx.measureText(stTxt).width + 10;
+      const sy = cy + Math.min(approxR * 0.54, 38);
+      drawRoundedPill(ctx, cx - sw / 2, sy - 8, sw, 16, 5);
+      ctx.fillStyle = 'rgba(7, 13, 26, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = sec.accent;
+      ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.restore();
+      ctx.fillStyle = sec.accent;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(stTxt, cx, sy);
     }
+
+    ctx.restore();
+    sectorHitList.push({ kind: 'sector', id: sec.id, x: cx, y: cy, r: approxR * 0.86 });
   }
 
-  // 7. Draw Plotted Peer Avatars & Nameplates
-  for (const { x, y, peer, sub } of peerCoords.values()) {
-    const isSelected = selectedMapEntity?.kind === 'peer' && selectedMapEntity.id === peer.identity;
-    const isHovered = hoveredMapEntity?.kind === 'peer' && hoveredMapEntity.id === peer.identity;
-    const avR = isSelected ? 16.5 : 14;
+  // 3. Draw Active Stationary Repeater Links + Recommended Repeater Junction Diamonds
+  for (const rep of repeaters) {
+    const [rx, ry] = toScreen(rep.lat, rep.lon);
+    const isSel = selectedMapEntity?.kind === 'repeater' && selectedMapEntity.id === rep.id;
+    const isHov = hoveredMapEntity?.kind === 'repeater' && hoveredMapEntity.id === rep.id;
 
-    ctx.save();
-    if (isSelected || isHovered) {
-      ctx.beginPath();
-      ctx.arc(x, y, avR + 5, 0, Math.PI * 2);
-      ctx.strokeStyle = sub.accent;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+    if (mapShowArcs) {
+      for (const bid of rep.bridges) {
+        const bSec = sectors.get(bid);
+        if (!bSec) continue;
+        if (!rep.claimed && !isSel && !isHov && mapFilterMode !== 'repeaters') continue;
+        const [sx, sy] = toScreen(bSec.lat, bSec.lon);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(sx, sy);
+        if (!rep.claimed) ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = rep.claimed ? 'rgba(56, 189, 248, 0.72)' : 'rgba(251, 191, 36, 0.48)';
+        ctx.lineWidth = rep.claimed ? 2.2 : 1.4;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
+    // Diamond Pin Marker
+    ctx.save();
+    const dSize = isSel || isHov ? 12 : 9.5;
     ctx.beginPath();
-    ctx.arc(x, y, avR, 0, Math.PI * 2);
-    ctx.fillStyle = peer.friendTier >= 3 ? '#059669' : peer.friendTier > 0 ? '#0284c7' : '#334155';
+    ctx.moveTo(rx, ry - dSize);
+    ctx.lineTo(rx + dSize, ry);
+    ctx.lineTo(rx, ry + dSize);
+    ctx.lineTo(rx - dSize, ry);
+    ctx.closePath();
+    ctx.fillStyle = rep.claimed ? '#0284c7' : 'rgba(69, 26, 3, 0.92)';
     ctx.fill();
-    ctx.strokeStyle = isSelected ? '#ffffff' : sub.accent;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = isSel ? '#ffffff' : rep.claimed ? '#7dd3fc' : '#fbbf24';
+    ctx.lineWidth = isSel ? 2.4 : 1.6;
     ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 10px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(initialsOf(peer.displayLabel), x, y);
-
-    const distSuffix =
-      mapCam.zoom >= 13.6 && sub.tier === 0 && peer.distanceM !== null ? ` • ${peer.distanceM}m` : '';
-    const baseName = peer.displayLabel.length > 13 ? `${peer.displayLabel.slice(0, 12)}…` : peer.displayLabel;
-    const tagTxt = `${baseName}${distSuffix}`;
-    ctx.font = '600 9.6px Inter, system-ui, sans-serif';
-    const lw = ctx.measureText(tagTxt).width + 12;
-    drawRoundedPill(ctx, x - lw / 2, y + avR + 3, lw, 16, 6);
+    const rTag = rep.claimed ? `📡 ${rep.code} LIVE` : `📡 ${rep.code} CLAIM`;
+    ctx.font = 'bold 8.5px JetBrains Mono, monospace';
+    const rw = ctx.measureText(rTag).width + 10;
+    drawRoundedPill(ctx, rx - rw / 2, ry + dSize + 3, rw, 14, 5);
     ctx.fillStyle = 'rgba(7, 13, 26, 0.9)';
     ctx.fill();
-    ctx.fillStyle = isSelected ? '#6ee7b7' : '#e2e8f0';
-    ctx.fillText(tagTxt, x, y + avR + 11);
+    ctx.fillStyle = rep.claimed ? '#7dd3fc' : '#fde68a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(rTag, rx, ry + dSize + 10);
     ctx.restore();
 
-    hitList.push({ kind: 'peer', id: peer.identity, x, y, r: avR + 8 });
+    topHitList.push({ kind: 'repeater', id: rep.id, x: rx, y: ry, r: 17 });
   }
 
-  // 8. Draw `YOU` Anchor Node at Your Real Position in Home Subnet
-  ctx.save();
-  const pulseR = 21 + Math.sin(nowTs / 420) * 3;
-  ctx.beginPath();
-  ctx.arc(myScreen[0], myScreen[1], pulseR, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(52, 211, 153, 0.22)';
-  ctx.fill();
+  // 4. Draw Bootstrapping Mobile Repeaters (`🚗 Car Roamers`) Along Expressway Corridors
+  if (mapShowArcs) {
+    const ayePts = LOCAL_RF_WAVEGUIDES[2].pts;
+    const ecpPhase = (Math.sin(nowTs / 3600) + 1) * 0.5;
+    const ayePhase = (Math.cos(nowTs / 4300) + 1) * 0.5;
+    const roamers = [
+      { label: '🚗 Roamer ECP', geo: samplePolylineLatLon(ECP_HIGHWAY_WAYPOINTS, 0.12 + ecpPhase * 0.78) },
+      { label: '🚗 Roamer AYE', geo: samplePolylineLatLon(ayePts, 0.1 + ayePhase * 0.8) },
+    ];
+    for (const rm of roamers) {
+      const [mx, my] = toScreen(rm.geo.lat, rm.geo.lon);
+      ctx.save();
+      drawRoundedPill(ctx, mx - 44, my - 10, 88, 20, 7);
+      ctx.fillStyle = 'rgba(69, 26, 3, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.font = 'bold 8.8px JetBrains Mono, monospace';
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(rm.label, mx, my);
+      ctx.restore();
+    }
+  }
 
+  // 5. Plot Real Live Peers + `YOU` Inside Verified Home Sector (`HEX E3`)
+  const actor = getActiveActor();
+  const myGeo = getMyGeoLocation(homeSec);
+  const myScreen = toScreen(myGeo.lat, myGeo.lon);
+  const visiblePeers = getMapVisiblePeers();
+
+  if (mapCam.zoom >= 13.7 || selectedMapEntity?.kind === 'peer') {
+    const orbitBlend = Math.max(0, Math.min(1, (14.2 - mapCam.zoom) / 1.2));
+    visiblePeers.forEach((peer, idx) => {
+      const sub = peer.subnetInfo || homeSec;
+      if (!sub) return;
+      const [scx, scy] = toScreen(sub.lat, sub.lon);
+      const pGeo = getPeerGeoLocation(peer, sub, idx, visiblePeers.length);
+      const [gx, gy] = toScreen(pGeo.lat, pGeo.lon);
+      const angle = -Math.PI / 4 + (Math.PI * 2 * idx) / Math.max(1, visiblePeers.length);
+      const ox = scx + Math.cos(angle) * 34;
+      const oy = scy + Math.sin(angle) * 34;
+      const px = gx * (1 - orbitBlend) + ox * orbitBlend;
+      const py = gy * (1 - orbitBlend) + oy * orbitBlend;
+      const isSel = selectedMapEntity?.kind === 'peer' && selectedMapEntity.id === peer.identity;
+      const avR = isSel ? 13.5 : 10.5;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(px, py, avR, 0, Math.PI * 2);
+      ctx.fillStyle = peer.friendTier >= 2 ? '#059669' : '#0284c7';
+      ctx.fill();
+      ctx.strokeStyle = isSel ? '#ffffff' : '#6ee7b7';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 8.5px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(initialsOf(peer.displayLabel), px, py);
+      ctx.restore();
+
+      topHitList.push({ kind: 'peer', id: peer.identity, x: px, y: py, r: avR + 5 });
+    });
+  }
+
+  // Draw `YOU` Anchor Pin (compact at board zoom so `V1..V3` validator ring stays clear)
+  ctx.save();
+  const youR = mapCam.zoom >= 13.6 ? 13.5 : 10.5;
   ctx.beginPath();
-  ctx.arc(myScreen[0], myScreen[1], 16.5, 0, Math.PI * 2);
+  ctx.arc(myScreen[0], myScreen[1], youR, 0, Math.PI * 2);
   ctx.fillStyle = '#10b981';
   ctx.fill();
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.6;
+  ctx.lineWidth = 2.0;
   ctx.stroke();
-
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 9.8px Inter, system-ui, sans-serif';
+  ctx.font = mapCam.zoom >= 13.6 ? 'bold 8.5px Inter, system-ui, sans-serif' : 'bold 7.2px Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('YOU', myScreen[0], myScreen[1]);
 
-  const myTag = `${actor.nickname} (You)`;
-  ctx.font = 'bold 9.8px Inter, system-ui, sans-serif';
-  const mw = ctx.measureText(myTag).width + 14;
-  drawRoundedPill(ctx, myScreen[0] - mw / 2, myScreen[1] + 19, mw, 17, 7);
-  ctx.fillStyle = 'rgba(6, 78, 59, 0.95)';
-  ctx.fill();
-  ctx.strokeStyle = '#34d399';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.fillStyle = '#ecfdf5';
-  ctx.fillText(myTag, myScreen[0], myScreen[1] + 27.5);
+  if (mapCam.zoom >= 13.6) {
+    const myTag = `${actor.nickname} (You)`;
+    ctx.font = 'bold 9px Inter, system-ui, sans-serif';
+    const mw = ctx.measureText(myTag).width + 12;
+    drawRoundedPill(ctx, myScreen[0] - mw / 2, myScreen[1] + 16, mw, 15, 6);
+    ctx.fillStyle = 'rgba(6, 78, 59, 0.94)';
+    ctx.fill();
+    ctx.fillStyle = '#ecfdf5';
+    ctx.fillText(myTag, myScreen[0], myScreen[1] + 23.5);
+  }
   ctx.restore();
 
   ctx.restore();
-  mapHitRegions = hitList;
+  // Put sectors first, then repeaters & peer pins last so top-layer pins take click priority over hex fill
+  mapHitRegions = [...sectorHitList, ...topHitList];
+}
+
+// ============================================================================
+// On-Chain Risk Sector Claim, Repeater Claim & Tx+Receipt Verification Actions
+// ============================================================================
+
+async function claimSectorValidatorSlotTx(sectorId, { kitOrdered = false, roofLabel = '' } = {}) {
+  const sectors = getCoverageHexSectors();
+  const sec = sectors.get(String(sectorId || '').toLowerCase());
+  if (!sec) return;
+  if (sec.validatorCount >= MAX_SECTOR_VALIDATORS) {
+    setStatus(`HEX ${sec.code} already has ${MAX_SECTOR_VALIDATORS}/${MAX_SECTOR_VALIDATORS} validators (max TPS cap) — claim an adjacent hex!`, true);
+    return;
+  }
+
+  const btn = document.getElementById('btnClaimSectorSlot');
+  try {
+    if (btn) btn.disabled = true;
+    const actor = await ensureActiveIdentity('Sector Validator Claim');
+    const nextSlot = sec.validatorCount + 1;
+    const claimSid = `sec-${sec.id}-s${nextSlot}-${Date.now().toString(36).slice(-4)}`;
+    setStatus(`Signing $0-gas SubnetRegistry claim for HEX ${sec.code} Slot #${nextSlot}/${MAX_SECTOR_VALIDATORS}…`);
+
+    const res = await upsertSubnetOnChain({
+      wallet: actor.wallet,
+      rpcUrl,
+      registryAddr: subnetRegistryAddr || undefined,
+      subnet: {
+        subnetId: claimSid,
+        name: `HEX ${sec.code} (${sec.area}) Slot #${nextSlot}`,
+        transport: 'flrc',
+        channelHz: sec.channelHz,
+        validatorCount: 1,
+        lat: sec.lat,
+        lon: sec.lon,
+        operatorIdentity: actor.identityAddr,
+        endpoints: {
+          kind: 'sector_validator',
+          sectorId: sec.id,
+          slot: nextSlot,
+          operatorNick: actor.nickname || shortAddr(actor.identityAddr),
+          kitOrdered,
+          roofLabel,
+          forming: nextSlot < MIN_QUORUM_VALIDATORS,
+          minValidators: MIN_QUORUM_VALIDATORS,
+          haveValidators: nextSlot,
+        },
+      },
+    });
+
+    const quorumMsg =
+      nextSlot < MIN_QUORUM_VALIDATORS
+        ? `🟨 Claimed Slot ${nextSlot}/7 in HEX ${sec.code}! (${MIN_QUORUM_VALIDATORS - nextSlot} more validator needed for BFT quorum)`
+        : nextSlot === MIN_QUORUM_VALIDATORS
+          ? `🟦 Quorum Ignited (${nextSlot}/7) in HEX ${sec.code}! Now click "⚡ Verify Sector" to prove reachability via Txn + Receipt!`
+          : `✅ Added Validator Slot ${nextSlot}/7 in HEX ${sec.code} (Tx ${shortHex(res.txHash, 8, 6)})!`;
+    setStatus(quorumMsg);
+    selectedMapEntity = { kind: 'sector', id: sec.id };
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function claimRepeaterSiteTx(repeaterId, { roofLabel = '' } = {}) {
+  const rep = getRepeaterSites().find((r) => r.id === repeaterId);
+  if (!rep) return;
+  const btn = document.getElementById('btnClaimRepeaterSite');
+  try {
+    if (btn) btn.disabled = true;
+    const actor = await ensureActiveIdentity('Stationary Repeater Claim');
+    setStatus(`Claiming Stationary Repeater ${rep.code} (${rep.name}) on SubnetRegistry ($0 gas)…`);
+
+    const ownerTag = (actor.eoa || actor.identityAddr || '0x000000').slice(2, 6);
+    const res = await upsertSubnetOnChain({
+      wallet: actor.wallet,
+      rpcUrl,
+      registryAddr: subnetRegistryAddr || undefined,
+      subnet: {
+        subnetId: `${rep.id}-${ownerTag}`,
+        name: `${rep.code} • ${rep.name}`,
+        transport: 'flrc',
+        channelHz: 915_000_000,
+        validatorCount: 1,
+        lat: rep.lat,
+        lon: rep.lon,
+        operatorIdentity: actor.identityAddr,
+        endpoints: {
+          kind: 'stationary_repeater',
+          repeaterId: rep.id,
+          bridges: rep.bridges,
+          operatorNick: actor.nickname || shortAddr(actor.identityAddr),
+          roofLabel,
+          claimTxHash: 'claimed',
+        },
+      },
+    });
+
+    setStatus(`📡 Deployed Stationary Repeater ${rep.code} bridging ${rep.bridges.map((b) => b.toUpperCase()).join('↔')} (${shortHex(res.txHash, 8, 6)})!`);
+    selectedMapEntity = { kind: 'repeater', id: rep.id };
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function verifySectorWithTxnReceiptTx(sectorId) {
+  const sectors = getCoverageHexSectors();
+  const repeaters = getRepeaterSites();
+  const sec = sectors.get(String(sectorId || '').toLowerCase());
+  if (!sec) return;
+  if (sec.validatorCount < MIN_QUORUM_VALIDATORS) {
+    setStatus(`HEX ${sec.code} only has ${sec.validatorCount}/7 validators — at least ${MIN_QUORUM_VALIDATORS} are required before a BFT receipt can be produced!`, true);
+    return;
+  }
+
+  const btn = document.getElementById('btnVerifySectorTxn');
+  try {
+    if (btn) btn.disabled = true;
+    const actor = await ensureActiveIdentity('Sector Receipt Verification');
+    const bridge = findSectorReachabilityBridge(sec, sectors, repeaters);
+
+    setStatus(`1/2 Dispatching CrossSubnetEnvelope (0x5345) verification probe to HEX ${sec.code} via ${bridge.label}…`);
+    const envRes = await slxSendCrossSubnetEnvelope(
+      {
+        origin_subnet: ownHomeSubnetId,
+        target_subnet: sec.subnetId,
+        app_id: 'lexicomm_sector_verify',
+        kind: 'verify_probe',
+        sender: actor.identityAddr,
+        recipient: actor.identityAddr,
+        payload_json: JSON.stringify({
+          sectorId: sec.id,
+          code: sec.code,
+          validators: sec.validatorCount,
+          via: bridge.label,
+          ts: Date.now(),
+        }),
+        hops_left: 6,
+      },
+      rpcUrl
+    );
+
+    setStatus(`2/2 Sealing cryptographic verification receipt proof for HEX ${sec.code} on-chain…`);
+    const ownerTag = (actor.eoa || actor.identityAddr || '0x000000').slice(2, 6);
+    const verRes = await upsertSubnetOnChain({
+      wallet: actor.wallet,
+      rpcUrl,
+      registryAddr: subnetRegistryAddr || undefined,
+      subnet: {
+        subnetId: `ver-${sec.id}-${ownerTag}`,
+        name: `Verified HEX ${sec.code} (${sec.area})`,
+        transport: 'flrc',
+        channelHz: sec.channelHz,
+        validatorCount: sec.validatorCount,
+        lat: sec.lat,
+        lon: sec.lon,
+        operatorIdentity: actor.identityAddr,
+        endpoints: {
+          kind: 'sector_verification',
+          sectorId: sec.id,
+          verifyMode: bridge.mode === 'roamer' ? 'roamer' : 'repeater',
+          verifyVia: bridge.label,
+          envelopeId: envRes?.envelope_id || '',
+          receiptTxHash: 'verified',
+        },
+      },
+    });
+
+    // Record actual confirmed txHash & blockNumber in local mirror immediately before syncState refreshes
+    const rcptBlk = Number(BigInt(verRes.receipt?.blockNumber || 0));
+    setStatus(
+      bridge.mode === 'roamer'
+        ? `🟡 HEX ${sec.code} ROAMER-VERIFIED @ Blk #${rcptBlk} (Receipt ${shortHex(verRes.txHash, 8, 6)})! Claim a Stationary Repeater to upgrade to 8s live mesh!`
+        : `🟩 HEX ${sec.code} MESH-VERIFIED @ Blk #${rcptBlk} via ${bridge.label} (Receipt ${shortHex(verRes.txHash, 8, 6)})!`
+    );
+    selectedMapEntity = { kind: 'sector', id: sec.id };
+    await syncState();
+  } catch (err) {
+    setStatus(err?.message || String(err), true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function openSectorKitOrderModal(kind, targetId) {
+  const modal = document.getElementById('modalOrderSectorKit');
+  if (!modal) return;
+  const sectors = getCoverageHexSectors();
+  const repeaters = getRepeaterSites();
+  const roleSel = document.getElementById('selKitRole');
+
+  if (kind === 'repeater') {
+    const rep = repeaters.find((r) => r.id === targetId) || repeaters[0];
+    if (!rep) return;
+    document.getElementById('kitModalTitle').textContent = `📡 Order Stationary Repeater Kit (${rep.code})`;
+    document.getElementById('kitTargetSector').textContent = `${rep.code} • ${rep.name}`;
+    document.getElementById('kitTargetFreq').textContent = `Dual-Ch Hop (${rep.bridges.map((b) => b.toUpperCase()).join('⇄')})`;
+    document.getElementById('kitTargetGps').textContent = formatWgs84(rep.lat, rep.lon, 4);
+    document.getElementById('kitTargetAntenna').textContent = '+9 dBi High-Gain Dual-Band Mast';
+    if (roleSel) roleSel.value = 'repeater';
+    modal.dataset.kitKind = 'repeater';
+    modal.dataset.targetId = rep.id;
+  } else {
+    const sec = sectors.get(targetId) || sectors.get('e3');
+    if (!sec) return;
+    document.getElementById('kitModalTitle').textContent = `📦 Order Pre-Flashed Validator Kit (HEX ${sec.code})`;
+    document.getElementById('kitTargetSector').textContent = `HEX ${sec.code} • ${sec.area}`;
+    document.getElementById('kitTargetFreq').textContent = `${sec.freqMhz} (4-Color Non-Interfering)`;
+    document.getElementById('kitTargetGps').textContent = formatWgs84(sec.lat, sec.lon, 4);
+    document.getElementById('kitTargetAntenna').textContent = `${sec.antenna} (${sec.lossDb} dB zone)`;
+    if (roleSel) roleSel.value = 'validator';
+    modal.dataset.kitKind = 'validator';
+    modal.dataset.targetId = sec.id;
+  }
+  modal.style.display = 'flex';
 }
 
 function startNetworkMapLoop() {
@@ -3446,11 +3881,23 @@ function bindNetworkMapInteractions() {
 
   const findHit = (ev) => {
     const { x: cx, y: cy } = getLocalXY(ev);
+    // 1. Check point pins first (repeaters & peers)
     for (let i = mapHitRegions.length - 1; i >= 0; i--) {
       const h = mapHitRegions[i];
-      if (Math.hypot(cx - h.x, cy - h.y) <= h.r) return h;
+      if (h.kind !== 'sector' && Math.hypot(cx - h.x, cy - h.y) <= h.r) return h;
     }
-    return null;
+    // 2. Otherwise pick the closest containing hex sector center!
+    let bestSec = null;
+    let bestDist = Infinity;
+    for (const h of mapHitRegions) {
+      if (h.kind !== 'sector') continue;
+      const d = Math.hypot(cx - h.x, cy - h.y);
+      if (d <= h.r && d < bestDist) {
+        bestDist = d;
+        bestSec = h;
+      }
+    }
+    return bestSec;
   };
 
   // Pointer Drag-to-Pan in Web Mercator Pixel Space
@@ -3490,7 +3937,7 @@ function bindNetworkMapInteractions() {
 
   window.addEventListener('mouseup', (ev) => {
     if (!mapDragging) return;
-    const wasClick = !mapDragStart.moved && ev.target === canvas;
+    const wasClick = !mapDragStart.moved;
     mapDragging = false;
     if (wasClick) {
       const hit = findHit(ev);
@@ -5739,20 +6186,35 @@ async function syncState() {
     const myId = getMyIdentityAddr();
     const myIdOrEoa = getMyIdentityOrEoa();
 
-    const [overviewRes, dirRes, charterHex, relHex, feedHex, eventsHex, chSlice, bcSlice, eciesList, routeRes, envList] =
-      await Promise.all([
-        rtcClient.getOverview().catch(() => null),
-        rtcClient.getDirectory(0, 48).catch(() => ({ profiles: [] })),
-        slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.charter, data: SlxSocialAbi.getCharterSnapshot() }, 'latest']).catch(() => '0x'),
-        slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.relationships, data: SlxSocialAbi.getRelationshipsSnapshot() }, 'latest']).catch(() => '0x'),
-        slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.feed, data: SlxSocialAbi.getFeedSnapshot() }, 'latest']).catch(() => '0x'),
-        slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.events, data: SocialExtraAbi.getEventsSnapshot() }, 'latest']).catch(() => '0x'),
-        rtcClient.getChannels(0, 32).catch(() => ({ channels: [] })),
-        rtcClient.getBroadcasts(0, 24).catch(() => ({ broadcasts: [] })),
-        myId ? eciesClient.listIdentityChannels(myId).catch(() => []) : Promise.resolve([]),
-        slxFetchSubnetRoutes(rpcUrl).catch(() => null),
-        slxGetCrossSubnetEnvelopes({ app_id: 'lexicomm' }, rpcUrl).catch(() => []),
-      ]);
+    const [
+      overviewRes,
+      dirRes,
+      charterHex,
+      relHex,
+      feedHex,
+      eventsHex,
+      chSlice,
+      bcSlice,
+      eciesList,
+      routeRes,
+      envList,
+      onChainRes,
+      roamRes,
+    ] = await Promise.all([
+      rtcClient.getOverview().catch(() => null),
+      rtcClient.getDirectory(0, 48).catch(() => ({ profiles: [] })),
+      slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.charter, data: SlxSocialAbi.getCharterSnapshot() }, 'latest']).catch(() => '0x'),
+      slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.relationships, data: SlxSocialAbi.getRelationshipsSnapshot() }, 'latest']).catch(() => '0x'),
+      slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.feed, data: SlxSocialAbi.getFeedSnapshot() }, 'latest']).catch(() => '0x'),
+      slxNodeRpc(rpcUrl, 'eth_call', [{ to: socialSuite.events, data: SocialExtraAbi.getEventsSnapshot() }, 'latest']).catch(() => '0x'),
+      rtcClient.getChannels(0, 32).catch(() => ({ channels: [] })),
+      rtcClient.getBroadcasts(0, 24).catch(() => ({ broadcasts: [] })),
+      myId ? eciesClient.listIdentityChannels(myId).catch(() => []) : Promise.resolve([]),
+      slxFetchSubnetRoutes(rpcUrl).catch(() => null),
+      slxGetCrossSubnetEnvelopes({ app_id: 'lexicomm' }, rpcUrl).catch(() => []),
+      fetchOnChainSubnets({ rpcUrl }).catch(() => ({ registryAddr: '', subnets: [] })),
+      slxNodeRpc(rpcUrl, 'slx_roamingStatus', []).catch(() => null),
+    ]);
 
     if (routeRes) {
       if (routeRes.self_subnet && routeRes.self_subnet !== '00000000') {
@@ -5762,6 +6224,11 @@ async function syncState() {
         liveRouteTable = routeRes.routes;
       }
     }
+    if (onChainRes) {
+      if (onChainRes.registryAddr) subnetRegistryAddr = onChainRes.registryAddr;
+      if (Array.isArray(onChainRes.subnets)) onChainRegistrySubnets = onChainRes.subnets;
+    }
+    if (roamRes) roamingTelemetry = roamRes;
     deliveredCrossEnvelopes = Array.isArray(envList) ? envList : [];
 
     if (overviewRes) {
@@ -5982,12 +6449,12 @@ async function boot() {
     mountContainer: document.getElementById('slxUnifiedHeaderMount'),
     wallet: browserWallet,
     activeAppId: 'telephony',
-    title: 'LexiComm — Subnet Network Map, E2EE Messenger & Calls',
+    title: 'LexiComm — RF Coverage Hex Conquest, E2EE Messenger & Calls',
     subtitle:
-      'Multi-Subnet Connection Topology • Option-B Shortest-Path Repeater & Car Roamer Routing • ECIES + DTLS-SRTP',
+      '22-Sector RF Coverage Grid (Min 3 • Max 7 Validators) • Tx+Receipt Verification • ECIES + DTLS-SRTP',
     rpcUrlFn: () => rpcUrl,
-    getContractAddr: () => messagingAddr || socialSuite.charter || hubAddr || '',
-    getContractLabel: () => 'LexiComm Social + ECIES + WebRTC',
+    getContractAddr: () => subnetRegistryAddr || messagingAddr || socialSuite.charter || '',
+    getContractLabel: () => 'SubnetRegistry + Social + ECIES + WebRTC',
     onWalletSwitch: () => switchPersona('wallet'),
     extraElements: [document.getElementById('lcHeaderExtras')],
   });
@@ -6080,7 +6547,7 @@ async function boot() {
   document.getElementById('mapFilterBar')?.addEventListener('click', (ev) => {
     const chip = ev.target.closest('[data-map-filter]');
     if (!chip) return;
-    mapFilterMode = chip.getAttribute('data-map-filter') || 'connections';
+    mapFilterMode = chip.getAttribute('data-map-filter') || 'all';
     document.querySelectorAll('[data-map-filter]').forEach((el) => {
       el.classList.toggle('active', el.getAttribute('data-map-filter') === mapFilterMode);
     });
@@ -6103,11 +6570,11 @@ async function boot() {
     drawSubnetNetworkMap();
   });
   document.getElementById('btnMapFocusHome')?.addEventListener('click', () => {
-    const s1 = getSubnetCatalog().get(ownHomeSubnetId);
-    if (s1) {
-      selectedMapEntity = { kind: 'subnet', id: s1.subnetId };
+    const homeSec = getCoverageHexSectors().get('e3');
+    if (homeSec) {
+      selectedMapEntity = { kind: 'sector', id: 'e3' };
       renderNetworkMapSidebar();
-      flyMapTo(s1.lat, s1.lon, 14.65, 580);
+      flyMapTo(homeSec.lat, homeSec.lon, 14.2, 580);
     }
   });
   document.getElementById('btnMapWalkNearest')?.addEventListener('click', () => {
@@ -6127,12 +6594,44 @@ async function boot() {
   document.getElementById('btnMiZoomHere')?.addEventListener('click', (ev) => {
     const lat = Number(ev.currentTarget.dataset.lat);
     const lon = Number(ev.currentTarget.dataset.lon);
-    const z = Number(ev.currentTarget.dataset.zoom || 14.6);
+    const z = Number(ev.currentTarget.dataset.zoom || 14.2);
     if (Number.isFinite(lat) && Number.isFinite(lon)) {
       flyMapTo(lat, lon, z, 580);
     }
   });
   document.getElementById('btnViewConnectionsOnMap')?.addEventListener('click', () => setRailMode('map'));
+
+  // Risk Hex Conquest: Sector Slot Claim, Tx+Receipt Verification, Repeater Claim & Hardware Order
+  document.getElementById('btnClaimSectorSlot')?.addEventListener('click', (ev) => {
+    const sid = ev.currentTarget.dataset.sectorId;
+    if (sid) claimSectorValidatorSlotTx(sid);
+  });
+  document.getElementById('btnVerifySectorTxn')?.addEventListener('click', (ev) => {
+    const sid = ev.currentTarget.dataset.sectorId;
+    if (sid) verifySectorWithTxnReceiptTx(sid);
+  });
+  document.getElementById('btnClaimRepeaterSite')?.addEventListener('click', (ev) => {
+    const rid = ev.currentTarget.dataset.repeaterId;
+    if (rid) claimRepeaterSiteTx(rid);
+  });
+  document.getElementById('btnOrderSectorHardware')?.addEventListener('click', (ev) => {
+    const kind = ev.currentTarget.dataset.kitKind || 'validator';
+    const targetId = ev.currentTarget.dataset.targetId || 'e3';
+    openSectorKitOrderModal(kind, targetId);
+  });
+  document.getElementById('formOrderSectorKit')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const modal = document.getElementById('modalOrderSectorKit');
+    const kind = modal?.dataset.kitKind || 'validator';
+    const targetId = modal?.dataset.targetId || 'e3';
+    const roofLabel = (document.getElementById('inpKitRoofLabel')?.value || '').trim();
+    closeModal('modalOrderSectorKit');
+    if (kind === 'repeater') {
+      await claimRepeaterSiteTx(targetId, { roofLabel });
+    } else {
+      await claimSectorValidatorSlotTx(targetId, { kitOrdered: true, roofLabel });
+    }
+  });
 
   document.getElementById('btnMiMessage')?.addEventListener('click', (ev) => {
     const target = ev.currentTarget.dataset.peerTarget;
@@ -6164,13 +6663,23 @@ async function boot() {
       drawSubnetNetworkMap();
       return;
     }
-    const mapSubRow = ev.target.closest('[data-select-map-subnet]');
-    if (mapSubRow) {
-      const sid = mapSubRow.getAttribute('data-select-map-subnet');
-      selectedMapEntity = { kind: 'subnet', id: sid };
+    const mapSecRow = ev.target.closest('[data-select-map-sector]');
+    if (mapSecRow) {
+      const sid = mapSecRow.getAttribute('data-select-map-sector');
+      selectedMapEntity = { kind: 'sector', id: sid };
       renderNetworkMapSidebar();
-      const s = getSubnetCatalog().get(sid);
-      if (s) flyMapTo(s.lat, s.lon, Math.max(mapCam.zoom, 13.6), 520);
+      const s = getCoverageHexSectors().get(sid);
+      if (s) flyMapTo(s.lat, s.lon, Math.max(mapCam.zoom, 13.1), 460);
+      else drawSubnetNetworkMap();
+      return;
+    }
+    const mapRepRow = ev.target.closest('[data-select-map-repeater]');
+    if (mapRepRow) {
+      const rid = mapRepRow.getAttribute('data-select-map-repeater');
+      selectedMapEntity = { kind: 'repeater', id: rid };
+      renderNetworkMapSidebar();
+      const r = getRepeaterSites().find((item) => item.id === rid);
+      if (r) flyMapTo(r.lat, r.lon, Math.max(mapCam.zoom, 13.3), 460);
       else drawSubnetNetworkMap();
       return;
     }

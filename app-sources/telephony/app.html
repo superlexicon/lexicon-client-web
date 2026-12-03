@@ -140,14 +140,14 @@
         </div>
 
         <div class="lc-sb-scroll">
-          <!-- SIDEBAR PANE M: Network Map — Direct Connections Grouped by Subnet Reachability -->
+          <!-- SIDEBAR PANE M: Coverage-Tessellated Risk Board — Sectors, Repeaters & Live Connections -->
           <div id="sidebarMapPane">
             <div class="lc-my-subnet-card">
               <div class="lc-msc-top">
                 <span class="lc-msc-dot"></span>
                 <div style="min-width:0;flex:1;">
                   <div class="lc-msc-title" id="lblStandingName">Commander Lin</div>
-                  <div class="lc-msc-sub mono" id="lblMyHomeSubnetTag">Home: Subnet 1 • 915.0 MHz</div>
+                  <div class="lc-msc-sub mono" id="lblMyHomeSubnetTag">Home: HEX E3 • 915.0 MHz</div>
                 </div>
                 <button type="button" id="btnQuickPingPresence" class="lc-mini-btn mono" title="Broadcast RF Heartbeat">📍 Ping</button>
               </div>
@@ -156,44 +156,73 @@
               </div>
             </div>
 
+            <!-- Territory Conquest Scoreboard -->
+            <div class="lc-risk-score-grid mono">
+              <div class="lc-rs-cell verified">
+                <strong id="cntVerifiedSectors">1</strong>
+                <span>Verified</span>
+              </div>
+              <div class="lc-rs-cell forming">
+                <strong id="cntFormingSectors">0</strong>
+                <span>Forming</span>
+              </div>
+              <div class="lc-rs-cell open">
+                <strong id="cntUnclaimedSectors">23</strong>
+                <span>Unclaimed</span>
+              </div>
+              <div class="lc-rs-cell repeaters">
+                <strong id="cntActiveRepeaters">1/6</strong>
+                <span>Repeaters</span>
+              </div>
+            </div>
+
             <div class="lc-sb-search-wrap" style="padding:8px 0 4px;">
               <input
                 id="inpMapSearch"
                 class="lc-inp lc-inp-sm"
                 type="search"
-                placeholder="Filter connections or subnets…"
+                placeholder="Search sector, repeater, or peer…"
               />
             </div>
 
             <div class="lc-sb-section">
               <div class="lc-sb-sec-hdr mono">
-                <span>🟢 SAME SUBNET (<span id="cntTier0Peers">0</span>)</span>
-                <span class="lc-tier-hint">0 Hops</span>
-              </div>
-              <div id="mapTier0List" class="lc-nav-list"></div>
-            </div>
-
-            <div class="lc-sb-section">
-              <div class="lc-sb-sec-hdr mono">
-                <span>🔵 REPEATER BRIDGED (<span id="cntTier12Peers">0</span>)</span>
-                <span class="lc-tier-hint">1–2 Hops</span>
-              </div>
-              <div id="mapTier12List" class="lc-nav-list"></div>
-            </div>
-
-            <div class="lc-sb-section">
-              <div class="lc-sb-sec-hdr mono">
-                <span>🟡 VEHICLE MULE / DTN (<span id="cntTier3Peers">0</span>)</span>
-                <span class="lc-tier-hint">Store-Carry</span>
-              </div>
-              <div id="mapTier3List" class="lc-nav-list"></div>
-            </div>
-
-            <div class="lc-sb-section">
-              <div class="lc-sb-sec-hdr mono">
-                <span>🛣️ SUBNET ROUTE TABLE (<span id="cntKnownSubnets">1</span>)</span>
+                <span>🟩 ACTIVE &amp; VERIFIED (<span id="cntKnownSubnets">1</span>)</span>
+                <span class="lc-tier-hint">3–7 Vals</span>
               </div>
               <div id="sidebarRouteTableList" class="lc-route-mini-list"></div>
+            </div>
+
+            <div class="lc-sb-section">
+              <div class="lc-sb-sec-hdr mono">
+                <span>🟨 FORMING / UNVERIFIED (<span id="cntTier12Peers">0</span>)</span>
+                <span class="lc-tier-hint">Needs Quorum/Tx</span>
+              </div>
+              <div id="mapFormingSectorsList" class="lc-route-mini-list"></div>
+            </div>
+
+            <div class="lc-sb-section">
+              <div class="lc-sb-sec-hdr mono">
+                <span>🚩 OPEN SECTORS (<span id="cntOpenSidebar">0</span>)</span>
+                <span class="lc-tier-hint">Claim 0/7</span>
+              </div>
+              <div id="mapUnclaimedSectorsList" class="lc-route-mini-list"></div>
+            </div>
+
+            <div class="lc-sb-section">
+              <div class="lc-sb-sec-hdr mono">
+                <span>📡 REPEATER SITES (<span id="cntTier3Peers">6</span>)</span>
+                <span class="lc-tier-hint">Hex Bridges</span>
+              </div>
+              <div id="mapRepeaterSitesList" class="lc-route-mini-list"></div>
+            </div>
+
+            <div class="lc-sb-section">
+              <div class="lc-sb-sec-hdr mono">
+                <span>🤝 LIVE CONNECTIONS (<span id="cntTier0Peers">0</span>)</span>
+                <span class="lc-tier-hint">Real Peers</span>
+              </div>
+              <div id="mapTier0List" class="lc-nav-list"></div>
             </div>
           </div>
 
@@ -372,11 +401,11 @@
             <span class="lc-conv-glyph mono" id="lblConvGlyph">🗺️</span>
             <div class="lc-conv-titles">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <strong class="lc-conv-name" id="activeConvTitle">Subnet Network Map &amp; Direct Connections</strong>
+                <strong class="lc-conv-name" id="activeConvTitle">RF Coverage Hex Conquest &amp; Live Mesh Topology</strong>
                 <span class="lc-route-pill mono" id="activeConvRouteBadge" style="display:none;">🟢 Same Subnet</span>
               </div>
               <span class="lc-e2ee-pill mono" id="activeConvCipherPill">
-                4 Subnets Mapped • Shortest-Path Repeater &amp; Vehicle Roamer Overlay
+                22 Coverage Hexes • Min 3 / Max 7 Validators • Tx+Receipt Verification
               </span>
             </div>
           </div>
@@ -413,7 +442,7 @@
 
         <!-- Subtle Status Toast Strip (only prominent during active tx/relay updates) -->
         <div class="lc-status-strip mono" id="txStatusStrip">
-          <span id="txStatusMsg">🗺️ Click any connection or subnet on the map to inspect the shortest repeater/roamer path, message end-to-end, or place a call.</span>
+          <span id="txStatusMsg">🎲 Risk-Style Subnet Board: Claim a 1.5 km Hex (Min 3 • Max 7 Validators for Peak TPS), then send 1 Cross-Subnet Txn + Receipt via Stationary Repeater or Mobile Roamer to verify!</span>
         </div>
 
         <!-- Integrated Call / Discord Voice-Video Mesh / Live Stage Drawer -->
@@ -544,29 +573,29 @@
           <!-- Floating Top-Left Filter & Layer Bar -->
           <div class="lc-map-toolbar">
             <div class="lc-map-filter-group mono" id="mapFilterBar">
-              <button type="button" class="lc-map-chip active" data-map-filter="connections">🤝 Direct Connections</button>
-              <button type="button" class="lc-map-chip" data-map-filter="all">🌐 All Subnet Peers</button>
-              <button type="button" class="lc-map-chip" data-map-filter="local">🟢 Same Subnet</button>
-              <button type="button" class="lc-map-chip" data-map-filter="bridged">🔵 Repeater Hop</button>
-              <button type="button" class="lc-map-chip" data-map-filter="mule">🚗 Vehicle Mule</button>
+              <button type="button" class="lc-map-chip active" data-map-filter="all">🗺️ All Sectors</button>
+              <button type="button" class="lc-map-chip" data-map-filter="unclaimed">🚩 Unclaimed</button>
+              <button type="button" class="lc-map-chip" data-map-filter="forming">🟨 Forming / Unverified</button>
+              <button type="button" class="lc-map-chip" data-map-filter="verified">🟩 Verified</button>
+              <button type="button" class="lc-map-chip" data-map-filter="repeaters">📡 Repeaters</button>
             </div>
 
             <div class="lc-map-zoom-btns mono">
               <button type="button" id="btnToggleTerrain" class="lc-map-tool-btn active" title="Toggle Elevation Contours &amp; Ridge Shadowing">⛰️ Ridges</button>
               <button type="button" id="btnToggleClutter" class="lc-map-tool-btn active" title="Toggle High-Rise Concrete Clutter &amp; Wet Canopy Attenuation">🏙️ RF Clutter</button>
-              <button type="button" id="btnMapToggleArcs" class="lc-map-tool-btn active" title="Toggle Social Connection &amp; Blocked-LOS Overlay">🔗 Paths</button>
-              <button type="button" id="btnMapFocusHome" class="lc-map-tool-btn" title="Zoom into Home Subnet (S1) RF Zone">🏠 Home S1</button>
+              <button type="button" id="btnMapToggleArcs" class="lc-map-tool-btn active" title="Toggle Repeater Bridges &amp; Mobile Roamer Corridors">🔗 Bridges</button>
+              <button type="button" id="btnMapFocusHome" class="lc-map-tool-btn" title="Zoom into Home Sector (HEX E3)">🏠 Home E3</button>
               <button type="button" id="btnMapWalkNearest" class="lc-map-tool-btn" title="Move within 500m RF range of nearest Subnet 1 peer">🚶 RF Walk</button>
               <button type="button" id="btnMapZoomIn" class="lc-map-tool-btn" title="Zoom In (Scroll Wheel zooms to cursor)">＋</button>
               <button type="button" id="btnMapZoomOut" class="lc-map-tool-btn" title="Zoom Out">－</button>
-              <button type="button" id="btnMapResetView" class="lc-map-tool-btn" title="Auto-Fit All Mapped Subnets">⌖ Fit</button>
+              <button type="button" id="btnMapResetView" class="lc-map-tool-btn" title="Auto-Fit Coverage Board">⌖ Fit</button>
             </div>
           </div>
 
-          <!-- 100% Self-Contained On-Chain RF Propagation & Subnet Vector Canvas (Zero External APIs) -->
+          <!-- 100% Self-Contained On-Chain RF Coverage Hex Grid & Conquest Board -->
           <canvas id="subnetNetworkCanvas" class="lc-netmap-canvas"></canvas>
 
-          <!-- Floating Bottom-Right Geographic Scale Bar, Coordinates & RF Attenuation Legend -->
+          <!-- Floating Bottom-Right Geographic Scale Bar, Coordinates & Territory Legend -->
           <div class="lc-map-hud-stack mono">
             <div class="lc-map-geo-bar" id="mapGeoHud">
               <span id="lblMapLatLon">1.3145° N, 103.8720° E • z12.1</span>
@@ -574,50 +603,79 @@
                 <i class="lc-scale-line" id="mapScaleBarLine" style="width:78px;"></i>
                 <strong id="mapScaleBarLabel">2 km</strong>
               </span>
-              <span class="lc-map-attrib">⛓️ 100% Local RF Propagation Map (0 APIs)</span>
+              <span class="lc-map-attrib">⛓️ 1.45 km Coverage Hex Grid • Min 3 / Max 7 Vals</span>
             </div>
             <div class="lc-map-legend">
-              <span class="lc-leg-item"><i class="lc-leg-swatch clutter"></i>High-Rise/Steel (-18..28 dB)</span>
-              <span class="lc-leg-item"><i class="lc-leg-swatch ridge"></i>Ridge Crest (45..163m)</span>
-              <span class="lc-leg-item"><i class="lc-leg-swatch canopy"></i>Wet Canopy (-12 dB/km)</span>
-              <span class="lc-leg-item"><i class="lc-leg-dot t1"></i>Repeater LOS</span>
-              <span class="lc-leg-item"><i class="lc-leg-dot t3"></i>🚗 Highway Mule</span>
+              <span class="lc-leg-item"><i class="lc-leg-dot t0"></i>🟩 Verified (3–7 + Tx Rcpt)</span>
+              <span class="lc-leg-item"><i class="lc-leg-dot t1"></i>🟦 Active Unverified (3–7)</span>
+              <span class="lc-leg-item"><i class="lc-leg-dot t3"></i>🟨 Forming (1–2/7)</span>
+              <span class="lc-leg-item"><i class="lc-leg-swatch open"></i>🚩 Unclaimed (0/7)</span>
+              <span class="lc-leg-item"><i class="lc-leg-swatch ridge"></i>📡 Repeater Site</span>
             </div>
           </div>
 
-          <!-- Floating Right-Side Selected Connection / Subnet Route Card -->
+          <!-- Floating Right-Side Sector / Repeater / Peer Conquest Inspector Card -->
           <aside class="lc-map-inspector" id="mapInspectorCard">
             <div class="lc-mi-hdr">
-              <div class="lc-mi-avatar" id="miAvatar">PN</div>
+              <div class="lc-mi-avatar" id="miAvatar">E3</div>
               <div style="min-width:0;flex:1;">
-                <div class="lc-mi-name" id="miName">Priya Nair</div>
-                <div class="lc-mi-role mono" id="miSubline">@priya.wasm • Wasmtime Runtime Eng</div>
+                <div class="lc-mi-name" id="miName">HEX E3 — Marine Parade</div>
+                <div class="lc-mi-role mono" id="miSubline">1.45 km RF Cell • 915.0 MHz</div>
               </div>
-              <span class="lc-mi-tier mono" id="miTierBadge">💎 Close Circle</span>
+              <span class="lc-mi-tier mono" id="miTierBadge">🟩 Verified</span>
             </div>
 
             <div class="lc-mi-subnet-box">
               <div class="lc-mi-lbl-row mono">
-                <span class="lc-mi-lbl">HOME SUBNET &amp; RF PROPAGATION ROUTE</span>
-                <button type="button" id="btnMiZoomHere" class="lc-mi-zoom-btn mono" title="Fly &amp; zoom camera into this RF zone">🎯 Zoom Here</button>
+                <span class="lc-mi-lbl" id="miBoxHeaderLbl">VALIDATOR QUORUM &amp; TPS SLOTS (MAX 7)</span>
+                <button type="button" id="btnMiZoomHere" class="lc-mi-zoom-btn mono" title="Fly &amp; zoom camera into this sector">🎯 Zoom Here</button>
               </div>
               <div class="lc-mi-home-row">
-                <strong id="miHomeSubnetName">Subnet 1 — Marine Parade RF</strong>
+                <strong id="miHomeSubnetName">3 / 7 Active Validators</strong>
                 <span class="lc-mini-pill online mono" id="miFreqBadge">915.0 MHz</span>
               </div>
-              <div class="lc-mi-geo-line mono" id="miGeoCoords">📍 1.3031° N, 103.9127° E</div>
+
+              <!-- 7-Slot BFT Quorum (3) & TPS Cap (7) Visual Meter -->
+              <div id="miSlotBarWrap" class="lc-slot-meter-wrap">
+                <div class="lc-slot-pips" id="miSlotPips"></div>
+                <div class="lc-slot-scale mono">
+                  <span>1–2 Forming</span>
+                  <span class="q-mark">▲3 Quorum</span>
+                  <span class="p-mark">⚡5 Peak TPS</span>
+                  <span>7 Cap</span>
+                </div>
+              </div>
+
+              <div class="lc-mi-geo-line mono" id="miGeoCoords">📍 1.3031° N, 103.9128° E</div>
               <div class="lc-mi-rf-note mono" id="miRfImpedimentNote">
-                ✅ Clear Intra-Subnet 915 MHz LOS (0 dB urban clutter)
+                ✅ Clear Coastal 915 MHz LOS (~1.6 km range, 0 dB clutter)
               </div>
               <div class="lc-mi-path-chain mono" id="miRouteChain">
-                <!-- Populated dynamically with hop-by-hop visual route -->
+                <!-- Populated dynamically with active validators, claims, or repeater bridge info -->
               </div>
               <div class="lc-mi-metrics mono" id="miRouteMetrics">
-                Tier 0 • 0 Hops • -18 dBm • ~4s Finality
+                Verified Anchor • 3/7 Validators • 0x0101 Live
               </div>
             </div>
 
-            <div class="lc-mi-actions" id="miActionButtons">
+            <!-- Sector / Repeater Claim & Cryptographic Verification Actions -->
+            <div class="lc-mi-actions" id="miSectorActionButtons">
+              <button type="button" id="btnClaimSectorSlot" class="lc-btn lc-btn-emerald lc-w-full mono">
+                🚩 Claim Validator Slot (1/7) — $0 Gas
+              </button>
+              <button type="button" id="btnVerifySectorTxn" class="lc-btn lc-btn-cyan lc-w-full mono" style="display:none;">
+                ⚡ Send Verification Txn &amp; Confirm Receipt
+              </button>
+              <button type="button" id="btnClaimRepeaterSite" class="lc-btn lc-btn-emerald lc-w-full mono" style="display:none;">
+                📡 Claim &amp; Deploy Stationary Repeater ($0 Gas)
+              </button>
+              <button type="button" id="btnOrderSectorHardware" class="lc-btn lc-w-full mono">
+                📦 Order Pre-Configured LR2021 Node Kit
+              </button>
+            </div>
+
+            <!-- Peer Messaging / Call Actions (shown when clicking a live peer inside a sector) -->
+            <div class="lc-mi-actions" id="miActionButtons" style="display:none;">
               <button type="button" id="btnMiMessage" class="lc-btn lc-btn-emerald lc-w-full mono">
                 💬 Open E2EE Direct Message
               </button>
@@ -966,6 +1024,45 @@
             <button type="submit" class="lc-btn lc-btn-cyan lc-btn-xs mono">⚡</button>
           </form>
         </div>
+      </div>
+    </div>
+
+    <!-- MODAL 6: Order & Pre-Flash LR2021 Validator / Stationary Repeater Kit for Selected Sector -->
+    <div id="modalOrderSectorKit" class="lc-modal-backdrop" style="display:none;">
+      <div class="lc-modal lc-modal-sm">
+        <div class="lc-modal-hdr">
+          <div>
+            <div class="lc-eyebrow mono">COVERAGE HEX HARDWARE PROVISIONING</div>
+            <h3 id="kitModalTitle">📦 Order &amp; Claim Sector Validator Kit</h3>
+          </div>
+          <button type="button" class="lc-close-btn" data-close-modal="modalOrderSectorKit">✕</button>
+        </div>
+        <form id="formOrderSectorKit" class="lc-modal-body">
+          <div class="lc-kv-list mono">
+            <div class="lc-kv-row"><span>Target Zone</span><strong id="kitTargetSector">HEX E3 • Marine Parade</strong></div>
+            <div class="lc-kv-row"><span>Assigned RF Channel</span><strong id="kitTargetFreq" style="color:#38bdf8;">915.0 MHz (4-Color Plan)</strong></div>
+            <div class="lc-kv-row"><span>Coordinates</span><strong id="kitTargetGps">1.3031° N, 103.9128° E</strong></div>
+            <div class="lc-kv-row"><span>Recommended Antenna</span><strong id="kitTargetAntenna" style="color:#6ee7b7;">+6 dBi Sub-GHz Collinear Omni</strong></div>
+            <div class="lc-kv-row"><span>Quorum Rule</span><strong>Min 3 BFT • Optimal 5 • Max 7 Vals</strong></div>
+          </div>
+
+          <label class="lc-field">
+            <span>Node Role</span>
+            <select id="selKitRole" class="lc-sel lc-sel-sm mono">
+              <option value="validator">🛡️ Sector BFT Validator (K230 + LR2021 Sub-GHz)</option>
+              <option value="repeater">📡 Stationary Dual-Channel Bridge Repeater (--roaming)</option>
+            </select>
+          </label>
+
+          <label class="lc-field">
+            <span>Deployment Roof / Block Label</span>
+            <input id="inpKitRoofLabel" class="lc-inp lc-inp-sm" type="text" maxlength="64" placeholder="e.g. Blk 42 Rooftop Mast (45m AGL)" />
+          </label>
+
+          <button id="btnSubmitKitOrder" type="submit" class="lc-btn lc-btn-emerald lc-w-full mono">
+            ⛓️ Reserve Slot On-Chain &amp; Generate Pre-Flashed Config ($0 Gas)
+          </button>
+        </form>
       </div>
     </div>
   </div>
