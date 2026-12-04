@@ -1,7 +1,5 @@
 {
   "appStore": "0xd64156efc916f4544ac4bc571f4a2563661619ce",
-  "oracleRegistry": "0x4b6ab5f819a515382b0deb6935d793817bb4af28",
-  "superOracle": "0xd5ac451b0c50b9476107823af206ed814a2e2580",
   "battleship": {
     "aiIdentities": [
       "0x52b4bb31b12d58b4ad1e2c11ce24a6e1c7524616",
@@ -48,8 +46,7 @@
     ],
     "bondLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
     "bondSymbol": "PUSD",
-    "contractAddr": "0x32eece76c2c2e8758584a83ee2f522d4788fea0f",
-    "worldCupExchangeAddr": "0xb6684070adb31d76617aac9acd897ccc43b076a9",
+    "contractAddr": "0x0b4098e9196b7d4be4b5b32b14f837939e22ccc2",
     "defaultEvents": [
       {
         "category": "MACRO",
@@ -80,10 +77,10 @@
         "title": "Singapore Changi Monthly Passenger Throughput >= 6.2M"
       }
     ],
-    "deskSeedPrefix": "SLX_SO_EVENT_MM_V2",
-    "label": "SuperOracle Event Exchange v4.0 - 21-Domain PUSD Outcomes Desk",
+    "deskSeedPrefix": "SLX_BETTING_DESK_V1",
+    "label": "EventCLOB v2.0 — Continuous PUSD Event Exchange",
     "maxMarkets": 64,
-    "oracleAddr": "0xfcdb4564c18a9134002b9771816092c9693622e3",
+    "oracleAddr": "0x0893abef8802d3081ac44889383c8e81ed61ad5b",
     "oracleReporters": [
       {
         "eoa": "0xae2ed8217bdfcbd79bf9b0a434c9f43cf65b01e4",
@@ -136,20 +133,20 @@
     "asset_ledger": "0x000ed7846e797de5b206c93e87f97211ecc99fdb991aff965f15f2515ebe09aa",
     "authorization": "0xc7ae3320a544d65a02c727455af6fb53a3b4277612003fd30165c687004105c1",
     "battleship": "0x6a5e510168af50485deb952def622bccbd768ad065d3e08e7c5f781aafa0db1d",
-    "betting_exchange": "0x14226e81865b0088d8d43459b9810e22a54e97f68ec2db2d6c91c9a17c56e9a4",
+    "betting_exchange": "0x6152ae4f67529df38b5884c3699f540b42603540639a3165b4f242c931662442",
     "cipher_noir": "0x09dc9c499c3a1e6ed78562e0c26a44bb3b5ce7a259a946796e32142bf57e0826",
     "confidential_ledger": "0x76006dbc173b4d91f40a6393be2d417e03ee0944fbea4f3339a5e82b283122f9",
     "corporate_charter": "0x033c48f881aa37b01c496b9f6b0e1ded3cb9b65989796acb33bbe5c6d8d4ec2b",
     "crowdfunding": "0x4e26695cb5f6b9af6f21ceb6cb935dd142c8e7317b705ded373f32855fecf7f3",
-    "dex_clob": "0x576c946b329aa62eb33284e86b103ef078924beeb97ebbe18cad90ff1cfe6eb4",
-    "event_oracle": "0x85fcbfce6b7b4cdd5f00e75430d404013a4aba6d8113601ff4e5e469a13b4643",
+    "dex_clob": "0x5846abe358de4d20aa0a79387c7482921e0ecb34e4fbf1c52143a47ea7e58649",
+    "event_oracle": "0x26ba0e487f9de99e4fac87b7ecf37a3decada296e973e14bd8e8ad04057ca453",
     "haltfree_ecosystem": "0x72fd4e0042e42792037251cdfb96ba931c4009640932487f2d00110b41d51d91",
     "hegemony": "0x6ec4d45aac397c97f2a9e98daa18831ca9fcee2f8a839a082d16ad2d46aee66e",
     "hfs_registry": "0xa11eab4570f59f44bc7ac1983afafe606cb47aa82b4a0f50e12a3f663344deb5",
     "identity": "0xcc46a2588c305b47ce5407b744b2c730479459d60fbe3aae1d001a6d740f19cb",
     "identity_registry": "0x6e10c61e55dfdbd777eb9c5c64771a6064263380a3c526dbe19d6ea4848b333d",
     "jones_blockchain": "0x00cdcbfe6f094d77487ec418907918ba069145269780574b531bf2811c3c11e8",
-    "lexi_world_cup": "0x56bb40a69244e85789310bdec1c58101de599569225dbd20a7a346f453145d25",
+    "lexi_world_cup": "0x764e7e8cfbf7021193daf53016499585adcfc20d72693287294c1e2abb50ea01",
     "lottery": "0x96d65b5506e5642fbf60ce0e1dcd8bad567f60f4e937646cdf3d22ec66f69c5a",
     "messaging": "0xe5eb6cbc561a2e6b84ac8047d86492b942e63c3f9a43ce6fe527d600ed1fac63",
     "product_ledger": "0x97129c7c642943fbe575c402583e490eddfe21a5569d72d2d4d5bc3a95448621",
@@ -218,7 +215,7 @@
     ],
     "relationships": "0x92b257811c4d1c19619928b079a56771d0ed60e2"
   },
-  "deployedAt": "2026-12-01T09:28:42.930Z",
+  "deployedAt": "2026-11-30T15:00:00.000Z",
   "fleetSocial": {
     "charter": "0xa85293dda556fe3469df584a567adbfa33202759",
     "events": "0x591198d13e04bdc38cf040ef1a0bcd3a541cee03",
@@ -412,34 +409,34 @@
       {
         "code": "NVDA-H200-NODE",
         "name": "Nvidya H200 Tensor Node [SIM-BOT]",
-        "price": 24000000,
+        "price": 2400,
         "skuId": "0x34cbb6e99b27191feb342dbe32d68188c06edb1cd404e34a8837e7cbc7cc855b",
         "stock": 450,
-        "unitCost": 11000000
+        "unitCost": 1100
       },
       {
         "code": "SLX-LR2021-GW",
         "name": "SuperLexicon LR2021 915MHz Mesh Gateway",
-        "price": 3800000,
+        "price": 380,
         "skuId": "0xdd8cc8157fa178a600505cf770d71726a07a369c82dd4ea6ce111480f03c86e8",
         "stock": 1200,
-        "unitCost": 1650000
+        "unitCost": 165
       },
       {
         "code": "SLX-RACK-PSU",
         "name": "48V Redundant Rack Power Shelf",
-        "price": 6200000,
+        "price": 620,
         "skuId": "0xfa43ce5be99341ace4193874cef6376ff28528c18e8d4fc030a871dbebbff164",
         "stock": 800,
-        "unitCost": 2800000
+        "unitCost": 280
       },
       {
         "code": "SLX-FIBER-100G",
         "name": "100G CoherentZR Optical Transceiver",
-        "price": 1950000,
+        "price": 195,
         "skuId": "0xcfab3920378736ab38b5e264c279f828d4e4752f07080b5610cc7841caf58023",
         "stock": 1500,
-        "unitCost": 850000
+        "unitCost": 85
       }
     ],
     "registry": "0xc3c478093771b8be813e03cae8c877fa2c063f53",
@@ -491,12 +488,12 @@
     "openLobbyId": "0x4a4f4e45535f4f50454e5f4c4f4242595f303100000000000000000000000000"
   },
   "lexiWorldCup": {
-    "contractAddr": "0x890ddf1e611bd9fafe188a60ba0eb0ab56da02e2",
-    "label": "Lexi World Cup v3.0 - 48-Nation Generational Engine",
+    "contractAddr": "0x16def07bcfe2d67805cd050ebf4c7147629ed2e5",
+    "label": "Lexi World Cup 2026 — 48-Nation Autonomous Championship",
     "minValidators": 3,
     "pusdDecimals": 4,
     "pusdLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
-    "pusdPoolAddr": "",
+    "pusdPoolAddr": "0x6f4b013c81b50c6635630cbe0ba03160f71d9718",
     "pusdSymbol": "PUSD",
     "vrfBeacon": "0x6acad7ebcf90f2a34c297c079193cbbb5040e837"
   },
@@ -705,13 +702,5 @@
     "contractAddr": "0x67bc5fd9e094ff50c85579f9172506ea25ba64e6",
     "label": "Subnet 1 LexiCall v2 Hub (Calls, Discord Channels & Live Broadcasts)"
   },
-  "wsPort": 8545,
-  "circuitBreakerDex": {
-    "dexClob": "0xc6c4aba9aad6b9685996caa0e8b587ef9106eef5",
-    "shareLedger": "0xed47c69fe761bd6321f83efbdb2dc3a65e2c951f",
-    "quoteLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
-    "baseSymbol": "SLX-IDX",
-    "quoteSymbol": "PUSD",
-    "label": "SLX-IDX / PUSD - Index ETF (LULD Circuit-Breaker)"
-  }
+  "wsPort": 8545
 }
