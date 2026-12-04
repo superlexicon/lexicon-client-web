@@ -2674,8 +2674,8 @@ function renderOddsLadderSectionHtml(title, runnerLegs, posByEv) {
                   : `0u resting at Back depth ${3 - idx} — click to post Back quote @ ${fairOdds}`
               }"
             >
-              <span class="bf-odds mono">${hasDepth ? formatDecimalOdds(lvl.priceBps) : isBest ? fairOdds : '—'}</span>
-              <span class="bf-qty mono">${hasDepth ? formatLadderLots(lvl.totalLots) : '0u'}</span>
+              <span class="bf-odds mono">${hasDepth ? formatDecimalOdds(lvl.priceBps) : '—'}</span>
+              <span class="bf-qty mono">${hasDepth ? formatLadderLots(lvl.totalLots) : ''}</span>
             </button>
           `;
         })
@@ -2714,8 +2714,8 @@ function renderOddsLadderSectionHtml(title, runnerLegs, posByEv) {
                   : `0u resting at Lay depth ${idx + 1} — click to post Lay offer @ ${fairOdds}`
               }"
             >
-              <span class="bf-odds mono">${hasDepth ? formatDecimalOdds(lvl.priceBps) : isBest ? fairOdds : '—'}</span>
-              <span class="bf-qty mono">${hasDepth ? formatLadderLots(lvl.totalLots) : '0u'}</span>
+              <span class="bf-odds mono">${hasDepth ? formatDecimalOdds(lvl.priceBps) : '—'}</span>
+              <span class="bf-qty mono">${hasDepth ? formatLadderLots(lvl.totalLots) : ''}</span>
             </button>
           `;
         })
