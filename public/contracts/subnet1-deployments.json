@@ -46,7 +46,7 @@
     ],
     "bondLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
     "bondSymbol": "PUSD",
-    "contractAddr": "0x0b4098e9196b7d4be4b5b32b14f837939e22ccc2",
+    "contractAddr": "0x9ac18887b766c5e854e353858d9773f71d9787d1",
     "defaultEvents": [
       {
         "category": "MACRO",
@@ -133,7 +133,7 @@
     "asset_ledger": "0x000ed7846e797de5b206c93e87f97211ecc99fdb991aff965f15f2515ebe09aa",
     "authorization": "0xc7ae3320a544d65a02c727455af6fb53a3b4277612003fd30165c687004105c1",
     "battleship": "0x6a5e510168af50485deb952def622bccbd768ad065d3e08e7c5f781aafa0db1d",
-    "betting_exchange": "0x6152ae4f67529df38b5884c3699f540b42603540639a3165b4f242c931662442",
+    "betting_exchange": "0x14226e81865b0088d8d43459b9810e22a54e97f68ec2db2d6c91c9a17c56e9a4",
     "cipher_noir": "0x09dc9c499c3a1e6ed78562e0c26a44bb3b5ce7a259a946796e32142bf57e0826",
     "confidential_ledger": "0x76006dbc173b4d91f40a6393be2d417e03ee0944fbea4f3339a5e82b283122f9",
     "corporate_charter": "0x033c48f881aa37b01c496b9f6b0e1ded3cb9b65989796acb33bbe5c6d8d4ec2b",

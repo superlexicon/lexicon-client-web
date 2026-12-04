@@ -2381,6 +2381,12 @@ function formatDecimalOdds(priceBps) {
   return d.toFixed(2);
 }
 
+function formatLadderLots(totalLots) {
+  const n = Math.max(0, Math.floor(Number(totalLots || 0)));
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k u`;
+  return `${n}u`;
+}
+
 function getMatchEventLegs(ms, b, fc) {
   if (!ms || !lwcClient.contractAddr || typeof computeWorldCupMarketEventId !== 'function') {
     return { legs: [], selectedLeg: null };
@@ -2639,15 +2645,16 @@ function renderOddsLadderSectionHtml(title, runnerLegs, posByEv) {
       const backLevels = [asks[2] || null, asks[1] || null, asks[0] || null];
       const backCellsHtml = backLevels
         .map((lvl, idx) => {
+          const hasDepth = Boolean(lvl && lvl.totalLots > 0);
           const isBest = idx === 2;
           const cellKey = `${opt.leg}:back:${idx}`;
           const isSel = state.selectedCellKey === cellKey;
-          const targetPx = lvl ? lvl.priceBps : fairPx;
-          const targetQty = lvl ? lvl.totalLots : 50;
+          const targetPx = hasDepth ? lvl.priceBps : fairPx;
+          const targetQty = hasDepth ? lvl.totalLots : 50;
           const cls = [
             'lwc-bf-cell',
             isBest ? 'best-back' : 'back-depth',
-            !lvl ? 'is-empty' : '',
+            !hasDepth ? 'is-empty' : '',
             isSel ? 'is-selected' : '',
           ]
             .filter(Boolean)
@@ -2662,13 +2669,13 @@ function renderOddsLadderSectionHtml(title, runnerLegs, posByEv) {
               data-bf-qty="${targetQty}"
               data-bf-cell="${cellKey}"
               title="${
-                lvl
-                  ? `Click to Back ${escapeHtml(opt.shortTitle)} @ ${formatDecimalOdds(lvl.priceBps)} (${lvl.totalLots}u available)`
-                  : `No resting Back offer at depth ${3 - idx} — click to post Back quote @ ${fairOdds}`
+                hasDepth
+                  ? `Click to Back ${escapeHtml(opt.shortTitle)} @ ${formatDecimalOdds(lvl.priceBps)} (${lvl.totalLots}u aggregated across ${lvl.orderCount || 1} order(s))`
+                  : `0u resting at Back depth ${3 - idx} — click to post Back quote @ ${fairOdds}`
               }"
             >
-              <span class="bf-odds mono">${lvl ? formatDecimalOdds(lvl.priceBps) : isBest ? fairOdds : '—'}</span>
-              <span class="bf-qty mono">${lvl ? `${lvl.totalLots}u` : isBest ? 'Bid' : ''}</span>
+              <span class="bf-odds mono">${hasDepth ? formatDecimalOdds(lvl.priceBps) : isBest ? fairOdds : '—'}</span>
+              <span class="bf-qty mono">${hasDepth ? formatLadderLots(lvl.totalLots) : '0u'}</span>
             </button>
           `;
         })
@@ -2678,15 +2685,16 @@ function renderOddsLadderSectionHtml(title, runnerLegs, posByEv) {
       const layLevels = [bids[0] || null, bids[1] || null, bids[2] || null];
       const layCellsHtml = layLevels
         .map((lvl, idx) => {
+          const hasDepth = Boolean(lvl && lvl.totalLots > 0);
           const isBest = idx === 0;
           const cellKey = `${opt.leg}:lay:${idx}`;
           const isSel = state.selectedCellKey === cellKey;
-          const targetPx = lvl ? lvl.priceBps : fairPx;
-          const targetQty = lvl ? lvl.totalLots : 50;
+          const targetPx = hasDepth ? lvl.priceBps : fairPx;
+          const targetQty = hasDepth ? lvl.totalLots : 50;
           const cls = [
             'lwc-bf-cell',
             isBest ? 'best-lay' : 'lay-depth',
-            !lvl ? 'is-empty' : '',
+            !hasDepth ? 'is-empty' : '',
             isSel ? 'is-selected' : '',
           ]
             .filter(Boolean)
@@ -2701,13 +2709,13 @@ function renderOddsLadderSectionHtml(title, runnerLegs, posByEv) {
               data-bf-qty="${targetQty}"
               data-bf-cell="${cellKey}"
               title="${
-                lvl
-                  ? `Click to Lay ${escapeHtml(opt.shortTitle)} @ ${formatDecimalOdds(lvl.priceBps)} (${lvl.totalLots}u available)`
-                  : `No resting Lay bid at depth ${idx + 1} — click to post Lay offer @ ${fairOdds}`
+                hasDepth
+                  ? `Click to Lay ${escapeHtml(opt.shortTitle)} @ ${formatDecimalOdds(lvl.priceBps)} (${lvl.totalLots}u aggregated across ${lvl.orderCount || 1} order(s))`
+                  : `0u resting at Lay depth ${idx + 1} — click to post Lay offer @ ${fairOdds}`
               }"
             >
-              <span class="bf-odds mono">${lvl ? formatDecimalOdds(lvl.priceBps) : isBest ? fairOdds : '—'}</span>
-              <span class="bf-qty mono">${lvl ? `${lvl.totalLots}u` : isBest ? 'Offer' : ''}</span>
+              <span class="bf-odds mono">${hasDepth ? formatDecimalOdds(lvl.priceBps) : isBest ? fairOdds : '—'}</span>
+              <span class="bf-qty mono">${hasDepth ? formatLadderLots(lvl.totalLots) : '0u'}</span>
             </button>
           `;
         })
