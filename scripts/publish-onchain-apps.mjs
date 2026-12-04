@@ -42,10 +42,9 @@ const MANIFEST_PATH = path.join(CONTRACTS_DIR, 'subnet1-deployments.json');
 const APP_MANIFEST_PATH = path.join(WEB_ROOT, 'public/app-bundles/manifest.json');
 
 const S1_NODES = [
+  'ws://192.168.50.4:8545',
   'ws://192.168.50.91:8545',
   'ws://192.168.50.92:8555',
-  'ws://192.168.50.93:8545',
-  'ws://192.168.50.94:8545',
 ];
 const PRIMARY_RPC = process.env.SLX_RPC_URL || 'ws://192.168.50.91:8545';
 const OPERATOR_PRIV =

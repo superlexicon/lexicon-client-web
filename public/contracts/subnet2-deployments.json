@@ -1,21 +1,27 @@
 {
-  "chainId": 1337,
-  "messaging": "0x2f7080f9afb23cb3056d9fbe2ef2ae6e40ee73da",
-  "repeaterRpcUrl": "http://192.168.50.4:8545",
-  "repeaterWsUrl": "ws://192.168.50.4:8566",
+  "chainId": 1338,
+  "name": "Subnet 2 — 923 MHz FLRC",
+  "subnetId": "61e42a33",
+  "transport": "flrc",
+  "channelHz": 923000000,
+  "lat": 1.31850,
+  "lon": 103.94500,
+  "locationLabel": "Bedok / East Coast FLRC Sector (923 MHz)",
   "rpcUrls": [
-    "http://192.168.50.91:18545",
-    "http://192.168.50.92:18545",
-    "http://192.168.50.94:18545"
+    "http://192.168.50.93:8545",
+    "http://192.168.50.94:8545",
+    "http://192.168.50.95:8545"
   ],
-  "subnet1Id": "e40af3dd",
-  "subnet1Messaging": "0x4e9bc36f233ccb81d00ccceb892fdf08e28196fb",
-  "subnetId": "6eaa3da4",
-  "transport": "tcp",
-  "updatedAtMs": 1795828308248,
   "wsUrls": [
-    "ws://192.168.50.91:18566",
-    "ws://192.168.50.92:18566",
-    "ws://192.168.50.94:18566"
-  ]
+    "ws://192.168.50.93:8566",
+    "ws://192.168.50.94:8576",
+    "ws://192.168.50.95:8546"
+  ],
+  "subnet1Id": "af5c3bc3",
+  "subnet1Lat": 1.30344,
+  "subnet1Lon": 103.91335,
+  "subnet1LocationLabel": "Marine Parade FLRC Sector (915 MHz)",
+  "roamerDevice": "SuperLexicon-K230-1FD4",
+  "roamerRepeaterId": "e20687368f74",
+  "updatedAtMs": 1796369200000
 }

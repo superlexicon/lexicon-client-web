@@ -393,7 +393,7 @@ let subModalMode = 'topic';
 const modalCheckedPeers = new Set();
 
 // Live FLRC RF Subnet Coverage & Mobile Repeater Discovery State
-let ownHomeSubnetId = '6822e8cd';
+let ownHomeSubnetId = 'af5c3bc3';
 let liveRouteTable = [];
 let roamingTelemetry = null;
 let deliveredCrossEnvelopes = [];
@@ -404,6 +404,7 @@ let mapShowClutter = true;
 let mapShowRepeaterPlanner = false;
 let mapCam = { lat: 1.3034, lon: 103.9134, zoom: 13.7 };
 let mapCamInitialized = false;
+let lastAutoFitSubnetCount = 0;
 let mapFlyAnim = null;
 let mapHoverGeo = null;
 let mapDragging = false;
@@ -761,7 +762,8 @@ const DEFAULT_HOME_RF_LAT = 1.30344;
 const DEFAULT_HOME_RF_LON = 103.91335;
 const BASE_FLRC_SUBNET_RADIUS_M = 1480;
 const DIRECT_P2P_RF_RADIUS_M = 500;
-const MAX_FOREIGN_SIGHTING_AGE_MS = 24 * 3600 * 1000; // 24h max age for mobile-repeater sightings
+const MAX_FOREIGN_SIGHTING_AGE_MS = 4 * 3600 * 1000; // 4h retention for mobile-repeater sightings
+const RETIRED_SUBNET_IDS = new Set(['00000000', '00000001', 'e40af3dd', '6822e8cd', '6eaa3da4']);
 
 function formatAgeShort(ageMs) {
   const sec = Math.max(0, Math.round(Number(ageMs || 0) / 1000));
@@ -779,7 +781,7 @@ function formatAgeShort(ageMs) {
  */
 function getSubnetCatalog() {
   const thisSub = roamingTelemetry?.this_subnet || null;
-  const ownId = String(thisSub?.subnet_id || ownHomeSubnetId || '6822e8cd').toLowerCase();
+  const ownId = String(thisSub?.subnet_id || ownHomeSubnetId || 'af5c3bc3').toLowerCase();
   const homeHfsReg = String(thisSub?.hfs_registry || '').toLowerCase();
   const homeLat =
     Number(thisSub?.lat_e7 || 0) !== 0
@@ -804,7 +806,7 @@ function getSubnetCatalog() {
   bySubnetId.set(ownId, {
     subnetId: ownId,
     shortCode: 'S1',
-    name: 'Subnet 1 — Marine Parade RF',
+    name: thisSub?.name || 'Subnet 1 — 915 MHz FLRC',
     transport: 'flrc',
     channelHz: homeHz,
     freqMhz: homeFreqMhz,
@@ -813,9 +815,9 @@ function getSubnetCatalog() {
     tipHeight: homeTip,
     validatorCount: homeValCount,
     validators: [
-      { slot: 1, label: 'Validator #1 (192.168.50.91 • 915M FLRC)' },
-      { slot: 2, label: 'Validator #2 (192.168.50.92 • 915M FLRC)' },
-      { slot: 3, label: 'Validator #3 (192.168.50.94 • 915M FLRC)' },
+      { slot: 1, label: 'Validator #1 (192.168.50.4 • 915.0M FLRC)' },
+      { slot: 2, label: 'Validator #2 (192.168.50.91 • 915.0M FLRC)' },
+      { slot: 3, label: 'Validator #3 (192.168.50.92 • 915.0M FLRC)' },
     ].slice(0, homeValCount),
     rfRadiusM: BASE_FLRC_SUBNET_RADIUS_M,
     directRfM: DIRECT_P2P_RF_RADIUS_M,
@@ -837,16 +839,18 @@ function getSubnetCatalog() {
   let foreignIdx = 2;
   for (const r of liveRouteTable) {
     const sid = String(r?.target_subnet || '').trim().toLowerCase();
-    if (!sid || sid === ownId || bySubnetId.has(sid)) continue;
+    if (!sid || RETIRED_SUBNET_IDS.has(sid) || sid === ownId || bySubnetId.has(sid)) continue;
 
     const wm = worldSubMap.get(sid) || null;
     const transport = String(r?.transport || wm?.transport || '').trim().toLowerCase();
     // Strictly RF (`flrc`) subnets ONLY — never include TCP subnets!
     if (transport !== 'flrc') continue;
 
-    // Ignore retired genesis aliases of Subnet 1 that share the exact same HFS Registry or have no repeater hop
+    // Ignore retired genesis aliases of Subnet 1 that share the same HFS Registry or home carrier
     const wmHfs = String(wm?.hfs_registry || '').toLowerCase();
     if (homeHfsReg && wmHfs && wmHfs === homeHfsReg) continue;
+    const explicitHz = Number(r?.channel_hz || wm?.last_channel_hz || 0);
+    if (explicitHz > 1 && explicitHz === homeHz) continue;
 
     const ageMs = Number(r?.age_ms ?? Infinity);
     const tipHeight = Number(r?.tip_height || wm?.tip_height || 0);
@@ -857,11 +861,12 @@ function getSubnetCatalog() {
     const lon = Number(r?.lon_e7 || wm?.detected_lon_e7 || 0) / 1e7;
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) continue;
 
-    const hz = Number(r?.channel_hz || wm?.last_channel_hz || 915_000_000);
+    const hz = explicitHz > 1 ? explicitHz : 923_000_000;
     const freqMhz = `${(hz / 1_000_000).toFixed(1)} MHz`;
     const valCnt = Math.max(1, Number(r?.validator_count || wm?.validator_count || 3));
     const contour = computeDirectionalRfContour(lat, lon, BASE_FLRC_SUBNET_RADIUS_M);
     const code = `S${foreignIdx++}`;
+    const s2Hosts = ['192.168.50.93', '192.168.50.94', '192.168.50.95'];
 
     bySubnetId.set(sid, {
       subnetId: sid,
@@ -876,7 +881,10 @@ function getSubnetCatalog() {
       validatorCount: valCnt,
       validators: Array.from({ length: valCnt }, (_, i) => ({
         slot: i + 1,
-        label: `${code} Validator #${i + 1} (${freqMhz} FLRC)`,
+        label:
+          sid === '61e42a33' && s2Hosts[i]
+            ? `Validator #${i + 1} (${s2Hosts[i]} • ${freqMhz} FLRC)`
+            : `${code} Validator #${i + 1} (${freqMhz} FLRC)`,
       })),
       rfRadiusM: BASE_FLRC_SUBNET_RADIUS_M,
       directRfM: DIRECT_P2P_RF_RADIUS_M,
@@ -1928,7 +1936,7 @@ function renderNetworkMapSidebar() {
           <span>✅ 1. Current RF Subnet &amp; Range</span>
           <span class="mono" style="color:#34d399;font-size:9.5px;">LIVE</span>
         </div>
-        <div class="lc-rmc-sub mono">${esc(homeSub?.subnetId || '6822e8cd')} (${esc(homeSub?.freqMhz || '915.0 MHz')}) • ${homeSub?.validatorCount || 3} Validators</div>
+        <div class="lc-rmc-sub mono">${esc(homeSub?.subnetId || 'af5c3bc3')} (${esc(homeSub?.freqMhz || '915.0 MHz')}) • ${homeSub?.validatorCount || 3} Validators</div>
       </div>
       <div class="lc-route-mini-card${stageNum === 2 ? ' active' : ''}">
         <div class="lc-rmc-top">
@@ -3110,9 +3118,12 @@ function drawSubnetNetworkMap(nowTs = performance.now()) {
     canvas.height = targetH;
   }
 
-  if (!mapCamInitialized && cssW > 200 && cssH > 200) {
+  const curSubnetCount = getSubnetCatalog().length;
+  if ((!mapCamInitialized || curSubnetCount > lastAutoFitSubnetCount) && cssW > 200 && cssH > 200) {
+    const animateFit = mapCamInitialized && lastAutoFitSubnetCount > 0;
     mapCamInitialized = true;
-    fitAllSubnetsCamera(false);
+    lastAutoFitSubnetCount = curSubnetCount;
+    fitAllSubnetsCamera(animateFit);
   }
 
   // Advance smooth camera fly-to animation if active
