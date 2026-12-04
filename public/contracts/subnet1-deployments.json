@@ -78,7 +78,7 @@
       }
     ],
     "deskSeedPrefix": "SLX_BETTING_DESK_V1",
-    "label": "EventCLOB v2.0 — Continuous PUSD Event Exchange",
+    "label": "EventCLOB v2.0 \u2014 Continuous PUSD Event Exchange",
     "maxMarkets": 64,
     "oracleAddr": "0x0893abef8802d3081ac44889383c8e81ed61ad5b",
     "oracleReporters": [
@@ -489,7 +489,7 @@
   },
   "lexiWorldCup": {
     "contractAddr": "0x16def07bcfe2d67805cd050ebf4c7147629ed2e5",
-    "label": "Lexi World Cup 2026 — 48-Nation Autonomous Championship",
+    "label": "Lexi World Cup 2026 \u2014 48-Nation Autonomous Championship",
     "minValidators": 3,
     "pusdDecimals": 4,
     "pusdLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
@@ -702,5 +702,7 @@
     "contractAddr": "0x67bc5fd9e094ff50c85579f9172506ea25ba64e6",
     "label": "Subnet 1 LexiCall v2 Hub (Calls, Discord Channels & Live Broadcasts)"
   },
-  "wsPort": 8545
+  "wsPort": 8545,
+  "oracleRegistry": "0xe3aac13652cc0f8c731da6f6ac9bee42b02effb9",
+  "superOracle": "0x9b8d506cf27d79849f7ec3c78353e9a2f0f2938a"
 }
