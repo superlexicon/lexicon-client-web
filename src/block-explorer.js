@@ -1568,7 +1568,7 @@ export function mountSubnetBlockExplorer() {
     if (elDualPanel) elDualPanel.style.display = 'flex';
 
     const s1Id = s1OwnId || subnet2Meta?.subnet1Id || '—';
-    const s2Id = s2St?.subnet_id || s1WorldMapS2?.subnet_id || subnet2Meta?.subnetId || '6eaa3da4';
+    const s2Id = s2St?.subnet_id || s1WorldMapS2?.subnet_id || subnet2Meta?.subnetId || '61e42a33';
     const s1Tip = s1BlkHex ? parseHexInt(s1BlkHex) : Number(s1St?.this_subnet?.tip_height || 0);
     const s2Tip = s2BlkHex ? parseHexInt(s2BlkHex) : Number(s1WorldMapS2?.tip_height || 0);
     const lane = String(repSt?.active_transport_lane || (s1WorldMapS2 ? 'hybrid-rf+tcp' : ''));
