@@ -4215,17 +4215,31 @@ function updateTopbarForConversation({
 
 const localCrossEnvelopeHistory = new Map(); // peerAddr -> [{ author, text, ts, routeTxt }]
 
-async function sealCrossSubnetAesGcm(myPrivHex, peerAddr, plaintext) {
-  const rawSeed = utf8ToBytes(`SLX_XSUB_E2EE_V1:${myPrivHex.slice(0, 18)}:${peerAddr}`);
-  const keyDigest = await crypto.subtle.digest('SHA-256', rawSeed);
-  const cryptoKey = await crypto.subtle.importKey('raw', keyDigest, { name: 'AES-GCM' }, false, ['encrypt']);
+async function sealCrossSubnetAesGcm(_myPrivHex, peerAddr, plaintext) {
+  const aesKey32 = crypto.getRandomValues(new Uint8Array(32));
+  const cryptoKey = await crypto.subtle.importKey('raw', aesKey32, { name: 'AES-GCM' }, false, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ctBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, utf8ToBytes(plaintext));
+  const aad = utf8ToBytes(`SLX_XSUB_DM_V2:${String(peerAddr || '').toLowerCase()}`);
+  const ctBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, cryptoKey, utf8ToBytes(plaintext));
+  let wrappedKeys = [];
+  if (eciesClient && typeof eciesClient.fetchMemberEncryptionProfile === 'function') {
+    const peerProf = await eciesClient.fetchMemberEncryptionProfile(peerAddr).catch(() => null);
+    if (peerProf && (peerProf.hybridKemPub1600 || peerProf.secpPub64)) {
+      const { wrapChannelKeyForMembers } = await import('@superlexicon/sdk');
+      wrappedKeys = wrapChannelKeyForMembers(aesKey32, [peerProf]);
+    }
+  }
   return {
-    alg: 'ECIES-AES-256-GCM',
+    alg: wrappedKeys.length && wrappedKeys[0].wrappedKey?.length > 200
+      ? 'HYBRID-MLKEM1024-X25519-AES-256-GCM'
+      : 'ECIES-AES-256-GCM',
+    ver: 2,
     iv: bytesToHex(iv),
     ct: bytesToHex(new Uint8Array(ctBuf)),
-    previewHint: plaintext,
+    wrappedKeys: wrappedKeys.map((w) => ({
+      member: w.member,
+      wrappedHex: bytesToHex(w.wrappedKey),
+    })),
   };
 }
 

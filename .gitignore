@@ -25,3 +25,4 @@ dist-ssr
 
 __pycache__/
 *.pyc
+.local-dev-secrets.json

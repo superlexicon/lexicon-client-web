@@ -46,7 +46,7 @@
     ],
     "bondLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
     "bondSymbol": "PUSD",
-    "contractAddr": "0x9ac18887b766c5e854e353858d9773f71d9787d1",
+    "contractAddr": "0x0b4098e9196b7d4be4b5b32b14f837939e22ccc2",
     "defaultEvents": [
       {
         "category": "MACRO",
@@ -138,15 +138,15 @@
     "confidential_ledger": "0x76006dbc173b4d91f40a6393be2d417e03ee0944fbea4f3339a5e82b283122f9",
     "corporate_charter": "0x033c48f881aa37b01c496b9f6b0e1ded3cb9b65989796acb33bbe5c6d8d4ec2b",
     "crowdfunding": "0x4e26695cb5f6b9af6f21ceb6cb935dd142c8e7317b705ded373f32855fecf7f3",
-    "dex_clob": "0x5846abe358de4d20aa0a79387c7482921e0ecb34e4fbf1c52143a47ea7e58649",
-    "event_oracle": "0x26ba0e487f9de99e4fac87b7ecf37a3decada296e973e14bd8e8ad04057ca453",
+    "dex_clob": "0x576c946b329aa62eb33284e86b103ef078924beeb97ebbe18cad90ff1cfe6eb4",
+    "event_oracle": "0x85fcbfce6b7b4cdd5f00e75430d404013a4aba6d8113601ff4e5e469a13b4643",
     "haltfree_ecosystem": "0x72fd4e0042e42792037251cdfb96ba931c4009640932487f2d00110b41d51d91",
     "hegemony": "0x6ec4d45aac397c97f2a9e98daa18831ca9fcee2f8a839a082d16ad2d46aee66e",
     "hfs_registry": "0xa11eab4570f59f44bc7ac1983afafe606cb47aa82b4a0f50e12a3f663344deb5",
     "identity": "0xcc46a2588c305b47ce5407b744b2c730479459d60fbe3aae1d001a6d740f19cb",
     "identity_registry": "0x6e10c61e55dfdbd777eb9c5c64771a6064263380a3c526dbe19d6ea4848b333d",
     "jones_blockchain": "0x00cdcbfe6f094d77487ec418907918ba069145269780574b531bf2811c3c11e8",
-    "lexi_world_cup": "0x764e7e8cfbf7021193daf53016499585adcfc20d72693287294c1e2abb50ea01",
+    "lexi_world_cup": "0x56bb40a69244e85789310bdec1c58101de599569225dbd20a7a346f453145d25",
     "lottery": "0x96d65b5506e5642fbf60ce0e1dcd8bad567f60f4e937646cdf3d22ec66f69c5a",
     "messaging": "0xe5eb6cbc561a2e6b84ac8047d86492b942e63c3f9a43ce6fe527d600ed1fac63",
     "product_ledger": "0x97129c7c642943fbe575c402583e490eddfe21a5569d72d2d4d5bc3a95448621",
@@ -162,7 +162,7 @@
     "volatile_voles": "0x89110333caf31c9b2aa5f41d2d54b8b855cf7f4950887ba9a92ad68b96546bcb",
     "vrf_beacon": "0xbe906042cf5412ca0ddd9c6a861f1f8cd1e024c3edac5bcb42f1809fdb558a79",
     "weather_insurance": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316",
-    "weather_oracle": "0x0ad38094b285a8910c5d9cae87a5130a81e3effc10bbf04051d0dd568edf97a6",
+    "weather_oracle": "0x0f71ebce465d9ba028b05987db369a810b7252c102b9485c663ff64e7be2bdff",
     "webrtc_signal": "0x6883e5a1c75848f8d08717076d90fcf812ac280b6a2fd8d909aed95a2463100b",
     "world_cup_pusd_pool": "0x8f7fe95188c1b5ed2e07219086f426ba66d883dc356260c83b071d49becc64fe"
   },
@@ -380,15 +380,12 @@
     "dexEscrowIdentity": "0xa6a0113cd7addf7c9a1027ce72dd967f4d7ef434",
     "dexSeedTag": "PHANTOM_FLEET_AI_V6",
     "director2Identity": "0x3948e4cb9895af4d7673bf96ecf4733bf4b3bf98",
-    "director2Priv": "0xd8233892ea11a75e0b9dd94335cf67212a7e557bc7c2af5f835a24246cdc9fa9",
     "faucetIdentity": "0x5e2f1f92b39914a16e282256c689be6163576095",
-    "faucetPriv": "0xfd3222bfd7690d88ed601e11f9941f02925127053b12bf173f6ec5eff22cddd1",
     "fiatDecimals": 4,
     "fiatLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
     "fiatSymbol": "PUSD",
     "firstResolutionAuth": "0x2ca163ee2c22a15d195d6eb95f930857a5406f37",
     "keeperIdentity": "0x561d75635e15e08a43e2be13309b78e23f73646c",
-    "keeperPriv": "0xad7f8a75dec4618762f686867f5327c11272f5fdb7f31b0dab8c9f916d86e818",
     "merchantRevenueIdentity": "0x6493787463f652714524ae5a3b5ff13903a726f6",
     "mevBotIdentities": [
       {
@@ -521,7 +518,6 @@
         "label": "HSM Enclave Shard #1",
         "maxCapacity": 4,
         "operatorEoa": "0x1c50b9dd6e9dd9fa0392361fab26f5810bf0b8f1",
-        "privateKey": "0x849ad624ae76344343fa9d9e64f99a305c4e2265692eed4766f5538ebbd09316",
         "slotId": 0
       },
       {
@@ -529,7 +525,6 @@
         "label": "HSM Enclave Shard #2",
         "maxCapacity": 4,
         "operatorEoa": "0x880d528a25d76339378026ced26fa231d59d3dd9",
-        "privateKey": "0x2302e1d8f75797e6abeb076676196e3ceeb33d3b4de9d5b2622a192fe149d177",
         "slotId": 1
       },
       {
@@ -537,7 +532,6 @@
         "label": "HSM Enclave Shard #3",
         "maxCapacity": 4,
         "operatorEoa": "0x31581ba48573989b6fad83359ea78a3c3d21f568",
-        "privateKey": "0x38ab6b0485f7d88d661fde726d1836d4861ff739a485e9622c87b38a36d88672",
         "slotId": 2
       }
     ]
@@ -702,7 +696,5 @@
     "contractAddr": "0x67bc5fd9e094ff50c85579f9172506ea25ba64e6",
     "label": "Subnet 1 LexiCall v2 Hub (Calls, Discord Channels & Live Broadcasts)"
   },
-  "wsPort": 8545,
-  "oracleRegistry": "0xe3aac13652cc0f8c731da6f6ac9bee42b02effb9",
-  "superOracle": "0x9b8d506cf27d79849f7ec3c78353e9a2f0f2938a"
+  "wsPort": 8545
 }

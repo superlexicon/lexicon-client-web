@@ -1,12 +1,14 @@
 {
-  "chainId": 1338,
-  "name": "Subnet 2 — 923 MHz FLRC",
-  "subnetId": "61e42a33",
+  "updatedAtMs": 1796439150833,
+  "subnetId": "56h3rajq0dv4qbw2mnwmayqzwr",
+  "subnet1Id": "6nevvmzampnbdcs0b4mzg2w0ya",
+  "chainUuid": "56h3rajq0dv4qbw2mnwmayqzwr",
+  "subnet1ChainUuid": "6nevvmzampnbdcs0b4mzg2w0ya",
   "transport": "flrc",
-  "channelHz": 923000000,
-  "lat": 1.31850,
-  "lon": 103.94500,
-  "locationLabel": "Bedok / East Coast FLRC Sector (923 MHz)",
+  "frequencyHz": 923000000,
+  "subnet1FrequencyHz": 915000000,
+  "chainId": 2516409998235950,
+  "subnet1ChainId": 6464371024112346,
   "rpcUrls": [
     "http://192.168.50.93:8545",
     "http://192.168.50.94:8545",
@@ -17,11 +19,183 @@
     "ws://192.168.50.94:8576",
     "ws://192.168.50.95:8546"
   ],
-  "subnet1Id": "af5c3bc3",
-  "subnet1Lat": 1.30344,
-  "subnet1Lon": 103.91335,
-  "subnet1LocationLabel": "Marine Parade FLRC Sector (915 MHz)",
-  "roamerDevice": "SuperLexicon-K230-1FD4",
-  "roamerRepeaterId": "e20687368f74",
-  "updatedAtMs": 1796369200000
+  "subnet1RpcUrls": [
+    "http://192.168.50.4:8545",
+    "http://192.168.50.91:8545",
+    "http://192.168.50.92:8555"
+  ],
+  "subnet1WsUrls": [
+    "ws://192.168.50.4:8566",
+    "ws://192.168.50.91:8546",
+    "ws://192.168.50.92:8556"
+  ],
+  "hfsRegistry": "0x617905364f9618af4cd37fa1814e51a891c6cf0e",
+  "identityRegistry": "0x335035bd43af965a78d1e0241bf514840ec475d7",
+  "messaging": "0xffba37dd143cd4d403c7547a23d316ca1e3ed47f",
+  "subnet1Messaging": "0x6df03c10ae198c5b975994ee59c11ab887438017",
+  "codeHashes": {
+    "hfsRegistry": "0x1d1f73f15255514d012bcfbdb9cdb125449a186e2be4a3637e6cb0b12481a829",
+    "identity": "0xb0d99d068926bec3ae5786f9affae24e7386b03c200633b6f12e38557b49980a",
+    "identityRegistry": "0xb118995e7f843b57e984580af10fc4fd4c6a3faf03cb2adc165db41c9f191654",
+    "authorization": "0xb33c258a2e7aedc3baf642b0bb767f18af3c836a987909f462e43e8714b7515c",
+    "messaging": "0x22dcf3eb3d3f0d000835c358dbdc7b889eec6d6d9115a2832682c077cd131912"
+  },
+  "fleetSocial": {
+    "identityRegistry": "0x335035bd43af965a78d1e0241bf514840ec475d7",
+    "messaging": "0xffba37dd143cd4d403c7547a23d316ca1e3ed47f"
+  },
+  "crossSubnetBench": {
+    "bots": [
+      {
+        "key": "s1_bot_0",
+        "home": "S1",
+        "handle": "nova.s1.xsub",
+        "nickname": "Adm. Nova [S1-PQ]",
+        "eoa": "0x0c9e486629ca99a99d611dae4f197f0fdf6edfcb",
+        "identityAddr": "0x765f2fc35f6ad2dd52cd8b5bb7d354f54c021840",
+        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s1_bot_0",
+        "pqRootHashHex": "0x876ac62944644ff33e82f7db6163f711fbb51c43c6baaa60acf58c37b42742a1",
+        "secpPub64Hex": "0x9d07a91aeb73ebe8facb8f310d0bbbea07d13750b6fc7e61047182debc474be67d9328723a6e66682246821a5fa977eaf195f1e03ff5e799667cb866383e063e",
+        "edPub32Hex": "0x5fd1b8f473f4f44d19866bc51b436abbfc22aab1c313f7dff752802e379beabf"
+      },
+      {
+        "key": "s1_bot_1",
+        "home": "S1",
+        "handle": "sirius.s1.xsub",
+        "nickname": "Capt. Sirius [S1-PQ]",
+        "eoa": "0x98262861195e7aca61571f67488cbfe6c323ba2e",
+        "identityAddr": "0x27ec859753440aa7fb3160b9a6e7e22a92d59388",
+        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s1_bot_1",
+        "pqRootHashHex": "0x9aa3afc97f02f22a33999c3dcac49717d2d86e63e1ae59d6dc451cf0e513105a",
+        "secpPub64Hex": "0x657baac6975d4b2d1ba9eea84f895e4cea7aec160a90a83a34cb8abeced82934e2c0eea96cbde1103c825a4f77edc36a69704828b15a82556ede1fbe2cb78188",
+        "edPub32Hex": "0xe38b81f802fdb8bd3d2da48c6dc6da3c64613d9179c59f98c9a45620b6cb9d62"
+      },
+      {
+        "key": "s1_bot_2",
+        "home": "S1",
+        "handle": "rigel.s1.xsub",
+        "nickname": "Lt. Rigel [S1-PQ]",
+        "eoa": "0x0993bd93ac65a2a36c8c417d7f1d6fd57e3a1a8a",
+        "identityAddr": "0x3eaf1fd97654a53aa092378d7ee2d719f769b4bb",
+        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s1_bot_2",
+        "pqRootHashHex": "0xedb8ca4d82783ab0dd13b4ac4bf514ccd1f7e3bad23af7cdfc6d134b1fe8423c",
+        "secpPub64Hex": "0xe43ab69ef268a7266e1ac52829a43677ff9e68c5642a74ee80cd24d53d1fd91d950a2712412894f04295853b09efd55a2f587d9a7cc6f0d288bacd2f99e388a1",
+        "edPub32Hex": "0x950d4073b1cae66e2d1f7c6a57669d7792ef13d2e4cc89fbcdc9337c009d55fb"
+      },
+      {
+        "key": "s1_bot_3",
+        "home": "S1",
+        "handle": "polaris.s1.xsub",
+        "nickname": "Dr. Polaris [S1-PQ]",
+        "eoa": "0xd816de5d2d5f4a8340e61e2917fd5d5f8a6e1ef1",
+        "identityAddr": "0xa125f8d44a4630b804117abd3896de4b7d3b3c68",
+        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s1_bot_3",
+        "pqRootHashHex": "0x122d950189a2ca25efb06b6328db3966b9b5c5e70b6c90933c27b7639a8ad53c",
+        "secpPub64Hex": "0x3b4c94859da8c6000d92d89a175f3b003e18d9e83be1c96b7d52fa678c8240d95359f81d12694b86fa1815cf4c52e37076a8f620a02696d6fe0654ab8d864997",
+        "edPub32Hex": "0xa588b03bdf3df9f33377f2d039740a98483b6635b7ca2a820da6965fc63299be"
+      },
+      {
+        "key": "s2_bot_0",
+        "home": "S2",
+        "handle": "vega.s2.xsub",
+        "nickname": "Cmdr. Vega [S2-PQ]",
+        "eoa": "0xa4c9725d7ca03436aa3f676946ca1c41bf25a4b5",
+        "identityAddr": "0xe1dd6de340302af24c6499e60ff911675506a32d",
+        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s2_bot_0",
+        "pqRootHashHex": "0xc4d80495b26edbdc8a741f4f1010da5d5dbfdab90b9b78705338cf44a43ba391",
+        "secpPub64Hex": "0xc28024d7bbb8a3434a35a8787cc7734581cb217629b965f81b5d66c2c15a5fa8b7376e2df763f87c374e2e0ba2c33a5686d2879b5d3a9eef57f527fe9eb7958c",
+        "edPub32Hex": "0xc48bba28f6f526888b19f97a76e84feaabbc4ee7c157c8ffd7ec2f6feb6f2b02"
+      },
+      {
+        "key": "s2_bot_1",
+        "home": "S2",
+        "handle": "orion.s2.xsub",
+        "nickname": "Capt. Orion [S2-PQ]",
+        "eoa": "0xd4a080160a2ebd951cb98f735a9253890a8d109a",
+        "identityAddr": "0xc3834e8181b2dd6030912bd2953263fd3e70ed5e",
+        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s2_bot_1",
+        "pqRootHashHex": "0x580471891a83ea869c00a8034047a9ac77522eaec3a42c94d37077579948e4c4",
+        "secpPub64Hex": "0xa3a8cdcd7e2d14e37c8dd589c8bc1e0c4595c0bf44c96f8a6876eb6afa6e65f7d493408eb35c9d8b753f2866d2512fdc3353370adece54e9b455604166679533",
+        "edPub32Hex": "0x4ce531664b02ac866fcd98f91c41774feddd78aff8337559fb22275f58158964"
+      },
+      {
+        "key": "s2_bot_2",
+        "home": "S2",
+        "handle": "lyra.s2.xsub",
+        "nickname": "Lt. Lyra [S2-PQ]",
+        "eoa": "0x1885830ab92be2cc35a324ca304904a594b950f0",
+        "identityAddr": "0x9860ee376494eda417b3cae0ac977c4e3da27f9f",
+        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s2_bot_2",
+        "pqRootHashHex": "0xb76c21d5c436bb5c79eb053123e128a5673d6188d7973fbecad88db067f7964f",
+        "secpPub64Hex": "0x6cca95ee9660ebd9e461b6913b0c02f04040718049b13f9548305e0670c71f00b6acba757c569af4f0b9dae00776394b8bc0ad0b2d6b821c94cfd0b8f274109c",
+        "edPub32Hex": "0xda58c7998d574b760066f314a7d4a3f68fbc1b156fa6a609ce70e82da34409d7"
+      },
+      {
+        "key": "s2_bot_3",
+        "home": "S2",
+        "handle": "altair.s2.xsub",
+        "nickname": "Dr. Altair [S2-PQ]",
+        "eoa": "0x6a1c86ef416db503c88c12794ca7c5fa3a8ab9eb",
+        "identityAddr": "0x78b8ed260568524166f48d32b107675c8a6513aa",
+        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s2_bot_3",
+        "pqRootHashHex": "0x24892c3a2999eea2141d56592c9336d1d48cf8560ce3c06b974601590cb781e9",
+        "secpPub64Hex": "0x1d14f74bedbe8afc933a8dae5a083e8cf7eedf02518d7fba05f0232486412f4ca7f50fe4ac658e863cc1d6c2aceca25a735873f4b3d2974cec909f5cc105ca02",
+        "edPub32Hex": "0x84f1a750fb49ab8ce6ea092487fa4deedc4bca979a426efa3dcf19042d7fa91e"
+      }
+    ],
+    "dmPairs": [
+      {
+        "pairIdx": 0,
+        "s1BotKey": "s1_bot_0",
+        "s2BotKey": "s2_bot_0",
+        "s1Identity": "0x765f2fc35f6ad2dd52cd8b5bb7d354f54c021840",
+        "s2Identity": "0xe1dd6de340302af24c6499e60ff911675506a32d",
+        "channelIdS1": "0xe077f91f7c0b81b801664fa4e43fdeb719aa416d0f42048aba6fb9e1e49533c5",
+        "channelIdS2": "0x1e14ef79dae5d02a85cb465fe91787b61e39adf545aa8bc330c66695039d7991",
+        "topicId": 0,
+        "keyEpoch": 1
+      },
+      {
+        "pairIdx": 1,
+        "s1BotKey": "s1_bot_1",
+        "s2BotKey": "s2_bot_1",
+        "s1Identity": "0x27ec859753440aa7fb3160b9a6e7e22a92d59388",
+        "s2Identity": "0xc3834e8181b2dd6030912bd2953263fd3e70ed5e",
+        "channelIdS1": "0xefe7cfb50f0fc164f489827828c0ef9fe7f5fea232d23217a5bbf000c5c0ab95",
+        "channelIdS2": "0x1e32ad101d2830f28b5f07e0ca96be7246839485e7e229a5bb661f81603383e2",
+        "topicId": 0,
+        "keyEpoch": 1
+      },
+      {
+        "pairIdx": 2,
+        "s1BotKey": "s1_bot_2",
+        "s2BotKey": "s2_bot_2",
+        "s1Identity": "0x3eaf1fd97654a53aa092378d7ee2d719f769b4bb",
+        "s2Identity": "0x9860ee376494eda417b3cae0ac977c4e3da27f9f",
+        "channelIdS1": "0xeb35cfa416147502989520044905a4316b02a113c823505ee1179820a321a5b1",
+        "channelIdS2": "0x04129e19ddf59615ab96ec31225285e8d47cd80dc861c8d37dc845feb9c90737",
+        "topicId": 0,
+        "keyEpoch": 1
+      },
+      {
+        "pairIdx": 3,
+        "s1BotKey": "s1_bot_3",
+        "s2BotKey": "s2_bot_3",
+        "s1Identity": "0xa125f8d44a4630b804117abd3896de4b7d3b3c68",
+        "s2Identity": "0x78b8ed260568524166f48d32b107675c8a6513aa",
+        "channelIdS1": "0x3aa9621a6baf50afd25b07d97321c14beb56c6d7590d2bbc6ab9cae3c58e91cf",
+        "channelIdS2": "0xdff7796a26c28f76c722995e5b790f40644e9eeca0bcfb47024a090b455264b9",
+        "topicId": 0,
+        "keyEpoch": 1
+      }
+    ],
+    "groupChannel": {
+      "label": "Cross-Subnet PQ Bridge Lab",
+      "topic": "cross-subnet-perf",
+      "channelIdS1": "0xd4d0c35c61471e0f99f3da8bd9cd420490b5fc87f5d63575eea1029a8d0e0e59",
+      "channelIdS2": "0x6a717423e201aefea2eb07d1d55b95f46fac5dacec12d45d4c55a2b1dab4d746",
+      "topicId": 0,
+      "keyEpoch": 1
+    }
+  }
 }
