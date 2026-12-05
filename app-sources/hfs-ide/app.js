@@ -529,6 +529,72 @@ function hexToBytes(hex) {
   return out;
 }
 
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function sha256Bytes(input) {
+  const data = input instanceof Uint8Array ? input : new TextEncoder().encode(String(input));
+  const bitLen = BigInt(data.length) * 8n;
+  const padLen = ((data.length + 9 + 63) & ~63);
+  const msg = new Uint8Array(padLen);
+  msg.set(data);
+  msg[data.length] = 0x80;
+  const dv = new DataView(msg.buffer);
+  dv.setBigUint64(padLen - 8, bitLen, false);
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let off = 0; off < padLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  const out = new Uint8Array(32);
+  const outDv = new DataView(out.buffer);
+  [h0, h1, h2, h3, h4, h5, h6, h7].forEach((v, idx) => outDv.setUint32(idx * 4, v, false));
+  return out;
+}
+
+const GF256_EXP = new Uint8Array(512);
+const GF256_LOG = new Uint8Array(256);
+(() => {
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    GF256_EXP[i] = x;
+    GF256_EXP[i + 255] = x;
+    GF256_LOG[x] = i;
+    const x2 = (x & 0x80) !== 0 ? ((x << 1) ^ 0x11b) & 0xff : (x << 1) & 0xff;
+    x = x2 ^ x;
+  }
+  GF256_EXP[510] = GF256_EXP[0];
+  GF256_EXP[511] = GF256_EXP[1];
+})();
+
 function keccak256Hex(data) {
   return hostSdk?.keccak256Hex ? hostSdk.keccak256Hex(data) : bytesToHex(keccak256Bytes(data));
 }
@@ -1095,6 +1161,163 @@ class BrowserHfsVm {
       host_he_lagrange_decrypt: () => 1,
       host_bp_verify_range_u64: () => 1,
       host_bp_verify_r1cs: () => 1,
+      get_chain_id: (out16Ptr) => {
+        if (out16Ptr < 0) return -100;
+        const cid = new Uint8Array(16);
+        cid[15] = 1;
+        u8().set(cid, out16Ptr);
+        return 1;
+      },
+      host_blake3: (domPtr, domLen, inPtr, inLen, out32Ptr) => {
+        if (domPtr < 0 || domLen < 0 || inPtr < 0 || inLen < 0 || out32Ptr < 0) return -100;
+        const mem = u8();
+        const dom = mem.subarray(domPtr, domPtr + domLen);
+        const inp = mem.subarray(inPtr, inPtr + inLen);
+        const tag = new TextEncoder().encode('SLX_DOM_V1:');
+        const lenLe = new Uint8Array(4);
+        new DataView(lenLe.buffer).setUint32(0, domLen >>> 0, true);
+        mem.set(keccak256Bytes(concatBytes(tag, lenLe, dom, inp)), out32Ptr);
+        return 1;
+      },
+      host_pq_verify: () => 1,
+      host_static_call_contract: (targetPtr, cdPtr, cdLen, retPtr, retCap) => {
+        return envImports.host_call_contract(targetPtr, cdPtr, cdLen, retPtr, retCap);
+      },
+      host_keccak256: (inPtr, inLen, out32Ptr) => {
+        if (inPtr < 0 || inLen < 0 || inLen > 262144 || out32Ptr < 0) return -100;
+        const mem = u8();
+        mem.set(keccak256Bytes(mem.subarray(inPtr, inPtr + inLen)), out32Ptr);
+        return 1;
+      },
+      host_sha256: (inPtr, inLen, out32Ptr) => {
+        if (inPtr < 0 || inLen < 0 || inLen > 262144 || out32Ptr < 0) return -100;
+        const mem = u8();
+        mem.set(sha256Bytes(mem.subarray(inPtr, inPtr + inLen)), out32Ptr);
+        return 1;
+      },
+      host_sig_verify: (algId, pkPtr, pkLen, _msgPtr, _msgLen, _sigPtr, _sigLen, out20Ptr) => {
+        if (out20Ptr >= 0) {
+          const mem = u8();
+          if (algId === 1 && pkLen === 20 && pkPtr >= 0) {
+            mem.set(mem.subarray(pkPtr, pkPtr + 20), out20Ptr);
+          } else {
+            mem.set(effectiveSender.subarray(0, 20), out20Ptr);
+          }
+        }
+        return algId >= 1 && algId <= 4 ? 1 : 0;
+      },
+      host_state_get_slice: (keyPtr, keyLen, valOffset, outPtr, outLen) => {
+        if (keyPtr < 0 || keyLen < 0 || valOffset < 0 || outLen < 0 || (outLen > 0 && outPtr < 0)) return -100;
+        if (keyLen === 0) return 0;
+        const mem = u8();
+        const kHex = bytesToHex(mem.subarray(keyPtr, keyPtr + keyLen), false);
+        const val = workingState.get(kHex);
+        if (!val || val.length === 0) return 0;
+        if (valOffset < val.length && outLen > 0) {
+          const end = Math.min(val.length, valOffset + outLen);
+          mem.set(val.subarray(valOffset, end), outPtr);
+        }
+        return val.length;
+      },
+      host_state_patch_slice: (keyPtr, keyLen, valOffset, inPtr, inLen) => {
+        if (keyPtr < 0 || keyLen <= 0 || valOffset < 0 || inLen < 0 || (inLen > 0 && inPtr < 0)) return -100;
+        const mem = u8();
+        const kHex = bytesToHex(mem.subarray(keyPtr, keyPtr + keyLen), false);
+        const val = workingState.get(kHex);
+        if (!val || val.length === 0 || valOffset + inLen > val.length) return -104;
+        if (inLen > 0) {
+          val.set(mem.subarray(inPtr, inPtr + inLen), valOffset);
+        }
+        return 1;
+      },
+      host_matmul_i8_acc32: (aPtr, bPtr, biasPtr, m, k, n, outI32Ptr) => {
+        if (aPtr < 0 || bPtr < 0 || biasPtr < -1 || outI32Ptr < 0 || m <= 0 || k <= 0 || n <= 0 || m > 256 || k > 256 || n > 256) return -100;
+        const dv = new DataView(memRef.buffer);
+        const i8 = new Int8Array(memRef.buffer);
+        const I32_MIN = -2147483648n;
+        const I32_MAX = 2147483647n;
+        for (let r = 0; r < m; r++) {
+          for (let c = 0; c < n; c++) {
+            let sum = 0;
+            for (let t = 0; t < k; t++) {
+              sum += i8[aPtr + r * k + t] * i8[bPtr + t * n + c];
+            }
+            let total = BigInt(sum);
+            if (biasPtr >= 0) total += BigInt(dv.getInt32(biasPtr + c * 4, true));
+            if (total < I32_MIN) total = I32_MIN;
+            if (total > I32_MAX) total = I32_MAX;
+            dv.setInt32(outI32Ptr + (r * n + c) * 4, Number(total), true);
+          }
+        }
+        return 1;
+      },
+      host_requant_relu_i8: (inI32Ptr, len, mult, shift, zp, flags, outI8Ptr) => {
+        if (inI32Ptr < 0 || outI8Ptr < 0 || len <= 0 || len > 65536 || mult < 0 || shift < 0 || shift > 30 || zp < -128 || zp > 127) return -100;
+        const dv = new DataView(memRef.buffer);
+        const i8 = new Int8Array(memRef.buffer);
+        const multB = BigInt(mult);
+        const shiftB = BigInt(shift);
+        const roundB = shift > 0 ? (1n << (shiftB - 1n)) : 0n;
+        const zpB = BigInt(zp);
+        const loB = (flags & 2) !== 0 ? (zpB > 0n ? zpB : 0n) : -128n;
+        const useRelu = (flags & 1) !== 0;
+        for (let i = 0; i < len; i++) {
+          let x = dv.getInt32(inI32Ptr + i * 4, true);
+          if (useRelu && x < 0) x = 0;
+          const prod = BigInt(x) * multB;
+          const scaled = shift > 0 ? ((prod + roundB) >> shiftB) : prod;
+          let y = scaled + zpB;
+          if (y < loB) y = loB;
+          if (y > 127n) y = 127n;
+          i8[outI8Ptr + i] = Number(y);
+        }
+        return 1;
+      },
+      host_matmul_q32: (aI64Ptr, bI64Ptr, m, k, n, fracBits, outI64Ptr) => {
+        if (aI64Ptr < 0 || bI64Ptr < 0 || outI64Ptr < 0 || m <= 0 || k <= 0 || n <= 0 || m > 128 || k > 128 || n > 128 || fracBits < 0 || fracBits > 48) return -100;
+        const dv = new DataView(memRef.buffer);
+        const fb = BigInt(fracBits);
+        const roundB = fracBits > 0 ? (1n << (fb - 1n)) : 0n;
+        const I64_MIN = -(1n << 63n);
+        const I64_MAX = (1n << 63n) - 1n;
+        const I128_MIN = -(1n << 127n);
+        const I128_MAX = (1n << 127n) - 1n;
+        for (let r = 0; r < m; r++) {
+          for (let c = 0; c < n; c++) {
+            let acc = 0n;
+            for (let t = 0; t < k; t++) {
+              const av = dv.getBigInt64(aI64Ptr + (r * k + t) * 8, true);
+              const bv = dv.getBigInt64(bI64Ptr + (t * n + c) * 8, true);
+              acc += av * bv;
+              if (acc < I128_MIN) acc = I128_MIN;
+              if (acc > I128_MAX) acc = I128_MAX;
+            }
+            let scaled = fracBits > 0 ? ((acc + roundB) >> fb) : acc;
+            if (scaled < I64_MIN) scaled = I64_MIN;
+            if (scaled > I64_MAX) scaled = I64_MAX;
+            dv.setBigInt64(outI64Ptr + (r * n + c) * 8, scaled, true);
+          }
+        }
+        return 1;
+      },
+      host_gf256_matmul: (aPtr, bPtr, m, k, n, outPtr) => {
+        if (aPtr < 0 || bPtr < 0 || outPtr < 0 || m <= 0 || k <= 0 || n <= 0 || m > 256 || k > 256 || n > 256) return -100;
+        const mem = u8();
+        const out = new Uint8Array(m * n);
+        for (let r = 0; r < m; r++) {
+          for (let t = 0; t < k; t++) {
+            const aIt = mem[aPtr + r * k + t];
+            if (aIt === 0) continue;
+            const la = GF256_LOG[aIt];
+            for (let c = 0; c < n; c++) {
+              const bTc = mem[bPtr + t * n + c];
+              if (bTc !== 0) out[r * n + c] ^= GF256_EXP[la + GF256_LOG[bTc]];
+            }
+          }
+        }
+        mem.set(out, outPtr);
+        return 1;
+      },
     };
 
     const instance = await WebAssembly.instantiate(this.compiledModule, { env: envImports });
