@@ -1,5 +1,5 @@
 {
-  "updatedAtMs": 1796439150833,
+  "updatedAtMs": 1796493058328,
   "subnetId": "56h3rajq0dv4qbw2mnwmayqzwr",
   "subnet1Id": "6nevvmzampnbdcs0b4mzg2w0ya",
   "chainUuid": "56h3rajq0dv4qbw2mnwmayqzwr",
@@ -53,7 +53,6 @@
         "nickname": "Adm. Nova [S1-PQ]",
         "eoa": "0x0c9e486629ca99a99d611dae4f197f0fdf6edfcb",
         "identityAddr": "0x765f2fc35f6ad2dd52cd8b5bb7d354f54c021840",
-        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s1_bot_0",
         "pqRootHashHex": "0x876ac62944644ff33e82f7db6163f711fbb51c43c6baaa60acf58c37b42742a1",
         "secpPub64Hex": "0x9d07a91aeb73ebe8facb8f310d0bbbea07d13750b6fc7e61047182debc474be67d9328723a6e66682246821a5fa977eaf195f1e03ff5e799667cb866383e063e",
         "edPub32Hex": "0x5fd1b8f473f4f44d19866bc51b436abbfc22aab1c313f7dff752802e379beabf"
@@ -65,7 +64,6 @@
         "nickname": "Capt. Sirius [S1-PQ]",
         "eoa": "0x98262861195e7aca61571f67488cbfe6c323ba2e",
         "identityAddr": "0x27ec859753440aa7fb3160b9a6e7e22a92d59388",
-        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s1_bot_1",
         "pqRootHashHex": "0x9aa3afc97f02f22a33999c3dcac49717d2d86e63e1ae59d6dc451cf0e513105a",
         "secpPub64Hex": "0x657baac6975d4b2d1ba9eea84f895e4cea7aec160a90a83a34cb8abeced82934e2c0eea96cbde1103c825a4f77edc36a69704828b15a82556ede1fbe2cb78188",
         "edPub32Hex": "0xe38b81f802fdb8bd3d2da48c6dc6da3c64613d9179c59f98c9a45620b6cb9d62"
@@ -77,7 +75,6 @@
         "nickname": "Lt. Rigel [S1-PQ]",
         "eoa": "0x0993bd93ac65a2a36c8c417d7f1d6fd57e3a1a8a",
         "identityAddr": "0x3eaf1fd97654a53aa092378d7ee2d719f769b4bb",
-        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s1_bot_2",
         "pqRootHashHex": "0xedb8ca4d82783ab0dd13b4ac4bf514ccd1f7e3bad23af7cdfc6d134b1fe8423c",
         "secpPub64Hex": "0xe43ab69ef268a7266e1ac52829a43677ff9e68c5642a74ee80cd24d53d1fd91d950a2712412894f04295853b09efd55a2f587d9a7cc6f0d288bacd2f99e388a1",
         "edPub32Hex": "0x950d4073b1cae66e2d1f7c6a57669d7792ef13d2e4cc89fbcdc9337c009d55fb"
@@ -89,7 +86,6 @@
         "nickname": "Dr. Polaris [S1-PQ]",
         "eoa": "0xd816de5d2d5f4a8340e61e2917fd5d5f8a6e1ef1",
         "identityAddr": "0xa125f8d44a4630b804117abd3896de4b7d3b3c68",
-        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s1_bot_3",
         "pqRootHashHex": "0x122d950189a2ca25efb06b6328db3966b9b5c5e70b6c90933c27b7639a8ad53c",
         "secpPub64Hex": "0x3b4c94859da8c6000d92d89a175f3b003e18d9e83be1c96b7d52fa678c8240d95359f81d12694b86fa1815cf4c52e37076a8f620a02696d6fe0654ab8d864997",
         "edPub32Hex": "0xa588b03bdf3df9f33377f2d039740a98483b6635b7ca2a820da6965fc63299be"
@@ -101,7 +97,6 @@
         "nickname": "Cmdr. Vega [S2-PQ]",
         "eoa": "0xa4c9725d7ca03436aa3f676946ca1c41bf25a4b5",
         "identityAddr": "0xe1dd6de340302af24c6499e60ff911675506a32d",
-        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s2_bot_0",
         "pqRootHashHex": "0xc4d80495b26edbdc8a741f4f1010da5d5dbfdab90b9b78705338cf44a43ba391",
         "secpPub64Hex": "0xc28024d7bbb8a3434a35a8787cc7734581cb217629b965f81b5d66c2c15a5fa8b7376e2df763f87c374e2e0ba2c33a5686d2879b5d3a9eef57f527fe9eb7958c",
         "edPub32Hex": "0xc48bba28f6f526888b19f97a76e84feaabbc4ee7c157c8ffd7ec2f6feb6f2b02"
@@ -113,7 +108,6 @@
         "nickname": "Capt. Orion [S2-PQ]",
         "eoa": "0xd4a080160a2ebd951cb98f735a9253890a8d109a",
         "identityAddr": "0xc3834e8181b2dd6030912bd2953263fd3e70ed5e",
-        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s2_bot_1",
         "pqRootHashHex": "0x580471891a83ea869c00a8034047a9ac77522eaec3a42c94d37077579948e4c4",
         "secpPub64Hex": "0xa3a8cdcd7e2d14e37c8dd589c8bc1e0c4595c0bf44c96f8a6876eb6afa6e65f7d493408eb35c9d8b753f2866d2512fdc3353370adece54e9b455604166679533",
         "edPub32Hex": "0x4ce531664b02ac866fcd98f91c41774feddd78aff8337559fb22275f58158964"
@@ -125,7 +119,6 @@
         "nickname": "Lt. Lyra [S2-PQ]",
         "eoa": "0x1885830ab92be2cc35a324ca304904a594b950f0",
         "identityAddr": "0x9860ee376494eda417b3cae0ac977c4e3da27f9f",
-        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s2_bot_2",
         "pqRootHashHex": "0xb76c21d5c436bb5c79eb053123e128a5673d6188d7973fbecad88db067f7964f",
         "secpPub64Hex": "0x6cca95ee9660ebd9e461b6913b0c02f04040718049b13f9548305e0670c71f00b6acba757c569af4f0b9dae00776394b8bc0ad0b2d6b821c94cfd0b8f274109c",
         "edPub32Hex": "0xda58c7998d574b760066f314a7d4a3f68fbc1b156fa6a609ce70e82da34409d7"
@@ -137,7 +130,6 @@
         "nickname": "Dr. Altair [S2-PQ]",
         "eoa": "0x6a1c86ef416db503c88c12794ca7c5fa3a8ab9eb",
         "identityAddr": "0x78b8ed260568524166f48d32b107675c8a6513aa",
-        "seedTag": "SLX_XSUB_SOVEREIGN_0X54_BOT_V2:s2_bot_3",
         "pqRootHashHex": "0x24892c3a2999eea2141d56592c9336d1d48cf8560ce3c06b974601590cb781e9",
         "secpPub64Hex": "0x1d14f74bedbe8afc933a8dae5a083e8cf7eedf02518d7fba05f0232486412f4ca7f50fe4ac658e863cc1d6c2aceca25a735873f4b3d2974cec909f5cc105ca02",
         "edPub32Hex": "0x84f1a750fb49ab8ce6ea092487fa4deedc4bca979a426efa3dcf19042d7fa91e"
