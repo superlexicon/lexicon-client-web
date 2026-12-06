@@ -21,6 +21,28 @@
     "contractAddr": "0xcbec59e6e2141e09b73c1479f5bba23e3d58159f"
   },
   "bettingExchange": {
+    "bettingDesks": [
+      {
+        "eoa": "0xc8f1e34a5a33821fdf77ac66c660f30452030b84",
+        "identityAddr": "0x2aa633bcd507b252ff4979db4ee15980943679c2",
+        "slot": 0
+      },
+      {
+        "eoa": "0xac6a6fb738b70a1807c380e6687b48b5cae1b2d1",
+        "identityAddr": "0x1f5054916bdb4ee2d7fdd47192ee28b4aeaededb",
+        "slot": 1
+      },
+      {
+        "eoa": "0x910d57e2d6ced9e74e2c42f249e9adaecf9904ae",
+        "identityAddr": "0xf8bf7570865201c1964f7d58502ab9ecc2ac15e5",
+        "slot": 2
+      },
+      {
+        "eoa": "0x01f5cacc6429bae64f526b106684d4ea120480df",
+        "identityAddr": "0x060029270681351d72f5305dc12273ed513ece69",
+        "slot": 3
+      }
+    ],
     "bondLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
     "bondSymbol": "PUSD",
     "contractAddr": "0x0b4098e9196b7d4be4b5b32b14f837939e22ccc2",
@@ -54,7 +76,7 @@
         "title": "Singapore Changi Monthly Passenger Throughput >= 6.2M"
       }
     ],
-    "label": "EventCLOB v2.0 — Continuous PUSD Event Exchange",
+    "label": "EventCLOB v2.0 \u2014 Continuous PUSD Event Exchange",
     "maxMarkets": 64,
     "oracleAddr": "0x0893abef8802d3081ac44889383c8e81ed61ad5b",
     "oracleReporters": [
@@ -117,7 +139,7 @@
     "haltfree_ecosystem": "0x3a63814104f0fb93b910ba111f5439e426069b3364e36308b57d6f2cb288c235",
     "hegemony": "0x82f373487d5c0b40b7f162b00b9543fccb87f2e963441fa7cdc9a334479c35d3",
     "hfs_registry": "0xdb8f2ddabf944346f66d38c033e3577a8a3465f264b7a511bb175f5b465e5e3b",
-    "identity": "0x4c9e0d8f580d68e685f9e8f8c8909d189029df803da3801dc62a407b26beb35c",
+    "identity": "0x885fe28245a3591f0fedb2d60370fdfbc0d5434f4aabb59389fea85fb421de30",
     "identity_registry": "0x2d71dbc90aec85f067c44dfd7d0c9ddeec13c7e641fcd1acff056b30c2374ee5",
     "jones_blockchain": "0xc1f0393abd5e6b2b9982831f16de13b650d072174169bd57e656a2a729b75f34",
     "lexi_world_cup": "0x39f5416123ec95ad03b4a44acab93b721714ebeb5ec215ac00d3b75f205a0a1d",
@@ -128,7 +150,6 @@
     "reward_voucher": "0x3fa9fec691ee2eec572336e41cfaf617e81d36d03b753201019d78e8f39e3c27",
     "rf_sybil_ml": "0x0d8db36dd4f337365766f05ae7ec3faf4022164c560e92b4d415fe264092e257",
     "ride_exchange": "0x4dd416d13839f937181ca4d26e6c3d1a2c0d5990f1a1f98a954e969413bc0ce8",
-    "secret_ballot": "0x98e7de9600508b47472eda804bf3701c481100b6c14d1e0c1fdf8647936efed8",
     "share_capital": "0xef6d541df4d4c5b965581bedc1d78e600f34663560af435d6067f87b01b04d1e",
     "social_charter": "0xcdc6ae084789b236e6794b3a6e693241c3ec371772bc3d317f0b8881ab0bbea0",
     "social_events": "0x08a94f8fadf63d630647483252236e9a6ef44335eab0e524f4cee1b4799b065a",
@@ -285,6 +306,56 @@
     "confidentialLedger": "0x33e4079ae6a5cd2957af1092169840837bf737fe",
     "corporateCharter": "0x9fc83383fa24b68fe3e8e4318f94b57bb89d29bd",
     "dexClob": "0xf2256eb76fc84190441666e0d9b170a95d9443cf",
+    "dexDeskIdentities": [
+      {
+        "handle": "citadel.desk.simbot",
+        "identityAddr": "0x50184549c9bb9775d00b207fa0ce7c3cb8f60674",
+        "key": "citadel_mm",
+        "nickname": "Citadell MM [SIM-BOT]"
+      },
+      {
+        "handle": "janest.desk.simbot",
+        "identityAddr": "0x90e0c0407f74d3d8821ae6e8a34d5fea4b087b92",
+        "key": "jane_st_mm",
+        "nickname": "JayneStreet [SIM-BOT]"
+      },
+      {
+        "handle": "jumpq.desk.simbot",
+        "identityAddr": "0x87aa12ef4011935041f75f87cc13196b46aeb0f6",
+        "key": "jump_quant",
+        "nickname": "JumppQuant [SIM-BOT]"
+      },
+      {
+        "handle": "virtu.desk.simbot",
+        "identityAddr": "0x751c4f89fee5f8641369d19195a2cca483113ff0",
+        "key": "virtu_flow",
+        "nickname": "VirtuuFlow [SIM-BOT]"
+      },
+      {
+        "handle": "optiver.desk.simbot",
+        "identityAddr": "0xbe0ab25282720a861ea0508ab786b1b355691216",
+        "key": "optiver_arb",
+        "nickname": "OptiverrMM [SIM-BOT]"
+      },
+      {
+        "handle": "winterm.desk.simbot",
+        "identityAddr": "0xba8bf6b45bf47282a6092cb6a27ade5a99817495",
+        "key": "wintermute_lp",
+        "nickname": "Wyntermute [SIM-BOT]"
+      },
+      {
+        "handle": "twosig.desk.simbot",
+        "identityAddr": "0xd2da83bc5902ad0b8c45ab31035c1eed44772f7f",
+        "key": "two_sigma_ai",
+        "nickname": "TwoSygma [SIM-BOT]"
+      },
+      {
+        "handle": "deshaw.desk.simbot",
+        "identityAddr": "0xd33ab8dc91e52ca8e0a198536699207044b09740",
+        "key": "de_shaw_stat",
+        "nickname": "DEShaww [SIM-BOT]"
+      }
+    ],
     "dexEscrowIdentity": "0xa6a0113cd7addf7c9a1027ce72dd967f4d7ef434",
     "director2Identity": "0x3948e4cb9895af4d7673bf96ecf4733bf4b3bf98",
     "faucetIdentity": "0x5e2f1f92b39914a16e282256c689be6163576095",
@@ -314,6 +385,7 @@
         "code": "NVDA-H200-NODE",
         "name": "Nvidya H200 Tensor Node [SIM-BOT]",
         "price": 2400,
+        "skuId": "0x34cbb6e99b27191feb342dbe32d68188c06edb1cd404e34a8837e7cbc7cc855b",
         "stock": 450,
         "unitCost": 1100
       },
@@ -321,6 +393,7 @@
         "code": "SLX-LR2021-GW",
         "name": "SuperLexicon LR2021 915MHz Mesh Gateway",
         "price": 380,
+        "skuId": "0xdd8cc8157fa178a600505cf770d71726a07a369c82dd4ea6ce111480f03c86e8",
         "stock": 1200,
         "unitCost": 165
       },
@@ -328,6 +401,7 @@
         "code": "SLX-RACK-PSU",
         "name": "48V Redundant Rack Power Shelf",
         "price": 620,
+        "skuId": "0xfa43ce5be99341ace4193874cef6376ff28528c18e8d4fc030a871dbebbff164",
         "stock": 800,
         "unitCost": 280
       },
@@ -335,6 +409,7 @@
         "code": "SLX-FIBER-100G",
         "name": "100G CoherentZR Optical Transceiver",
         "price": 195,
+        "skuId": "0xcfab3920378736ab38b5e264c279f828d4e4752f07080b5610cc7841caf58023",
         "stock": 1500,
         "unitCost": 85
       }
@@ -371,7 +446,7 @@
   },
   "lexiWorldCup": {
     "contractAddr": "0x16def07bcfe2d67805cd050ebf4c7147629ed2e5",
-    "label": "Lexi World Cup 2026 — 48-Nation Autonomous Championship",
+    "label": "Lexi World Cup 2026 \u2014 48-Nation Autonomous Championship",
     "minValidators": 3,
     "pusdDecimals": 4,
     "pusdLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",

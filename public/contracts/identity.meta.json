@@ -1,6 +1,6 @@
 {
   "artifact": "dist/identity.wasm",
-  "code_hash": "0x4c9e0d8f580d68e685f9e8f8c8909d189029df803da3801dc62a407b26beb35c",
+  "code_hash": "0x885fe28245a3591f0fedb2d60370fdfbc0d5434f4aabb59389fea85fb421de30",
   "exports": [
     "memory",
     "main"
@@ -25,6 +25,6 @@
   ],
   "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 112539,
-  "raw_wasm_bytes": 112539
+  "optimized_wasm_bytes": 129025,
+  "raw_wasm_bytes": 129025
 }
