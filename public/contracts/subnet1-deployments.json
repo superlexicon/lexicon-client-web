@@ -17,33 +17,10 @@
       "0xd8933468ebe37bdf8e7bbf63c17ee7df5bc74c38",
       "0x22ab8716590ca2d692e941bd8e54e50a13f21659"
     ],
-    "aiSeedTag": "PHANTOM_FLEET_AI_V6",
     "battleId": "0x4e4156414c5f5355424e45545f31310000000000000000000000000000000000",
     "contractAddr": "0xcbec59e6e2141e09b73c1479f5bba23e3d58159f"
   },
   "bettingExchange": {
-    "bettingDesks": [
-      {
-        "eoa": "0xc8f1e34a5a33821fdf77ac66c660f30452030b84",
-        "identityAddr": "0x2aa633bcd507b252ff4979db4ee15980943679c2",
-        "slot": 0
-      },
-      {
-        "eoa": "0xac6a6fb738b70a1807c380e6687b48b5cae1b2d1",
-        "identityAddr": "0x1f5054916bdb4ee2d7fdd47192ee28b4aeaededb",
-        "slot": 1
-      },
-      {
-        "eoa": "0x910d57e2d6ced9e74e2c42f249e9adaecf9904ae",
-        "identityAddr": "0xf8bf7570865201c1964f7d58502ab9ecc2ac15e5",
-        "slot": 2
-      },
-      {
-        "eoa": "0x01f5cacc6429bae64f526b106684d4ea120480df",
-        "identityAddr": "0x060029270681351d72f5305dc12273ed513ece69",
-        "slot": 3
-      }
-    ],
     "bondLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
     "bondSymbol": "PUSD",
     "contractAddr": "0x0b4098e9196b7d4be4b5b32b14f837939e22ccc2",
@@ -77,7 +54,6 @@
         "title": "Singapore Changi Monthly Passenger Throughput >= 6.2M"
       }
     ],
-    "deskSeedPrefix": "SLX_BETTING_DESK_V1",
     "label": "EventCLOB v2.0 \u2014 Continuous PUSD Event Exchange",
     "maxMarkets": 64,
     "oracleAddr": "0x0893abef8802d3081ac44889383c8e81ed61ad5b",
@@ -108,7 +84,6 @@
         "slot": 4
       }
     ],
-    "oracleSeedPrefix": "SLX_EVENT_ORACLE_REP_V1",
     "quoteLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
     "quoteSymbol": "PUSD"
   },
@@ -122,49 +97,47 @@
       "0x48bfba521e2c1339f91433ed4975e2cea9f4cae8",
       "0xc56c2e27ee7b24036663d7c713cfbdf4eece93c8"
     ],
-    "aiSeedTag": "SLX_NOIR_OPERATIVE_V1",
     "caseId": "0x4e4f49525f47454e4556415f3030303100000000000000000000000000000000",
     "contractAddr": "0xc407c4b2c1dd497365466786f611f8c1a817e0d7",
     "vrfBeaconAddr": "0x5827825c8aaf0ea439373600965dfe24361d1f81"
   },
   "codeHashes": {
-    "accounting_ledger": "0xa75e1e4f572d65287b8a05367f653e085bbfb55f7c932708de39482121f5aa28",
-    "app_store": "0xeb4814dda67ae256ea63bf3d7b2154d24352368f8538faa250e7fbc380c2a07a",
-    "asset_ledger": "0x000ed7846e797de5b206c93e87f97211ecc99fdb991aff965f15f2515ebe09aa",
-    "authorization": "0xc7ae3320a544d65a02c727455af6fb53a3b4277612003fd30165c687004105c1",
-    "battleship": "0x6a5e510168af50485deb952def622bccbd768ad065d3e08e7c5f781aafa0db1d",
-    "betting_exchange": "0x14226e81865b0088d8d43459b9810e22a54e97f68ec2db2d6c91c9a17c56e9a4",
-    "cipher_noir": "0x09dc9c499c3a1e6ed78562e0c26a44bb3b5ce7a259a946796e32142bf57e0826",
-    "confidential_ledger": "0x76006dbc173b4d91f40a6393be2d417e03ee0944fbea4f3339a5e82b283122f9",
-    "corporate_charter": "0x033c48f881aa37b01c496b9f6b0e1ded3cb9b65989796acb33bbe5c6d8d4ec2b",
-    "crowdfunding": "0x4e26695cb5f6b9af6f21ceb6cb935dd142c8e7317b705ded373f32855fecf7f3",
-    "dex_clob": "0x576c946b329aa62eb33284e86b103ef078924beeb97ebbe18cad90ff1cfe6eb4",
-    "event_oracle": "0x85fcbfce6b7b4cdd5f00e75430d404013a4aba6d8113601ff4e5e469a13b4643",
-    "haltfree_ecosystem": "0x72fd4e0042e42792037251cdfb96ba931c4009640932487f2d00110b41d51d91",
-    "hegemony": "0x6ec4d45aac397c97f2a9e98daa18831ca9fcee2f8a839a082d16ad2d46aee66e",
-    "hfs_registry": "0xa11eab4570f59f44bc7ac1983afafe606cb47aa82b4a0f50e12a3f663344deb5",
-    "identity": "0xcc46a2588c305b47ce5407b744b2c730479459d60fbe3aae1d001a6d740f19cb",
-    "identity_registry": "0x6e10c61e55dfdbd777eb9c5c64771a6064263380a3c526dbe19d6ea4848b333d",
-    "jones_blockchain": "0x00cdcbfe6f094d77487ec418907918ba069145269780574b531bf2811c3c11e8",
-    "lexi_world_cup": "0x56bb40a69244e85789310bdec1c58101de599569225dbd20a7a346f453145d25",
-    "lottery": "0x96d65b5506e5642fbf60ce0e1dcd8bad567f60f4e937646cdf3d22ec66f69c5a",
-    "messaging": "0xe5eb6cbc561a2e6b84ac8047d86492b942e63c3f9a43ce6fe527d600ed1fac63",
-    "product_ledger": "0x97129c7c642943fbe575c402583e490eddfe21a5569d72d2d4d5bc3a95448621",
-    "reward_voucher": "0xd9e610e4d72ee0d2034d3fe8ea3c44545b3d96586cdabdf4945303d9747d8b34",
-    "ride_exchange": "0x519d51ac2a0fdbfa7a42140b1c4e7441dae9105d16ca99001f21f8206d7c3999",
-    "secret_ballot": "0x1817db8449f5166890989a1c56c5552fd21a9af39dfa4c963073a7dfc85adf8f",
-    "share_capital": "0x275ec75c940cea599d58e06bd31bfef674b838a8fbc1824d5d289843b63be7cb",
-    "social_charter": "0xcb336f1c9d24be323ae9c4c5e51b25adfa43b562bbb00ca4a7fc7ff4ec57f698",
-    "social_events": "0x0ec1707ec40e134459ad196f213827bfb1ec329c08bc57c3a9f659ac80c3083f",
-    "social_feed": "0xf2d8fb1c9a526c547ad3c7c2c20d838f90fd06344ba1add95439ecfb3e398e44",
-    "social_relationships": "0x095edc94ebcdebe658e82e8a11536fa4e75c0a0780fe643061009a583f89a625",
-    "subnet_registry": "0x5365ed423586cdd689b264c188f9230b2ba4e1562d8d1a76f802e04ff6547e0f",
-    "volatile_voles": "0x89110333caf31c9b2aa5f41d2d54b8b855cf7f4950887ba9a92ad68b96546bcb",
-    "vrf_beacon": "0xbe906042cf5412ca0ddd9c6a861f1f8cd1e024c3edac5bcb42f1809fdb558a79",
-    "weather_insurance": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316",
-    "weather_oracle": "0x0f71ebce465d9ba028b05987db369a810b7252c102b9485c663ff64e7be2bdff",
-    "webrtc_signal": "0x6883e5a1c75848f8d08717076d90fcf812ac280b6a2fd8d909aed95a2463100b",
-    "world_cup_pusd_pool": "0x8f7fe95188c1b5ed2e07219086f426ba66d883dc356260c83b071d49becc64fe"
+    "accounting_ledger": "0x374a01f54e30706b9935e4d3956e405ebaa471271ad6311ec37a431563d0acb1",
+    "app_store": "0xa142a6a5832a3e15b2ea8e33dd6d4d292265aa44beff2884f358897b9b04e1a5",
+    "asset_ledger": "0x432786d9883ca497499e6050060bfcb0f53b977a7180e434019fcff577022fbc",
+    "authorization": "0x45cecb55d8e1686ed689240adc1df7581965d0b4d86b0de6f0dd775c27ae68d5",
+    "battleship": "0xb2589e6a730f97f7449d83d9f7e04b99e8d1c7e392403d499824e552ae5b2357",
+    "betting_exchange": "0x94584e46d684df9517bfb0bff229f87bf2fea67d0c1681ee21db951aa730f48a",
+    "cipher_noir": "0xd9058885ea28b78e2a5af24fb05db322a17fc7bb0ba8b67f32eefb69367cb6b6",
+    "confidential_ledger": "0xccbf1438422575349db9e9f9647710da9dd5fc41bcc28a2368160eeeefa66d4b",
+    "corporate_charter": "0x7f7b82c0721aa444c295d1a13598f974e70a54eab8507bca39b8bf500b875b76",
+    "crowdfunding": "0x4c8cc48a5a5397a3c8cc0b86a7cc81aaee259f0040bdd27a88f1eeb5d9a4a61f",
+    "dex_clob": "0xdbd5dcff491a400b889b39fc1f350d507aa6e62c602b99a83883cb23eb88811a",
+    "event_oracle": "0xd6aa96da0773f6f8c256a00f9aeff06f8ac7b75fe74faf8fc4c1de8bf43cce92",
+    "haltfree_ecosystem": "0x61962ea0688c4474a4aff8c36c97b6ea8a6084560d7e9426ddda2c478af7419f",
+    "hegemony": "0x1115feabce7d26d9ec13df243c603e83bf6449d730b1c6e3133cccbb3a1160e1",
+    "hfs_registry": "0x2026c5c26e2d2f6dc8ec7f37986e6c42e704569993fe759e980f1cefacf42fdf",
+    "identity": "0x44503e2dae469da3edb127b02b639e2ef6d0302b23ea384437b836790e3d4fa8",
+    "identity_registry": "0x2d71dbc90aec85f067c44dfd7d0c9ddeec13c7e641fcd1acff056b30c2374ee5",
+    "jones_blockchain": "0x703d922b1450d39ea53aef15f97c4bebfc3dca71cdc1ffc31ab5705a858dd476",
+    "lexi_world_cup": "0x24a76fa8c997ca025fa659070b52fd1dcd04191a797d924e5b3779efb5eafe8f",
+    "lottery": "0x09abb40e423946478372d2049582b6c4ae54682b307a91a959ee097aa2cccdcc",
+    "messaging": "0x96579c7c94a368f4df1efca304d72539ed9dd73cfc7677313ba3ab4a7c2fc30d",
+    "product_ledger": "0x2b02696ca130dfb4b1ec5e8cad089f61f34e2af1500d26c3cb4f1b8d67d95d93",
+    "reward_voucher": "0x0e9bce30d013ce851d41c455ba227033c1507eb10a622be76330bf7b27296d90",
+    "ride_exchange": "0x6f05ea1d907ccb26c9337f5c2df1452115a7fa5c48b04bd8a93315ba8e4560eb",
+    "share_capital": "0xccbe3097ba8852a0646b163b0ac0022e77030c2f685f5889b9fa0863a75397fe",
+    "social_charter": "0xf2708571d42324b4019e60f30afc430201518ad586a61bad351b53fce692eed0",
+    "social_events": "0x08a94f8fadf63d630647483252236e9a6ef44335eab0e524f4cee1b4799b065a",
+    "social_feed": "0xaaf14a9977eb5be82a1700f36d9b865bc92e2e5688d1f909b523de20e714fe1b",
+    "social_relationships": "0x8dd52fade1bde0d2e91ca1074971c000dec1b69a6f78b0a20149147c1af93590",
+    "subnet_registry": "0xf8ae2cefe4cefd681318233e571a28309600e36107a6ce353c1d9d92de953a19",
+    "volatile_voles": "0x940ef3db3891b2d6519cb0be9ee1abd7a57a6d3998dfad0b4b5d6a7e06726610",
+    "vrf_beacon": "0x073883ef5df46cbd1565b09ae35bee987097a84526815920148e65710629cdfb",
+    "weather_insurance": "0x76c002b1ff6c6075470a8d5aca7e69f17b67ec776977e8ea7eb87b788c5db5dc",
+    "weather_oracle": "0xc73d7ad8d18455b11d893480652ffa66544a1618783532b5bf88a7f9348621f0",
+    "webrtc_signal": "0x4720d334e34456b75ee3e3fee055ede84916a061ec6de8e05d9b92df3e98f5ce",
+    "world_cup_pusd_pool": "0x56222d5c05d28f219b6f9e7bd411765231b53937b82ee92f3dc4331981ef5612"
   },
   "commonsRf": {
     "charter": "0x3863d3070685a2529598ffd52f73f853e739fe82",
@@ -193,26 +166,6 @@
       "0xab36bf000b335da942ee2a832b4993b66f93df6d",
       "0xd3b740d3aa7bcf38f805abb8b4f75109527b40d9"
     ],
-    "personaPrivs": [
-      "0xc2a517085dd6bfe626d6426e1ec8a474f3372146957f7a0831c80e350fe7abaa",
-      "0x828f1c711abe023fb567f63bf77c07f97be5b5f03ec31a4244cba5b1a92ecc18",
-      "0xe7105f4318ebc8e681d24070114efda87a2ba9a741df8536f307d6cc9866848e",
-      "0x07734dce5e463751a45984cc550ae0706a94df100f849918b31c5af80e693c8f",
-      "0x1f64c83a555ef1e808d88b0dd3fcd9f7f5b7076ca5aedd7410ab470088267e57",
-      "0xcc0f0ac3fe2243a937b6553fe8a6c680188e7b23b9efedf3432ac429d2459201"
-    ],
-    "poolSlotPrivs": [
-      "0x567f860a860377d549c974055adf0f6aba95061ae354ae62494b52321ba2333a",
-      "0xff48656b18f1be5a3118bbc54f12212dd4f9f9263b4d70c571b45e011b99b0d4",
-      "0x9fffabcad9190441d0fbe60e982b79bf2565cfea99e7e046589ccc0d8bcb5405",
-      "0x1a9f4af9d64328ac15a0e4207edfd97a6415e592d7e9c4bbd7dab3a471dca598",
-      "0x4b0683d895bcb74a7072cc5a9422666aa4832ed713d9a16c0ed4fc2317152605",
-      "0x3225f89e74bbb85e328760ec5057543c3094b8bfba992e4172f6a676f01d5aec",
-      "0x0c5311f21ed535279a394bf62d3126b2f8e549bbdb550584681c05c5b42ff53e",
-      "0x21b4aff7cfd4e5c9c6cb3bb587a76312edd30c6b519202983d8d521610f3f663",
-      "0x9414d0129c4233fda3a4ea9f88065bc5f2210a25e564048a744d483f9f05dbbd",
-      "0x38774ebe904af4e2bfe13fd7dd7c6cb983631320fea38cd5c4dcc52b5f9bd0c1"
-    ],
     "relationships": "0x92b257811c4d1c19619928b079a56771d0ed60e2"
   },
   "deployedAt": "2026-11-30T15:00:00.000Z",
@@ -237,7 +190,6 @@
       "0x5a0bfec087805e8644da55dd4ebaf1ec61d0f714",
       "0x07901043334486a0c33f9b6e0a229c52f15f5278"
     ],
-    "aiSeedTag": "SLX_HEGEMONY_SOVEREIGN_V1",
     "contractAddr": "0x01fe1a2d1033420366f93719dad1229bec3353f3",
     "realmId": "0x484547454d4f4e595f574f524c445f3031000000000000000000000000000000"
   },
@@ -327,58 +279,7 @@
     "confidentialLedger": "0x33e4079ae6a5cd2957af1092169840837bf737fe",
     "corporateCharter": "0x9fc83383fa24b68fe3e8e4318f94b57bb89d29bd",
     "dexClob": "0xf2256eb76fc84190441666e0d9b170a95d9443cf",
-    "dexDeskIdentities": [
-      {
-        "handle": "citadel.desk.simbot",
-        "identityAddr": "0x50184549c9bb9775d00b207fa0ce7c3cb8f60674",
-        "key": "citadel_mm",
-        "nickname": "Citadell MM [SIM-BOT]"
-      },
-      {
-        "handle": "janest.desk.simbot",
-        "identityAddr": "0x90e0c0407f74d3d8821ae6e8a34d5fea4b087b92",
-        "key": "jane_st_mm",
-        "nickname": "JayneStreet [SIM-BOT]"
-      },
-      {
-        "handle": "jumpq.desk.simbot",
-        "identityAddr": "0x87aa12ef4011935041f75f87cc13196b46aeb0f6",
-        "key": "jump_quant",
-        "nickname": "JumppQuant [SIM-BOT]"
-      },
-      {
-        "handle": "virtu.desk.simbot",
-        "identityAddr": "0x751c4f89fee5f8641369d19195a2cca483113ff0",
-        "key": "virtu_flow",
-        "nickname": "VirtuuFlow [SIM-BOT]"
-      },
-      {
-        "handle": "optiver.desk.simbot",
-        "identityAddr": "0xbe0ab25282720a861ea0508ab786b1b355691216",
-        "key": "optiver_arb",
-        "nickname": "OptiverrMM [SIM-BOT]"
-      },
-      {
-        "handle": "winterm.desk.simbot",
-        "identityAddr": "0xba8bf6b45bf47282a6092cb6a27ade5a99817495",
-        "key": "wintermute_lp",
-        "nickname": "Wyntermute [SIM-BOT]"
-      },
-      {
-        "handle": "twosig.desk.simbot",
-        "identityAddr": "0xd2da83bc5902ad0b8c45ab31035c1eed44772f7f",
-        "key": "two_sigma_ai",
-        "nickname": "TwoSygma [SIM-BOT]"
-      },
-      {
-        "handle": "deshaw.desk.simbot",
-        "identityAddr": "0xd33ab8dc91e52ca8e0a198536699207044b09740",
-        "key": "de_shaw_stat",
-        "nickname": "DEShaww [SIM-BOT]"
-      }
-    ],
     "dexEscrowIdentity": "0xa6a0113cd7addf7c9a1027ce72dd967f4d7ef434",
-    "dexSeedTag": "PHANTOM_FLEET_AI_V6",
     "director2Identity": "0x3948e4cb9895af4d7673bf96ecf4733bf4b3bf98",
     "faucetIdentity": "0x5e2f1f92b39914a16e282256c689be6163576095",
     "fiatDecimals": 4,
@@ -407,7 +308,6 @@
         "code": "NVDA-H200-NODE",
         "name": "Nvidya H200 Tensor Node [SIM-BOT]",
         "price": 2400,
-        "skuId": "0x34cbb6e99b27191feb342dbe32d68188c06edb1cd404e34a8837e7cbc7cc855b",
         "stock": 450,
         "unitCost": 1100
       },
@@ -415,7 +315,6 @@
         "code": "SLX-LR2021-GW",
         "name": "SuperLexicon LR2021 915MHz Mesh Gateway",
         "price": 380,
-        "skuId": "0xdd8cc8157fa178a600505cf770d71726a07a369c82dd4ea6ce111480f03c86e8",
         "stock": 1200,
         "unitCost": 165
       },
@@ -423,7 +322,6 @@
         "code": "SLX-RACK-PSU",
         "name": "48V Redundant Rack Power Shelf",
         "price": 620,
-        "skuId": "0xfa43ce5be99341ace4193874cef6376ff28528c18e8d4fc030a871dbebbff164",
         "stock": 800,
         "unitCost": 280
       },
@@ -431,7 +329,6 @@
         "code": "SLX-FIBER-100G",
         "name": "100G CoherentZR Optical Transceiver",
         "price": 195,
-        "skuId": "0xcfab3920378736ab38b5e264c279f828d4e4752f07080b5610cc7841caf58023",
         "stock": 1500,
         "unitCost": 85
       }
@@ -458,24 +355,6 @@
       "0x88c068886ba36456118e3fe54cd52597893e4eec",
       "0x797cbad0a2d5fb8ae4d4d0555e66267bf7ef5c29",
       "0xf6c074bded6bc85853bdab4aae788f4b0aa24a31"
-    ],
-    "userPoolPrivs": [
-      "0x2ccceefb9ce5620afc708a0c93aa19881ad98cfd42debb820682c9d17f102e9a",
-      "0xce424f7a08b39a4439908ed81832b063cac10fa3f921969a6df5fbcbef0be0e7",
-      "0x542e29695b87dcb4fae24ef66649c5395ca730e58dd1dcf750ad39a51a5ba7d8",
-      "0x91f0335d0a3ae855538280588db886d7a821028ae236407abb09fac3ee74b0d0",
-      "0x9da2513bc8f162eb7e7aacc037f4f97a555ad6db134fb04ff29c5d19638f11ed",
-      "0x0fc3ff69703914b41a92da2f88cebc3d727f60d694a982bdd7e66ceabeef90ca",
-      "0x4b376f85d3772d9df8ac2e3e3e7ae4b0bbdcfdd30e12bbfe286e1a5e3ef28dcd",
-      "0xea5f78ac7870bfbb7e269bcded5e15fda16366639e7161b16b9c84ae924b3078",
-      "0x224a16fd3ef1137aabf409e60f6539e698667f03b41bab658310c20d908c86fb",
-      "0xc5ad8963076e330d61fbf9228644f42fbdfc75e4c0340a9ccff0fdf4eb7331ff",
-      "0x31a799fb72ed5fc5f6a8fef1e617d6479ee2fde7fbfceb9eb965a015de8ba821",
-      "0xa09e37df54b86a1bdd143eb2492f295a37b8d9df691f2ed9ef386bec4c6678c2",
-      "0xa10fda0842c58cce449c67ee2f874e76c504f98645fe5b7a29304e820026c5a2",
-      "0x2055fe156435cfa2d9e6d1cb438023231afae09160ba6e514bb306280f751904",
-      "0xda960aa7abbb576f799fb6dac6da043d5f880b6772af0e1d5dabb430d5dfc509",
-      "0x976b32e4918fb6326e5cbc3dc900dfd9bada32fa0e32792070286e38ca34b9a7"
     ]
   },
   "jonesBlockchain": {
@@ -561,12 +440,6 @@
       "fiatLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
       "shareLedger": "0x2eb34a270783665fc0c458b80fd2d82d63cef4fe"
     }
-  },
-  "secretBallot": {
-    "contractAddr": "0xf9b6cf4fe701f0532f43190e1334c0d6a322c4a2",
-    "minValidators": 3,
-    "secondaryHub": "0x585025f52e6cdf6b99dc75ae9d77581160400002",
-    "vrfBeacon": "0x5827825c8aaf0ea439373600965dfe24361d1f81"
   },
   "volatileVoles": {
     "contractAddr": "0x5ae6d13f1523e8427491af8cae57f3ec8799227d",
@@ -664,10 +537,8 @@
         "slot": 4
       }
     ],
-    "oracleSeedPrefix": "SLX_WEATHER_ORACLE_REP_V1",
     "quoteLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
     "quoteSymbol": "PUSD",
-    "syndicateSeedPrefix": "SLX_WEATHER_SYNDICATE_V1",
     "syndicates": [
       {
         "eoa": "0xee111e050d43a904c7d43a9dacec822ebf709bc0",
