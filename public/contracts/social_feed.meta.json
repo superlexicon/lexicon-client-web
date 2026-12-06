@@ -1,6 +1,6 @@
 {
   "artifact": "dist/social_feed.wasm",
-  "code_hash": "0xf2d8fb1c9a526c547ad3c7c2c20d838f90fd06344ba1add95439ecfb3e398e44",
+  "code_hash": "0xaaf14a9977eb5be82a1700f36d9b865bc92e2e5688d1f909b523de20e714fe1b",
   "exports": [
     "memory",
     "main"
@@ -10,14 +10,16 @@
     "env::host_state_set",
     "env::get_calldata",
     "env::get_block_number",
-    "env::host_call_contract",
-    "env::get_self_address",
     "env::host_emit_event",
-    "env::get_msg_sender",
-    "env::host_state_get"
+    "env::host_state_get",
+    "env::host_hash",
+    "env::host_static_call_contract",
+    "env::get_self_address",
+    "env::host_call_contract",
+    "env::get_msg_sender"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 17291,
-  "raw_wasm_bytes": 17311
+  "optimized_wasm_bytes": 16000,
+  "raw_wasm_bytes": 16020
 }

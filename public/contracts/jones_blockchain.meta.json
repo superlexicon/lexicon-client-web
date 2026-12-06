@@ -1,6 +1,6 @@
 {
   "artifact": "dist/jones_blockchain.wasm",
-  "code_hash": "0x00cdcbfe6f094d77487ec418907918ba069145269780574b531bf2811c3c11e8",
+  "code_hash": "0xc1f0393abd5e6b2b9982831f16de13b650d072174169bd57e656a2a729b75f34",
   "exports": [
     "memory",
     "main"
@@ -10,14 +10,15 @@
     "env::host_get_code_hash",
     "env::host_state_set",
     "env::get_calldata",
-    "env::host_call_contract",
     "env::host_emit_event",
+    "env::host_state_get",
+    "env::host_hash",
+    "env::host_static_call_contract",
     "env::get_msg_sender",
-    "env::get_block_number",
-    "env::host_state_get"
+    "env::get_block_number"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 29951,
-  "raw_wasm_bytes": 29951
+  "optimized_wasm_bytes": 28075,
+  "raw_wasm_bytes": 28075
 }

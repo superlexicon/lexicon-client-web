@@ -1,6 +1,6 @@
 {
   "artifact": "dist/webrtc_signal.wasm",
-  "code_hash": "0x6883e5a1c75848f8d08717076d90fcf812ac280b6a2fd8d909aed95a2463100b",
+  "code_hash": "0x8b206045f01ad2d375b837d031730733cabd30e3755059983346f9845ec47c5d",
   "exports": [
     "memory",
     "main"
@@ -9,14 +9,14 @@
   "imports": [
     "env::host_state_set",
     "env::get_calldata",
-    "env::host_call_contract",
     "env::host_emit_event",
+    "env::host_state_get",
+    "env::host_static_call_contract",
     "env::get_msg_sender",
-    "env::get_block_number",
-    "env::host_state_get"
+    "env::get_block_number"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 53896,
-  "raw_wasm_bytes": 53932
+  "optimized_wasm_bytes": 53840,
+  "raw_wasm_bytes": 53876
 }

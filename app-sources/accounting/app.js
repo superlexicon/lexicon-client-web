@@ -88,6 +88,14 @@ import {
   decodeShieldedNotesSliceHex,
   decodeAuditorGrantsSliceHex,
   decodeIas24InsidersHex,
+  slxResolveSubnetChainInfo,
+  PASSKEY_AUTO_SLOT,
+  AccountingTreasuryGuardAbi,
+  computeTreasuryUnlockChallenge32,
+  computeTreasuryConfigChallenge32,
+  signBrowserPasskeyAssertion,
+  decodeTreasuryGuardStateHex,
+  decodeIfrs9MarkovEclHex,
 } from '@superlexicon/sdk';
 
 // 32-Slot Canonical Chart of Accounts (`normalSide`: 0 = Debit, 1 = Credit)
@@ -192,6 +200,15 @@ const TOPIC_AUDIT_EPOCH_ROTATED = keccak256Hex(
 ).toLowerCase();
 const TOPIC_AUDITOR_KEY_GRANTED = keccak256Hex(
   utf8ToBytes('AuditorCategoryKeyGranted(uint64,uint64,bytes32,bytes32,address)')
+).toLowerCase();
+const TOPIC_TREASURY_GUARD_CFG = keccak256Hex(
+  utf8ToBytes('TreasuryGuardConfigured(uint64,uint64,address)')
+).toLowerCase();
+const TOPIC_TREASURY_CIRCUIT_LOCKED = keccak256Hex(
+  utf8ToBytes('TreasuryCircuitLocked(address,uint64,uint64)')
+).toLowerCase();
+const TOPIC_TREASURY_CIRCUIT_UNLOCKED = keccak256Hex(
+  utf8ToBytes('TreasuryCircuitUnlocked(address,uint64)')
 ).toLowerCase();
 
 const ANCHOR_HEADER_BYTES = 272;
@@ -893,10 +910,16 @@ const state = {
       { recipient: '', amount: 14200, memo: 'Systems Engineering' },
     ],
   },
+  treasuryGuard: null,
+  markovEcl: null,
+  markovHorizon: 4,
 };
 
 const el = {
   banner: document.getElementById('accBanner'),
+  tgStatusChip: document.getElementById('tgStatusChip'),
+  selMarkovHorizon: document.getElementById('selMarkovHorizon'),
+  treasuryGuardMount: document.getElementById('treasuryGuardMount'),
   bannerText: document.getElementById('accBannerText'),
   bannerClose: document.getElementById('accBannerClose'),
   pillSummaryStatus: document.getElementById('pillSummaryStatus'),
@@ -1636,6 +1659,7 @@ async function hydrateAnchorSnapshot() {
         }
       }
 
+      await hydrateTreasuryGuardAndMarkovEcl();
       accWatcher?.refreshFilter?.();
       renderAll(true);
     } catch (err) {
@@ -1779,6 +1803,33 @@ function handleIncomingLog(log) {
   }
 
   if (emitter !== accAddr) return;
+
+  if (
+    t0 === TOPIC_TREASURY_GUARD_CFG ||
+    t0 === TOPIC_TREASURY_CIRCUIT_LOCKED ||
+    t0 === TOPIC_TREASURY_CIRCUIT_UNLOCKED
+  ) {
+    if (!log.isBackfill) {
+      state.liveEventsCount += 1;
+      pushLiveEventPill({
+        badge:
+          t0 === TOPIC_TREASURY_CIRCUIT_LOCKED
+            ? '🚨 CIRCUIT TRIPPED'
+            : t0 === TOPIC_TREASURY_CIRCUIT_UNLOCKED
+              ? '🔓 CFO PASSKEY UNLOCK'
+              : '🛡️ GUARD CONFIG',
+        summary:
+          t0 === TOPIC_TREASURY_CIRCUIT_LOCKED
+            ? 'TinyML Anti-Salami-Slicing Guard locked Treasury disbursements!'
+            : t0 === TOPIC_TREASURY_CIRCUIT_UNLOCKED
+              ? 'Officer WebAuthn Passkey unlocked Treasury circuit breaker'
+              : 'Treasury Guard velocity & TinyML thresholds updated',
+        block: log.blockNumberNum || store.currentBlock,
+      });
+      hydrateTreasuryGuardAndMarkovEcl().then(() => renderTreasuryGuardCard());
+    }
+    return;
+  }
 
   // 2. Legacy v1 fallback if an older contract emitted the 5-arg topic
   if (t0 === TOPIC_JOURNAL_LEGACY) {
@@ -3593,13 +3644,303 @@ function renderConsole(force = false) {
   }
 }
 
+async function hydrateTreasuryGuardAndMarkovEcl() {
+  if (!session.online || !session.inst?.accountingLedger) {
+    state.treasuryGuard = null;
+    state.markovEcl = null;
+    return;
+  }
+  const acc = session.inst.accountingLedger;
+  const horizon = Math.max(1, Math.min(24, Number(state.markovHorizon || 4)));
+  try {
+    const [tgHex, eclHex] = await Promise.all([
+      session.ethCall(acc, AccountingTreasuryGuardAbi.getTreasuryGuardState()).catch(() => '0x'),
+      session
+        .ethCall(acc, AccountingTreasuryGuardAbi.computeIfrs9MarkovEcl(horizon))
+        .catch(() => '0x'),
+    ]);
+    state.treasuryGuard = decodeTreasuryGuardStateHex(tgHex);
+    state.markovEcl = decodeIfrs9MarkovEclHex(eclHex);
+  } catch {
+    state.treasuryGuard = null;
+    state.markovEcl = null;
+  }
+}
+
+function renderTreasuryGuardCard() {
+  if (!el.treasuryGuardMount) return;
+  const tg = state.treasuryGuard;
+  const ecl = state.markovEcl;
+  const horizon = Number(state.markovHorizon || 4);
+
+  if (el.tgStatusChip) {
+    if (!tg) {
+      el.tgStatusChip.textContent = 'Pre-v2 Ledger (Deploy Fresh for Guard)';
+      el.tgStatusChip.className = 'ifrs-stream-chip';
+    } else if (tg.locked) {
+      el.tgStatusChip.textContent = '🚨 CIRCUIT LOCKED — CFO PASSKEY 2FA REQUIRED';
+      el.tgStatusChip.className = 'ifrs-stream-chip rose';
+    } else if (tg.enabled) {
+      el.tgStatusChip.textContent = `🛡️ ARMED • Risk ${(tg.lastRiskBps / 100).toFixed(1)}%`;
+      el.tgStatusChip.className = 'ifrs-stream-chip emerald';
+    } else {
+      el.tgStatusChip.textContent = '⚪ STANDBY (Set Thresholds)';
+      el.tgStatusChip.className = 'ifrs-stream-chip cyan';
+    }
+  }
+
+  if (!tg && !ecl) {
+    el.treasuryGuardMount.innerHTML = `
+      <div style="padding:12px 14px;border-radius:10px;background:rgba(15,23,42,0.7);border:1px solid rgba(100,116,139,0.35);font-size:12.5px;color:var(--txt-2);">
+        Active AccountingLedger instance predates the TinyML Treasury Guard &amp; <code>Q32.32</code> IFRS 9 Markov upgrade. Deploy a fresh Corporate Accounting suite via the top HFS selector to test on-chain anti-salami-slicing anomaly detection and CFO Passkey 2FA unlock.
+      </div>
+    `;
+    return;
+  }
+
+  const defBurst = tg?.burstBudget > 0 ? tg.burstBudget : 10000;
+  const defDaily = tg?.dailyCap > 0 ? tg.dailyCap : 30000;
+
+  el.treasuryGuardMount.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;">
+      <div style="padding:12px 14px;border-radius:10px;background:${tg?.locked ? 'rgba(76,5,25,0.42)' : 'rgba(6,14,28,0.82)'};border:1px solid ${tg?.locked ? 'rgba(244,63,94,0.72)' : 'rgba(52,211,153,0.35)'};display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:13px;color:${tg?.locked ? '#fda4af' : '#6ee7b7'};">
+            ${tg?.locked ? '🚨 Treasury Circuit Breaker TRIPPED' : '🛡️ Anti-Salami-Slicing TinyML Guard'}
+          </strong>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--txt-2);">
+            Nonce #${tg ? tg.unlockNonce : 0} • Unseen Payees: ${tg ? tg.unseenPayees : 0}/8
+          </span>
+        </div>
+        ${
+          tg
+            ? `
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-family:var(--mono);font-size:11.5px;">
+            <div style="padding:7px 9px;border-radius:8px;background:rgba(15,23,42,0.75);border:1px solid rgba(71,85,105,0.35);">
+              <div style="color:var(--txt-2);font-size:10px;">120-Blk Burst</div>
+              <strong style="color:#38bdf8;">${fmtNum(tg.burstOutflow)} / ${fmtNum(tg.burstBudget)}</strong>
+              <div style="color:var(--txt-2);font-size:10px;">${tg.burstTxCount} tx slices</div>
+            </div>
+            <div style="padding:7px 9px;border-radius:8px;background:rgba(15,23,42,0.75);border:1px solid rgba(71,85,105,0.35);">
+              <div style="color:var(--txt-2);font-size:10px;">20k-Blk Daily</div>
+              <strong style="color:#a78bfa;">${fmtNum(tg.dailyOutflow)} / ${fmtNum(tg.dailyCap)}</strong>
+              <div style="color:var(--txt-2);font-size:10px;">PUSD outflow</div>
+            </div>
+            <div style="padding:7px 9px;border-radius:8px;background:rgba(15,23,42,0.75);border:1px solid rgba(71,85,105,0.35);">
+              <div style="color:var(--txt-2);font-size:10px;">MLP Risk Score</div>
+              <strong style="color:${tg.lastRiskBps >= 6000 ? '#fb7185' : '#6ee7b7'};">${(tg.lastRiskBps / 100).toFixed(2)}%</strong>
+              <div style="color:var(--txt-2);font-size:10px;">6→8→2 int8</div>
+            </div>
+          </div>
+        `
+            : ''
+        }
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+          <div class="ifrs-field" style="flex:1;min-width:115px;">
+            <label style="font-size:10.5px;">Burst Budget (PUSD)</label>
+            <input class="inst-input" type="number" id="inTgBurstBudget" value="${defBurst}" min="0" />
+          </div>
+          <div class="ifrs-field" style="flex:1;min-width:115px;">
+            <label style="font-size:10.5px;">Daily Cap (PUSD)</label>
+            <input class="inst-input" type="number" id="inTgDailyCap" value="${defDaily}" min="0" />
+          </div>
+          <button type="button" class="inst-btn sm emerald" id="btnCfgTreasuryGuard" ${state.busy ? 'disabled' : ''}>
+            🛡️ Arm Guard
+          </button>
+          <button type="button" class="inst-btn sm" id="btnCfgTreasuryGuardPasskey" ${state.busy ? 'disabled' : ''} title="Configure thresholds via Officer FaceID / TouchID Passkey">
+            🔐 Passkey Config
+          </button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid rgba(71,85,105,0.3);">
+          <span style="font-size:11px;color:var(--txt-2);">
+            1-of-1 Authorized Officer (<code>CFO / Chief Accountant / CEO / Director</code>) Hardware WebAuthn Step-Up:
+          </span>
+          <button type="button" class="inst-btn sm ${tg?.locked ? 'primary' : ''}" id="btnUnlockTreasuryPasskey" ${state.busy || !tg?.locked ? 'disabled' : ''}>
+            🔓 Unlock Circuit via Officer Passkey
+          </button>
+        </div>
+      </div>
+
+      <div style="padding:12px 14px;border-radius:10px;background:rgba(6,14,28,0.82);border:1px solid rgba(56,189,248,0.35);display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:13px;color:#38bdf8;">📊 <code>Q32.32</code> IFRS 9 Markov Credit-Migration ECL (${horizon}P)</strong>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--txt-2);">host_matmul_q32 (4×4)</span>
+        </div>
+        ${
+          ecl
+            ? `
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-family:var(--mono);font-size:11px;">
+            <div style="padding:6px 8px;border-radius:7px;background:rgba(15,23,42,0.75);border:1px solid rgba(71,85,105,0.35);">
+              <div style="color:#6ee7b7;font-size:9.5px;">Stage 1 (Perf.)</div>
+              <strong>${fmtNum(ecl.stage1Performing)}</strong>
+            </div>
+            <div style="padding:6px 8px;border-radius:7px;background:rgba(15,23,42,0.75);border:1px solid rgba(71,85,105,0.35);">
+              <div style="color:#38bdf8;font-size:9.5px;">Stage 2a (Watch)</div>
+              <strong>${fmtNum(ecl.stage2aEarlyWatch)}</strong>
+            </div>
+            <div style="padding:6px 8px;border-radius:7px;background:rgba(15,23,42,0.75);border:1px solid rgba(71,85,105,0.35);">
+              <div style="color:#fbbf24;font-size:9.5px;">Stage 2b (SICR)</div>
+              <strong>${fmtNum(ecl.stage2bSicr)}</strong>
+            </div>
+            <div style="padding:6px 8px;border-radius:7px;background:rgba(15,23,42,0.75);border:1px solid rgba(71,85,105,0.35);">
+              <div style="color:#fb7185;font-size:9.5px;">Stage 3 (Default)</div>
+              <strong>${fmtNum(ecl.stage3Impaired)}</strong>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-family:var(--mono);font-size:11.5px;">
+            <div style="padding:7px 9px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.35);">
+              <div style="color:var(--txt-2);font-size:10px;">Migrated S3 @ ${horizon}P</div>
+              <strong style="color:#fbbf24;">${fmtNum(ecl.migratedStage3AtHorizon)} PUSD</strong>
+            </div>
+            <div style="padding:7px 9px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(52,211,153,0.4);">
+              <div style="color:var(--txt-2);font-size:10px;">Markov Multi-Stage ECL</div>
+              <strong style="color:#6ee7b7;">${fmtNum(ecl.markovEclTotal)} PUSD</strong>
+            </div>
+            <div style="padding:7px 9px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.3);">
+              <div style="color:var(--txt-2);font-size:10px;">1-Step Aging Allowance</div>
+              <strong style="color:#cbd5e1;">${fmtNum(ecl.deterministicAgingEcl)} PUSD</strong>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--txt-2);line-height:1.4;">
+            Propagates open Trade Receivables across <code>P^${horizon}</code> in deterministic <code>Q32.32</code> fixed-point via <code>host_matmul_q32</code> to capture multi-period Stage 1 → Stage 2 SICR → Stage 3 credit migration before defaults materialize.
+          </div>
+        `
+            : `<div style="font-size:12px;color:var(--txt-2);">Issue &amp; co-accept a Credit Invoice (Tab 4 below) to see live multi-stage Markov ECL migration across horizons.</div>`
+        }
+      </div>
+    </div>
+  `;
+}
+
 function renderAll(forceConsole = false) {
   renderStatements();
   renderSchedules();
   renderJournal();
+  renderTreasuryGuardCard();
   renderConsole(forceConsole);
   renderConfidentialWorkspace(forceConsole);
 }
+
+el.selMarkovHorizon?.addEventListener('change', async () => {
+  state.markovHorizon = Math.max(1, Math.min(24, Number(el.selMarkovHorizon.value || 4)));
+  await hydrateTreasuryGuardAndMarkovEcl();
+  renderTreasuryGuardCard();
+});
+
+el.treasuryGuardMount?.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('button');
+  if (!btn || state.busy || !session.inst?.accountingLedger) return;
+  const acc = session.inst.accountingLedger;
+  const chr = state.stmt?.corporateCharter || session.inst.corporateCharter;
+  const targets = [acc, chr].filter(Boolean);
+
+  state.busy = true;
+  renderTreasuryGuardCard();
+  try {
+    const myId = await session.ensureMyIdentity((m) => showBanner(escapeHtml(m), 'info'));
+    if (btn.id === 'btnCfgTreasuryGuard') {
+      const burst = Math.max(0, Number(document.getElementById('inTgBurstBudget')?.value || 0));
+      const daily = Math.max(0, Number(document.getElementById('inTgDailyCap')?.value || 0));
+      showBanner(`Configuring TinyML Treasury Guard (Burst: ${fmtNum(burst)} PUSD, Daily: ${fmtNum(daily)} PUSD)…`, 'info');
+      const rcpt = await session.sendAsMyIdentity(
+        wrapExec(acc, AccountingTreasuryGuardAbi.configureTreasuryGuard(burst, daily, ZERO_ADDR)),
+        `configureTreasuryGuard(${burst}, ${daily})`,
+        'AccountingLedger',
+        targets,
+        8_500_000n
+      );
+      ingestReceiptLogsImmediately(rcpt);
+      await hydrateTreasuryGuardAndMarkovEcl();
+      renderTreasuryGuardCard();
+      showBanner(`✅ Armed TinyML Treasury Guard (Burst ${fmtNum(burst)} / Daily ${fmtNum(daily)} PUSD)!`, 'ok');
+    } else if (btn.id === 'btnCfgTreasuryGuardPasskey') {
+      const burst = Math.max(0, Number(document.getElementById('inTgBurstBudget')?.value || 0));
+      const daily = Math.max(0, Number(document.getElementById('inTgDailyCap')?.value || 0));
+      const [chainInfo, tgHex] = await Promise.all([
+        slxResolveSubnetChainInfo(session.rpcUrl),
+        session.ethCall(acc, AccountingTreasuryGuardAbi.getTreasuryGuardState()),
+      ]);
+      const tgNow = decodeTreasuryGuardStateHex(tgHex);
+      if (!tgNow) throw new Error('Treasury Guard state unavailable on this ledger');
+      const chal32 = computeTreasuryConfigChallenge32({
+        chainUuid: chainInfo.chainUuid,
+        accountingLedgerAddr: acc,
+        unlockNonce: tgNow.unlockNonce,
+        officerIdentityAddr: myId,
+        burstBudget: burst,
+        dailyCap: daily,
+      });
+      showBanner('Scan Officer FaceID / TouchID Passkey to sign Treasury Guard configuration…', 'info');
+      const assertion = await signBrowserPasskeyAssertion({
+        challenge32Bytes: chal32,
+        requestPrf: false,
+      });
+      const rcpt = await session.sendRawSigned({
+        privateKey: session.wallet.keypair.privateKey,
+        to: acc,
+        dataHex: AccountingTreasuryGuardAbi.configureTreasuryGuardWithPasskey(
+          myId,
+          PASSKEY_AUTO_SLOT,
+          burst,
+          daily,
+          assertion.authData,
+          assertion.clientDataJson,
+          assertion.sig64
+        ),
+        label: `configureTreasuryGuardWithPasskey(${burst}, ${daily})`,
+        contractLabel: 'AccountingLedger',
+        extraTargets: [...targets, myId],
+        gasLimit: 8_800_000n,
+      });
+      ingestReceiptLogsImmediately(rcpt);
+      await hydrateTreasuryGuardAndMarkovEcl();
+      renderTreasuryGuardCard();
+      showBanner('✅ Configured TinyML Treasury Guard via Officer Hardware Passkey!', 'ok');
+    } else if (btn.id === 'btnUnlockTreasuryPasskey') {
+      const [chainInfo, tgHex] = await Promise.all([
+        slxResolveSubnetChainInfo(session.rpcUrl),
+        session.ethCall(acc, AccountingTreasuryGuardAbi.getTreasuryGuardState()),
+      ]);
+      const tgNow = decodeTreasuryGuardStateHex(tgHex);
+      if (!tgNow) throw new Error('Treasury Guard state unavailable on this ledger');
+      const chal32 = computeTreasuryUnlockChallenge32({
+        chainUuid: chainInfo.chainUuid,
+        accountingLedgerAddr: acc,
+        unlockNonce: tgNow.unlockNonce,
+        officerIdentityAddr: myId,
+      });
+      showBanner('Scan Officer FaceID / TouchID / YubiKey Passkey to unlock Treasury circuit breaker…', 'info');
+      const assertion = await signBrowserPasskeyAssertion({
+        challenge32Bytes: chal32,
+        requestPrf: false,
+      });
+      const rcpt = await session.sendRawSigned({
+        privateKey: session.wallet.keypair.privateKey,
+        to: acc,
+        dataHex: AccountingTreasuryGuardAbi.unlockTreasuryWithPasskey(
+          myId,
+          PASSKEY_AUTO_SLOT,
+          assertion.authData,
+          assertion.clientDataJson,
+          assertion.sig64
+        ),
+        label: 'unlockTreasuryWithPasskey()',
+        contractLabel: 'AccountingLedger',
+        extraTargets: [...targets, myId],
+        gasLimit: 8_800_000n,
+      });
+      ingestReceiptLogsImmediately(rcpt);
+      await hydrateTreasuryGuardAndMarkovEcl();
+      renderTreasuryGuardCard();
+      showBanner('🔓 Officer Hardware Passkey verified via STATICCALL — Treasury Circuit Breaker UNLOCKED!', 'ok');
+    }
+  } catch (e) {
+    showBanner(`⚠ ${escapeHtml(e.message)}`, 'err');
+  } finally {
+    state.busy = false;
+    renderTreasuryGuardCard();
+  }
+});
 
 // ============================================================================
 // UI Event Listeners & Interactive Booking Actions
@@ -4065,6 +4406,7 @@ el.consolePane?.addEventListener('click', async (ev) => {
       ingestReceiptLogsImmediately(rcpt);
       showBanner('✅ Fiscal period closed via IfrsFiscalPeriodClosed — nominal accounts rolled into Retained Earnings!', 'ok');
     }
+    hydrateTreasuryGuardAndMarkovEcl().then(() => renderTreasuryGuardCard());
   } catch (e) {
     showBanner(`⚠ IFRS Guardrail Enforced: ${escapeHtml(e.message)}`, 'err');
   } finally {

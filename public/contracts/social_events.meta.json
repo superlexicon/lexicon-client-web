@@ -1,6 +1,6 @@
 {
   "artifact": "dist/social_events.wasm",
-  "code_hash": "0x0ec1707ec40e134459ad196f213827bfb1ec329c08bc57c3a9f659ac80c3083f",
+  "code_hash": "0x08a94f8fadf63d630647483252236e9a6ef44335eab0e524f4cee1b4799b065a",
   "exports": [
     "memory",
     "main"
@@ -11,13 +11,15 @@
     "env::host_state_set",
     "env::get_calldata",
     "env::get_block_number",
-    "env::host_call_contract",
     "env::host_emit_event",
-    "env::get_msg_sender",
-    "env::host_state_get"
+    "env::host_state_get",
+    "env::host_static_call_contract",
+    "env::host_call_contract",
+    "env::host_hash",
+    "env::get_msg_sender"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 15687,
-  "raw_wasm_bytes": 15710
+  "optimized_wasm_bytes": 14437,
+  "raw_wasm_bytes": 14495
 }

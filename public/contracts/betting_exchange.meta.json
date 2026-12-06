@@ -1,6 +1,6 @@
 {
   "artifact": "dist/betting_exchange.wasm",
-  "code_hash": "0x6152ae4f67529df38b5884c3699f540b42603540639a3165b4f242c931662442",
+  "code_hash": "0x0043053fd61a598d51dad37a6d56f848e4a366342d964141c94515a4361319f3",
   "exports": [
     "memory",
     "main"
@@ -8,16 +8,17 @@
   "hps": "betting-exchange",
   "imports": [
     "env::host_state_set",
-    "env::host_get_code_hash",
-    "env::get_calldata",
     "env::host_call_contract",
+    "env::get_calldata",
     "env::host_emit_event",
+    "env::host_state_get",
+    "env::host_static_call_contract",
+    "env::host_get_code_hash",
     "env::get_msg_sender",
-    "env::get_block_number",
-    "env::host_state_get"
+    "env::get_block_number"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 58580,
-  "raw_wasm_bytes": 58671
+  "optimized_wasm_bytes": 77807,
+  "raw_wasm_bytes": 77895
 }

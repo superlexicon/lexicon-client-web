@@ -1,6 +1,6 @@
 {
   "artifact": "dist/social_charter.wasm",
-  "code_hash": "0xd3371438501c369082fc5723c393a1a5277543d4457c22b35ccf084c2c91f450",
+  "code_hash": "0xcdc6ae084789b236e6794b3a6e693241c3ec371772bc3d317f0b8881ab0bbea0",
   "exports": [
     "memory",
     "main"
@@ -10,15 +10,15 @@
     "env::get_self_address",
     "env::host_state_set",
     "env::get_calldata",
-    "env::host_call_contract",
     "env::host_emit_event",
-    "env::get_msg_sender",
-    "env::get_block_number",
+    "env::host_state_get",
+    "env::host_static_call_contract",
     "env::host_get_code_hash",
-    "env::host_state_get"
+    "env::get_msg_sender",
+    "env::get_block_number"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 21405,
-  "raw_wasm_bytes": 21493
+  "optimized_wasm_bytes": 23174,
+  "raw_wasm_bytes": 23262
 }

@@ -1,6 +1,6 @@
 {
   "artifact": "dist/haltfree_ecosystem.wasm",
-  "code_hash": "0x72fd4e0042e42792037251cdfb96ba931c4009640932487f2d00110b41d51d91",
+  "code_hash": "0x3a63814104f0fb93b910ba111f5439e426069b3364e36308b57d6f2cb288c235",
   "exports": [
     "memory",
     "main"
@@ -9,15 +9,16 @@
   "imports": [
     "env::host_state_set",
     "env::host_emit_event",
+    "env::host_hash",
     "env::host_get_code_hash",
     "env::get_calldata",
-    "env::host_call_contract",
+    "env::host_state_get",
+    "env::host_static_call_contract",
     "env::get_msg_sender",
-    "env::get_block_number",
-    "env::host_state_get"
+    "env::get_block_number"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 17908,
-  "raw_wasm_bytes": 17911
+  "optimized_wasm_bytes": 16447,
+  "raw_wasm_bytes": 16515
 }

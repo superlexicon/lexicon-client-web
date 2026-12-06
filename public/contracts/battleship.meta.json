@@ -1,6 +1,6 @@
 {
   "artifact": "dist/battleship.wasm",
-  "code_hash": "0x6a5e510168af50485deb952def622bccbd768ad065d3e08e7c5f781aafa0db1d",
+  "code_hash": "0xb2589e6a730f97f7449d83d9f7e04b99e8d1c7e392403d499824e552ae5b2357",
   "exports": [
     "memory",
     "main"
@@ -10,12 +10,12 @@
     "env::host_state_set",
     "env::get_calldata",
     "env::host_emit_event",
+    "env::host_state_get",
     "env::get_msg_sender",
-    "env::get_block_number",
-    "env::host_state_get"
+    "env::get_block_number"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 38472,
-  "raw_wasm_bytes": 38508
+  "optimized_wasm_bytes": 38423,
+  "raw_wasm_bytes": 38459
 }

@@ -1,6 +1,6 @@
 {
   "artifact": "dist/volatile_voles.wasm",
-  "code_hash": "0x89110333caf31c9b2aa5f41d2d54b8b855cf7f4950887ba9a92ad68b96546bcb",
+  "code_hash": "0xc8c12d7d2849b0722628da8ac56ceca58c657ca4afcbfa72517e2650196ca0fe",
   "exports": [
     "memory",
     "main"
@@ -10,14 +10,15 @@
     "env::host_state_set",
     "env::host_get_code_hash",
     "env::get_calldata",
-    "env::host_call_contract",
     "env::host_emit_event",
+    "env::host_state_get",
+    "env::host_hash",
+    "env::host_static_call_contract",
     "env::get_msg_sender",
-    "env::get_block_number",
-    "env::host_state_get"
+    "env::get_block_number"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 32544,
-  "raw_wasm_bytes": 32547
+  "optimized_wasm_bytes": 29894,
+  "raw_wasm_bytes": 29962
 }

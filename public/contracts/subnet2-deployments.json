@@ -1,5 +1,5 @@
 {
-  "updatedAtMs": 1796518738753,
+  "updatedAtMs": 1796535332960,
   "subnetId": "56h3rajq0dv4qbw2mnwmayqzwr",
   "subnet1Id": "6nevvmzampnbdcs0b4mzg2w0ya",
   "chainUuid": "56h3rajq0dv4qbw2mnwmayqzwr",
@@ -34,11 +34,11 @@
   "messaging": "0xffba37dd143cd4d403c7547a23d316ca1e3ed47f",
   "subnet1Messaging": "0x6df03c10ae198c5b975994ee59c11ab887438017",
   "codeHashes": {
-    "hfsRegistry": "0x2026c5c26e2d2f6dc8ec7f37986e6c42e704569993fe759e980f1cefacf42fdf",
-    "identity": "0x44503e2dae469da3edb127b02b639e2ef6d0302b23ea384437b836790e3d4fa8",
+    "hfsRegistry": "0xdb8f2ddabf944346f66d38c033e3577a8a3465f264b7a511bb175f5b465e5e3b",
+    "identity": "0x4c9e0d8f580d68e685f9e8f8c8909d189029df803da3801dc62a407b26beb35c",
     "identityRegistry": "0x2d71dbc90aec85f067c44dfd7d0c9ddeec13c7e641fcd1acff056b30c2374ee5",
-    "authorization": "0x45cecb55d8e1686ed689240adc1df7581965d0b4d86b0de6f0dd775c27ae68d5",
-    "messaging": "0x96579c7c94a368f4df1efca304d72539ed9dd73cfc7677313ba3ab4a7c2fc30d"
+    "authorization": "0xec3f58106d10d3e71e4d78154eb512eb21d3e7ab5acb939bf67e7fe6d295d9a7",
+    "messaging": "0x21dc0c5501abde670b1822158e7dc94552fd94d21064207ef4297c57fda2d44d"
   },
   "fleetSocial": {
     "identityRegistry": "0x335035bd43af965a78d1e0241bf514840ec475d7",

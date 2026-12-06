@@ -1,6 +1,6 @@
 {
   "artifact": "dist/product_ledger.wasm",
-  "code_hash": "0x14ecd478f6f84cf31506e0862c31901e786c1a3b5ba48047eed3996ce72643f2",
+  "code_hash": "0x7457c02eb6ca53d36d8b8193abf185ef09a3ab36cbb227c2d64ce5864597adcb",
   "exports": [
     "memory",
     "main"
@@ -9,14 +9,16 @@
   "imports": [
     "env::host_state_set",
     "env::get_calldata",
-    "env::host_call_contract",
-    "env::get_self_address",
     "env::host_emit_event",
-    "env::get_msg_sender",
-    "env::host_state_get"
+    "env::host_state_get",
+    "env::host_hash",
+    "env::host_static_call_contract",
+    "env::get_self_address",
+    "env::host_call_contract",
+    "env::get_msg_sender"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 35560,
-  "raw_wasm_bytes": 35648
+  "optimized_wasm_bytes": 41197,
+  "raw_wasm_bytes": 41197
 }

@@ -1,6 +1,6 @@
 {
   "artifact": "dist/weather_insurance.wasm",
-  "code_hash": "0x29cf2a345304405165df9e7c8e3fe561d89be9255101adf1a1ee18f46bebf316",
+  "code_hash": "0x03d245d5c4fbfa2b91c50d51939b7ef7d86e601ff1d64fa24b4c42b89b81916f",
   "exports": [
     "memory",
     "main"
@@ -8,16 +8,20 @@
   "hps": "weather-insurance",
   "imports": [
     "env::host_state_set",
-    "env::host_get_code_hash",
-    "env::get_calldata",
     "env::host_call_contract",
+    "env::host_get_code_hash",
+    "env::host_matmul_i8_acc32",
+    "env::host_requant_relu_i8",
+    "env::get_calldata",
     "env::host_emit_event",
+    "env::host_state_get",
+    "env::host_static_call_contract",
     "env::get_msg_sender",
     "env::get_block_number",
-    "env::host_state_get"
+    "env::host_state_patch_slice"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 63099,
-  "raw_wasm_bytes": 63187
+  "optimized_wasm_bytes": 65531,
+  "raw_wasm_bytes": 65619
 }

@@ -1,6 +1,6 @@
 {
-  "artifact": "/home/mano/Projects/haltproof-subroutines/dist/event_oracle.wasm",
-  "code_hash": "0x26ba0e487f9de99e4fac87b7ecf37a3decada296e973e14bd8e8ad04057ca453",
+  "artifact": "dist/event_oracle.wasm",
+  "code_hash": "0x667f414e79c390208270339080f582bac7d7c8490aa3fa3b1a91abe79851fe7a",
   "exports": [
     "memory",
     "main"
@@ -8,15 +8,16 @@
   "hps": "event-oracle",
   "imports": [
     "env::host_state_set",
-    "env::get_calldata",
     "env::host_call_contract",
+    "env::get_calldata",
     "env::host_emit_event",
+    "env::host_state_get",
+    "env::host_static_call_contract",
     "env::get_msg_sender",
-    "env::get_block_number",
-    "env::host_state_get"
+    "env::get_block_number"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 32749,
-  "raw_wasm_bytes": 32752
+  "optimized_wasm_bytes": 34382,
+  "raw_wasm_bytes": 34438
 }

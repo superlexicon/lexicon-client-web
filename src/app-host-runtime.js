@@ -8,6 +8,7 @@
 
 import * as sdk from '@superlexicon/sdk';
 import * as sdkUi from '@superlexicon/sdk/ui';
+import * as sdkPasskey from '@superlexicon/sdk/passkey';
 import * as sdkWebrtc from '@superlexicon/sdk/webrtc';
 import * as rideExchange from '@superlexicon/sdk/ride-exchange';
 import * as bettingExchange from '@superlexicon/sdk/betting-exchange';
@@ -31,6 +32,7 @@ export const HOST_MODULE_MAP = Object.freeze({
   // Canonical @superlexicon/sdk submodule imports (used by all on-chain HFS UI bundles)
   '@superlexicon/sdk': sdk,
   '@superlexicon/sdk/ui': sdkUi,
+  '@superlexicon/sdk/passkey': sdkPasskey,
   '@superlexicon/sdk/webrtc': sdkWebrtc,
   '@superlexicon/sdk/ride-exchange': rideExchange,
   '@superlexicon/sdk/betting-exchange': bettingExchange,

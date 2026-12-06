@@ -1,6 +1,6 @@
 {
   "artifact": "dist/ride_exchange.wasm",
-  "code_hash": "0xd92f9b0e1577d5fbe1d79970de65850d8e09911c0f0830d54c3786ad949f0ebc",
+  "code_hash": "0x4dd416d13839f937181ca4d26e6c3d1a2c0d5990f1a1f98a954e969413bc0ce8",
   "exports": [
     "memory",
     "main"
@@ -8,15 +8,18 @@
   "hps": "ride-exchange",
   "imports": [
     "env::host_state_set",
-    "env::get_calldata",
     "env::host_call_contract",
+    "env::host_requant_relu_i8",
+    "env::get_calldata",
     "env::host_emit_event",
+    "env::host_state_get",
+    "env::host_static_call_contract",
+    "env::host_matmul_i8_acc32",
     "env::get_msg_sender",
-    "env::get_block_number",
-    "env::host_state_get"
+    "env::get_block_number"
   ],
-  "initial_memory_pages": 32,
+  "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 53141,
-  "raw_wasm_bytes": 53197
+  "optimized_wasm_bytes": 55584,
+  "raw_wasm_bytes": 55640
 }
