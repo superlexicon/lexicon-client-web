@@ -15,6 +15,9 @@ if (typeof window !== 'undefined') {
   window.__slxSlidesWallet = slidesWallet;
 }
 let rpcUrl = getDefaultNodeWsUrl();
+export function getSlidesRpcUrl() {
+  return SlxHfsCache.load()?.rpcUrl || rpcUrl;
+}
 
 const spec = (typeof window !== 'undefined' && window.__SLX_HEADER_SPEC__) || {};
 const mobileTocBtn =

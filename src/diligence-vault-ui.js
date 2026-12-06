@@ -1,0 +1,1295 @@
+/**
+ * On-Chain Identity E2EE Due Diligence Data Room UI (`src/diligence-vault-ui.js`).
+ *
+ * Replaces static shared PBKDF2 passwords on `superlexicon-slides` (`B1–B6`, `T1–T5`, `M1–M4`)
+ * with per-viewer Post-Quantum (`ML-KEM-1024 + X25519`) + `secp256k1` KEM-DEM grants via
+ * `DiligenceVault` (`diligence_vault.wasm`):
+ *   1. Viewer signs in with Passkey / Video-Selfie or creates a 1-block Identity, then submits
+ *      an E2EE-encrypted access request (`Name`, `Firm`, `Email`, `Note`) to the Vault Inbox.
+ *   2. Data Room Admin signs in with their Admin Identity, decrypts pending requests in RAM,
+ *      and clicks **Grant & Encrypt** — sealing the 256-bit `CEK` exclusively to that viewer's
+ *      on-chain `ML-KEM-1024 + X25519` public key at `$0.00` gas.
+ *   3. Viewer's browser detects the grant block automatically, unwraps `CEK` in RAM, and unlocks
+ *      all 15 Due Diligence slides (`relockVaultInDom()` scrubs them immediately on revoke/switch).
+ */
+
+import {
+  DiligenceVaultClient,
+  DILIGENCE_STATUS,
+  slxOnAnyNewHead,
+  shortHex,
+} from '@superlexicon/sdk';
+import { getWebAuthnEnvironmentSupport } from '@superlexicon/sdk/passkey';
+import { slidesWallet, getSlidesRpcUrl, unifiedHdr } from './client-header.js';
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function getMainSlideBase() {
+  if (typeof window !== 'undefined' && typeof window.mainSlideCount === 'number') {
+    return window.mainSlideCount;
+  }
+  return 11;
+}
+
+function getBundle() {
+  if (typeof document === 'undefined') return null;
+  const el = document.getElementById('vc-vault-bundle');
+  if (!el) return null;
+  try {
+    return JSON.parse(el.textContent);
+  } catch (_) {
+    return null;
+  }
+}
+
+function pickVaultAddrForRpc(bundle, rpcUrl) {
+  const url = String(rpcUrl || '').toLowerCase();
+  const contracts = bundle?.vaultContracts || {};
+  if (url.includes('node4.superlexicon.com') || url.includes('192.168.50.93') || url.includes('subnet2')) {
+    return String(contracts.subnet2 || '').toLowerCase();
+  }
+  return String(contracts.subnet1 || '').toLowerCase();
+}
+
+function formatExpiryLabel(expiresAtUnix) {
+  const n = Number(expiresAtUnix || 0);
+  if (!n) return 'Unlimited';
+  const d = new Date(n * 1000);
+  if (Number.isNaN(d.getTime())) return 'Unlimited';
+  const expired = Date.now() > d.getTime();
+  const iso = d.toISOString().slice(0, 10);
+  return expired ? `Expired ${iso}` : `Until ${iso}`;
+}
+
+function statusBadgeHtml(status, expiresAtUnix = 0) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expired = status === DILIGENCE_STATUS.GRANTED && expiresAtUnix > 0 && nowSec > expiresAtUnix;
+  if (expired) {
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 border border-amber-400/50 text-amber-200">EXPIRED</span>';
+  }
+  switch (status) {
+    case DILIGENCE_STATUS.PENDING:
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 border border-amber-400/60 text-amber-200">PENDING</span>';
+    case DILIGENCE_STATUS.GRANTED:
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 border border-emerald-400/60 text-emerald-300">GRANTED</span>';
+    case DILIGENCE_STATUS.REJECTED:
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 border border-rose-400/50 text-rose-200">DECLINED</span>';
+    case DILIGENCE_STATUS.REVOKED:
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/25 border border-rose-400/60 text-rose-200">REVOKED</span>';
+    default:
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-800 border border-slate-600 text-slate-300">NOT REQUESTED</span>';
+  }
+}
+
+function initDiligenceVaultUi() {
+  const bundle = getBundle();
+  if (!bundle || !bundle.payload) return;
+
+  let vaultUnlocked = false;
+  let unlockedForIdentity = '';
+  let pendingTargetSlide = null;
+  let modalOpen = false;
+  let adminOpenedExplicitly = false;
+  let legacyLinkNotice = '';
+  let statusBanner = null; // { tone: 'info'|'ok'|'err', text: string }
+  let busyLabel = '';
+  let showUpdatePendingForm = false;
+
+  let latestState = null;
+  let adminRequests = [];
+  let adminTotalCount = 0;
+  let syncInFlight = null;
+  let lastHeadSyncAt = 0;
+
+  // Draft form state preserved across re-renders
+  const draft = {
+    newNick: '',
+    reqName: '',
+    reqFirm: '',
+    reqEmail: '',
+    reqNote: '',
+    directGrantAddr: '',
+    directGrantDays: '30',
+    bootstrapCode: '',
+    bootstrapOpen: false,
+  };
+
+  // Snapshot locked placeholder DOM so revoke / identity switch cleanly re-masks in RAM
+  const lockedDomSnapshot = {
+    captured: false,
+    slides: {},
+    tocSubs: {},
+  };
+
+  function captureLockedDomSnapshot() {
+    if (lockedDomSnapshot.captured) return;
+    const mainBase = getMainSlideBase();
+    document.querySelectorAll('.slide-section[data-slide]').forEach((sec) => {
+      const idx = Number(sec.getAttribute('data-slide'));
+      if (Number.isFinite(idx) && idx >= mainBase) {
+        lockedDomSnapshot.slides[String(idx)] = sec.innerHTML;
+      }
+    });
+    document.querySelectorAll('#diligenceSidebarContainer button[data-toc]').forEach((btn) => {
+      const idx = btn.getAttribute('data-toc');
+      const subEl = btn.querySelector('.toc-sub-line');
+      if (idx && subEl) {
+        lockedDomSnapshot.tocSubs[idx] = subEl.innerHTML;
+      }
+    });
+    lockedDomSnapshot.captured = true;
+  }
+
+  function relockVaultInDom() {
+    if (!vaultUnlocked) return;
+    Object.entries(lockedDomSnapshot.slides).forEach(([idx, html]) => {
+      const sec = document.querySelector(`.slide-section[data-slide="${idx}"]`);
+      if (sec) sec.innerHTML = html;
+    });
+    Object.entries(lockedDomSnapshot.tocSubs).forEach(([idx, html]) => {
+      const subEl = document.querySelector(`button[data-toc="${idx}"] .toc-sub-line`);
+      if (subEl) subEl.innerHTML = html;
+    });
+    const overlay = document.getElementById('sidebarLockOverlay');
+    if (overlay) overlay.classList.remove('hidden');
+    vaultUnlocked = false;
+    unlockedForIdentity = '';
+    if (typeof window.goToSlide === 'function') {
+      const sel = document.getElementById('slideSelect');
+      const cur = sel ? Number(sel.value) : 0;
+      if (cur >= getMainSlideBase()) {
+        window.goToSlide(0);
+      } else if (typeof window.updateSlideView === 'function') {
+        window.updateSlideView();
+      }
+    }
+  }
+
+  async function decryptAndRestoreSlides(cek32Bytes) {
+    captureLockedDomSnapshot();
+    const keyCopy = new Uint8Array(cek32Bytes).slice(0, 32);
+    const cryptoKey = await window.crypto.subtle.importKey(
+      'raw',
+      keyCopy,
+      { name: 'AES-GCM' },
+      false,
+      ['decrypt']
+    );
+    keyCopy.fill(0);
+    const ptBuf = await window.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64ToBytes(bundle.payload.iv) },
+      cryptoKey,
+      b64ToBytes(bundle.payload.ciphertext)
+    );
+    const decoded = JSON.parse(new TextDecoder().decode(ptBuf));
+    const mainBase = getMainSlideBase();
+
+    if (decoded.slides) {
+      const slideNums = Object.keys(decoded.slides)
+        .map(Number)
+        .filter((n) => Number.isFinite(n));
+      const slideShift = slideNums.length ? mainBase - Math.min(...slideNums) : 0;
+      Object.keys(decoded.slides).forEach((slideIdx) => {
+        const targetIdx = String(Number(slideIdx) + slideShift);
+        const sec = document.querySelector('.slide-section[data-slide="' + targetIdx + '"]');
+        if (sec) {
+          sec.innerHTML = decoded.slides[slideIdx];
+          const headerRow = sec.querySelector(':scope > div:first-child');
+          if (headerRow) {
+            const h2El = headerRow.querySelector('h2');
+            if (h2El) {
+              while (h2El.previousElementSibling) {
+                h2El.previousElementSibling.remove();
+              }
+              if (headerRow.firstElementChild && headerRow.firstElementChild.contains(h2El)) {
+                while (headerRow.children.length > 1) {
+                  headerRow.lastElementChild.remove();
+                }
+              }
+              const subP = h2El.nextElementSibling;
+              const shortSubHtml = decoded.tocSubtitles ? decoded.tocSubtitles[slideIdx] : '';
+              if (subP && subP.tagName === 'P' && shortSubHtml) {
+                const moreBtn = subP.querySelector('.vc-more-btn');
+                if (moreBtn) moreBtn.classList.add('shrink-0');
+                subP.className = 'mt-1 text-sm p-text-body slide-subtitle-row';
+                subP.innerHTML = '<span class="slide-subtitle-text">' + shortSubHtml + '</span>';
+                if (moreBtn) subP.appendChild(moreBtn);
+              }
+            }
+          }
+        }
+      });
+    }
+
+    if (decoded.tocSubtitles) {
+      const tocNums = Object.keys(decoded.tocSubtitles)
+        .map(Number)
+        .filter((n) => Number.isFinite(n));
+      const tocShift = tocNums.length ? mainBase - Math.min(...tocNums) : 0;
+      Object.keys(decoded.tocSubtitles).forEach((tocIdx) => {
+        const targetTocIdx = String(Number(tocIdx) + tocShift);
+        const btn = document.querySelector('button[data-toc="' + targetTocIdx + '"]');
+        if (!btn) return;
+        const subEl = btn.querySelector('.toc-sub-line');
+        if (subEl) subEl.innerHTML = decoded.tocSubtitles[tocIdx];
+      });
+    }
+
+    const overlay = document.getElementById('sidebarLockOverlay');
+    if (overlay) overlay.classList.add('hidden');
+    vaultUnlocked = true;
+    if (typeof window.updateSlideView === 'function') {
+      window.updateSlideView();
+    }
+    if (window.lucide) {
+      try {
+        window.lucide.createIcons();
+      } catch (_) {}
+    }
+  }
+
+  function getClient() {
+    const rpcUrl = getSlidesRpcUrl();
+    const vaultAddr = pickVaultAddrForRpc(bundle, rpcUrl);
+    return new DiligenceVaultClient({
+      rpcUrlFn: () => getSlidesRpcUrl(),
+      vaultAddr,
+    });
+  }
+
+  function renderSidebarStatusPill() {
+    const container = document.getElementById('diligenceSidebarContainer');
+    if (!container || !container.parentElement) return;
+    let bar = document.getElementById('diligenceVaultSidebarBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'diligenceVaultSidebarBar';
+      bar.className = 'pt-2';
+      container.parentElement.insertBefore(bar, container);
+    }
+
+    const idRec = slidesWallet.getIdentityRecord?.();
+    const handleLabel = idRec?.nickname ? `@${idRec.nickname}` : idRec?.identityAddr ? shortHex(idRec.identityAddr) : '';
+    const pendingCount = adminRequests.filter((r) => r.status === DILIGENCE_STATUS.PENDING).length;
+
+    if (latestState?.isViewerAdmin) {
+      bar.innerHTML = `
+        <button
+          type="button"
+          id="slxOpenAdminVaultBtn"
+          class="w-full px-3 py-2 rounded-xl bg-emerald-950/70 hover:bg-emerald-900/75 border border-emerald-400/60 text-left transition flex items-center justify-between gap-2 cursor-pointer shadow"
+        >
+          <span class="font-mono text-[11px] font-extrabold text-emerald-300 truncate">
+            &#128737;&#65039; Data Room Admin &bull; Manage Grants
+          </span>
+          ${
+            pendingCount > 0
+              ? `<span class="shrink-0 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-mono text-[10px] font-extrabold">${pendingCount} Pending</span>`
+              : `<span class="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold">${adminTotalCount} Req</span>`
+          }
+        </button>
+      `;
+      bar.querySelector('#slxOpenAdminVaultBtn')?.addEventListener('click', () => {
+        adminOpenedExplicitly = true;
+        window.openVaultModal();
+      });
+      return;
+    }
+
+    if (vaultUnlocked) {
+      bar.innerHTML = `
+        <button
+          type="button"
+          id="slxOpenViewerStatusBtn"
+          class="w-full px-3 py-1.5 rounded-xl bg-emerald-950/55 hover:bg-emerald-900/60 border border-emerald-400/45 text-left transition flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <span class="font-mono text-[10.5px] font-bold text-emerald-300 truncate">
+            &#128275; E2EE Unlocked ${esc(handleLabel)}
+          </span>
+          <span class="shrink-0 font-mono text-[9.5px] text-emerald-200/80">${esc(
+            formatExpiryLabel(latestState?.viewerExpiresAtUnix)
+          )}</span>
+        </button>
+      `;
+      bar.querySelector('#slxOpenViewerStatusBtn')?.addEventListener('click', () => {
+        adminOpenedExplicitly = true;
+        window.openVaultModal();
+      });
+      return;
+    }
+
+    if (latestState?.viewerStatus === DILIGENCE_STATUS.PENDING) {
+      bar.innerHTML = `
+        <button
+          type="button"
+          id="slxOpenPendingVaultBtn"
+          class="w-full px-3 py-2 rounded-xl bg-amber-950/65 hover:bg-amber-900/70 border border-amber-400/65 text-left transition flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <span class="font-mono text-[10.5px] font-extrabold text-amber-200 truncate">
+            &#9203; Request Pending Approval
+          </span>
+          <span class="shrink-0 font-mono text-[10px] text-amber-300 underline">Status</span>
+        </button>
+      `;
+      bar.querySelector('#slxOpenPendingVaultBtn')?.addEventListener('click', () => {
+        window.openVaultModal(getMainSlideBase());
+      });
+      return;
+    }
+
+    bar.innerHTML = `
+      <button
+        type="button"
+        id="slxOpenRequestVaultBtn"
+        class="w-full px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-amber-400/55 text-left transition flex items-center justify-between gap-2 cursor-pointer"
+      >
+        <span class="font-mono text-[10.5px] font-bold text-amber-300 truncate">
+          &#128272; E2EE Data Room &bull; Request Access
+        </span>
+        <span class="shrink-0 font-mono text-[10px] text-sky-300">&rarr;</span>
+      </button>
+    `;
+    bar.querySelector('#slxOpenRequestVaultBtn')?.addEventListener('click', () => {
+      window.openVaultModal(getMainSlideBase());
+    });
+  }
+
+  async function syncVaultState({ forceAdminList = false } = {}) {
+    if (syncInFlight) return syncInFlight;
+    syncInFlight = (async () => {
+      try {
+        const client = getClient();
+        const state = await client.inspectViewerAndAdminState(slidesWallet);
+        if (!state) return;
+        latestState = state;
+
+        if (state.isViewerAdmin && state.unwrappedInboxKeys) {
+          if (forceAdminList || modalOpen || adminRequests.length === 0 || state.totalRequests !== adminTotalCount) {
+            const listRes = await client.fetchDecryptedRequests(state.unwrappedInboxKeys, {
+              offset: 0,
+              limit: 32,
+            });
+            adminTotalCount = listRes.totalCount;
+            adminRequests = (listRes.requests || []).slice().sort((a, b) => {
+              const pa = a.status === DILIGENCE_STATUS.PENDING ? 0 : 1;
+              const pb = b.status === DILIGENCE_STATUS.PENDING ? 0 : 1;
+              if (pa !== pb) return pa - pb;
+              return (b.reqBlock || 0) - (a.reqBlock || 0);
+            });
+          }
+        } else {
+          adminRequests = [];
+          adminTotalCount = state.totalRequests || 0;
+        }
+
+        if (state.unwrappedSlidesCek32) {
+          if (!vaultUnlocked || unlockedForIdentity !== state.myIdentityAddr) {
+            await decryptAndRestoreSlides(state.unwrappedSlidesCek32);
+            unlockedForIdentity = state.myIdentityAddr;
+          }
+          if (modalOpen && !adminOpenedExplicitly && pendingTargetSlide !== null) {
+            const jumpIdx = pendingTargetSlide;
+            pendingTargetSlide = null;
+            window.closeVaultModal();
+            if (typeof window.goToSlide === 'function') {
+              window.goToSlide(jumpIdx);
+            }
+          }
+        } else if (vaultUnlocked) {
+          relockVaultInDom();
+        }
+      } catch (err) {
+        console.warn('[DiligenceVault] sync error:', err?.message || err);
+      } finally {
+        renderSidebarStatusPill();
+        if (modalOpen) renderModal();
+      }
+    })().finally(() => {
+      syncInFlight = null;
+    });
+    return syncInFlight;
+  }
+
+  function captureDraftInputs(root) {
+    if (!root) return;
+    const map = [
+      ['#dvNewNickInput', 'newNick'],
+      ['#dvReqNameInput', 'reqName'],
+      ['#dvReqFirmInput', 'reqFirm'],
+      ['#dvReqEmailInput', 'reqEmail'],
+      ['#dvReqNoteInput', 'reqNote'],
+      ['#dvDirectGrantAddr', 'directGrantAddr'],
+      ['#dvDirectGrantDays', 'directGrantDays'],
+      ['#dvBootstrapCodeInput', 'bootstrapCode'],
+    ];
+    for (const [sel, key] of map) {
+      const el = root.querySelector(sel);
+      if (el) draft[key] = el.value;
+    }
+    const bootDet = root.querySelector('#dvBootstrapDetails');
+    if (bootDet) draft.bootstrapOpen = bootDet.open;
+  }
+
+  function setBanner(tone, text) {
+    statusBanner = text ? { tone, text } : null;
+    if (modalOpen) renderModal();
+  }
+
+  function renderBannerHtml() {
+    if (busyLabel) {
+      return `
+        <div class="px-3 py-2 rounded-xl bg-sky-950/75 border border-sky-400/50 text-sky-200 font-mono text-xs flex items-center gap-2">
+          <span class="inline-block animate-spin">&#9696;</span>
+          <span>${esc(busyLabel)}</span>
+        </div>
+      `;
+    }
+    if (!statusBanner?.text) return '';
+    const cls =
+      statusBanner.tone === 'ok'
+        ? 'bg-emerald-950/75 border-emerald-400/60 text-emerald-200'
+        : statusBanner.tone === 'err'
+          ? 'bg-rose-950/80 border-rose-400/60 text-rose-200'
+          : 'bg-sky-950/70 border-sky-400/50 text-sky-200';
+    return `<div class="px-3 py-2 rounded-xl border font-mono text-xs leading-relaxed ${cls}">${esc(
+      statusBanner.text
+    )}</div>`;
+  }
+
+  function renderBootstrapFooterHtml() {
+    if (!latestState || latestState.bootClaimed || latestState.isViewerAdmin) return '';
+    const hasId = Boolean(slidesWallet.getIdentityRecord?.()?.identityAddr);
+    return `
+      <details id="dvBootstrapDetails" ${draft.bootstrapOpen ? 'open' : ''} class="pt-3 border-t border-slate-800 text-xs">
+        <summary class="cursor-pointer font-mono text-[11px] text-slate-400 hover:text-amber-300 select-none">
+          &#128273; Vault Owner? Bind Your Identity as Admin (One-Time)
+        </summary>
+        <div class="mt-2.5 p-3 rounded-xl bg-slate-950/85 border border-amber-500/35 space-y-2">
+          <p class="text-[11px] text-slate-300 leading-relaxed">
+            ${
+              hasId
+                ? 'Enter your legacy master key once to prove ownership, seal the Data Room keys to your active Identity via ML-KEM-1024 + X25519, and permanently wipe the bootstrap slot on-chain.'
+                : 'Sign in or create your personal Passkey Identity above first, then enter your legacy master key here once to bind it as Data Room Admin.'
+            }
+          </p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input
+              id="dvBootstrapCodeInput"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              value="${esc(draft.bootstrapCode)}"
+              placeholder="Legacy master key (one-time claim)…"
+              ${!hasId || busyLabel ? 'disabled' : ''}
+              class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500 disabled:opacity-50"
+            />
+            <button
+              type="button"
+              id="dvClaimBootstrapBtn"
+              ${!hasId || busyLabel ? 'disabled' : ''}
+              class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              Bind Admin &amp; Wipe Slot
+            </button>
+          </div>
+        </div>
+      </details>
+    `;
+  }
+
+  function renderNoIdentityBodyHtml() {
+    const webauthn = getWebAuthnEnvironmentSupport();
+    const canPasskey = Boolean(webauthn?.supported);
+    return `
+      <div class="space-y-3.5">
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Business, Technical &amp; Defense Due Diligence (<strong class="text-white">B1&ndash;B6, T1&ndash;T5, M1&ndash;M4</strong>) is protected by per-viewer <strong class="text-emerald-300">ML-KEM-1024 + X25519</strong> encryption on SuperLexicon L1. Sign in or create an Identity to request access or unlock an existing grant.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            id="dvPasskeySignInBtn"
+            ${busyLabel || !canPasskey ? 'disabled' : ''}
+            class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50"
+          >
+            &#128272; Sign In with Passkey
+          </button>
+          <button
+            type="button"
+            id="dvVideoSelfieRecoverBtn"
+            ${busyLabel ? 'disabled' : ''}
+            class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-sky-400/50 text-sky-200 font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
+          >
+            &#127909; Video-Selfie Recovery
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2 text-[10px] font-mono text-slate-500 uppercase tracking-wider">
+          <span class="flex-1 h-px bg-slate-800"></span>
+          <span>New Viewer? Create Instant Identity</span>
+          <span class="flex-1 h-px bg-slate-800"></span>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
+          <label class="block font-mono text-[10.5px] font-bold text-slate-300 uppercase">
+            Your Name or Handle (1&ndash;24 chars)
+          </label>
+          <input
+            id="dvNewNickInput"
+            type="text"
+            maxlength="24"
+            value="${esc(draft.newNick)}"
+            placeholder="e.g. Alex Partner"
+            ${busyLabel ? 'disabled' : ''}
+            class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
+          />
+          <div class="flex flex-wrap gap-2">
+            ${
+              canPasskey
+                ? `<button
+                    type="button"
+                    id="dvCreatePasskeyIdBtn"
+                    ${busyLabel ? 'disabled' : ''}
+                    class="flex-1 min-w-[180px] py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50"
+                  >
+                    &#10024; Create Passkey Identity ($0 Gas)
+                  </button>`
+                : ''
+            }
+            <button
+              type="button"
+              id="dvCreateBrowserIdBtn"
+              ${busyLabel ? 'disabled' : ''}
+              class="${
+                canPasskey
+                  ? 'px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200'
+                  : 'w-full py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950'
+              } font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
+            >
+              &#9889; Instant Browser Identity
+            </button>
+          </div>
+        </div>
+
+        ${renderBootstrapFooterHtml()}
+      </div>
+    `;
+  }
+
+  function renderViewerBodyHtml(idRec) {
+    const status = latestState?.viewerStatus ?? DILIGENCE_STATUS.NONE;
+    const isGrantedActive = Boolean(latestState?.unwrappedSlidesCek32);
+    if (!draft.reqName && (idRec.fullName || idRec.nickname)) {
+      draft.reqName = idRec.fullName || idRec.nickname;
+    }
+
+    const identityStrip = `
+      <div class="px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+        <div class="font-mono text-xs text-slate-200 truncate">
+          <span class="text-emerald-400 font-bold">&#129703; @${esc(idRec.nickname || 'viewer')}</span>
+          <span class="text-slate-500 ml-1.5">${esc(shortHex(idRec.identityAddr))}</span>
+        </div>
+        <div class="flex items-center gap-2">
+          ${statusBadgeHtml(status, latestState?.viewerExpiresAtUnix)}
+          <button type="button" id="dvSwitchIdentityBtn" class="font-mono text-[10.5px] text-sky-300 hover:text-white underline cursor-pointer">
+            Switch Passkey
+          </button>
+        </div>
+      </div>
+    `;
+
+    if (isGrantedActive) {
+      return `
+        <div class="space-y-3.5">
+          ${identityStrip}
+          <div class="p-4 rounded-xl bg-emerald-950/45 border border-emerald-400/50 space-y-2">
+            <div class="font-mono text-xs font-extrabold text-emerald-300">
+              &#9989; Per-User E2EE Grant Active (Epoch #${esc(latestState.cekEpoch)})
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Your Identity unwrapped the 256-bit AES-GCM content key locally via <span class="font-mono text-emerald-200">ML-KEM-1024 + X25519</span>. Access validity: <strong>${esc(
+                formatExpiryLabel(latestState.viewerExpiresAtUnix)
+              )}</strong> (Block #${esc(latestState.viewerGrantBlock)}).
+            </p>
+            <button
+              type="button"
+              id="dvJumpToDiligenceBtn"
+              class="w-full mt-1 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer"
+            >
+              Open Due Diligence Slides (B1&ndash;M4) &rarr;
+            </button>
+          </div>
+          ${renderBootstrapFooterHtml()}
+        </div>
+      `;
+    }
+
+    if (status === DILIGENCE_STATUS.PENDING && !showUpdatePendingForm) {
+      return `
+        <div class="space-y-3.5">
+          ${identityStrip}
+          <div class="p-4 rounded-xl bg-amber-950/40 border border-amber-400/55 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-xs font-extrabold text-amber-300">
+                &#9203; Encrypted Request Submitted (Block #${esc(latestState?.viewerReqBlock || '—')})
+              </span>
+              <button type="button" id="dvRefreshViewerBtn" class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[10.5px] text-sky-300 hover:text-white cursor-pointer">
+                &#8635; Check Now
+              </button>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Your details are sealed to the Vault Inbox with <span class="font-mono text-amber-200">ML-KEM-1024 + X25519</span>. As soon as the Admin approves your Identity, this browser will automatically unwrap your E2EE grant and unlock all 15 slides.
+            </p>
+            <button
+              type="button"
+              id="dvEditPendingReqBtn"
+              class="font-mono text-[11px] text-slate-400 hover:text-white underline cursor-pointer"
+            >
+              Update submitted request details…
+            </button>
+          </div>
+          ${renderBootstrapFooterHtml()}
+        </div>
+      `;
+    }
+
+    let priorNotice = '';
+    if (latestState?.isExpired) {
+      priorNotice =
+        '<div class="px-3 py-2 rounded-xl bg-amber-950/60 border border-amber-400/50 font-mono text-[11px] text-amber-200">Your previous time-bounded E2EE grant has expired. Submit a renewal request below.</div>';
+    } else if (status === DILIGENCE_STATUS.REVOKED) {
+      priorNotice =
+        '<div class="px-3 py-2 rounded-xl bg-rose-950/60 border border-rose-400/50 font-mono text-[11px] text-rose-200">Your previous grant was revoked on-chain. You may submit a new access request below.</div>';
+    } else if (status === DILIGENCE_STATUS.REJECTED) {
+      priorNotice =
+        '<div class="px-3 py-2 rounded-xl bg-rose-950/60 border border-rose-400/50 font-mono text-[11px] text-rose-200">Your previous request was declined. You may submit updated details below.</div>';
+    }
+
+    return `
+      <form id="dvRequestAccessForm" class="space-y-3">
+        ${identityStrip}
+        ${priorNotice}
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Request per-viewer E2EE access to <strong class="text-white">B1&ndash;B6, T1&ndash;T5 &amp; M1&ndash;M4</strong>. Your contact metadata is E2EE-encrypted to the Admin Inbox &mdash; never readable in plaintext on-chain.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-mono text-[10px] font-bold text-slate-400 uppercase mb-1">Full Name *</label>
+            <input
+              id="dvReqNameInput"
+              type="text"
+              required
+              maxlength="80"
+              value="${esc(draft.reqName)}"
+              placeholder="Jane Doe"
+              ${busyLabel ? 'disabled' : ''}
+              class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
+            />
+          </div>
+          <div>
+            <label class="block font-mono text-[10px] font-bold text-slate-400 uppercase mb-1">Firm / Organization *</label>
+            <input
+              id="dvReqFirmInput"
+              type="text"
+              required
+              maxlength="96"
+              value="${esc(draft.reqFirm)}"
+              placeholder="Horizon Ventures"
+              ${busyLabel ? 'disabled' : ''}
+              class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
+            />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-mono text-[10px] font-bold text-slate-400 uppercase mb-1">Work Email</label>
+            <input
+              id="dvReqEmailInput"
+              type="email"
+              maxlength="96"
+              value="${esc(draft.reqEmail)}"
+              placeholder="jane@firm.vc"
+              ${busyLabel ? 'disabled' : ''}
+              class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
+            />
+          </div>
+          <div>
+            <label class="block font-mono text-[10px] font-bold text-slate-400 uppercase mb-1">Note / Context</label>
+            <input
+              id="dvReqNoteInput"
+              type="text"
+              maxlength="240"
+              value="${esc(draft.reqNote)}"
+              placeholder="Series Seed / Technical DD"
+              ${busyLabel ? 'disabled' : ''}
+              class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
+            />
+          </div>
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <button
+            type="submit"
+            ${busyLabel ? 'disabled' : ''}
+            class="flex-1 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50"
+          >
+            &#128232; Submit Encrypted Access Request ($0 Gas)
+          </button>
+          ${
+            showUpdatePendingForm
+              ? `<button type="button" id="dvCancelEditPendingBtn" class="px-3 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-mono text-xs cursor-pointer">Cancel</button>`
+              : ''
+          }
+        </div>
+        ${renderBootstrapFooterHtml()}
+      </form>
+    `;
+  }
+
+  function renderAdminBodyHtml(idRec) {
+    const pendingCount = adminRequests.filter((r) => r.status === DILIGENCE_STATUS.PENDING).length;
+    const rowsHtml =
+      adminRequests.length === 0
+        ? `<div class="p-5 rounded-xl bg-slate-950/70 border border-slate-800 text-center font-mono text-xs text-slate-400">
+            No viewer access requests on this subnet yet. Share the deck URL &mdash; viewers will appear here with E2EE-decrypted details.
+          </div>`
+        : adminRequests
+            .map((req) => {
+              const d = req.details || {};
+              const title = d.name || d.handle || shortHex(req.identityAddr);
+              const firm = d.firm ? ` · ${d.firm}` : '';
+              const email = d.email ? d.email : '';
+              const note = d.note ? d.note : '';
+              const handle = d.handle ? `@${d.handle}` : '';
+              const isGranted = req.status === DILIGENCE_STATUS.GRANTED;
+              const isPending = req.status === DILIGENCE_STATUS.PENDING;
+              return `
+                <div class="p-3 rounded-xl bg-slate-950/85 border ${
+                  isPending ? 'border-amber-400/60' : 'border-slate-800'
+                } space-y-2">
+                  <div class="flex items-start justify-between gap-2 flex-wrap">
+                    <div class="min-w-0">
+                      <div class="font-mono text-xs font-extrabold text-white">
+                        ${esc(title)}<span class="text-sky-300">${esc(firm)}</span>
+                      </div>
+                      <div class="font-mono text-[10.5px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                        ${handle ? `<span class="text-emerald-300">${esc(handle)}</span>` : ''}
+                        ${email ? `<span>${esc(email)}</span>` : ''}
+                        <span title="${esc(req.identityAddr)}">${esc(req.identityAddr)}</span>
+                        <span>&bull; Blk #${esc(req.reqBlock)}</span>
+                        ${
+                          isGranted
+                            ? `<span class="text-emerald-300">&bull; ${esc(
+                                formatExpiryLabel(req.expiresAtUnix)
+                              )}</span>`
+                            : ''
+                        }
+                      </div>
+                    </div>
+                    <div>${statusBadgeHtml(req.status, req.expiresAtUnix)}</div>
+                  </div>
+                  ${
+                    note
+                      ? `<div class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-xs text-slate-300">${esc(
+                          note
+                        )}</div>`
+                      : ''
+                  }
+                  <div class="flex items-center justify-end gap-2 flex-wrap pt-0.5">
+                    <select
+                      data-exp-for="${esc(req.identityAddr)}"
+                      ${busyLabel ? 'disabled' : ''}
+                      class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 font-mono text-[11px] text-slate-200"
+                    >
+                      <option value="30">30 Days</option>
+                      <option value="7">7 Days</option>
+                      <option value="90">90 Days</option>
+                      <option value="0">Unlimited</option>
+                    </select>
+                    <button
+                      type="button"
+                      data-grant-addr="${esc(req.identityAddr)}"
+                      data-grant-secp="${esc(d.secpPub64Hex || '')}"
+                      ${busyLabel ? 'disabled' : ''}
+                      class="px-3 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-mono font-extrabold text-[11px] transition cursor-pointer disabled:opacity-50"
+                    >
+                      ${isGranted ? '&#128260; Renew Grant' : '&#9989; Grant &amp; Encrypt'}
+                    </button>
+                    ${
+                      isPending
+                        ? `<button
+                            type="button"
+                            data-reject-addr="${esc(req.identityAddr)}"
+                            ${busyLabel ? 'disabled' : ''}
+                            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-950 border border-slate-700 hover:border-rose-400/60 text-slate-300 hover:text-rose-200 font-mono text-[11px] transition cursor-pointer disabled:opacity-50"
+                          >
+                            &#10005; Decline
+                          </button>`
+                        : ''
+                    }
+                    ${
+                      isGranted
+                        ? `<button
+                            type="button"
+                            data-revoke-addr="${esc(req.identityAddr)}"
+                            ${busyLabel ? 'disabled' : ''}
+                            class="px-2.5 py-1 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-400/60 text-rose-200 font-mono font-bold text-[11px] transition cursor-pointer disabled:opacity-50"
+                          >
+                            &#128721; Revoke
+                          </button>`
+                        : ''
+                    }
+                  </div>
+                </div>
+              `;
+            })
+            .join('');
+
+    return `
+      <div class="space-y-3.5">
+        <div class="px-3 py-2 rounded-xl bg-emerald-950/45 border border-emerald-400/45 flex items-center justify-between gap-2 flex-wrap">
+          <div class="font-mono text-xs text-emerald-200">
+            <strong>&#128737;&#65039; Admin @${esc(idRec?.nickname || 'admin')}</strong>
+            <span class="text-slate-400 ml-1.5">Epoch #${esc(latestState.cekEpoch)} &bull; ${esc(
+              pendingCount
+            )} Pending / ${esc(adminTotalCount)} Total</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              id="dvRefreshAdminBtn"
+              ${busyLabel ? 'disabled' : ''}
+              class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 font-mono text-[11px] text-sky-300 cursor-pointer"
+            >
+              &#8635; Refresh
+            </button>
+            <button
+              type="button"
+              id="dvJumpToDiligenceBtn"
+              class="px-2.5 py-1 rounded-lg bg-emerald-400/20 hover:bg-emerald-400/30 border border-emerald-400/50 font-mono text-[11px] font-bold text-emerald-200 cursor-pointer"
+            >
+              View Slides &rarr;
+            </button>
+          </div>
+        </div>
+
+        <div class="max-h-[46vh] overflow-y-auto space-y-2 pr-1">
+          ${rowsHtml}
+        </div>
+
+        <form id="dvDirectGrantForm" class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+          <div class="font-mono text-[10.5px] font-bold text-slate-400 uppercase">
+            Direct Pre-Grant by Viewer Identity Address (0x…)
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input
+              id="dvDirectGrantAddr"
+              type="text"
+              value="${esc(draft.directGrantAddr)}"
+              placeholder="0x… Viewer Identity contract address"
+              ${busyLabel ? 'disabled' : ''}
+              class="flex-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-emerald-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
+            />
+            <select
+              id="dvDirectGrantDays"
+              ${busyLabel ? 'disabled' : ''}
+              class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 font-mono text-xs text-slate-200"
+            >
+              <option value="30" ${draft.directGrantDays === '30' ? 'selected' : ''}>30 Days</option>
+              <option value="7" ${draft.directGrantDays === '7' ? 'selected' : ''}>7 Days</option>
+              <option value="90" ${draft.directGrantDays === '90' ? 'selected' : ''}>90 Days</option>
+              <option value="0" ${draft.directGrantDays === '0' ? 'selected' : ''}>Unlimited</option>
+            </select>
+            <button
+              type="submit"
+              ${busyLabel ? 'disabled' : ''}
+              class="px-3.5 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              Seal &amp; Grant
+            </button>
+          </div>
+        </form>
+      </div>
+    `;
+  }
+
+  function computeExpiryUnix(daysStr) {
+    const days = Number(daysStr || 0);
+    if (!Number.isFinite(days) || days <= 0) return 0;
+    return Math.floor(Date.now() / 1000) + Math.round(days * 86400);
+  }
+
+  async function runAction(label, fn) {
+    if (busyLabel) return;
+    const modal = document.getElementById('vaultUnlockModal');
+    captureDraftInputs(modal);
+    busyLabel = label;
+    statusBanner = null;
+    renderModal();
+    try {
+      await fn();
+    } catch (err) {
+      setBanner('err', err?.message || String(err));
+    } finally {
+      busyLabel = '';
+      if (modalOpen) renderModal();
+    }
+  }
+
+  function renderModal() {
+    const modal = document.getElementById('vaultUnlockModal');
+    if (!modal) return;
+    captureDraftInputs(modal);
+
+    const idRec = slidesWallet.getIdentityRecord?.();
+    const isAdmin = Boolean(latestState?.isViewerAdmin && latestState?.unwrappedSlidesCek32);
+    const vaultShort = latestState?.vaultAddr
+      ? shortHex(latestState.vaultAddr)
+      : shortHex(pickVaultAddrForRpc(bundle, getSlidesRpcUrl()));
+
+    const cardMaxW = isAdmin ? 'max-w-2xl' : 'max-w-lg';
+    const heading = isAdmin
+      ? 'Due Diligence Data Room — Admin Grants'
+      : 'Due Diligence E2EE Data Room';
+
+    let bodyHtml;
+    if (!idRec?.identityAddr) {
+      bodyHtml = renderNoIdentityBodyHtml();
+    } else if (isAdmin) {
+      bodyHtml = renderAdminBodyHtml(idRec);
+    } else {
+      bodyHtml = renderViewerBodyHtml(idRec);
+    }
+
+    modal.innerHTML = `
+      <div class="w-full ${cardMaxW} rounded-2xl bg-slate-900 border border-slate-700 p-5 shadow-2xl space-y-3.5 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 font-mono text-sm font-extrabold text-white">
+              <span>&#128737;&#65039;</span>
+              <span>${esc(heading)}</span>
+            </div>
+            <div class="mt-0.5 font-mono text-[10.5px] text-slate-400">
+              ML-KEM-1024 + X25519 &bull; HFS ${esc(vaultShort)} &bull; $0.00 Gas
+            </div>
+          </div>
+          <button
+            type="button"
+            id="dvCloseModalBtn"
+            class="text-slate-400 hover:text-white font-mono text-sm px-1.5 py-0.5 cursor-pointer"
+          >&#10005;</button>
+        </div>
+
+        ${
+          legacyLinkNotice
+            ? `<div class="px-3 py-2 rounded-xl bg-amber-950/70 border border-amber-400/55 font-mono text-[11px] text-amber-200">${esc(
+                legacyLinkNotice
+              )}</div>`
+            : ''
+        }
+        ${renderBannerHtml()}
+        ${bodyHtml}
+      </div>
+    `;
+
+    modal.querySelector('#dvCloseModalBtn')?.addEventListener('click', () => window.closeVaultModal());
+
+    modal.querySelector('#dvPasskeySignInBtn')?.addEventListener('click', () =>
+      runAction('Scanning Passkey & verifying Identity on-chain…', async () => {
+        await slidesWallet.signInWithPasskey({
+          rpcUrl: getSlidesRpcUrl(),
+          onStatus: (msg) => {
+            busyLabel = msg;
+            renderModal();
+          },
+        });
+        unifiedHdr?.refresh?.();
+        await syncVaultState({ forceAdminList: true });
+        setBanner('ok', 'Signed in with Passkey Identity.');
+      })
+    );
+
+    modal.querySelector('#dvSwitchIdentityBtn')?.addEventListener('click', () =>
+      runAction('Scanning Passkey to switch Identity…', async () => {
+        await slidesWallet.signInWithPasskey({
+          rpcUrl: getSlidesRpcUrl(),
+          onStatus: (msg) => {
+            busyLabel = msg;
+            renderModal();
+          },
+        });
+        unifiedHdr?.refresh?.();
+        await syncVaultState({ forceAdminList: true });
+      })
+    );
+
+    modal.querySelector('#dvVideoSelfieRecoverBtn')?.addEventListener('click', () => {
+      window.closeVaultModal();
+      unifiedHdr?.walletUi?.openModal?.('security');
+    });
+
+    modal.querySelector('#dvCreatePasskeyIdBtn')?.addEventListener('click', () =>
+      runAction('Creating 1-block Passkey Identity…', async () => {
+        const nick = String(modal.querySelector('#dvNewNickInput')?.value || draft.newNick || '').trim();
+        if (!nick) throw new Error('Enter your name or handle first (1–24 chars).');
+        draft.newNick = nick;
+        if (!draft.reqName) draft.reqName = nick;
+        await slidesWallet.deploySeedlessPasskeyIdentity(nick, {
+          rpcUrl: getSlidesRpcUrl(),
+          onStatus: (msg) => {
+            busyLabel = msg;
+            renderModal();
+          },
+        });
+        unifiedHdr?.refresh?.();
+        await syncVaultState();
+        setBanner('ok', 'Passkey Identity live! Complete your access request below.');
+      })
+    );
+
+    modal.querySelector('#dvCreateBrowserIdBtn')?.addEventListener('click', () =>
+      runAction('Deploying 1-block Browser Identity…', async () => {
+        const nick = String(modal.querySelector('#dvNewNickInput')?.value || draft.newNick || '').trim();
+        if (!nick) throw new Error('Enter your name or handle first (1–24 chars).');
+        draft.newNick = nick;
+        if (!draft.reqName) draft.reqName = nick;
+        await slidesWallet.deployUnifiedIdentityWithNickname(nick, {
+          rpcUrl: getSlidesRpcUrl(),
+          onStatus: (msg) => {
+            busyLabel = msg;
+            renderModal();
+          },
+        });
+        unifiedHdr?.refresh?.();
+        await syncVaultState();
+        setBanner('ok', 'Identity created! Complete your access request below.');
+      })
+    );
+
+    modal.querySelector('#dvRequestAccessForm')?.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      runAction('Encrypting request with ML-KEM-1024 + X25519 & submitting on-chain…', async () => {
+        const name = String(draft.reqName || '').trim();
+        const firm = String(draft.reqFirm || '').trim();
+        if (!name || !firm) throw new Error('Full Name and Firm / Organization are required.');
+        await getClient().submitAccessRequest(slidesWallet, {
+          name,
+          firm,
+          email: draft.reqEmail,
+          note: draft.reqNote,
+        });
+        showUpdatePendingForm = false;
+        await syncVaultState();
+        setBanner('ok', 'Encrypted access request recorded on-chain. Slides will unlock automatically once approved.');
+      });
+    });
+
+    modal.querySelector('#dvEditPendingReqBtn')?.addEventListener('click', () => {
+      showUpdatePendingForm = true;
+      renderModal();
+    });
+
+    modal.querySelector('#dvCancelEditPendingBtn')?.addEventListener('click', () => {
+      showUpdatePendingForm = false;
+      renderModal();
+    });
+
+    modal.querySelector('#dvRefreshViewerBtn')?.addEventListener('click', () =>
+      runAction('Checking on-chain grant status…', async () => {
+        await syncVaultState();
+      })
+    );
+
+    modal.querySelector('#dvRefreshAdminBtn')?.addEventListener('click', () =>
+      runAction('Refreshing encrypted requests…', async () => {
+        await syncVaultState({ forceAdminList: true });
+      })
+    );
+
+    modal.querySelector('#dvJumpToDiligenceBtn')?.addEventListener('click', () => {
+      const target = pendingTargetSlide ?? getMainSlideBase();
+      pendingTargetSlide = null;
+      window.closeVaultModal();
+      if (typeof window.goToSlide === 'function') {
+        window.goToSlide(target);
+      }
+    });
+
+    modal.querySelector('#dvClaimBootstrapBtn')?.addEventListener('click', () =>
+      runAction('Proving ownership, sealing Admin keys & wiping bootstrap slot…', async () => {
+        const code = String(draft.bootstrapCode || '').trim();
+        if (!code) throw new Error('Enter your legacy master key to bind your Identity as Admin.');
+        await getClient().claimBootstrapAdmin(slidesWallet, code);
+        draft.bootstrapCode = '';
+        draft.bootstrapOpen = false;
+        adminOpenedExplicitly = true;
+        await syncVaultState({ forceAdminList: true });
+        setBanner(
+          'ok',
+          'Your Identity is now bound as Data Room Admin and the one-time bootstrap key has been permanently wiped from contract storage!'
+        );
+      })
+    );
+
+    modal.querySelectorAll('[data-grant-addr]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const viewerAddr = btn.getAttribute('data-grant-addr');
+        const reqSecp = btn.getAttribute('data-grant-secp') || '';
+        const sel = modal.querySelector(`[data-exp-for="${viewerAddr}"]`);
+        const expiresAtUnix = computeExpiryUnix(sel ? sel.value : '30');
+        runAction(`Sealing 256-bit CEK for ${shortHex(viewerAddr)} on-chain…`, async () => {
+          await getClient().grantViewerAccess(slidesWallet, {
+            viewerIdentityAddr: viewerAddr,
+            slidesCek32: latestState.unwrappedSlidesCek32,
+            expiresAtUnix,
+            requesterSecpPub64Hex: reqSecp,
+          });
+          await syncVaultState({ forceAdminList: true });
+          setBanner('ok', `Granted per-user E2EE access to ${shortHex(viewerAddr)}.`);
+        });
+      });
+    });
+
+    modal.querySelectorAll('[data-revoke-addr]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const viewerAddr = btn.getAttribute('data-revoke-addr');
+        runAction(`Revoking access & wiping grant seal for ${shortHex(viewerAddr)}…`, async () => {
+          await getClient().revokeViewerAccess(slidesWallet, viewerAddr);
+          await syncVaultState({ forceAdminList: true });
+          setBanner('ok', `Revoked access for ${shortHex(viewerAddr)}.`);
+        });
+      });
+    });
+
+    modal.querySelectorAll('[data-reject-addr]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const viewerAddr = btn.getAttribute('data-reject-addr');
+        runAction(`Declining request from ${shortHex(viewerAddr)}…`, async () => {
+          await getClient().rejectViewerRequest(slidesWallet, viewerAddr);
+          await syncVaultState({ forceAdminList: true });
+          setBanner('info', `Declined request from ${shortHex(viewerAddr)}.`);
+        });
+      });
+    });
+
+    modal.querySelector('#dvDirectGrantForm')?.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      runAction('Fetching viewer public key & sealing E2EE grant on-chain…', async () => {
+        const viewerAddr = String(draft.directGrantAddr || '').trim().toLowerCase();
+        const expiresAtUnix = computeExpiryUnix(draft.directGrantDays);
+        await getClient().grantViewerAccess(slidesWallet, {
+          viewerIdentityAddr: viewerAddr,
+          slidesCek32: latestState.unwrappedSlidesCek32,
+          expiresAtUnix,
+        });
+        draft.directGrantAddr = '';
+        await syncVaultState({ forceAdminList: true });
+        setBanner('ok', `Pre-granted E2EE access to ${shortHex(viewerAddr)}.`);
+      });
+    });
+  }
+
+  window.isVaultUnlocked = function () {
+    return vaultUnlocked;
+  };
+
+  window.openVaultModal = function (targetSlideIdx) {
+    const mainBase = getMainSlideBase();
+    if (typeof targetSlideIdx === 'number' && targetSlideIdx >= mainBase) {
+      pendingTargetSlide = targetSlideIdx;
+      adminOpenedExplicitly = false;
+    } else if (!adminOpenedExplicitly) {
+      pendingTargetSlide = mainBase;
+    }
+    const modal = document.getElementById('vaultUnlockModal');
+    if (!modal) return;
+    modalOpen = true;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    renderModal();
+    syncVaultState({ forceAdminList: Boolean(latestState?.isViewerAdmin) });
+  };
+
+  window.closeVaultModal = function () {
+    const modal = document.getElementById('vaultUnlockModal');
+    if (!modal) return;
+    captureDraftInputs(modal);
+    modalOpen = false;
+    adminOpenedExplicitly = false;
+    legacyLinkNotice = '';
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  };
+
+  // Handle legacy `#unlock=` / `?unlock=` links gracefully (scrub URL & open Identity Request modal)
+  (function checkUrlParams() {
+    let hadLegacyKey = false;
+    let targetSlide = null;
+    if (window.location.hash && window.location.hash.length > 1) {
+      const hp = new URLSearchParams(window.location.hash.slice(1));
+      if (hp.get('unlock') || hp.get('key')) hadLegacyKey = true;
+      if (hp.get('slide') !== null) targetSlide = parseInt(hp.get('slide'), 10);
+    }
+    if (window.location.search) {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('unlock') || sp.get('key')) hadLegacyKey = true;
+      if (sp.get('slide') !== null && targetSlide === null) {
+        targetSlide = parseInt(sp.get('slide'), 10);
+      }
+    }
+    if (hadLegacyKey) {
+      try {
+        window.history.replaceState(null, '', window.location.pathname);
+      } catch (_) {}
+      legacyLinkNotice =
+        'Static shared unlock links have been retired. Sign in with your Passkey Identity or submit a 1-click E2EE access request below.';
+      setTimeout(() => window.openVaultModal(targetSlide ?? getMainSlideBase()), 120);
+    }
+  })();
+
+  captureLockedDomSnapshot();
+  renderSidebarStatusPill();
+  syncVaultState();
+
+  // Re-sync whenever active wallet/Identity changes
+  slidesWallet.onChange(() => {
+    statusBanner = null;
+    showUpdatePendingForm = false;
+    syncVaultState({ forceAdminList: true });
+  });
+
+  // Live block head watcher: auto-unlocks pending viewers & updates Admin badge as blocks arrive
+  slxOnAnyNewHead(() => {
+    const now = Date.now();
+    const shouldPoll =
+      modalOpen ||
+      latestState?.viewerStatus === DILIGENCE_STATUS.PENDING ||
+      latestState?.isViewerAdmin;
+    const minIntervalMs = modalOpen || latestState?.viewerStatus === DILIGENCE_STATUS.PENDING ? 2500 : 12000;
+    if (shouldPoll && now - lastHeadSyncAt >= minIntervalMs) {
+      lastHeadSyncAt = now;
+      syncVaultState();
+    }
+  });
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initDiligenceVaultUi);
+  } else {
+    initDiligenceVaultUi();
+  }
+}

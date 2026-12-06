@@ -619,5 +619,6 @@
     "contractAddr": "0x67bc5fd9e094ff50c85579f9172506ea25ba64e6",
     "label": "Subnet 1 LexiCall v2 Hub (Calls, Discord Channels & Live Broadcasts)"
   },
-  "wsPort": 8545
+  "wsPort": 8545,
+  "diligenceVault": "0xc607c0081316b23e0e69a6e5c821f6ac63583657"
 }
