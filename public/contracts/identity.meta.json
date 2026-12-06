@@ -1,6 +1,6 @@
 {
   "artifact": "dist/identity.wasm",
-  "code_hash": "0x885fe28245a3591f0fedb2d60370fdfbc0d5434f4aabb59389fea85fb421de30",
+  "code_hash": "0xf20a3dc43f45c0a1ec6ae26ef039daf21c1864a95bc80dc24eb9b77997fd4cf4",
   "exports": [
     "memory",
     "main"
@@ -9,22 +9,21 @@
   "imports": [
     "env::host_state_set",
     "env::host_static_call_contract",
-    "env::host_pq_verify",
     "env::host_get_code_hash",
     "env::host_sig_verify",
+    "env::host_ec_elgamal_lincomb",
     "env::get_calldata",
     "env::host_emit_event",
     "env::host_state_get",
     "env::host_hash",
     "env::get_self_address",
     "env::host_call_contract",
-    "env::host_ec_elgamal_lincomb",
     "env::get_msg_sender",
     "env::get_block_number",
     "env::get_chain_id"
   ],
   "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 129025,
-  "raw_wasm_bytes": 129025
+  "optimized_wasm_bytes": 82575,
+  "raw_wasm_bytes": 82671
 }

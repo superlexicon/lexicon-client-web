@@ -76,7 +76,7 @@
         "title": "Singapore Changi Monthly Passenger Throughput >= 6.2M"
       }
     ],
-    "label": "EventCLOB v2.0 \u2014 Continuous PUSD Event Exchange",
+    "label": "EventCLOB v2.0 — Continuous PUSD Event Exchange",
     "maxMarkets": 64,
     "oracleAddr": "0x0893abef8802d3081ac44889383c8e81ed61ad5b",
     "oracleReporters": [
@@ -139,7 +139,7 @@
     "haltfree_ecosystem": "0x3a63814104f0fb93b910ba111f5439e426069b3364e36308b57d6f2cb288c235",
     "hegemony": "0x82f373487d5c0b40b7f162b00b9543fccb87f2e963441fa7cdc9a334479c35d3",
     "hfs_registry": "0xdb8f2ddabf944346f66d38c033e3577a8a3465f264b7a511bb175f5b465e5e3b",
-    "identity": "0x885fe28245a3591f0fedb2d60370fdfbc0d5434f4aabb59389fea85fb421de30",
+    "identity": "0xf20a3dc43f45c0a1ec6ae26ef039daf21c1864a95bc80dc24eb9b77997fd4cf4",
     "identity_registry": "0x2d71dbc90aec85f067c44dfd7d0c9ddeec13c7e641fcd1acff056b30c2374ee5",
     "jones_blockchain": "0xc1f0393abd5e6b2b9982831f16de13b650d072174169bd57e656a2a729b75f34",
     "lexi_world_cup": "0x39f5416123ec95ad03b4a44acab93b721714ebeb5ec215ac00d3b75f205a0a1d",
@@ -446,7 +446,7 @@
   },
   "lexiWorldCup": {
     "contractAddr": "0x16def07bcfe2d67805cd050ebf4c7147629ed2e5",
-    "label": "Lexi World Cup 2026 \u2014 48-Nation Autonomous Championship",
+    "label": "Lexi World Cup 2026 — 48-Nation Autonomous Championship",
     "minValidators": 3,
     "pusdDecimals": 4,
     "pusdLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
@@ -466,35 +466,6 @@
     },
     "vaultIdentity": "0x6b835d9fe1c33ccebdeb850730f11e850b8f78df",
     "vrfBeacon": "0x837c743d121ea258f5c102f1f6acc2bbbd93197b"
-  },
-  "recoveryOracle": {
-    "handle": "@biometric_oracle_bot",
-    "identityAddr": "0x5bdb13b713ffc3994e0ed01f8f13440a4eed5a02",
-    "maxCapacityPerSlot": 4,
-    "nickname": "BiometricOracle [SIM-BOT]",
-    "slots": [
-      {
-        "edPub32Hex": "0x456d8b5b5b2c3bbaee94d92d9a329974342ab3b99e4cbca6a3ef71eeb075f084",
-        "label": "HSM Enclave Shard #1",
-        "maxCapacity": 4,
-        "operatorEoa": "0x1c50b9dd6e9dd9fa0392361fab26f5810bf0b8f1",
-        "slotId": 0
-      },
-      {
-        "edPub32Hex": "0x4d63da8cf4a8cd54118d38475583ccfa9e6b1209251ea5d3dbe84907bf9c25d0",
-        "label": "HSM Enclave Shard #2",
-        "maxCapacity": 4,
-        "operatorEoa": "0x880d528a25d76339378026ced26fa231d59d3dd9",
-        "slotId": 1
-      },
-      {
-        "edPub32Hex": "0x2de6b5ad67b5864a9df9d82a5cae532ce8056b62f65a7275cdf917c81e260c06",
-        "label": "HSM Enclave Shard #3",
-        "maxCapacity": 4,
-        "operatorEoa": "0x31581ba48573989b6fad83359ea78a3c3d21f568",
-        "slotId": 2
-      }
-    ]
   },
   "rideExchange": {
     "contractAddr": "0x5c7a7a1d1a52e876390b949c3f703c13fb0b9228",
