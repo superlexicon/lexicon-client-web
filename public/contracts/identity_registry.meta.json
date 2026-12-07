@@ -1,25 +1,27 @@
 {
   "artifact": "dist/identity_registry.wasm",
-  "code_hash": "0x2d71dbc90aec85f067c44dfd7d0c9ddeec13c7e641fcd1acff056b30c2374ee5",
+  "code_hash": "0xc9c577a4c860646f500c79405ee18f04368c63b14e9d0dfe8bee6e14749a856c",
   "exports": [
     "memory",
     "main"
   ],
   "hps": "identity-registry",
   "imports": [
-    "env::host_static_call_contract",
     "env::host_call_contract",
-    "env::get_msg_sender",
+    "env::get_chain_id",
+    "env::host_sig_verify",
     "env::get_calldata",
     "env::host_emit_event",
     "env::host_state_get",
     "env::host_hash",
+    "env::host_static_call_contract",
     "env::get_self_address",
     "env::host_get_code_hash",
+    "env::get_msg_sender",
     "env::host_state_set"
   ],
   "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 18570,
-  "raw_wasm_bytes": 18570
+  "optimized_wasm_bytes": 34150,
+  "raw_wasm_bytes": 34245
 }

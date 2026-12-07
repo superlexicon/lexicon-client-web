@@ -18,6 +18,8 @@ import {
   DILIGENCE_STATUS,
   slxOnAnyNewHead,
   shortHex,
+  checkNicknameAvailabilityOnChain,
+  isSubnet2RpcUrl,
 } from '@superlexicon/sdk';
 import { getWebAuthnEnvironmentSupport } from '@superlexicon/sdk/passkey';
 import { slidesWallet, getSlidesRpcUrl, unifiedHdr } from './client-header.js';
@@ -56,9 +58,8 @@ function getBundle() {
 }
 
 function pickVaultAddrForRpc(bundle, rpcUrl) {
-  const url = String(rpcUrl || '').toLowerCase();
   const contracts = bundle?.vaultContracts || {};
-  if (url.includes('node4.superlexicon.com') || url.includes('192.168.50.93') || url.includes('subnet2')) {
+  if (isSubnet2RpcUrl(rpcUrl)) {
     return String(contracts.subnet2 || '').toLowerCase();
   }
   return String(contracts.subnet1 || '').toLowerCase();
@@ -117,15 +118,21 @@ function initDiligenceVaultUi() {
   // Draft form state preserved across re-renders
   const draft = {
     newNick: '',
+    takeoverCode: '',
     reqName: '',
     reqFirm: '',
     reqEmail: '',
     reqNote: '',
     directGrantAddr: '',
     directGrantDays: '30',
+    charterOfficerAddr: '',
     bootstrapCode: '',
     bootstrapOpen: false,
   };
+
+  let nickAvailability = null;
+  let nickCheckTimer = null;
+  let nickCheckSeq = 0;
 
   // Snapshot locked placeholder DOM so revoke / identity switch cleanly re-masks in RAM
   const lockedDomSnapshot = {
@@ -427,12 +434,14 @@ function initDiligenceVaultUi() {
     if (!root) return;
     const map = [
       ['#dvNewNickInput', 'newNick'],
+      ['#dvTakeoverCodeInput', 'takeoverCode'],
       ['#dvReqNameInput', 'reqName'],
       ['#dvReqFirmInput', 'reqFirm'],
       ['#dvReqEmailInput', 'reqEmail'],
       ['#dvReqNoteInput', 'reqNote'],
       ['#dvDirectGrantAddr', 'directGrantAddr'],
       ['#dvDirectGrantDays', 'directGrantDays'],
+      ['#dvCharterOfficerAddr', 'charterOfficerAddr'],
       ['#dvBootstrapCodeInput', 'bootstrapCode'],
     ];
     for (const [sel, key] of map) {
@@ -441,6 +450,24 @@ function initDiligenceVaultUi() {
     }
     const bootDet = root.querySelector('#dvBootstrapDetails');
     if (bootDet) draft.bootstrapOpen = bootDet.open;
+  }
+
+  function scheduleNicknameCheck(rawNick) {
+    if (nickCheckTimer) clearTimeout(nickCheckTimer);
+    const trimmed = String(rawNick || '').trim();
+    if (!trimmed) {
+      nickAvailability = null;
+      return;
+    }
+    const seq = ++nickCheckSeq;
+    nickCheckTimer = setTimeout(async () => {
+      try {
+        const res = await checkNicknameAvailabilityOnChain(getSlidesRpcUrl(), trimmed);
+        if (seq !== nickCheckSeq || busyLabel) return;
+        nickAvailability = res;
+        if (modalOpen) renderModal();
+      } catch (_) {}
+    }, 220);
   }
 
   function setBanner(tone, text) {
@@ -470,19 +497,38 @@ function initDiligenceVaultUi() {
   }
 
   function renderBootstrapFooterHtml() {
-    if (!latestState || latestState.bootClaimed || latestState.isViewerAdmin) return '';
-    const hasId = Boolean(slidesWallet.getIdentityRecord?.()?.identityAddr);
+    if (
+      !latestState ||
+      latestState.bootClaimed ||
+      (latestState.isViewerAdmin && latestState.unwrappedSlidesCek32)
+    ) {
+      return '';
+    }
+    const idRec = slidesWallet.getIdentityRecord?.();
+    const hasId = Boolean(idRec?.identityAddr);
+    const isCharterOfficerAwaitingSeal = Boolean(
+      hasId && latestState.isViewerAdmin && !latestState.unwrappedSlidesCek32
+    );
+    const isOpen = draft.bootstrapOpen || isCharterOfficerAwaitingSeal;
     return `
-      <details id="dvBootstrapDetails" ${draft.bootstrapOpen ? 'open' : ''} class="pt-3 border-t border-slate-800 text-xs">
-        <summary class="cursor-pointer font-mono text-[11px] text-slate-400 hover:text-amber-300 select-none">
-          &#128273; Vault Owner? Bind Your Identity as Admin (One-Time)
+      <details id="dvBootstrapDetails" ${isOpen ? 'open' : ''} class="pt-3 border-t border-slate-800 text-xs">
+        <summary class="cursor-pointer font-mono text-[11px] ${
+          isCharterOfficerAwaitingSeal ? 'text-emerald-300 font-extrabold' : 'text-slate-400 hover:text-amber-300'
+        } select-none">
+          &#128273; ${
+            isCharterOfficerAwaitingSeal
+              ? 'Superlexicon Pte. Ltd. Officer Verified — Seal Vault Keys & Wipe Bootstrap Slot'
+              : hasId
+                ? 'Charter Officer? Bind Your Identity to Data Room Keys (One-Time)'
+                : 'Founder / Charter Owner? Claim @mano, Ratify Superlexicon Pte. Ltd. & Bind Admin'
+          }
         </summary>
         <div class="mt-2.5 p-3 rounded-xl bg-slate-950/85 border border-amber-500/35 space-y-2">
           <p class="text-[11px] text-slate-300 leading-relaxed">
             ${
               hasId
-                ? 'Enter your legacy master key once to prove ownership, seal the Data Room keys to your active Identity via ML-KEM-1024 + X25519, and permanently wipe the bootstrap slot on-chain.'
-                : 'Sign in or create your personal Passkey Identity above first, then enter your legacy master key here once to bind it as Data Room Admin.'
+                ? 'Enter your master authorization key once to prove ownership, seal the Data Room keys to your Charter-authorized Identity via ML-KEM-1024 + X25519, and permanently wipe the bootstrap slot on-chain.'
+                : 'Enter your Founder Authorization Key once to claim pre-deployed <strong>@mano</strong> (100,000 SLX-COMMON), pass the First Shareholder Resolution ratifying <strong>Superlexicon Pte. Ltd.</strong>, activate <strong>@superlexicon</strong>, and seal the Data Room Admin keys.'
             }
           </p>
           <div class="flex flex-col sm:flex-row gap-2">
@@ -492,17 +538,17 @@ function initDiligenceVaultUi() {
               autocomplete="off"
               spellcheck="false"
               value="${esc(draft.bootstrapCode)}"
-              placeholder="Legacy master key (one-time claim)…"
-              ${!hasId || busyLabel ? 'disabled' : ''}
+              placeholder="Founder / master authorization key (one-time)…"
+              ${busyLabel ? 'disabled' : ''}
               class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500 disabled:opacity-50"
             />
             <button
               type="button"
               id="dvClaimBootstrapBtn"
-              ${!hasId || busyLabel ? 'disabled' : ''}
+              ${busyLabel ? 'disabled' : ''}
               class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
-              Bind Admin &amp; Wipe Slot
+              ${hasId ? 'Bind Admin &amp; Wipe Slot' : 'Claim @mano, Ratify &amp; Bind'}
             </button>
           </div>
         </div>
@@ -513,10 +559,38 @@ function initDiligenceVaultUi() {
   function renderNoIdentityBodyHtml() {
     const webauthn = getWebAuthnEnvironmentSupport();
     const canPasskey = Boolean(webauthn?.supported);
+    const trimmedNick = String(draft.newNick || '').trim();
+    const nickMatchesChk =
+      trimmedNick &&
+      nickAvailability &&
+      nickAvailability.normalized === trimmedNick.replace(/\s+/g, ' ').toLowerCase();
+    const isPendingTakeover = Boolean(nickMatchesChk && nickAvailability.isPendingTakeover);
+    const isBlockedNick = Boolean(
+      nickMatchesChk && !nickAvailability.available && !nickAvailability.isPendingTakeover
+    );
+
+    let nickHintHtml =
+      '<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-slate-500">Global unique handle enforced on-chain by IdentityRegistry.</div>';
+    if (nickMatchesChk) {
+      if (nickAvailability.available) {
+        nickHintHtml = `<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-emerald-300">&#10003; "@${esc(
+          nickAvailability.normalized
+        )}" is available</div>`;
+      } else if (isPendingTakeover) {
+        nickHintHtml = `<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-amber-300">&#128273; "@${esc(
+          nickAvailability.normalized
+        )}" is pre-deployed (${esc(shortHex(nickAvailability.ownerAddr))}) &mdash; enter takeover key below</div>`;
+      } else {
+        nickHintHtml = `<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-rose-300">&#10005; ${esc(
+          nickAvailability.reason
+        )}</div>`;
+      }
+    }
+
     return `
       <div class="space-y-3.5">
         <p class="text-xs text-slate-300 leading-relaxed">
-          Business, Technical &amp; Defense Due Diligence (<strong class="text-white">B1&ndash;B6, T1&ndash;T5, M1&ndash;M4</strong>) is protected by per-viewer <strong class="text-emerald-300">ML-KEM-1024 + X25519</strong> encryption on SuperLexicon L1. Sign in or create an Identity to request access or unlock an existing grant.
+          Business, Technical &amp; Defense Due Diligence (<strong class="text-white">B1&ndash;B6, T1&ndash;T5, M1&ndash;M4</strong>) is protected by per-viewer <strong class="text-emerald-300">ML-KEM-1024 + X25519</strong> encryption governed by <strong class="text-sky-200">Superlexicon Pte. Ltd.</strong> Sign in or create a unique Identity to request access.
         </p>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -540,13 +614,13 @@ function initDiligenceVaultUi() {
 
         <div class="flex items-center gap-2 text-[10px] font-mono text-slate-500 uppercase tracking-wider">
           <span class="flex-1 h-px bg-slate-800"></span>
-          <span>New Viewer? Create Instant Identity</span>
+          <span>New Viewer or Pre-Deployed Handle</span>
           <span class="flex-1 h-px bg-slate-800"></span>
         </div>
 
         <div class="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
           <label class="block font-mono text-[10.5px] font-bold text-slate-300 uppercase">
-            Your Name or Handle (1&ndash;24 chars)
+            Unique Public Nickname (1&ndash;24 chars)
           </label>
           <input
             id="dvNewNickInput"
@@ -557,32 +631,70 @@ function initDiligenceVaultUi() {
             ${busyLabel ? 'disabled' : ''}
             class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
           />
-          <div class="flex flex-wrap gap-2">
-            ${
-              canPasskey
-                ? `<button
+          ${nickHintHtml}
+          ${
+            isPendingTakeover
+              ? `
+                <div class="p-3 rounded-xl bg-amber-950/45 border border-amber-400/55 space-y-2">
+                  <div class="font-mono text-[11px] font-extrabold text-amber-200">
+                    &#128273; Claim Pre-Deployed "@${esc(nickAvailability.normalized)}" Ownership
+                  </div>
+                  <p class="text-[11px] text-slate-300 leading-relaxed">
+                    Proves ownership via secp256k1 signature (never transmitting your key), binds your ${
+                      canPasskey ? 'Hardware Passkey + ' : ''
+                    }ML-KEM-1024 keys, ratifies <strong>Superlexicon Pte. Ltd.</strong> if Sole Director, and unlocks Admin Data Room keys.
+                  </p>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input
+                      id="dvTakeoverCodeInput"
+                      type="password"
+                      autocomplete="off"
+                      spellcheck="false"
+                      value="${esc(draft.takeoverCode)}"
+                      placeholder="Takeover authorization key…"
+                      ${busyLabel ? 'disabled' : ''}
+                      class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-amber-400/50 focus:border-amber-300 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
+                    />
+                    <button
+                      type="button"
+                      id="dvClaimTakeoverInlineBtn"
+                      ${busyLabel ? 'disabled' : ''}
+                      class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      Claim &amp; Ratify &rarr;
+                    </button>
+                  </div>
+                </div>
+              `
+              : `
+                <div class="flex flex-wrap gap-2">
+                  ${
+                    canPasskey
+                      ? `<button
+                          type="button"
+                          id="dvCreatePasskeyIdBtn"
+                          ${busyLabel || isBlockedNick ? 'disabled' : ''}
+                          class="flex-1 min-w-[180px] py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50"
+                        >
+                          &#10024; Create Passkey Identity ($0 Gas)
+                        </button>`
+                      : ''
+                  }
+                  <button
                     type="button"
-                    id="dvCreatePasskeyIdBtn"
-                    ${busyLabel ? 'disabled' : ''}
-                    class="flex-1 min-w-[180px] py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50"
+                    id="dvCreateBrowserIdBtn"
+                    ${busyLabel || isBlockedNick ? 'disabled' : ''}
+                    class="${
+                      canPasskey
+                        ? 'px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200'
+                        : 'w-full py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950'
+                    } font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
                   >
-                    &#10024; Create Passkey Identity ($0 Gas)
-                  </button>`
-                : ''
-            }
-            <button
-              type="button"
-              id="dvCreateBrowserIdBtn"
-              ${busyLabel ? 'disabled' : ''}
-              class="${
-                canPasskey
-                  ? 'px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200'
-                  : 'w-full py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950'
-              } font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
-            >
-              &#9889; Instant Browser Identity
-            </button>
-          </div>
+                    &#9889; Instant Browser Identity
+                  </button>
+                </div>
+              `
+          }
         </div>
 
         ${renderBootstrapFooterHtml()}
@@ -922,6 +1034,41 @@ function initDiligenceVaultUi() {
             </button>
           </div>
         </form>
+
+        ${
+          latestState?.sovereignCharterAddr &&
+          latestState.sovereignCharterAddr !== '0x0000000000000000000000000000000000000000'
+            ? `
+              <form id="dvCharterOfficerSealForm" class="p-3 rounded-xl bg-slate-950/80 border border-emerald-500/30 space-y-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <span class="font-mono text-[10.5px] font-bold text-emerald-300 uppercase">
+                    &#127970; Superlexicon Pte. Ltd. Charter Co-Admin Key Seal
+                  </span>
+                  <span class="font-mono text-[10px] text-slate-400">
+                    Charter ${esc(shortHex(latestState.sovereignCharterAddr))}
+                  </span>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <input
+                    id="dvCharterOfficerAddr"
+                    type="text"
+                    value="${esc(draft.charterOfficerAddr)}"
+                    placeholder="0x… Appointed Charter Director / CEO / COO / CTO Identity"
+                    ${busyLabel ? 'disabled' : ''}
+                    class="flex-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-emerald-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
+                  />
+                  <button
+                    type="submit"
+                    ${busyLabel ? 'disabled' : ''}
+                    class="px-3.5 py-1.5 rounded-xl bg-emerald-400/20 hover:bg-emerald-400/30 border border-emerald-400/50 text-emerald-200 font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    &#128273; Seal Admin Keys
+                  </button>
+                </div>
+              </form>
+            `
+            : ''
+        }
       </div>
     `;
   }
@@ -1128,21 +1275,75 @@ function initDiligenceVaultUi() {
       }
     });
 
-    modal.querySelector('#dvClaimBootstrapBtn')?.addEventListener('click', () =>
-      runAction('Proving ownership, sealing Admin keys & wiping bootstrap slot…', async () => {
-        const code = String(draft.bootstrapCode || '').trim();
-        if (!code) throw new Error('Enter your legacy master key to bind your Identity as Admin.');
+    const newNickEl = modal.querySelector('#dvNewNickInput');
+    if (newNickEl) {
+      newNickEl.addEventListener('input', (ev) => {
+        draft.newNick = ev.target.value;
+        scheduleNicknameCheck(draft.newNick);
+      });
+    }
+
+    const executeFounderTakeoverAndBind = async (targetHandle, rawCode) => {
+      const code = String(rawCode || '').trim();
+      if (!code) throw new Error('Enter your Takeover / Founder Authorization Key.');
+      const webauthn = getWebAuthnEnvironmentSupport();
+      const canPasskey = Boolean(webauthn?.supported);
+
+      if (!slidesWallet.getIdentityRecord?.()?.identityAddr) {
+        await slidesWallet.claimPreDeployedNaturalIdentity(targetHandle || 'mano', code, {
+          rpcUrl: getSlidesRpcUrl(),
+          usePasskey: canPasskey,
+          onStatus: (msg) => {
+            busyLabel = msg;
+            renderModal();
+          },
+        });
+        unifiedHdr?.refresh?.();
+        await syncVaultState();
+      }
+
+      if (!latestState?.bootClaimed) {
+        busyLabel = 'Sealing Data Room Admin keys via ML-KEM-1024 + X25519 & wiping bootstrap slot…';
+        renderModal();
         await getClient().claimBootstrapAdmin(slidesWallet, code);
-        draft.bootstrapCode = '';
-        draft.bootstrapOpen = false;
-        adminOpenedExplicitly = true;
-        await syncVaultState({ forceAdminList: true });
-        setBanner(
-          'ok',
-          'Your Identity is now bound as Data Room Admin and the one-time bootstrap key has been permanently wiped from contract storage!'
-        );
+      }
+
+      draft.bootstrapCode = '';
+      draft.takeoverCode = '';
+      draft.bootstrapOpen = false;
+      adminOpenedExplicitly = true;
+      await syncVaultState({ forceAdminList: true });
+      setBanner(
+        'ok',
+        'Claimed @mano, ratified Superlexicon Pte. Ltd. CorporateCharter, bound Data Room Admin keys, and permanently wiped the bootstrap slot on-chain!'
+      );
+    };
+
+    modal.querySelector('#dvClaimTakeoverInlineBtn')?.addEventListener('click', () =>
+      runAction('Claiming pre-deployed Identity & ratifying CorporateCharter…', async () => {
+        const nick = String(modal.querySelector('#dvNewNickInput')?.value || draft.newNick || 'mano').trim();
+        const code = String(modal.querySelector('#dvTakeoverCodeInput')?.value || draft.takeoverCode || '').trim();
+        await executeFounderTakeoverAndBind(nick, code);
       })
     );
+
+    modal.querySelector('#dvClaimBootstrapBtn')?.addEventListener('click', () =>
+      runAction('Proving ownership, ratifying Charter & sealing Admin keys…', async () => {
+        const code = String(modal.querySelector('#dvBootstrapCodeInput')?.value || draft.bootstrapCode || '').trim();
+        await executeFounderTakeoverAndBind('mano', code);
+      })
+    );
+
+    modal.querySelector('#dvCharterOfficerSealForm')?.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      runAction('Verifying Charter role & sealing Admin keys for Officer…', async () => {
+        const officerAddr = String(draft.charterOfficerAddr || '').trim().toLowerCase();
+        await getClient().sealKeysForCharterAdmin(slidesWallet, officerAddr);
+        draft.charterOfficerAddr = '';
+        await syncVaultState({ forceAdminList: true });
+        setBanner('ok', `Sealed Data Room Admin keys for Charter Officer ${shortHex(officerAddr)}.`);
+      });
+    });
 
     modal.querySelectorAll('[data-grant-addr]').forEach((btn) => {
       btn.addEventListener('click', () => {

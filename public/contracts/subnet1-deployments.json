@@ -139,7 +139,7 @@
     "haltfree_ecosystem": "0x3a63814104f0fb93b910ba111f5439e426069b3364e36308b57d6f2cb288c235",
     "hegemony": "0x82f373487d5c0b40b7f162b00b9543fccb87f2e963441fa7cdc9a334479c35d3",
     "hfs_registry": "0xdb8f2ddabf944346f66d38c033e3577a8a3465f264b7a511bb175f5b465e5e3b",
-    "identity": "0xf20a3dc43f45c0a1ec6ae26ef039daf21c1864a95bc80dc24eb9b77997fd4cf4",
+    "identity": "0x311945b445952e9a2d0a7fed233d17b400284ce684f30a31f72606e290f2c7d7",
     "identity_registry": "0x2d71dbc90aec85f067c44dfd7d0c9ddeec13c7e641fcd1acff056b30c2374ee5",
     "jones_blockchain": "0xc1f0393abd5e6b2b9982831f16de13b650d072174169bd57e656a2a729b75f34",
     "lexi_world_cup": "0x39f5416123ec95ad03b4a44acab93b721714ebeb5ec215ac00d3b75f205a0a1d",
@@ -164,7 +164,12 @@
     "weather_insurance": "0x03d245d5c4fbfa2b91c50d51939b7ef7d86e601ff1d64fa24b4c42b89b81916f",
     "weather_oracle": "0x70f4a21ea89b95c7a95fd540748655437e96e4ed63ecf8e77bad013439eb2182",
     "webrtc_signal": "0x8b206045f01ad2d375b837d031730733cabd30e3755059983346f9845ec47c5d",
-    "world_cup_pusd_pool": "0xdcfc4808120e7a43733c17f3e3f84d9041a0ad0d74a2a677bbb45b7359998234"
+    "world_cup_pusd_pool": "0xdcfc4808120e7a43733c17f3e3f84d9041a0ad0d74a2a677bbb45b7359998234",
+    "identity_legacy_v8": "0xf20a3dc43f45c0a1ec6ae26ef039daf21c1864a95bc80dc24eb9b77997fd4cf4",
+    "identity_registry_v2": "0xc9c577a4c860646f500c79405ee18f04368c63b14e9d0dfe8bee6e14749a856c",
+    "corporate_charter_v4": "0xceb2781ec58af817fcc69500ca0708311d22edad8afcccbdf323836809c9d286",
+    "asset_ledger_v2": "0xe2ae7d3fcba933c0f9bf0742a9af67de3dfed02595cb628eaad3a15ebadf40b2",
+    "diligence_vault": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea"
   },
   "commonsRf": {
     "charter": "0x3863d3070685a2529598ffd52f73f853e739fe82",
@@ -620,5 +625,23 @@
     "label": "Subnet 1 LexiCall v2 Hub (Calls, Discord Channels & Live Broadcasts)"
   },
   "wsPort": 8545,
-  "diligenceVault": "0xc607c0081316b23e0e69a6e5c821f6ac63583657"
+  "diligenceVault": "0xb3c1109d377ca166c89abf3e83fc06f067445f51",
+  "identityRegistry": "0x366748376c1e6ebd565508f1c5fd0263074ee06d",
+  "uniqueIdentityRegistry": "0x366748376c1e6ebd565508f1c5fd0263074ee06d",
+  "sovereignSuperlexicon": {
+    "legalName": "Superlexicon Pte. Ltd.",
+    "jurisdiction": "Singapore",
+    "corporateCharter": "0xff202873864364a104a14e5d2a93a625c2c2ffae",
+    "corporateIdentity": "0xf07dc44a69d60c3f055e6f484421793158a5b8f9",
+    "corporateHandle": "superlexicon",
+    "shareLedger": "0x05864958971908335cec49dc4352cf94a249b8ce",
+    "shareSymbol": "SLX-COMMON",
+    "authorizedAndIssuedShares": 100000,
+    "founderIdentity": "0x68dda756e6568b743d4001ac91a089640cc34840",
+    "founderHandle": "mano",
+    "founderFullName": "Manogaran Thanabalan",
+    "takeoverVerifier": "0xc1379c0fa80e216a45ca8d69a20c4f8577187337",
+    "identityRegistry": "0x366748376c1e6ebd565508f1c5fd0263074ee06d",
+    "diligenceVault": "0xb3c1109d377ca166c89abf3e83fc06f067445f51"
+  }
 }

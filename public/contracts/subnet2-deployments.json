@@ -1,5 +1,5 @@
 {
-  "updatedAtMs": 1796556159197,
+  "updatedAtMs": 1796636408288,
   "subnetId": "56h3rajq0dv4qbw2mnwmayqzwr",
   "subnet1Id": "6nevvmzampnbdcs0b4mzg2w0ya",
   "chainUuid": "56h3rajq0dv4qbw2mnwmayqzwr",
@@ -29,19 +29,22 @@
     "ws://192.168.50.91:8546",
     "ws://192.168.50.92:8556"
   ],
-  "hfsRegistry": "0x617905364f9618af4cd37fa1814e51a891c6cf0e",
-  "identityRegistry": "0x335035bd43af965a78d1e0241bf514840ec475d7",
+  "hfsRegistry": "0x2533a70cf9f41dcfc55560f7b28b86b97fdf3ef0",
+  "identityRegistry": "0xa4efb910a2183a28648b5c2832694cf710255a16",
   "messaging": "0xffba37dd143cd4d403c7547a23d316ca1e3ed47f",
   "subnet1Messaging": "0x6df03c10ae198c5b975994ee59c11ab887438017",
   "codeHashes": {
     "hfsRegistry": "0xdb8f2ddabf944346f66d38c033e3577a8a3465f264b7a511bb175f5b465e5e3b",
-    "identity": "0xf20a3dc43f45c0a1ec6ae26ef039daf21c1864a95bc80dc24eb9b77997fd4cf4",
-    "identityRegistry": "0x2d71dbc90aec85f067c44dfd7d0c9ddeec13c7e641fcd1acff056b30c2374ee5",
+    "identity": "0x311945b445952e9a2d0a7fed233d17b400284ce684f30a31f72606e290f2c7d7",
+    "identityRegistry": "0xc9c577a4c860646f500c79405ee18f04368c63b14e9d0dfe8bee6e14749a856c",
     "authorization": "0xec3f58106d10d3e71e4d78154eb512eb21d3e7ab5acb939bf67e7fe6d295d9a7",
-    "messaging": "0x21dc0c5501abde670b1822158e7dc94552fd94d21064207ef4297c57fda2d44d"
+    "messaging": "0x21dc0c5501abde670b1822158e7dc94552fd94d21064207ef4297c57fda2d44d",
+    "corporate_charter": "0xceb2781ec58af817fcc69500ca0708311d22edad8afcccbdf323836809c9d286",
+    "asset_ledger": "0xe2ae7d3fcba933c0f9bf0742a9af67de3dfed02595cb628eaad3a15ebadf40b2",
+    "diligence_vault": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea"
   },
   "fleetSocial": {
-    "identityRegistry": "0x335035bd43af965a78d1e0241bf514840ec475d7",
+    "identityRegistry": "0xa4efb910a2183a28648b5c2832694cf710255a16",
     "messaging": "0xffba37dd143cd4d403c7547a23d316ca1e3ed47f"
   },
   "crossSubnetBench": {
@@ -190,5 +193,22 @@
       "keyEpoch": 1
     }
   },
-  "diligenceVault": "0xc03cc795d5ec274605523cb50f27c155a24eaece"
+  "diligenceVault": "0xd8ab9dab03cebd767103a1c251d8470f16571ba8",
+  "uniqueIdentityRegistry": "0xa4efb910a2183a28648b5c2832694cf710255a16",
+  "sovereignSuperlexicon": {
+    "legalName": "Superlexicon Pte. Ltd.",
+    "jurisdiction": "Singapore",
+    "corporateCharter": "0x061599d3d5ebb35e6cd402255a0246169d5f71e1",
+    "corporateIdentity": "0xe85b515c33ad89c5eb7771e85f7dba87026be2ff",
+    "corporateHandle": "superlexicon",
+    "shareLedger": "0xf89ec03673042fdecd9a5a9c3c18491526efda10",
+    "shareSymbol": "SLX-COMMON",
+    "authorizedAndIssuedShares": 100000,
+    "founderIdentity": "0x1b173317e0452d01249e1dca39ce100a8454d76b",
+    "founderHandle": "mano",
+    "founderFullName": "Manogaran Thanabalan",
+    "takeoverVerifier": "0xc1379c0fa80e216a45ca8d69a20c4f8577187337",
+    "identityRegistry": "0xa4efb910a2183a28648b5c2832694cf710255a16",
+    "diligenceVault": "0xd8ab9dab03cebd767103a1c251d8470f16571ba8"
+  }
 }
