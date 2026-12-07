@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🗄️ CipherVault — Post-Quantum Encrypted Files, Archives &amp; Data Rooms (SuperLexicon HFS)</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/src/slx-wallet.css" />
+  <link rel="stylesheet" href="/src/slx-inst.css" />
+</head>
+<body>
+  <div class="cv-shell">
+    <div id="slxUnifiedHeaderMount"></div>
+    <button id="btnNewCorpVault" data-uh-unhide="1" class="cv-btn cv-btn-indigo" style="display:none;">
+      🏛️ + Corporate Vault
+    </button>
+
+    <main class="cv-main">
+      <!-- Active Vault Hero Banner -->
+      <section class="cv-hero">
+        <div class="cv-hero-left">
+          <div class="cv-eyebrow mono">
+            <span class="cv-dot" id="cvStatusDot"></span>
+            <span id="cvVaultModePill">CONNECTING TO VAULT HFS…</span>
+            <span class="cv-chip cv-chip-violet">ML-KEM-1024 + X25519</span>
+            <span class="cv-chip cv-chip-cyan">16 KiB MERKLE CHUNKS · RADIO-2 READY</span>
+            <span class="cv-chip cv-chip-emerald">0 FILE BYTES ON-CHAIN</span>
+          </div>
+          <h1 class="cv-title" id="cvVaultTitle">Loading CipherVault…</h1>
+          <p class="cv-subtitle" id="cvVaultSub">
+            Publish encrypted files or multi-file ZIP archives off-chain while anchoring 32-byte ciphertext Merkle roots and per-Identity post-quantum key grants on-chain.
+          </p>
+          <div class="cv-admin-bar" id="cvAdminToolsBar" style="display:none;">
+            <input
+              type="text"
+              id="cvCoAdminInput"
+              class="cv-input mono"
+              placeholder="0x… Co-Admin or Charter Officer Identity"
+              style="max-width:320px;"
+            />
+            <button type="button" id="btnAddOrSealAdmin" class="cv-btn cv-btn-subtle">
+              🤝 Seal Admin Keys
+            </button>
+            <button type="button" id="btnBootstrapToggle" class="cv-btn cv-btn-amber" style="display:none;">
+              🔑 Claim Bootstrap Admin
+            </button>
+          </div>
+          <div id="cvBootstrapBox" class="cv-boot-box" style="display:none;">
+            <input
+              type="password"
+              id="cvBootstrapInput"
+              class="cv-input mono"
+              placeholder="Enter one-time bootstrap secret…"
+              autocomplete="off"
+            />
+            <button type="button" id="btnClaimBootstrap" class="cv-btn cv-btn-amber">
+              🔐 Prove &amp; Seal to My Identity
+            </button>
+          </div>
+        </div>
+
+        <div class="cv-hero-stats">
+          <div class="cv-stat-box">
+            <span class="cv-stat-lbl mono">YOUR ROLE</span>
+            <strong class="cv-stat-val mono" id="cvMyRoleLabel">—</strong>
+            <span class="cv-stat-sub mono" id="cvMyIdentityLabel">Not signed in</span>
+          </div>
+          <div class="cv-stat-box">
+            <span class="cv-stat-lbl mono">PUBLISHED ITEMS</span>
+            <strong class="cv-stat-val mono" id="cvItemCountVal">0</strong>
+            <span class="cv-stat-sub mono" id="cvOwnerOrCharterSub">—</span>
+          </div>
+        </div>
+      </section>
+
+      <div id="cvGlobalStatus" class="cv-status-banner mono" style="display:none;"></div>
+
+      <!-- Two-Column Workspace: Left = Vault Catalog, Right = Open / Publish / Access Console -->
+      <div class="cv-grid">
+        <!-- Left Column: Published Files & Archives Catalog -->
+        <aside class="cv-card cv-catalog-col">
+          <div class="cv-card-hdr">
+            <div>
+              <h2>🗂️ Vault Catalog</h2>
+              <p class="cv-muted">On-chain Merkle commitments &amp; per-item key policies</p>
+            </div>
+            <button type="button" id="btnRefreshVault" class="cv-btn cv-btn-subtle mono" title="Refresh from chain">
+              ↻ Sync
+            </button>
+          </div>
+          <div id="cvCatalogList" class="cv-catalog-list">
+            <div class="cv-empty">Loading published items…</div>
+          </div>
+        </aside>
+
+        <!-- Right Column: Interactive Workbench -->
+        <section class="cv-card cv-workbench-col">
+          <div class="cv-tabs" role="tablist">
+            <button type="button" class="cv-tab active" data-cv-tab="open">
+              🔓 Open &amp; Decrypt <code>.slxvault</code>
+            </button>
+            <button type="button" class="cv-tab" data-cv-tab="publish">
+              📦 Publish File / Archive
+            </button>
+            <button type="button" class="cv-tab" data-cv-tab="requests">
+              🛡️ Access Requests &amp; Grants <span id="cvPendingCountBadge" class="cv-badge" style="display:none;">0</span>
+            </button>
+          </div>
+
+          <!-- TAB 1: OPEN & DECRYPT .SLXVAULT -->
+          <div class="cv-pane" id="cvPaneOpen">
+            <div class="cv-dropzone" id="cvOpenDropzone">
+              <div class="cv-drop-icon">🔐</div>
+              <div class="cv-drop-title">Drop any <code>.slxvault</code> encrypted file or archive here</div>
+              <div class="cv-drop-sub">
+                Verifies all <code>16 KiB</code> chunks against the on-chain 32-byte Merkle root, unwraps your personal <code>ML-KEM-1024 + X25519</code> key grant in RAM, or lets you request access in 1 click.
+              </div>
+              <div class="cv-drop-actions">
+                <label class="cv-btn cv-btn-primary">
+                  📂 Choose <code>.slxvault</code> File
+                  <input type="file" id="cvOpenFileInput" accept=".slxvault,application/octet-stream" hidden />
+                </label>
+              </div>
+            </div>
+
+            <div class="cv-url-row">
+              <input
+                type="url"
+                id="cvOpenUrlInput"
+                class="cv-input mono"
+                placeholder="Or paste an HTTPS URL to a hosted .slxvault container…"
+              />
+              <button type="button" id="btnFetchSlxVaultUrl" class="cv-btn cv-btn-subtle">
+                🌐 Fetch Container
+              </button>
+            </div>
+
+            <div id="cvOpenInspector" style="display:none;"></div>
+          </div>
+
+          <!-- TAB 2: PUBLISH ENCRYPTED FILE OR MULTI-FILE ZIP ARCHIVE -->
+          <div class="cv-pane" id="cvPanePublish" style="display:none;">
+            <div id="cvPublishNonAdminNotice" class="cv-callout cv-callout-amber" style="display:none;">
+              <div>
+                <strong>🔒 You are viewing a Vault managed by another Owner / Charter.</strong>
+                <p style="margin:4px 0 0;">To publish your own encrypted files or archives, deploy your own Personal or Corporate Vault in 2 blocks.</p>
+              </div>
+              <button type="button" id="btnQuickDeployPersonalVault" class="cv-btn cv-btn-primary">
+                🗄️ + Deploy My Personal Vault
+              </button>
+            </div>
+
+            <div class="cv-dropzone" id="cvPublishDropzone">
+              <div class="cv-drop-icon">📦</div>
+              <div class="cv-drop-title">Drop 1 file or multiple files / folder to encrypt</div>
+              <div class="cv-drop-sub">
+                Multi-file drops automatically pack a standard <code>DEFLATE .zip</code> archive in your browser, split into <code>16 KiB</code> AEAD chunks, and keep <strong>0 file bytes</strong> on-chain.
+              </div>
+              <div class="cv-drop-actions">
+                <label class="cv-btn cv-btn-primary">
+                  📄 Choose File(s)
+                  <input type="file" id="cvPublishFilesInput" multiple hidden />
+                </label>
+                <label class="cv-btn cv-btn-subtle">
+                  📁 Choose Folder
+                  <input type="file" id="cvPublishFolderInput" webkitdirectory directory multiple hidden />
+                </label>
+                <button type="button" id="btnClearStagedFiles" class="cv-btn cv-btn-subtle" style="display:none;">
+                  ✕ Clear Staged
+                </button>
+              </div>
+            </div>
+
+            <div id="cvStagedFilesSummary" class="cv-staged-box" style="display:none;"></div>
+
+            <form id="cvPublishForm" class="cv-form">
+              <div class="cv-field-row">
+                <div class="cv-field" style="flex:1.2;">
+                  <label for="cvPubTitle">Public Catalog Hint Title *</label>
+                  <input
+                    type="text"
+                    id="cvPubTitle"
+                    class="cv-input"
+                    maxlength="120"
+                    placeholder="e.g. Q4 Audited Financials &amp; Cap Table Bundle"
+                    required
+                  />
+                </div>
+                <div class="cv-field" style="flex:1;">
+                  <label for="cvPubExternalUri">Optional Hosted <code>.slxvault</code> URL (Off-Chain)</label>
+                  <input
+                    type="url"
+                    id="cvPubExternalUri"
+                    class="cv-input mono"
+                    maxlength="256"
+                    placeholder="https://…/bundle.slxvault (optional)"
+                  />
+                </div>
+              </div>
+
+              <label class="cv-check-row">
+                <input type="checkbox" id="cvForceZipToggle" />
+                <span>Pack into encrypted <code>.zip</code> archive inside <code>.slxvault</code> (automatic when 2+ files are selected)</span>
+              </label>
+
+              <div class="cv-form-actions">
+                <button type="submit" id="btnPublishSubmit" class="cv-btn cv-btn-primary">
+                  🔐 Encrypt (16 KiB Merkle Chunks) &amp; Publish Key Policy ($0 Gas)
+                </button>
+              </div>
+            </form>
+
+            <div id="cvPublishedResultBox" style="display:none;"></div>
+          </div>
+
+          <!-- TAB 3: ACCESS REQUESTS & PER-ITEM GRANTS CONSOLE -->
+          <div class="cv-pane" id="cvPaneRequests" style="display:none;">
+            <div class="cv-req-toolbar">
+              <div class="cv-field" style="flex:1;min-width:210px;">
+                <label for="cvAdminItemSelect">Target Item / Scope</label>
+                <select id="cvAdminItemSelect" class="cv-select mono"></select>
+              </div>
+              <div class="cv-field" style="width:170px;">
+                <label for="cvGrantExpirySelect">Grant Expiry</label>
+                <select id="cvGrantExpirySelect" class="cv-select mono">
+                  <option value="2592000">30 Days</option>
+                  <option value="604800">7 Days</option>
+                  <option value="7776000">90 Days</option>
+                  <option value="0">No Expiry</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="cv-pregrant-bar" id="cvPreGrantBar">
+              <input
+                type="text"
+                id="cvDirectGrantAddr"
+                class="cv-input mono"
+                placeholder="Pre-grant directly by viewer Identity address (0x…)"
+              />
+              <button type="button" id="btnDirectGrant" class="cv-btn cv-btn-emerald">
+                🔑 Pre-Grant &amp; Encrypt Key
+              </button>
+            </div>
+
+            <div id="cvRequestsList" class="cv-req-list">
+              <div class="cv-empty">Select an item to view encrypted access requests.</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Corporate Charter Vault Deployment Modal -->
+    <div id="cvCorpModal" class="cv-modal-backdrop" style="display:none;">
+      <div class="cv-modal">
+        <div class="cv-modal-hdr">
+          <h3>🏛️ Deploy Corporate Charter CipherVault</h3>
+          <button type="button" id="btnCloseCorpModal" class="cv-btn cv-btn-subtle">✕</button>
+        </div>
+        <p class="cv-muted" style="margin:0 0 12px;">
+          Binds admin authority constitutionally to an active <code>CorporateCharter</code> — its consented Directors, <code>CEO</code>, <code>COO</code>, <code>CTO</code>, <code>DATA_ROOM_ADMIN</code>, and <code>corporateIdentity()</code> automatically inherit governance rights.
+        </p>
+        <form id="cvCorpDeployForm" class="cv-form">
+          <div class="cv-field">
+            <label for="cvCorpCharterSelect">Active CorporateCharter HFS *</label>
+            <select id="cvCorpCharterSelect" class="cv-select mono"></select>
+          </div>
+          <div class="cv-field">
+            <label for="cvCorpCharterCustom">Or Paste CorporateCharter Address (<code>0x…</code>)</label>
+            <input type="text" id="cvCorpCharterCustom" class="cv-input mono" placeholder="0x…" />
+          </div>
+          <div class="cv-field">
+            <label for="cvCorpVaultLabel">Corporate Vault Title *</label>
+            <input
+              type="text"
+              id="cvCorpVaultLabel"
+              class="cv-input"
+              maxlength="96"
+              placeholder="e.g. Board &amp; Investor Encrypted Data Room"
+              required
+            />
+          </div>
+          <div class="cv-form-actions">
+            <button type="submit" id="btnDeployCorpSubmit" class="cv-btn cv-btn-primary">
+              🏛️ Deploy &amp; Seal Corporate Vault ($0 Gas)
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

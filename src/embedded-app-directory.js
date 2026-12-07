@@ -47,6 +47,7 @@ const ICON_GRADIENTS = {
   'weather-insurance': 'linear-gradient(145deg, #0ea5e9 0%, #0284c7 48%, #0f766e 100%)',
   'super-oracle': 'linear-gradient(145deg, #38bdf8 0%, #2563eb 50%, #4338ca 100%)',
   'lexi-world-cup': 'linear-gradient(145deg, #10b981 0%, #059669 48%, #f59e0b 100%)',
+  vault: 'linear-gradient(145deg, #a855f7 0%, #6366f1 52%, #0f172a 100%)',
   'rf-micro-poll': 'linear-gradient(145deg, #2dd4bf 0%, #0284c7 100%)',
   'mesh-repeater-wall': 'linear-gradient(145deg, #60a5fa 0%, #4338ca 100%)',
   'hfs-bounty-splits': 'linear-gradient(145deg, #34d399 0%, #047857 100%)',

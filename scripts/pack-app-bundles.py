@@ -409,6 +409,20 @@ CORE_APPS = [
         ],
         "hasCss": True,
     },
+    {
+        "slug": "vault",
+        "title": "CipherVault — Post-Quantum Encrypted Files, Archives & Data Rooms",
+        "icon": "🗄️",
+        "category": 2,
+        "version": "3.0.0",
+        "summary": "Publish encrypted .slxvault files & multi-file ZIP archives with 0 bytes on-chain, Dual-Radio-ready 16 KiB Merkle chunks, E2EE access requests, and per-Identity ML-KEM-1024 + X25519 grants.",
+        "wasmKey": "diligence_vault",
+        "wasmFile": "diligence_vault.wasm",
+        "instKey": "",
+        "defaultHfsPath": ("cipherVault", "contractAddr"),
+        "inlineSdkModule": ("packages/sdk/src/diligence-vault.js", "__SLX_BUNDLE_SDK_DILIGENCE_VAULT__"),
+        "hasCss": True,
+    },
 ]
 
 COMMUNITY_SANDBOX_APPS = [

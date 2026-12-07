@@ -169,7 +169,8 @@
     "identity_registry_v2": "0xc9c577a4c860646f500c79405ee18f04368c63b14e9d0dfe8bee6e14749a856c",
     "corporate_charter_v4": "0xceb2781ec58af817fcc69500ca0708311d22edad8afcccbdf323836809c9d286",
     "asset_ledger_v2": "0xe2ae7d3fcba933c0f9bf0742a9af67de3dfed02595cb628eaad3a15ebadf40b2",
-    "diligence_vault": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea"
+    "diligence_vault": "0x7580352474f15c52e4e9d890c55b252694d2679ab5f59a0abcaf622cc909632c",
+    "diligence_vault_v2": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea"
   },
   "commonsRf": {
     "charter": "0x3863d3070685a2529598ffd52f73f853e739fe82",
@@ -643,5 +644,11 @@
     "takeoverVerifier": "0xc1379c0fa80e216a45ca8d69a20c4f8577187337",
     "identityRegistry": "0x366748376c1e6ebd565508f1c5fd0263074ee06d",
     "diligenceVault": "0xb3c1109d377ca166c89abf3e83fc06f067445f51"
+  },
+  "cipherVault": {
+    "abiVersion": 3,
+    "contractAddr": "0x824eb427e10f30c7f76c38b28bf70b8201fd1a77",
+    "ownerIdentity": "0x7b3f9277eedf8bfeda662b774f9931ea8eb38758",
+    "label": "Subnet 1 Public Showcase CipherVault [SIM-BOT]"
   }
 }

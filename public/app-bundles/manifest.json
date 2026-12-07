@@ -858,6 +858,28 @@
     },
     {
       "appId": 22,
+      "slug": "vault",
+      "slugId": "0x23c14fceac7676b670aa56866076586ea1ce15ddcf19208ec6346cf748dffbee",
+      "title": "CipherVault \u2014 Post-Quantum Encrypted Files, Archives & Data Rooms",
+      "summary": "Publish encrypted .slxvault files & multi-file ZIP archives with 0 bytes on-chain, Dual-Radio-ready 16 KiB Merkle chunks, E2EE access requests, and per-Identity ML-KEM-1024 + X25519 grants.",
+      "icon": "\ud83d\uddc4\ufe0f",
+      "category": 2,
+      "version": "3.0.0",
+      "execMode": 1,
+      "uiHash": "0xe8039b3e68026a2789bb9ac7c1fe260a0c9e0b5fd29217a5e8e9018d50f4ff13",
+      "uncompressedLen": 165232,
+      "compressedLen": 37278,
+      "chunkCount": 1,
+      "bundleUrl": "/app-bundles/vault.html.gz",
+      "route": "/vault.html",
+      "wasmCodeHash": "0x7580352474f15c52e4e9d890c55b252694d2679ab5f59a0abcaf622cc909632c",
+      "defaultHfsAddr": "0x824eb427e10f30c7f76c38b28bf70b8201fd1a77",
+      "assets": [],
+      "publisherLabel": "SuperLexicon Core \u00b7 HFS",
+      "isSystemCore": true
+    },
+    {
+      "appId": 23,
       "slug": "rf-micro-poll",
       "slugId": "0xfa8eeed1a96e5d1ffdc381328b4e9f0fb2db02208200ea5f529afad1c7507e88",
       "title": "RF Mesh Pulse Poll",
@@ -878,7 +900,7 @@
       "isSystemCore": false
     },
     {
-      "appId": 23,
+      "appId": 24,
       "slug": "mesh-repeater-wall",
       "slugId": "0x54c6cac78e2192d72345ce431721089bdc888fa03efa3df855035ac5323215f6",
       "title": "Mesh Repeater Beacon Wall",
@@ -899,7 +921,7 @@
       "isSystemCore": false
     },
     {
-      "appId": 24,
+      "appId": 25,
       "slug": "hfs-bounty-splits",
       "slugId": "0xc090a02e57ee16c295823c28b4135199600cdc46dd086b1b05b422389215926e",
       "title": "HFS R&D Bounty Splits",
