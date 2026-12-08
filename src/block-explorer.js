@@ -328,7 +328,7 @@ export function mountSubnetBlockExplorer() {
             id="slxExpBtnLiveProof"
             style="display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:10px;background:linear-gradient(135deg,#10b981,#0ea5e9);border:1px solid #6ee7b7;color:#022c22;font-family:'JetBrains Mono',monospace;font-size:0.77rem;font-weight:800;cursor:pointer;box-shadow:0 4px 18px rgba(16,185,129,0.3);"
           >
-            ⚡ Send &amp; Verify Live Proof Tx ($0.00 Gas)
+            ⚡ Send &amp; Verify Live Proof Tx
           </button>
         </div>
       </div>
@@ -760,7 +760,7 @@ export function mountSubnetBlockExplorer() {
             ${statusOk ? '✓ STATUS 0x1 (FINALIZED)' : '✕ STATUS 0x0 (REVERTED)'}
           </span>
           <span style="font-size:0.76rem;color:#f8fafc;">Block <a href="#" data-exp-blk="${blkNum}" style="color:#38bdf8;font-weight:800;text-decoration:underline;">#${fmtInt(blkNum)}</a></span>
-          <span style="font-size:0.73rem;color:#94a3b8;">• Tx Index #${txIdx} • WASM Compute: ${fmtInt(gasUsed)} units (<strong>$0.00 Fee</strong>)</span>
+          <span style="font-size:0.73rem;color:#94a3b8;">• Tx Index #${txIdx} • WASM Compute: ${fmtInt(gasUsed)} units</span>
         </div>
         <div style="display:flex;gap:6px;">
           <button type="button" class="slx-mini-btn" data-exp-copy="${esc(txHash)}">📋 Copy txHash</button>

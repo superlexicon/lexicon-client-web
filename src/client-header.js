@@ -31,7 +31,7 @@ export const unifiedHdr = mountSlxUnifiedHeader({
   title: spec.title || 'SuperLexicon — Multi-Subnet HFS Client & Block Explorer',
   subtitle:
     spec.subtitle ||
-    'Zero-Gas Haltproof WASM Subroutines • LR2021 RF & Encrypted TCP/IP Subnets • Self-Sovereign Identity',
+    'Halt-Free WASM Subroutines • LR2021 RF & Encrypted TCP/IP Subnets • Self-Sovereign Identity',
   rpcUrlFn: () => rpcUrl,
   mobileElements: mobileTocBtn ? [mobileTocBtn] : [],
   onWalletSwitch: async () => {
