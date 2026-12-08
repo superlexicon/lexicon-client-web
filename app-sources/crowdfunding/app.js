@@ -94,6 +94,8 @@ const SHIPPING_DESTS = [
 // Flagship SuperLexicon BYOR Hardware & Turnkey Subnets Campaign Catalog
 // ---------------------------------------------------------------------------
 const FLAGSHIP_ADDR = 'flagship:superlexicon-byor';
+const BYOR_LAUNCH_AT_ISO = '2027-01-15T00:00:00Z';
+const BYOR_LAUNCH_AT_MS = Date.parse(BYOR_LAUNCH_AT_ISO);
 
 const BYOR_DEVICES = [
   {
@@ -102,7 +104,7 @@ const BYOR_DEVICES = [
     name: 'Dual-RF USB Dongle',
     unitPrice: 198,
     maxUnits: 2000,
-    soldUnits: 412,
+    soldUnits: 0,
     voucherTierBps: 2000,
     wave: 'Wave 1 · T+6m',
     roleTag: 'USB-C Validator',
@@ -122,7 +124,7 @@ const BYOR_DEVICES = [
     name: 'Lexicon Watch Ultra',
     unitPrice: 888,
     maxUnits: 800,
-    soldUnits: 126,
+    soldUnits: 0,
     voucherTierBps: 2000,
     wave: 'Wave 3 · T+12m',
     roleTag: 'Wearable Roamer',
@@ -142,7 +144,7 @@ const BYOR_DEVICES = [
     name: 'Multi-Radio Slate Pro',
     unitPrice: 1288,
     maxUnits: 1000,
-    soldUnits: 184,
+    soldUnits: 0,
     voucherTierBps: 2000,
     wave: 'Wave 2 · T+9m',
     roleTag: 'Validator + Mobile Repeater',
@@ -162,7 +164,7 @@ const BYOR_DEVICES = [
     name: 'Quad-RF Solar Station Pro',
     unitPrice: 1688,
     maxUnits: 500,
-    soldUnits: 64,
+    soldUnits: 0,
     voucherTierBps: 2000,
     wave: 'Wave 2 · T+9m',
     roleTag: 'Solar Stationary Repeater',
@@ -246,12 +248,14 @@ function createFlagshipShowcaseCampaign(manifest) {
     specs: d.specs,
   }));
 
-  const baseCommitted = skus.reduce((acc, s) => acc + s.soldUnits * s.unitPrice, 0); // $538,576
+  const baseCommitted = 0;
   const baseGoal = 250_000;
 
   return {
     crowdfundingAddr: FLAGSHIP_ADDR,
     isFlagshipShowcase: true,
+    scheduledLaunchAtIso: BYOR_LAUNCH_AT_ISO,
+    scheduledLaunchAtMs: BYOR_LAUNCH_AT_MS,
     label: 'Superlexicon Pte. Ltd. — BYOR Radio Hardware & Subnets',
     companyName: 'Superlexicon Pte. Ltd.',
     category: 'Radio & Mesh',
@@ -260,23 +264,23 @@ function createFlagshipShowcaseCampaign(manifest) {
     devices: BYOR_DEVICES,
     subtitle:
       'Four single-SKU Semtech LR2021 radio form factors — order individual units or save 10%–20% with a custom multi-device Subnets & Repeater package.',
-    headBlock: 34_750,
-    blocksLeft: 43_200,
+    headBlock: 36_050,
+    blocksLeft: 65_950,
     bankMeta: { bankLedger: pusdAddr, scale: 10_000, symbol: 'PUSD' },
     summary: {
-      state: 2, // LIVE
+      state: 2, // LIVE (gated by scheduledLaunchAtMs pre-launch countdown until Jan 15, 2027)
       mode: 3, // MULTI_TIER_GROWTH_BUDGET
       title: 'BYOR — Sovereign Radio Hardware & Turnkey Subnets',
       baseTarget: baseGoal,
       totalCommitted: baseCommitted,
-      totalEscrowedOnChain: Math.round(baseCommitted * 0.64),
-      totalPreauthOracle: Math.round(baseCommitted * 0.36),
+      totalEscrowedOnChain: 0,
+      totalPreauthOracle: 0,
       totalCapturedOracle: 0,
-      pledgeCount: 518,
-      activatedAtBlock: 12_000,
-      deadlineBlock: 77_950,
+      pledgeCount: 0,
+      activatedAtBlock: 0,
+      deadlineBlock: 102_000,
       durationBlocks: 65_950,
-      progressPct: (baseCommitted / baseGoal) * 100,
+      progressPct: 0,
       corporateCharter: charterAddr,
       accountingLedger: corpId,
       escrowIdentity: corpId,
@@ -289,8 +293,8 @@ function createFlagshipShowcaseCampaign(manifest) {
         tierIndex: 0,
         threshold: 250_000,
         budgetAllocation: 195_000,
-        unlocked: true,
-        unlockedAtBlock: 18_420,
+        unlocked: false,
+        unlockedAtBlock: 0,
         title: 'Wave 1 Dual-RF USB Dongle Mass Tooling & Wio-LR2021 Reels',
         ifrsMeta: { code: '1200-MOQ', ifrsAccount: '1200 Inventory & Tooling (IAS 2)' },
       },
@@ -298,8 +302,8 @@ function createFlagshipShowcaseCampaign(manifest) {
         tierIndex: 1,
         threshold: 500_000,
         budgetAllocation: 210_000,
-        unlocked: true,
-        unlockedAtBlock: 31_105,
+        unlocked: false,
+        unlockedAtBlock: 0,
         title: 'Wave 2 Slate Pro & Quad-RF Solar Station Pro SMT + FCC/CE Certs',
         ifrsMeta: { code: '1500-CAPEX', ifrsAccount: '1500 Production Fixtures & Certs (IAS 16)' },
       },
@@ -313,38 +317,7 @@ function createFlagshipShowcaseCampaign(manifest) {
         ifrsMeta: { code: '6400-RND', ifrsAccount: '6400 Miniaturization R&D (IAS 38)' },
       },
     ],
-    recentPledges: [
-      {
-        pledgeId: 518,
-        backer: ZERO_ADDR,
-        whoOverride: '2-Subnet Bridge Bundle (6× Dongle + 1× Station Pro · 15% Off)',
-        skuIndex: 3,
-        quantity: 1,
-        amount: 2445,
-        rail: 1,
-        status: 1,
-      },
-      {
-        pledgeId: 517,
-        backer: ZERO_ADDR,
-        whoOverride: '1-Subnet Starter Pack (4× Dual-RF USB Dongle · 10% Off)',
-        skuIndex: 0,
-        quantity: 4,
-        amount: 713,
-        rail: 2,
-        status: 2,
-      },
-      {
-        pledgeId: 516,
-        backer: ZERO_ADDR,
-        whoOverride: 'Multi-Radio Slate Pro (Mobile Roamer)',
-        skuIndex: 2,
-        quantity: 1,
-        amount: 1288,
-        rail: 1,
-        status: 1,
-      },
-    ],
+    recentPledges: [],
     boardAuth: { addr: charterAddr, status: 2, accumulatedWeight: 1, requiredWeight: 1 },
   };
 }
@@ -399,6 +372,115 @@ function escHtml(s) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function isCountdownActive(camp, nowMs = Date.now()) {
+  const ts = Number(camp?.scheduledLaunchAtMs || 0);
+  return Number.isFinite(ts) && ts > nowMs;
+}
+
+function computeCountdownParts(targetMs, nowMs = Date.now()) {
+  const diff = Math.max(0, Math.floor((Number(targetMs || 0) - nowMs) / 1000));
+  const days = Math.floor(diff / 86400);
+  const hours = Math.floor((diff % 86400) / 3600);
+  const mins = Math.floor((diff % 3600) / 60);
+  const secs = diff % 60;
+  const pad2 = (v) => String(v).padStart(2, '0');
+  return {
+    active: diff > 0,
+    totalSecs: diff,
+    days,
+    hours,
+    mins,
+    secs,
+    padDays: pad2(days),
+    padHours: pad2(hours),
+    padMins: pad2(mins),
+    padSecs: pad2(secs),
+    compactStr: `${days}d ${pad2(hours)}h ${pad2(mins)}m ${pad2(secs)}s`,
+  };
+}
+
+function formatLaunchTargetHuman(camp) {
+  const ts = Number(camp?.scheduledLaunchAtMs || 0);
+  if (!ts) return '';
+  if (camp?.isFlagshipShowcase && ts === BYOR_LAUNCH_AT_MS) {
+    return 'January 15, 2027 · 00:00 UTC (08:00 SGT)';
+  }
+  const dt = new Date(ts);
+  const utcStr = dt.toLocaleString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'UTC',
+  });
+  return `${utcStr} UTC`;
+}
+
+function formatLaunchShortTag(camp) {
+  const ts = Number(camp?.scheduledLaunchAtMs || 0);
+  if (!ts) return 'Soon';
+  const dt = new Date(ts);
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
+function toLocalDatetimeInputValue(ms) {
+  const ts = Number(ms || 0);
+  if (!ts || !Number.isFinite(ts)) return '';
+  const d = new Date(ts);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function getEffectiveDisplayedCampaign() {
+  if (state.studioOpen && state.studioForm && state.studioPreviewMode) {
+    return buildPreviewCampaignFromStudioForm(state.studioForm);
+  }
+  return state.activeCampaign;
+}
+
+let _lastTickCountdownState = null;
+function tickCountdownDom() {
+  if (state.studioOpen && !state.studioPreviewMode) return;
+  const camp = getEffectiveDisplayedCampaign();
+  if (!camp) return;
+
+  const inCd = isCountdownActive(camp);
+  if (_lastTickCountdownState !== null && _lastTickCountdownState !== inCd) {
+    _lastTickCountdownState = inCd;
+    renderAll();
+    return;
+  }
+  _lastTickCountdownState = inCd;
+  if (!inCd) return;
+
+  const cd = computeCountdownParts(camp.scheduledLaunchAtMs);
+  const setTxt = (id, v) => {
+    const el = document.getElementById(id);
+    if (el && el.textContent !== v) el.textContent = v;
+  };
+  setTxt('cdDays', cd.padDays);
+  setTxt('cdHours', cd.padHours);
+  setTxt('cdMins', cd.padMins);
+  setTxt('cdSecs', cd.padSecs);
+  setTxt('railCdCompact', cd.compactStr);
+
+  const heroBtn = document.getElementById('btnHeroBackProject');
+  if (heroBtn && heroBtn.disabled) {
+    heroBtn.textContent = `🔒 Pre-Orders Open in ${cd.compactStr}`;
+  }
+  const bundleBtn = document.getElementById('btnBackSubnetBundle');
+  if (bundleBtn && bundleBtn.disabled) {
+    const q = computeSubnetBundleQuote(state.bundle);
+    bundleBtn.textContent = `🔒 Pre-Orders Locked (${fmtUsd(q.finalUsd)} · Opens in ${cd.compactStr})`;
+  }
+  const pledgeBtn = document.getElementById('btnConfirmPledge');
+  if (pledgeBtn && pledgeBtn.disabled && camp.summary?.state === CROWDFUNDING_STATE.LIVE) {
+    pledgeBtn.textContent = `🔒 Pre-Orders Open in ${cd.compactStr}`;
+  }
 }
 
 let _toastTimer = null;
@@ -666,9 +748,15 @@ function renderSubnetsBuilder(camp) {
             <button type="button" class="ks-rail-opt ${b.rail === 'escrow' ? 'active' : ''}" data-b-rail="escrow">💎 PUSD Escrow</button>
             <button type="button" class="ks-rail-opt ${b.rail === 'preauth' ? 'active' : ''}" data-b-rail="preauth">💳 $0-Upfront Hold</button>
           </div>
-          <button type="button" class="ks-cta-back" id="btnBackSubnetBundle">
-            ⚡ Back ${b.subnets}-Subnet Bundle (${fmtUsd(q.finalUsd)})
-          </button>
+          ${
+            isCountdownActive(camp)
+              ? `<button type="button" class="ks-cta-back ks-btn-locked" id="btnBackSubnetBundle" disabled>
+                  🔒 Pre-Orders Locked (${fmtUsd(q.finalUsd)} · Opens in ${computeCountdownParts(camp.scheduledLaunchAtMs).compactStr})
+                </button>`
+              : `<button type="button" class="ks-cta-back" id="btnBackSubnetBundle">
+                  ⚡ Back ${b.subnets}-Subnet Bundle (${fmtUsd(q.finalUsd)})
+                </button>`
+          }
         </div>
       </div>
     </div>
@@ -729,6 +817,10 @@ function renderSubnetsBuilder(camp) {
   });
 
   document.getElementById('btnBackSubnetBundle')?.addEventListener('click', () => {
+    if (isCountdownActive(camp)) {
+      showToast(`Pre-orders open ${formatLaunchTargetHuman(camp)}!`, 'err');
+      return;
+    }
     const quote = computeSubnetBundleQuote(state.bundle);
     recordFlagshipReservation(
       camp,
@@ -1159,9 +1251,12 @@ function renderTopSelector() {
     .map((c) => {
       const pct = Math.round(c.summary.progressPct || 0);
       const selected = c.crowdfundingAddr === state.activeAddr ? 'selected' : '';
+      const statusSuffix = isCountdownActive(c)
+        ? `⏳ Launching ${formatLaunchShortTag(c)} · $0`
+        : `${pct}% funded`;
       return `<option value="${escHtml(c.crowdfundingAddr)}" ${selected}>${escHtml(
         c.companyName
-      )} — ${escHtml(c.summary.title)} (${pct}% funded)</option>`;
+      )} — ${escHtml(c.summary.title)} (${escHtml(statusSuffix)})</option>`;
     })
     .join('');
 }
@@ -1199,8 +1294,9 @@ function renderDiscoverGrid() {
   grid.innerHTML = filtered
     .map((c) => {
       const s = c.summary;
+      const inCd = isCountdownActive(c);
       const pct = Math.round(s.progressPct || 0);
-      const barW = Math.min(100, Math.max(2, s.progressPct || 0));
+      const barW = inCd ? 0 : Math.min(100, Math.max(s.totalCommitted > 0 ? 2 : 0, s.progressPct || 0));
       const isActive = c.crowdfundingAddr === state.activeAddr;
       const cardImg =
         c.heroImage ||
@@ -1216,6 +1312,7 @@ function renderDiscoverGrid() {
           <div class="ks-card-media">
             <img src="${escHtml(cardImg)}" alt="${escHtml(s.title)}" loading="lazy" />
             <span class="ks-card-cat-pill">${escHtml(c.category)}</span>
+            ${inCd ? `<span class="ks-card-countdown-pill">⏳ Opens ${escHtml(formatLaunchShortTag(c))}</span>` : ''}
             ${isActive ? '<span class="ks-card-active-pill">Viewing</span>' : ''}
           </div>
           <div class="ks-card-body">
@@ -1228,7 +1325,7 @@ function renderDiscoverGrid() {
               <div class="ks-card-bar-fill" style="width:${barW.toFixed(1)}%"></div>
             </div>
             <div class="ks-card-stats">
-              <span><strong>${pct}% funded</strong> · ${fmtUsd(s.totalCommitted)}</span>
+              <span><strong>${inCd ? 'Launching Soon' : `${pct}% funded`}</strong> · ${fmtUsd(s.totalCommitted)}</span>
               <span>${fmtInt(s.pledgeCount)} pledges</span>
             </div>
           </div>
@@ -1331,9 +1428,54 @@ function renderActiveHero(camp) {
     }
   }
 
+  const inCd = isCountdownActive(camp);
+  const cdParts = inCd ? computeCountdownParts(camp.scheduledLaunchAtMs) : null;
+  const launchHuman = inCd ? formatLaunchTargetHuman(camp) : '';
+
+  const cdBanner = document.getElementById('ksCountdownHeroBanner');
+  if (cdBanner) {
+    cdBanner.hidden = !inCd;
+    if (inCd && cdParts) {
+      const eyebrowEl = document.getElementById('lblCountdownEyebrow');
+      const headEl = document.getElementById('lblCountdownHeadline');
+      const subEl = document.getElementById('lblCountdownSub');
+      if (eyebrowEl) {
+        eyebrowEl.textContent = camp.isFlagshipShowcase
+          ? 'OFFICIAL HARDWARE DROP · 20% EARLY-BACKER SLXR ENTITLEMENT (4× RETAIL)'
+          : `SCHEDULED PRE-ORDER LAUNCH · ${camp.companyName.toUpperCase()}`;
+      }
+      if (headEl) {
+        headEl.textContent = `Pre-Orders Open ${launchHuman}`;
+      }
+      if (subEl) {
+        subEl.innerHTML = camp.isFlagshipShowcase
+          ? 'Live totals reflect real <strong>$0 pledged · 0 backers</strong> until official launch. All order buttons remain locked until countdown zero — inspect full hardware specs &amp; price your 10%–20% off Subnets Bundle below.'
+          : `All pre-order buttons for <strong>${escHtml(camp.fullTitle || s.title)}</strong> unlock automatically when the countdown reaches zero.`;
+      }
+      document.getElementById('cdDays').textContent = cdParts.padDays;
+      document.getElementById('cdHours').textContent = cdParts.padHours;
+      document.getElementById('cdMins').textContent = cdParts.padMins;
+      document.getElementById('cdSecs').textContent = cdParts.padSecs;
+    }
+  }
+
+  const railCdBox = document.getElementById('projRailCountdownBox');
+  if (railCdBox) {
+    railCdBox.hidden = !inCd;
+    if (inCd && cdParts) {
+      document.getElementById('railCdCompact').textContent = cdParts.compactStr;
+      document.getElementById('railCdTargetText').textContent = `Orders unlock ${launchHuman}.`;
+    }
+  }
+
   const stBadge = document.getElementById('projStateBadge');
-  stBadge.textContent = stateMeta.label.toUpperCase();
-  stBadge.dataset.tone = stateMeta.tone;
+  if (inCd) {
+    stBadge.textContent = `⏳ LAUNCHING ${formatLaunchShortTag(camp).toUpperCase()}`;
+    stBadge.dataset.tone = 'countdown';
+  } else {
+    stBadge.textContent = stateMeta.label.toUpperCase();
+    stBadge.dataset.tone = stateMeta.tone;
+  }
   document.getElementById('projModeBadge').textContent = modeMeta.shortLabel;
 
   document.getElementById('projCompanyAvatar').textContent = companyInitials(camp.companyName);
@@ -1351,7 +1493,10 @@ function renderActiveHero(camp) {
 
   const blocksEl = document.getElementById('projBlocksLeft');
   const blocksSub = document.getElementById('projBlocksSublabel');
-  if (s.state === CROWDFUNDING_STATE.DRAFT) {
+  if (inCd) {
+    blocksEl.textContent = `${cdParts.days}d ${cdParts.padHours}h`;
+    blocksSub.textContent = `until ${formatLaunchShortTag(camp)} launch`;
+  } else if (s.state === CROWDFUNDING_STATE.DRAFT) {
     blocksEl.textContent = fmtInt(s.durationBlocks);
     blocksSub.textContent = 'blocks window (unpublished Studio Draft)';
   } else if (s.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
@@ -1365,7 +1510,7 @@ function renderActiveHero(camp) {
     blocksSub.textContent = `blocks to go (until #${fmtInt(s.deadlineBlock)})`;
   }
 
-  document.getElementById('projPctPill').textContent = `${pct}% funded`;
+  document.getElementById('projPctPill').textContent = inCd ? 'Pre-Launch · 0% funded' : `${pct}% funded`;
   document.getElementById('projRuleNotice').innerHTML = `<strong>${escHtml(
     modeMeta.shortLabel
   )}.</strong> ${escHtml(modeMeta.notice)}`;
@@ -1377,8 +1522,10 @@ function renderActiveHero(camp) {
 
   const pendBox = document.getElementById('projPendingBoardBox');
   const backBtn = document.getElementById('btnHeroBackProject');
-  if (s.state === CROWDFUNDING_STATE.DRAFT) {
+  if (s.state === CROWDFUNDING_STATE.DRAFT && !inCd) {
     pendBox.hidden = true;
+    backBtn.disabled = false;
+    backBtn.classList.remove('ks-btn-locked');
     backBtn.textContent = state.studioPreviewMode
       ? '✏️ Return to Studio Editor to Publish'
       : '✏️ Open in Campaign Studio';
@@ -1391,12 +1538,23 @@ function renderActiveHero(camp) {
         : `Board Signatures: ${ba.accumulatedWeight} of ${ba.requiredWeight} required on Authorization ${shortAddr(
             ba.addr
           )}.`;
+    backBtn.disabled = true;
+    backBtn.classList.add('ks-btn-locked');
     backBtn.textContent = 'Awaiting Board Enactment';
+  } else if (inCd) {
+    pendBox.hidden = true;
+    backBtn.disabled = true;
+    backBtn.classList.add('ks-btn-locked');
+    backBtn.textContent = `🔒 Pre-Orders Open in ${cdParts.compactStr}`;
   } else if (s.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED) {
     pendBox.hidden = true;
+    backBtn.disabled = true;
+    backBtn.classList.add('ks-btn-locked');
     backBtn.textContent = 'Campaign Funded & Settled';
   } else {
     pendBox.hidden = true;
+    backBtn.disabled = false;
+    backBtn.classList.remove('ks-btn-locked');
     backBtn.textContent = camp.isFlagshipShowcase
       ? 'Build a Subnet Bundle or Select Device ↓'
       : 'Back this project';
@@ -1410,6 +1568,8 @@ function renderRewardsSidebar(camp) {
   const wrap = document.getElementById('ksRewardsList');
   if (!wrap || !camp) return;
   const s = camp.summary;
+  const inCd = isCountdownActive(camp);
+  const cdParts = inCd ? computeCountdownParts(camp.scheduledLaunchAtMs) : null;
 
   wrap.innerHTML = camp.skus
     .map((sku, idx) => {
@@ -1466,7 +1626,9 @@ function renderRewardsSidebar(camp) {
 
           <div class="ks-reward-actions">
             ${
-              !isSel
+              inCd
+                ? `<button type="button" class="ks-select-reward-btn ks-btn-locked" disabled>🔒 Opens ${escHtml(formatLaunchShortTag(camp))}</button>`
+                : !isSel
                 ? `<button type="button" class="ks-select-reward-btn" data-select-sku="${idx}" ${
                     soldOut ? 'disabled' : ''
                   }>${soldOut ? 'Sold Out' : 'Select Reward'}</button>`
@@ -1493,11 +1655,12 @@ function renderRewardsSidebar(camp) {
                         min="1"
                         max="${Math.max(1, rem)}"
                         value="${state.pledgeQty}"
+                        ${inCd ? 'disabled' : ''}
                       />
                     </div>
                     <div>
                       <label class="ks-field-label">Shipping Hub</label>
-                      <select class="ks-input" id="selPledgeShip">${shipOpts}</select>
+                      <select class="ks-input" id="selPledgeShip" ${inCd ? 'disabled' : ''}>${shipOpts}</select>
                     </div>
                   </div>
 
@@ -1523,12 +1686,14 @@ function renderRewardsSidebar(camp) {
 
                   <button
                     type="button"
-                    class="ks-pledge-submit-btn"
+                    class="ks-pledge-submit-btn ${inCd ? 'ks-btn-locked' : ''}"
                     id="btnConfirmPledge"
-                    ${state.busy || s.state !== CROWDFUNDING_STATE.LIVE || soldOut ? 'disabled' : ''}
+                    ${state.busy || inCd || s.state !== CROWDFUNDING_STATE.LIVE || soldOut ? 'disabled' : ''}
                   >
                     ${
-                      s.state === CROWDFUNDING_STATE.DRAFT
+                      inCd
+                        ? `🔒 Pre-Orders Open in ${cdParts.compactStr}`
+                        : s.state === CROWDFUNDING_STATE.DRAFT
                         ? 'Preview Mode — Publish Campaign to Open Pledges'
                         : s.state !== CROWDFUNDING_STATE.LIVE
                         ? 'Campaign Not Live'
@@ -1793,6 +1958,10 @@ function renderAll() {
 async function handleConfirmPledge() {
   const camp = state.activeCampaign;
   if (!camp || state.busy) return;
+  if (isCountdownActive(camp)) {
+    showToast(`Pre-orders are locked until ${formatLaunchTargetHuman(camp)}.`, 'err');
+    return;
+  }
 
   if (camp.isFlagshipShowcase) {
     const sku = camp.skus[state.selectedSkuIdx];
@@ -2125,6 +2294,7 @@ function buildStudioFormFromCampaign(camp) {
     mode: s.mode || CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET,
     baseTarget: s.baseTarget || 50_000,
     durationBlocks: s.durationBlocks || 48_000,
+    scheduledLaunchAtMs: Number(camp.scheduledLaunchAtMs || d.scheduledLaunchAtMs || 0),
     cover: {
       hash: coverObj?.hash || '',
       mime: coverObj?.mime || 'image/jpeg',
@@ -2202,6 +2372,9 @@ function buildPreviewCampaignFromStudioForm(f) {
   return {
     crowdfundingAddr: f.crowdfundingAddr,
     companyName: f.companyName,
+    scheduledLaunchAtMs: Number(f.scheduledLaunchAtMs || 0),
+    scheduledLaunchAtIso:
+      Number(f.scheduledLaunchAtMs || 0) > 0 ? new Date(Number(f.scheduledLaunchAtMs)).toISOString() : '',
     fullTitle: f.title || 'Untitled Campaign Draft',
     label: `${f.companyName} — ${f.title || 'Draft'}`,
     category: f.category || 'Design & Tech',
@@ -2860,7 +3033,20 @@ function renderStudioWorkspace() {
   setVal('selStudioMode', String(f.mode));
   setVal('inStudioGoal', String(f.baseTarget));
   setVal('selStudioDuration', String(f.durationBlocks));
+  setVal('inStudioLaunchAt', toLocalDatetimeInputValue(f.scheduledLaunchAtMs));
   setVal('selStudioCoverPreset', f.cover?.preset || '');
+
+  const launchPreviewEl = document.getElementById('lblStudioLaunchPreview');
+  if (launchPreviewEl) {
+    if (f.scheduledLaunchAtMs && f.scheduledLaunchAtMs > Date.now()) {
+      const cd = computeCountdownParts(f.scheduledLaunchAtMs);
+      launchPreviewEl.textContent = `⏳ Pre-Launch Countdown active: opens ${new Date(
+        f.scheduledLaunchAtMs
+      ).toUTCString()} (${cd.days}d ${cd.padHours}h from now)`;
+    } else {
+      launchPreviewEl.textContent = 'Orders open immediately upon Board Resolution enactment.';
+    }
+  }
 
   renderStudioGalleryGrid();
   renderStudioSpecsRows();
@@ -3038,11 +3224,15 @@ async function handleUploadSkuThumbnail(skuIdx, file) {
 }
 
 function buildDossierPayloadFromForm(f) {
+  const launchMs = Number(f.scheduledLaunchAtMs || 0);
+  const validLaunchMs = Number.isFinite(launchMs) && launchMs > 0 ? Math.round(launchMs) : 0;
   return {
     fullTitle: String(f.title || '').trim(),
     category: f.category || 'Design & Tech',
     location: String(f.location || 'Singapore').trim(),
     subtitle: String(f.subtitle || '').trim(),
+    scheduledLaunchAtMs: validLaunchMs,
+    scheduledLaunchAtIso: validLaunchMs > 0 ? new Date(validLaunchMs).toISOString() : '',
     cover: f.cover?.hash
       ? { hash: f.cover.hash, mime: f.cover.mime || 'image/jpeg', byteLength: f.cover.byteLength || 0 }
       : f.cover?.preset
@@ -3652,6 +3842,26 @@ function bindStudioDomEvents() {
     f.dirty = true;
   });
 
+  document.getElementById('inStudioLaunchAt')?.addEventListener('input', (e) => {
+    const f = state.studioForm;
+    if (!f) return;
+    const raw = String(e.target.value || '').trim();
+    const parsed = raw ? Date.parse(raw) : 0;
+    f.scheduledLaunchAtMs = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    f.dirty = true;
+    renderStudioWorkspace();
+  });
+
+  document.getElementById('btnClearStudioLaunchAt')?.addEventListener('click', () => {
+    const f = state.studioForm;
+    if (!f) return;
+    f.scheduledLaunchAtMs = 0;
+    const inp = document.getElementById('inStudioLaunchAt');
+    if (inp) inp.value = '';
+    f.dirty = true;
+    renderStudioWorkspace();
+  });
+
   document.getElementById('btnAutofillTemplate')?.addEventListener('click', () =>
     handleAutofillHardwareTemplate()
   );
@@ -3890,6 +4100,7 @@ async function boot() {
 
   applyUrlPreorderParams();
   bindDomEvents();
+  setInterval(tickCountdownDom, 1000);
 
   const { manifest } = await SlxHfsCache.hydrateWithManifest();
   state.manifest = manifest;

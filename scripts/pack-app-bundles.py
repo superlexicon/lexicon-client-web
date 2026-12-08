@@ -234,7 +234,7 @@ CORE_APPS = [
         "title": "Pre-Order Launchpad — Multi-Company Charter Crowdfunding",
         "icon": "🚀",
         "category": 3,
-        "version": "3.2.0",
+        "version": "3.3.0",
         "summary": "Two-Stage Pre-Order Launchpad & Campaign Studio: deploy an on-chain STATE_DRAFT campaign, upload verified on-chain photos, complete product story/specs/risks & readiness checklist, and ratify live via CorporateCharter Board Resolution.",
         "wasmKey": "crowdfunding",
         "wasmFile": "crowdfunding.wasm",

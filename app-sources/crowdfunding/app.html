@@ -275,6 +275,22 @@
             </div>
           </div>
 
+          <div class="ks-subbuilder-block" style="margin-top:14px;">
+            <div class="ks-subbuilder-head">
+              <div>
+                <label class="ks-field-label" for="inStudioLaunchAt" style="margin:0;">Optional Pre-Launch Countdown (Scheduled Order Opening Date &amp; Time)</label>
+                <span style="font-size:12px;color:var(--ks-ink-muted);">Set a future launch date/time to display a large hype countdown and keep order buttons locked until T-Zero.</span>
+              </div>
+              <button type="button" class="ks-ghost-btn" id="btnClearStudioLaunchAt">Open Immediately (Clear)</button>
+            </div>
+            <div class="ks-grid-2" style="align-items:center;">
+              <input type="datetime-local" id="inStudioLaunchAt" class="ks-input" />
+              <div id="lblStudioLaunchPreview" class="ks-hash-readout" style="margin:0;">
+                Orders open immediately upon Board Resolution enactment.
+              </div>
+            </div>
+          </div>
+
           <div style="margin-top:16px;">
             <label class="ks-field-label">Backer Reward Tiers (SKUs) &amp; Optional Thumbnails</label>
             <div id="ksStudioSkuCards" class="ks-studio-sku-stack"></div>
@@ -367,6 +383,48 @@
       </div>
     </section>
 
+    <!-- Large Pre-Launch Hype Countdown Showcase Banner (Shown whenever a campaign is in scheduled pre-launch countdown) -->
+    <section class="ks-countdown-section" id="ksCountdownHeroBanner" hidden>
+      <div class="ks-container">
+        <div class="ks-countdown-banner">
+          <div class="ks-countdown-copy">
+            <div class="ks-countdown-kicker">
+              <span class="ks-countdown-pulse"></span>
+              <span id="lblCountdownEyebrow">OFFICIAL HARDWARE DROP · 20% EARLY-BACKER SLXR RATE (4× RETAIL)</span>
+            </div>
+            <h2 class="ks-countdown-headline" id="lblCountdownHeadline">
+              Pre-Orders Open January 15, 2027 · 00:00 UTC (08:00 SGT)
+            </h2>
+            <p class="ks-countdown-sub" id="lblCountdownSub">
+              Live totals remain at real <strong>$0 pledged · 0 backers</strong> until the countdown hits zero. All order buttons are locked until launch — inspect full hardware specs &amp; price your 10%–20% off Subnets Bundle below.
+            </p>
+          </div>
+
+          <div class="ks-countdown-clock" aria-live="polite" aria-label="Time remaining until pre-orders open">
+            <div class="ks-cd-tile">
+              <span class="ks-cd-num" id="cdDays">00</span>
+              <span class="ks-cd-lbl">DAYS</span>
+            </div>
+            <span class="ks-cd-sep">:</span>
+            <div class="ks-cd-tile">
+              <span class="ks-cd-num" id="cdHours">00</span>
+              <span class="ks-cd-lbl">HOURS</span>
+            </div>
+            <span class="ks-cd-sep">:</span>
+            <div class="ks-cd-tile">
+              <span class="ks-cd-num" id="cdMins">00</span>
+              <span class="ks-cd-lbl">MINS</span>
+            </div>
+            <span class="ks-cd-sep">:</span>
+            <div class="ks-cd-tile">
+              <span class="ks-cd-num" id="cdSecs">00</span>
+              <span class="ks-cd-lbl">SECS</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- 2-Column Hero: Left Media + Device Switcher + Creator Bar | Right Progress + Stats + CTA -->
     <section class="ks-hero-section">
       <div class="ks-container ks-hero-grid">
@@ -419,6 +477,17 @@
             <div class="ks-stat-block">
               <div class="ks-stat-num" id="projBlocksLeft">—</div>
               <div class="ks-stat-label" id="projBlocksSublabel">blocks to go</div>
+            </div>
+          </div>
+
+          <!-- Pre-Launch Countdown Status Box inside Right Funding Rail -->
+          <div id="projRailCountdownBox" class="ks-rail-countdown-box" hidden>
+            <div class="ks-rail-cd-head">
+              <span>⏳ PRE-LAUNCH COUNTDOWN</span>
+              <strong id="railCdCompact">—</strong>
+            </div>
+            <div class="ks-rail-cd-sub" id="railCdTargetText">
+              Orders unlock automatically on Jan 15, 2027 · 00:00 UTC.
             </div>
           </div>
 
