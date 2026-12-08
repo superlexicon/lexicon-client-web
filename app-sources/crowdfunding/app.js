@@ -42,8 +42,15 @@ const {
   hydrateCrowdfundingCampaign,
   discoverLaunchableCompanies,
   incorporateCanonicalPusdCompany,
-  deployAndLaunchCrowdfundingCampaign,
+  createCrowdfundingDraft,
+  saveCrowdfundingStudioDraft,
+  lockAndSubmitCrowdfundingDraft,
+  signAndEnactPendingCrowdfundingBoard,
+  uploadCampaignMediaBlob,
+  fetchCampaignMediaUrl,
+  checkCharterEditStanding,
   pledgeToCrowdfundingCampaign,
+  claimCrowdfundingDemoPusd,
 } = cfSdk;
 
 if (typeof document !== 'undefined' && document.body) {
@@ -348,6 +355,7 @@ const state = {
   activeAddr: '',
   activeCampaign: null,
   heroDeviceIdx: 0,
+  heroGalleryIdx: -1,
   categoryFilter: 'ALL',
   searchQuery: '',
   discoverOpen: false,
@@ -359,6 +367,11 @@ const state = {
   walletPusdUsd: 0,
   launchableCompanies: [],
   busy: false,
+  // Stage 2 Campaign Studio State
+  studioOpen: false,
+  studioPreviewMode: false,
+  studioCampaignAddr: '',
+  studioForm: null,
   // Interactive "Subnets" Bundle Builder State
   bundle: {
     presetId: '2sub-solar',
@@ -414,6 +427,9 @@ function companyInitials(name) {
 function resolveCampaignHero(camp) {
   if (camp?.isFlagshipShowcase && camp.devices?.[state.heroDeviceIdx]) {
     return camp.devices[state.heroDeviceIdx].img;
+  }
+  if (state.heroGalleryIdx >= 0 && Array.isArray(camp?.gallery) && camp.gallery[state.heroGalleryIdx]?.url) {
+    return camp.gallery[state.heroGalleryIdx].url;
   }
   if (camp?.heroImage) return camp.heroImage;
   return CATEGORY_HERO_FALLBACK[camp?.category] || '/assets/crowdfunding/dgx_spark.jpg';
@@ -784,19 +800,69 @@ function openDeviceSpecsModal(sku) {
 function buildEditorialStoryHtml(camp) {
   const s = camp.summary;
   const co = escHtml(camp.companyName);
-  const title = escHtml(s.title || camp.label);
+  const title = escHtml(camp.fullTitle || s.title || camp.label);
   const sub = escHtml(
     camp.subtitle ||
       `${camp.companyName} is launching ${s.title} via a Board-ratified pre-order campaign on Subnet 1.`
   );
   const modeMeta = CROWDFUNDING_MODE_META[s.mode] || CROWDFUNDING_MODE_META[2];
 
+  const customStoryParagraphs = String(camp.story || '')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${escHtml(p).replace(/\n/g, '<br />')}</p>`)
+    .join('');
+
+  const specsRows = Array.isArray(camp.specs)
+    ? camp.specs.filter((r) => r && (r.label || r.value))
+    : [];
+  const specsTableHtml = specsRows.length
+    ? `
+      <h4>Technical Specifications</h4>
+      <table class="ks-tech-table">
+        <tbody>
+          ${specsRows
+            .map(
+              (r) => `
+              <tr>
+                <th>${escHtml(r.label || 'Spec')}</th>
+                <td>${escHtml(r.value || '')}</td>
+              </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>
+    `
+    : '';
+
+  const timelineRows = Array.isArray(camp.shippingTimeline)
+    ? camp.shippingTimeline.filter((r) => r && (r.phase || r.window || r.detail))
+    : [];
+  const timelineHtml = timelineRows.length
+    ? `
+      <h4>Production &amp; Shipping Timeline</h4>
+      <div class="ks-timeline-list">
+        ${timelineRows
+          .map(
+            (r) => `
+            <div class="ks-timeline-row">
+              <div class="ks-timeline-phase">${escHtml(r.phase || r.window || 'Milestone')}</div>
+              <div>${escHtml(r.detail || '')}</div>
+            </div>`
+          )
+          .join('')}
+      </div>
+    `
+    : '';
+
   const skuBullets = camp.skus
     .map((sku) => {
       const rem = Math.max(0, sku.maxUnits - sku.soldUnits);
+      const deliv = sku.delivery || sku.wave ? ` · Est. ${escHtml(sku.delivery || sku.wave)}` : '';
       return `<li><strong>${escHtml(sku.name)} (${fmtUsd(sku.unitPrice)})</strong> — ${fmtInt(
         sku.soldUnits
-      )} reserved · ${fmtInt(rem)} of ${fmtInt(sku.maxUnits)} batch allocation remaining.</li>`;
+      )} reserved · ${fmtInt(rem)} of ${fmtInt(sku.maxUnits)} batch allocation remaining${deliv}.</li>`;
     })
     .join('');
 
@@ -804,26 +870,43 @@ function buildEditorialStoryHtml(camp) {
     ? camp.tiers
         .map((t) => {
           const st = t.unlocked ? '✅ UNLOCKED' : '🔒 Stretch Target';
+          const code = t.ifrsMeta?.code || '1200-MOQ';
           return `<li><strong>${fmtUsd(t.threshold)} (${st})</strong> — Unlocks ${fmtUsd(
             t.budgetAllocation
-          )} under <code>${escHtml(t.ifrsMeta.code)}</code>: ${escHtml(t.title)}.</li>`;
+          )} under <code>${escHtml(code)}</code>: ${escHtml(t.title)}.</li>`;
         })
         .join('')
     : `<li>Single base funding goal of <strong>${fmtUsd(s.baseTarget)}</strong> (${escHtml(
         modeMeta.shortLabel
       )}).</li>`;
 
+  const risksHtml = camp.risks
+    ? `
+      <h4>Risks, Challenges &amp; Mitigation Disclosures</h4>
+      <div class="ks-risks-box">
+        ${escHtml(camp.risks).replace(/\n/g, '<br />')}
+      </div>
+    `
+    : '';
+
   return `
     <span class="ks-eyebrow">ABOUT THIS PROJECT · ${escHtml(camp.category.toUpperCase())}</span>
     <h3>${title} — Engineered by ${co}</h3>
     <p>${sub}</p>
-    <p>
-      Bound to <strong>${co}</strong>'s statutory <code>CorporateCharter</code> (<code>${shortAddr(
+    ${
+      customStoryParagraphs ||
+      `<p>
+        Bound to <strong>${co}</strong>'s statutory <code>CorporateCharter</code> (<code>${shortAddr(
         s.corporateCharter
       )}</code>) and double-entry <code>AccountingLedger</code> (<code>${shortAddr(
         s.accountingLedger
-      )}</code>), with <strong>50% of earned hardware margin</strong> dedicated to open-source Lexicon &amp; Halt-Free Subroutine R&amp;D.
-    </p>
+      )}</code>)${
+        camp.isFlagshipShowcase
+          ? ', with <strong>50% of earned hardware margin</strong> dedicated to open-source Lexicon &amp; Halt-Free Subroutine R&amp;D.'
+          : ', with backer proceeds held in segregated on-chain escrow until the funding target is achieved.'
+      }
+      </p>`
+    }
 
     <div class="ks-spec-grid">
       <div class="ks-spec-box">
@@ -839,16 +922,22 @@ function buildEditorialStoryHtml(camp) {
         <strong><code>${shortAddr(s.escrowIdentity)}</code> (${escHtml(camp.bankMeta.symbol)})</strong>
       </div>
       <div class="ks-spec-box">
-        <span>Fulfillment Hub</span>
-        <strong>Singapore Changi FTZ (3 Waves)</strong>
+        <span>Fulfillment / Origin</span>
+        <strong>${escHtml(camp.isFlagshipShowcase ? 'Singapore Changi FTZ (3 Waves)' : camp.location || 'Global Tracked Dispatch')}</strong>
       </div>
     </div>
 
-    <h4>Hardware Lineup &amp; Batch Allocations</h4>
+    ${specsTableHtml}
+
+    <h4>Reward Tiers &amp; Batch Allocations</h4>
     <ul>${skuBullets}</ul>
+
+    ${timelineHtml}
 
     <h4>Production Milestones &amp; Ring-Fenced IFRS Budget</h4>
     <ul>${tierBullets}</ul>
+
+    ${risksHtml}
   `;
 }
 
@@ -864,24 +953,52 @@ async function refreshWalletPusdBalance() {
       if (lbl) lbl.textContent = '$0 PUSD';
       return;
     }
-    const bankMeta = state.activeCampaign?.bankMeta || {
-      bankLedger:
-        state.manifest?.canonicalPusdLedger || state.manifest?.institutional?.fiatLedger || '',
-      scale: 10_000,
-      symbol: 'PUSD',
-    };
-    if (!bankMeta.bankLedger) return;
-    const rawHex = await slxNodeRpc(rpcUrl, 'eth_call', [
-      {
-        to: bankMeta.bankLedger,
-        data: encodeAbi('balanceOf(address)', [['address', idRec.identityAddr]]),
-      },
-      'latest',
-    ]);
-    const units = Number(BigInt(rawHex && rawHex !== '0x' ? rawHex : '0x0'));
-    state.walletPusdUsd = units / (bankMeta.scale || 10_000);
+    const candidateLedgers = [];
+    if (state.activeCampaign && !state.activeCampaign.isFlagshipShowcase && state.activeCampaign.bankMeta?.bankLedger) {
+      candidateLedgers.push(state.activeCampaign.bankMeta);
+    }
+    if (state.lastTopUpBankMeta?.bankLedger) {
+      candidateLedgers.push(state.lastTopUpBankMeta);
+    }
+    for (const c of state.campaigns) {
+      if (!c.isFlagshipShowcase && c.bankMeta?.bankLedger) {
+        candidateLedgers.push(c.bankMeta);
+        break;
+      }
+    }
+    const canon = state.manifest?.canonicalPusdLedger || state.manifest?.institutional?.fiatLedger || '';
+    if (canon) {
+      candidateLedgers.push({ bankLedger: canon, scale: 10_000, symbol: 'PUSD' });
+    }
+    if (!candidateLedgers.length) return;
+
+    let bestUsd = 0;
+    let chosenSym = candidateLedgers[0].symbol || 'PUSD';
+    const seen = new Set();
+    for (const bm of candidateLedgers) {
+      const addr = String(bm.bankLedger || '').toLowerCase();
+      if (!addr || seen.has(addr)) continue;
+      seen.add(addr);
+      const rawHex = await slxNodeRpc(rpcUrl, 'eth_call', [
+        {
+          to: addr,
+          data: encodeAbi('balanceOf(address)', [['address', idRec.identityAddr]]),
+        },
+        'latest',
+      ]).catch(() => '0x0');
+      const units = Number(BigInt(rawHex && rawHex !== '0x' ? rawHex : '0x0'));
+      const usd = units / (bm.scale || 10_000);
+      if (seen.size === 1 || usd > bestUsd) {
+        bestUsd = usd;
+        chosenSym = bm.symbol || 'PUSD';
+      }
+      if (state.activeCampaign && !state.activeCampaign.isFlagshipShowcase) {
+        break;
+      }
+    }
+    state.walletPusdUsd = bestUsd;
     if (lbl) {
-      lbl.textContent = `${fmtUsd(state.walletPusdUsd)} ${bankMeta.symbol}`;
+      lbl.textContent = `${fmtUsd(state.walletPusdUsd)} ${chosenSym}`;
     }
   } catch (_) {}
 }
@@ -891,6 +1008,34 @@ async function handleTopUpDemoPusd() {
   state.busy = true;
   try {
     showToast('Provisioning Identity (if needed) & claiming +$2,500 Demo PUSD…', 'ok');
+    const activeBankLedger =
+      state.activeCampaign && !state.activeCampaign.isFlagshipShowcase
+        ? state.activeCampaign.bankMeta?.bankLedger || ''
+        : '';
+    if (typeof claimCrowdfundingDemoPusd === 'function') {
+      const res = await claimCrowdfundingDemoPusd({
+        wallet,
+        rpcUrl,
+        manifest: state.manifest,
+        bankLedger: activeBankLedger,
+        onStatus: (msg) => showToast(msg, 'ok'),
+      });
+      if (res?.bankLedger) {
+        state.lastTopUpBankMeta = {
+          bankLedger: res.bankLedger,
+          scale: 10_000,
+          symbol: res.symbol || 'PUSD',
+        };
+      }
+      const idRec = wallet.getIdentityRecord();
+      await refreshWalletPusdBalance();
+      showToast(
+        `✓ Credited +$${(res?.grantedUsd || 2500).toLocaleString('en-US')} ${res?.symbol || 'PUSD'} to your Identity (${shortAddr(idRec?.identityAddr || '')})!`,
+        'ok'
+      );
+      return;
+    }
+
     const idRec = await wallet.ensureIdentityWithPrompt({
       rpcUrl,
       appName: 'Pre-Order Launchpad',
@@ -935,9 +1080,28 @@ async function handleTopUpDemoPusd() {
 // ---------------------------------------------------------------------------
 // Campaign Filtering, Selection & Rendering
 // ---------------------------------------------------------------------------
+function getPublicCampaigns() {
+  return state.campaigns.filter((c) => {
+    if (c.isFlagshipShowcase) return true;
+    const st = c.summary?.state;
+    return st !== CROWDFUNDING_STATE.DRAFT && st !== CROWDFUNDING_STATE.UNINITIALIZED;
+  });
+}
+
+function getStudioDraftCampaigns() {
+  return state.campaigns.filter((c) => {
+    if (c.isFlagshipShowcase) return false;
+    const st = c.summary?.state;
+    return (
+      st === CROWDFUNDING_STATE.DRAFT ||
+      st === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION
+    );
+  });
+}
+
 function getFilteredCampaigns() {
   const q = state.searchQuery.trim().toLowerCase();
-  return state.campaigns.filter((c) => {
+  return getPublicCampaigns().filter((c) => {
     if (state.categoryFilter !== 'ALL' && c.category !== state.categoryFilter) {
       return false;
     }
@@ -947,10 +1111,19 @@ function getFilteredCampaigns() {
   });
 }
 
-function selectCampaign(addr, { updateUrl = true, scrollHero = false } = {}) {
+function selectCampaign(addr, { updateUrl = true, scrollHero = false, exitStudio = true } = {}) {
   const low = String(addr || '').toLowerCase();
-  const found = state.campaigns.find((c) => c.crowdfundingAddr === low) || state.campaigns[0] || null;
+  const found =
+    state.campaigns.find((c) => c.crowdfundingAddr === low) ||
+    getPublicCampaigns()[0] ||
+    state.campaigns[0] ||
+    null;
   if (!found) return;
+
+  if (exitStudio) {
+    state.studioOpen = false;
+    state.studioPreviewMode = false;
+  }
 
   const changed = state.activeAddr !== found.crowdfundingAddr;
   state.activeAddr = found.crowdfundingAddr;
@@ -959,6 +1132,7 @@ function selectCampaign(addr, { updateUrl = true, scrollHero = false } = {}) {
     state.selectedSkuIdx = 0;
     state.pledgeQty = 1;
     state.heroDeviceIdx = 0;
+    state.heroGalleryIdx = -1;
   }
   if (updateUrl && !found.isFlagshipShowcase) {
     setUrlHfsParam(found.crowdfundingAddr, false);
@@ -972,8 +1146,16 @@ function selectCampaign(addr, { updateUrl = true, scrollHero = false } = {}) {
 
 function renderTopSelector() {
   const sel = document.getElementById('selActiveCampaign');
+  const draftCntEl = document.getElementById('lblDraftCount');
+  const studioBtn = document.getElementById('btnOpenStudioNav');
+
+  const drafts = getStudioDraftCampaigns();
+  if (draftCntEl) draftCntEl.textContent = String(drafts.length);
+  if (studioBtn) studioBtn.classList.toggle('active', Boolean(state.studioOpen));
+
   if (!sel) return;
-  sel.innerHTML = state.campaigns
+  const pubList = getPublicCampaigns();
+  sel.innerHTML = pubList
     .map((c) => {
       const pct = Math.round(c.summary.progressPct || 0);
       const selected = c.crowdfundingAddr === state.activeAddr ? 'selected' : '';
@@ -991,7 +1173,14 @@ function renderDiscoverGrid() {
   const collapseBtn = document.getElementById('btnCollapseDiscover');
   if (!sec || !grid) return;
 
-  if (cntLbl) cntLbl.textContent = String(state.campaigns.length);
+  if (state.studioOpen) {
+    sec.hidden = true;
+    return;
+  }
+  sec.hidden = false;
+
+  const pubList = getPublicCampaigns();
+  if (cntLbl) cntLbl.textContent = String(pubList.length);
   if (collapseBtn) {
     collapseBtn.textContent = state.discoverOpen ? 'Hide Grid ▲' : 'Browse All Campaigns ▼';
   }
@@ -1001,7 +1190,7 @@ function renderDiscoverGrid() {
   if (!filtered.length) {
     grid.innerHTML = `
       <div style="grid-column:1/-1;padding:22px;background:var(--ks-card);border:1px solid var(--ks-border);border-radius:10px;text-align:center;color:var(--ks-ink-muted);">
-        No corporate campaigns match this filter. Click <strong>Discover All</strong> or <strong>+ Start a project</strong> to launch a new corporate campaign!
+        No live corporate campaigns match this filter. Click <strong>Discover All</strong> or <strong>+ Start a project</strong> to create a Campaign Draft in Studio!
       </div>
     `;
     return;
@@ -1013,6 +1202,11 @@ function renderDiscoverGrid() {
       const pct = Math.round(s.progressPct || 0);
       const barW = Math.min(100, Math.max(2, s.progressPct || 0));
       const isActive = c.crowdfundingAddr === state.activeAddr;
+      const cardImg =
+        c.heroImage ||
+        (c.isFlagshipShowcase && c.devices?.[0]?.img) ||
+        CATEGORY_HERO_FALLBACK[c.category] ||
+        '/assets/crowdfunding/dgx_spark.jpg';
       return `
         <button
           type="button"
@@ -1020,7 +1214,7 @@ function renderDiscoverGrid() {
           data-campaign-addr="${escHtml(c.crowdfundingAddr)}"
         >
           <div class="ks-card-media">
-            <img src="${escHtml(resolveCampaignHero(c))}" alt="${escHtml(s.title)}" loading="lazy" />
+            <img src="${escHtml(cardImg)}" alt="${escHtml(s.title)}" loading="lazy" />
             <span class="ks-card-cat-pill">${escHtml(c.category)}</span>
             ${isActive ? '<span class="ks-card-active-pill">Viewing</span>' : ''}
           </div>
@@ -1059,7 +1253,7 @@ function renderActiveHero(camp) {
   const barW = Math.min(100, Math.max(0, s.progressPct || 0));
 
   document.getElementById('projCategoryLoc').textContent = `${camp.category} · ${camp.location}`;
-  document.getElementById('projTitle').textContent = s.title || camp.label;
+  document.getElementById('projTitle').textContent = camp.fullTitle || s.title || camp.label;
   document.getElementById('projSubtitle').textContent =
     camp.subtitle ||
     `Board-ratified corporate pre-order campaign issued by ${camp.companyName}.`;
@@ -1098,6 +1292,40 @@ function renderActiveHero(camp) {
           renderRewardsSidebar(camp);
         });
       });
+    } else if (Array.isArray(camp.gallery) && camp.gallery.length > 0) {
+      thumbsWrap.hidden = false;
+      const coverSrc =
+        camp.heroImage || CATEGORY_HERO_FALLBACK[camp.category] || '/assets/crowdfunding/dgx_spark.jpg';
+      const items = [
+        { idx: -1, url: coverSrc, caption: 'Main Cover', sub: 'Hero Showcase' },
+        ...camp.gallery.map((g, idx) => ({
+          idx,
+          url: g.url,
+          caption: g.caption || `Gallery Photo ${idx + 1}`,
+          sub: g.hash ? '✓ On-Chain Verified' : 'Product View',
+        })),
+      ];
+      thumbsWrap.innerHTML = items
+        .map(
+          (it) => `
+          <button type="button" class="ks-hero-thumb ${
+            it.idx === state.heroGalleryIdx ? 'active' : ''
+          }" data-hero-gal="${it.idx}">
+            <img src="${escHtml(it.url)}" alt="${escHtml(it.caption)}" />
+            <div class="ks-hero-thumb-meta">
+              <div class="ks-hero-thumb-name">${escHtml(it.caption)}</div>
+              <div class="ks-hero-thumb-price">${escHtml(it.sub)}</div>
+            </div>
+          </button>
+        `
+        )
+        .join('');
+      thumbsWrap.querySelectorAll('[data-hero-gal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.heroGalleryIdx = Number(btn.getAttribute('data-hero-gal'));
+          renderActiveHero(camp);
+        });
+      });
     } else {
       thumbsWrap.hidden = true;
     }
@@ -1123,7 +1351,10 @@ function renderActiveHero(camp) {
 
   const blocksEl = document.getElementById('projBlocksLeft');
   const blocksSub = document.getElementById('projBlocksSublabel');
-  if (s.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
+  if (s.state === CROWDFUNDING_STATE.DRAFT) {
+    blocksEl.textContent = fmtInt(s.durationBlocks);
+    blocksSub.textContent = 'blocks window (unpublished Studio Draft)';
+  } else if (s.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
     blocksEl.textContent = fmtInt(s.durationBlocks);
     blocksSub.textContent = 'blocks window (upon Board enactment)';
   } else if (s.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED) {
@@ -1146,7 +1377,12 @@ function renderActiveHero(camp) {
 
   const pendBox = document.getElementById('projPendingBoardBox');
   const backBtn = document.getElementById('btnHeroBackProject');
-  if (s.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
+  if (s.state === CROWDFUNDING_STATE.DRAFT) {
+    pendBox.hidden = true;
+    backBtn.textContent = state.studioPreviewMode
+      ? '✏️ Return to Studio Editor to Publish'
+      : '✏️ Open in Campaign Studio';
+  } else if (s.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
     pendBox.hidden = false;
     const ba = camp.boardAuth;
     document.getElementById('projPendingBoardCopy').textContent =
@@ -1182,6 +1418,12 @@ function renderRewardsSidebar(camp) {
       const soldOut = rem === 0;
       const voucherPct = sku.voucherTierBps ? (sku.voucherTierBps / 100).toFixed(0) : 0;
       const totalAmt = sku.unitPrice * state.pledgeQty;
+      const thumbSrc = sku.thumbUrl || sku.img || '';
+      const descText =
+        sku.description ||
+        sku.shortDesc ||
+        `Includes 1× ${sku.name} from ${camp.companyName} with serialized warranty & on-chain pre-order receipt.`;
+      const delivText = sku.delivery || sku.wave || 'Batch Wave 1';
 
       const shipOpts = SHIPPING_DESTS.map(
         (d) =>
@@ -1193,26 +1435,21 @@ function renderRewardsSidebar(camp) {
       return `
         <div class="ks-reward-card ${isSel ? 'selected' : ''}" data-sku-card="${idx}">
           <div class="ks-reward-top">
-            ${sku.img ? `<img class="ks-reward-thumb" src="${escHtml(sku.img)}" alt="${escHtml(sku.name)}" />` : ''}
+            ${thumbSrc ? `<img class="ks-reward-thumb" src="${escHtml(thumbSrc)}" alt="${escHtml(sku.name)}" />` : ''}
             <div>
               <div class="ks-reward-price">Pledge ${fmtUsd(sku.unitPrice)}</div>
               <div class="ks-reward-name">${escHtml(sku.name)}</div>
             </div>
           </div>
-          <div class="ks-reward-desc">
-            ${escHtml(
-              sku.shortDesc ||
-                `Includes 1× ${sku.name} from ${camp.companyName} with serialized warranty & on-chain pre-order receipt.`
-            )}
-          </div>
+          <div class="ks-reward-desc">${escHtml(descText)}</div>
 
           <div class="ks-reward-meta-grid">
             <div>
               DELIVERY
-              <strong>${escHtml(sku.wave || 'Batch Wave 1')}</strong>
+              <strong>${escHtml(delivText)}</strong>
             </div>
             <div>
-              ROLE
+              SHIPPING
               <strong>${escHtml(sku.roleTag || 'Worldwide')}</strong>
             </div>
           </div>
@@ -1291,7 +1528,9 @@ function renderRewardsSidebar(camp) {
                     ${state.busy || s.state !== CROWDFUNDING_STATE.LIVE || soldOut ? 'disabled' : ''}
                   >
                     ${
-                      s.state !== CROWDFUNDING_STATE.LIVE
+                      s.state === CROWDFUNDING_STATE.DRAFT
+                        ? 'Preview Mode — Publish Campaign to Open Pledges'
+                        : s.state !== CROWDFUNDING_STATE.LIVE
                         ? 'Campaign Not Live'
                         : state.pledgeRail === 'preauth'
                           ? `Authorize ${fmtUsd(totalAmt)} Hold ($0 Now)`
@@ -1311,7 +1550,7 @@ function renderRewardsSidebar(camp) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       state.selectedSkuIdx = Number(btn.getAttribute('data-select-sku') || 0);
-      state.heroDeviceIdx = state.selectedSkuIdx;
+      if (camp.isFlagshipShowcase) state.heroDeviceIdx = state.selectedSkuIdx;
       state.pledgeQty = 1;
       renderActiveHero(camp);
       renderRewardsSidebar(camp);
@@ -1428,6 +1667,7 @@ function renderMilestonesAndGovernance(camp) {
     </div>
     <div style="font-size:11.5px;color:var(--ks-ink-muted);font-family:var(--ks-font-mono);word-break:break-all;">
       SpecHash: ${escHtml(s.specHash)}
+      ${camp.dossierHash && !/^0x0+$/.test(camp.dossierHash) ? `<br />DossierHash: ${escHtml(camp.dossierHash)}` : ''}
     </div>
   `;
 }
@@ -1513,7 +1753,31 @@ function renderAll() {
   renderTopSelector();
   renderDiscoverGrid();
   renderTabs();
-  const camp = state.activeCampaign;
+
+  const studioSec = document.getElementById('ksStudioWorkspace');
+  const previewBar = document.getElementById('ksStudioPreviewBar');
+  const projMain = document.getElementById('ksProjectMain');
+
+  if (state.studioOpen && state.studioForm && !state.studioPreviewMode) {
+    if (studioSec) studioSec.hidden = false;
+    if (previewBar) previewBar.hidden = true;
+    if (projMain) projMain.hidden = true;
+    renderStudioWorkspace();
+    return;
+  }
+
+  if (studioSec) studioSec.hidden = true;
+  if (projMain) projMain.hidden = false;
+
+  let camp = state.activeCampaign;
+  if (state.studioOpen && state.studioForm && state.studioPreviewMode) {
+    if (previewBar) previewBar.hidden = false;
+    camp = buildPreviewCampaignFromStudioForm(state.studioForm);
+    renderStudioReadinessOnly();
+  } else if (previewBar) {
+    previewBar.hidden = true;
+  }
+
   if (!camp) return;
   renderActiveHero(camp);
   renderSubnetsBuilder(camp);
@@ -1726,11 +1990,1263 @@ async function handleFinalizeCampaign() {
 }
 
 // ---------------------------------------------------------------------------
-// "Start a Project" Multi-Company Creator Modal
+// Client-Side <canvas> Image Compression -> Verified 16 KiB On-Chain Chunks
+// ---------------------------------------------------------------------------
+function loadImageFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(img);
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(objUrl);
+      reject(err || new Error('Unable to decode image file'));
+    };
+    img.src = objUrl;
+  });
+}
+
+function canvasToJpegBytes(canvas, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      async (blob) => {
+        if (!blob) {
+          reject(new Error('Canvas JPEG compression failed'));
+          return;
+        }
+        const buf = await blob.arrayBuffer();
+        resolve(new Uint8Array(buf));
+      },
+      'image/jpeg',
+      quality
+    );
+  });
+}
+
+async function compressImageFileToJpegBytes(file, { maxW = 1120, maxH = 630, maxBytes = 102_000 } = {}) {
+  const img = await loadImageFromFile(file);
+  const srcW = Math.max(1, img.naturalWidth || img.width || maxW);
+  const srcH = Math.max(1, img.naturalHeight || img.height || maxH);
+  const scale = Math.min(1, maxW / srcW, maxH / srcH);
+  const outW = Math.max(1, Math.round(srcW * scale));
+  const outH = Math.max(1, Math.round(srcH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#050a14';
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.drawImage(img, 0, 0, outW, outH);
+
+  let quality = 0.82;
+  let bytes = await canvasToJpegBytes(canvas, quality);
+  while (bytes.length > maxBytes && quality > 0.46) {
+    quality -= 0.1;
+    bytes = await canvasToJpegBytes(canvas, quality);
+  }
+  const previewUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+  return {
+    bytes,
+    mime: 'image/jpeg',
+    width: outW,
+    height: outH,
+    previewUrl,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Stage 2: Campaign Studio State, Readiness Checklist & Backer Preview
+// ---------------------------------------------------------------------------
+function buildStudioFormFromCampaign(camp) {
+  const s = camp.summary;
+  const d = camp.dossier || {};
+  const skus = (camp.skus || []).map((sku, idx) => {
+    const det = Array.isArray(d.skuDetails) ? d.skuDetails[idx] || {} : {};
+    return {
+      skuCode: sku.skuCode || idx + 1,
+      name: sku.name || `Reward Tier ${idx + 1}`,
+      unitPrice: sku.unitPrice || 199,
+      maxUnits: sku.maxUnits || 200,
+      soldUnits: sku.soldUnits || 0,
+      voucherTierBps: sku.voucherTierBps ?? 1500,
+      delivery: det.delivery || sku.delivery || 'Wave 1 · T+6 Months',
+      description:
+        det.description ||
+        sku.description ||
+        `Includes 1× ${sku.name} by ${camp.companyName} with serialized warranty & segregated on-chain PUSD escrow protection.`,
+      thumbHash: det.thumbHash || sku.thumbHash || '',
+      thumbMime: det.thumbMime || sku.thumbMime || 'image/jpeg',
+      thumbPreset: det.thumbPreset || '',
+      thumbUrl: sku.thumbUrl || det.thumbPreset || '',
+    };
+  });
+
+  const tiers =
+    Array.isArray(camp.tiers) && camp.tiers.length > 0
+      ? camp.tiers.map((t) => ({
+          threshold: t.threshold,
+          budgetAllocation: t.budgetAllocation,
+          ifrsCategory: t.ifrsCategory || 1,
+          title: t.title || 'Manufacturing Tooling & MOQ',
+        }))
+      : [
+          {
+            threshold: s.baseTarget || 50_000,
+            budgetAllocation: Math.round((s.baseTarget || 50_000) * 0.65),
+            ifrsCategory: 1,
+            title: 'Base Production Tooling & Batch 1 MOQ',
+          },
+        ];
+
+  const coverObj = d.cover || camp.coverMeta || null;
+  const coverUrl =
+    camp.heroImage || coverObj?.preset || '';
+
+  return {
+    crowdfundingAddr: camp.crowdfundingAddr,
+    companyName: camp.companyName,
+    corporateCharter: s.corporateCharter,
+    accountingLedger: s.accountingLedger,
+    escrowIdentity: s.escrowIdentity,
+    proposer: camp.proposer || ZERO_ADDR,
+    canEditStudio: Boolean(camp.canEditStudio),
+    onChainState: s.state,
+    boardAuth: camp.boardAuth,
+    bankMeta: camp.bankMeta,
+    headBlock: camp.headBlock,
+    dossierHash: camp.dossierHash || '',
+    title: d.fullTitle || s.title || '',
+    category: camp.category || 'Clean Energy',
+    location: camp.location || 'Singapore',
+    subtitle: camp.subtitle || '',
+    mode: s.mode || CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET,
+    baseTarget: s.baseTarget || 50_000,
+    durationBlocks: s.durationBlocks || 48_000,
+    cover: {
+      hash: coverObj?.hash || '',
+      mime: coverObj?.mime || 'image/jpeg',
+      preset: coverObj?.preset || (!coverObj?.hash && camp.heroImage ? camp.heroImage : ''),
+      url: coverUrl,
+      byteLength: coverObj?.byteLength || 0,
+    },
+    gallery: Array.isArray(camp.gallery)
+      ? camp.gallery.map((g) => ({
+          hash: g.hash || '',
+          mime: g.mime || 'image/jpeg',
+          preset: g.preset || '',
+          url: g.url || '',
+          caption: g.caption || '',
+          byteLength: g.byteLength || 0,
+        }))
+      : [],
+    story: camp.story || '',
+    specs:
+      Array.isArray(camp.specs) && camp.specs.length > 0
+        ? camp.specs.map((r) => ({ label: r.label || '', value: r.value || '' }))
+        : [
+            { label: '', value: '' },
+            { label: '', value: '' },
+          ],
+    shippingTimeline:
+      Array.isArray(camp.shippingTimeline) && camp.shippingTimeline.length > 0
+        ? camp.shippingTimeline.map((r) => ({
+            phase: r.phase || r.window || '',
+            detail: r.detail || '',
+          }))
+        : [
+            { phase: '', detail: '' },
+            { phase: '', detail: '' },
+          ],
+    risks: camp.risks || '',
+    skus,
+    tiers,
+    dirty: false,
+  };
+}
+
+function buildPreviewCampaignFromStudioForm(f) {
+  const mode = Number(f.mode) || CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET;
+  const baseTarget = Math.max(100, Math.round(Number(f.baseTarget) || 50_000));
+  const tiers =
+    mode === CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET
+      ? (f.tiers || []).map((t, idx) => ({
+          tierIndex: idx,
+          threshold: Math.round(Number(t.threshold) || baseTarget),
+          budgetAllocation: Math.round(Number(t.budgetAllocation) || 0),
+          ifrsCategory: Number(t.ifrsCategory) || 1,
+          ifrsMeta:
+            GROWTH_BUDGET_CATEGORY_META[Number(t.ifrsCategory) || 1] ||
+            GROWTH_BUDGET_CATEGORY_META[1],
+          unlocked: false,
+          unlockedAtBlock: 0,
+          title: t.title || `Stretch Milestone ${idx + 1}`,
+        }))
+      : [];
+
+  const skus = (f.skus || []).map((sku, idx) => ({
+    skuIndex: idx,
+    skuCode: sku.skuCode || idx + 1,
+    name: sku.name || `Reward Tier ${idx + 1}`,
+    unitPrice: Math.max(1, Math.round(Number(sku.unitPrice) || 199)),
+    maxUnits: Math.max(1, Math.round(Number(sku.maxUnits) || 100)),
+    soldUnits: sku.soldUnits || 0,
+    voucherTierBps: Math.max(0, Math.round(Number(sku.voucherTierBps) || 0)),
+    description: sku.description || '',
+    delivery: sku.delivery || 'Batch Wave 1',
+    thumbUrl: sku.thumbUrl || '',
+  }));
+
+  return {
+    crowdfundingAddr: f.crowdfundingAddr,
+    companyName: f.companyName,
+    fullTitle: f.title || 'Untitled Campaign Draft',
+    label: `${f.companyName} — ${f.title || 'Draft'}`,
+    category: f.category || 'Design & Tech',
+    location: f.location || 'Singapore',
+    heroImage:
+      f.cover?.url ||
+      f.cover?.preset ||
+      CATEGORY_HERO_FALLBACK[f.category] ||
+      '/assets/crowdfunding/solfold_solar.jpg',
+    gallery: (f.gallery || []).filter((g) => g.url),
+    subtitle: f.subtitle || '',
+    story: f.story || '',
+    specs: (f.specs || []).filter((r) => r.label.trim() && r.value.trim()),
+    shippingTimeline: (f.shippingTimeline || []).filter((r) => r.phase.trim() && r.detail.trim()),
+    risks: f.risks || '',
+    dossierHash: f.dossierHash || '',
+    headBlock: f.headBlock || 0,
+    blocksLeft: f.durationBlocks || 48_000,
+    bankMeta: f.bankMeta || { symbol: 'PUSD', scale: 10_000 },
+    boardAuth: f.boardAuth || { addr: ZERO_ADDR, status: 1, accumulatedWeight: 0, requiredWeight: 1 },
+    summary: {
+      state: f.onChainState || CROWDFUNDING_STATE.DRAFT,
+      mode,
+      title: String(f.title || 'Untitled Draft').slice(0, 32),
+      baseTarget,
+      durationBlocks: Number(f.durationBlocks) || 48_000,
+      activatedAtBlock: 0,
+      deadlineBlock: 0,
+      totalCommitted: 0,
+      totalEscrowedOnChain: 0,
+      totalPreauthOracle: 0,
+      totalCapturedOracle: 0,
+      pledgeCount: 0,
+      progressPct: 0,
+      corporateCharter: f.corporateCharter,
+      accountingLedger: f.accountingLedger,
+      escrowIdentity: f.escrowIdentity,
+      boardResolutionAuth: f.boardAuth?.addr || ZERO_ADDR,
+      specHash: f.dossierHash || '0x0000000000000000000000000000000000000000000000000000000000000000',
+    },
+    skus,
+    tiers,
+    recentPledges: [],
+  };
+}
+
+function validateStudioStretchTiers(f) {
+  if (Number(f.mode) !== CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET) {
+    return { ok: true, msg: 'Single-target mode selected' };
+  }
+  const tiers = f.tiers || [];
+  if (!tiers.length) return { ok: false, msg: 'Add at least 1 IFRS stretch milestone' };
+  const goal = Math.round(Number(f.baseTarget) || 0);
+  let prev = 0;
+  let cumAlloc = 0;
+  for (let i = 0; i < tiers.length; i++) {
+    const th = Math.round(Number(tiers[i].threshold) || 0);
+    const al = Math.round(Number(tiers[i].budgetAllocation) || 0);
+    if (th <= 0 || al <= 0 || !String(tiers[i].title || '').trim()) {
+      return { ok: false, msg: `Complete Milestone ${i + 1} threshold, budget & title` };
+    }
+    if (i === 0 && th !== goal) {
+      return { ok: false, msg: `Milestone 1 threshold (${fmtUsd(th)}) must equal Base Goal (${fmtUsd(goal)})` };
+    }
+    if (th <= prev) {
+      return { ok: false, msg: `Milestone ${i + 1} threshold must exceed ${fmtUsd(prev)}` };
+    }
+    cumAlloc += al;
+    if (cumAlloc > th) {
+      return { ok: false, msg: `Cumulative IFRS budget (${fmtUsd(cumAlloc)}) cannot exceed ${fmtUsd(th)}` };
+    }
+    prev = th;
+  }
+  return { ok: true, msg: `${tiers.length} IFRS stretch milestone${tiers.length > 1 ? 's' : ''} verified` };
+}
+
+function evaluateStudioReadiness(f) {
+  if (!f) return { items: [], readyCount: 0, total: 5, allReady: false };
+
+  const hasCover = Boolean(f.cover?.hash || f.cover?.preset || f.cover?.url);
+  const coverSub = f.cover?.hash
+    ? `Verified on-chain (${Math.max(1, Math.round((f.cover.byteLength || 48000) / 1024))} KB · ${f.cover.hash.slice(0, 10)}…)`
+    : f.cover?.preset
+    ? `Studio preset cover selected (${f.gallery.length} gallery photo${f.gallery.length === 1 ? '' : 's'})`
+    : 'Upload a campaign cover image (or select a preset)';
+
+  const storyLen = String(f.story || '').trim().length;
+  const validSpecs = (f.specs || []).filter((r) => String(r.label || '').trim() && String(r.value || '').trim());
+  const storySpecsOk = storyLen >= 50 && validSpecs.length >= 2 && String(f.subtitle || '').trim().length >= 15;
+  const storySub = storySpecsOk
+    ? `Story (${storyLen} chars), pitch & ${validSpecs.length} technical specs complete`
+    : `Need pitch (15+ chars), story (50+ chars, have ${storyLen}) & ≥2 tech specs (have ${validSpecs.length})`;
+
+  const validTl = (f.shippingTimeline || []).filter(
+    (r) => String(r.phase || '').trim() && String(r.detail || '').trim()
+  );
+  const risksLen = String(f.risks || '').trim().length;
+  const risksTlOk = validTl.length >= 2 && risksLen >= 35;
+  const risksSub = risksTlOk
+    ? `${validTl.length} production waves & risk disclosures documented`
+    : `Need ≥2 timeline milestones (have ${validTl.length}) & risk disclosure (35+ chars, have ${risksLen})`;
+
+  const validSkus = (f.skus || []).filter(
+    (s) => String(s.name || '').trim() && Number(s.unitPrice) >= 1 && Number(s.maxUnits) >= 1
+  );
+  const tierCheck = validateStudioStretchTiers(f);
+  const goalOk = Number(f.baseTarget) >= 1000 && String(f.title || '').trim().length >= 3;
+  const rewardsOk = goalOk && validSkus.length >= 1 && tierCheck.ok;
+  const rewardsSub = !goalOk
+    ? 'Enter campaign title (3+ chars) & funding goal (≥ $1,000)'
+    : validSkus.length < 1
+    ? 'Configure at least 1 valid reward tier'
+    : !tierCheck.ok
+    ? tierCheck.msg
+    : `${validSkus.length} reward tier${validSkus.length > 1 ? 's' : ''} · ${fmtUsd(f.baseTarget)} goal · ${tierCheck.msg}`;
+
+  const myId = wallet.getIdentityRecord()?.identityAddr || '';
+  const hasCharter = Boolean(f.corporateCharter && f.corporateCharter !== ZERO_ADDR);
+  const charterOk = hasCharter && (f.canEditStudio || !myId);
+  const charterSub = !hasCharter
+    ? 'Missing linked CorporateCharter'
+    : f.canEditStudio
+    ? `Verified Director / Proposer on ${f.companyName} (${shortAddr(f.corporateCharter)})`
+    : !myId
+    ? `Charter ${shortAddr(f.corporateCharter)} bound (Identity signs on save/publish)`
+    : `Active wallet (${shortAddr(myId)}) is not a Director/Officer on ${shortAddr(f.corporateCharter)}`;
+
+  const items = [
+    { key: 'cover', title: '1. Cover & Product Media', sub: coverSub, ok: hasCover },
+    { key: 'story', title: '2. Story, Pitch & Technical Specs', sub: storySub, ok: storySpecsOk },
+    { key: 'risks', title: '3. Timeline & Risk Disclosures', sub: risksSub, ok: risksTlOk },
+    { key: 'rewards', title: '4. Reward Tiers & IFRS Budget', sub: rewardsSub, ok: rewardsOk },
+    { key: 'charter', title: '5. Charter & Director Standing', sub: charterSub, ok: charterOk },
+  ];
+  const readyCount = items.filter((i) => i.ok).length;
+  return {
+    items,
+    readyCount,
+    total: items.length,
+    allReady: readyCount === items.length,
+  };
+}
+
+function renderStudioReadinessOnly() {
+  const f = state.studioForm;
+  if (!f) return;
+  const r = evaluateStudioReadiness(f);
+
+  const scoreEl = document.getElementById('lblReadinessScore');
+  if (scoreEl) scoreEl.textContent = `${r.readyCount} / ${r.total} Ready`;
+
+  const barEl = document.getElementById('barReadinessFill');
+  if (barEl) barEl.style.width = `${Math.round((r.readyCount / r.total) * 100)}%`;
+
+  const listEl = document.getElementById('ulStudioChecklist');
+  if (listEl) {
+    listEl.innerHTML = r.items
+      .map(
+        (it) => `
+        <li class="ks-check-item ${it.ok ? 'done' : ''}">
+          <span class="ks-check-icon">${it.ok ? '✓' : '○'}</span>
+          <div>
+            <div class="ks-check-title">${escHtml(it.title)}</div>
+            <div class="ks-check-sub">${escHtml(it.sub)}</div>
+          </div>
+        </li>`
+      )
+      .join('');
+  }
+
+  const standingEl = document.getElementById('boxStudioCharterStanding');
+  if (standingEl) {
+    standingEl.innerHTML = `
+      <div style="font-weight:800;color:var(--ks-sky);margin-bottom:3px;">🏛️ ${escHtml(f.companyName)}</div>
+      <div style="font-family:var(--ks-font-mono);font-size:11px;color:var(--ks-ink-muted);">
+        Draft HFS: <code>${shortAddr(f.crowdfundingAddr)}</code> · Charter: <code>${shortAddr(f.corporateCharter)}</code>
+      </div>
+      ${
+        f.dirty
+          ? '<div style="margin-top:5px;color:var(--ks-amber);font-size:11.5px;font-weight:700;">● Unsaved Studio edits (auto-saved on Publish)</div>'
+          : f.dossierHash && !/^0x0+$/.test(f.dossierHash)
+          ? `<div style="margin-top:5px;color:var(--ks-green-bright);font-size:11.5px;font-weight:700;">✓ Dossier synced on-chain (${f.dossierHash.slice(0, 10)}…)</div>`
+          : ''
+      }
+    `;
+  }
+
+  const isLockedPending = f.onChainState === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION;
+  const pubText = isLockedPending
+    ? '✍️ Sign / Enact Board Resolution Live'
+    : r.allReady
+    ? '🚀 Lock Proposal & Publish Live'
+    : `Complete Checklist (${r.readyCount}/${r.total}) to Publish`;
+
+  for (const id of ['btnPublishStudioDraft', 'btnRailPublishLive', 'btnPublishFromPreview']) {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.textContent = pubText;
+      btn.disabled = state.busy || (!isLockedPending && !r.allReady);
+    }
+  }
+  for (const id of ['btnSaveStudioDraft', 'btnRailSaveDraft']) {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.disabled = state.busy || isLockedPending;
+      btn.textContent = isLockedPending ? '🔒 Locked for Board Vote' : '💾 Save Draft On-Chain';
+    }
+  }
+}
+
+function renderStudioGalleryGrid() {
+  const f = state.studioForm;
+  const grid = document.getElementById('ksStudioGalleryGrid');
+  if (!grid || !f) return;
+
+  if (!f.gallery.length) {
+    grid.innerHTML = `
+      <div class="ks-gallery-empty">
+        No gallery photos uploaded yet. Click <strong>+ Add Gallery Photos</strong> to upload prototype angles, PCBA/CAD views, or UI screenshots directly to <code>crowdfunding.wasm</code>.
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = f.gallery
+    .map(
+      (g, idx) => `
+      <div class="ks-gallery-item">
+        <div class="ks-gallery-thumb-wrap">
+          <img src="${escHtml(g.url)}" alt="${escHtml(g.caption || `Photo ${idx + 1}`)}" />
+          <button type="button" class="ks-gallery-del" data-del-gal="${idx}" title="Remove photo">✕</button>
+        </div>
+        <div class="ks-gallery-meta">
+          <input
+            type="text"
+            class="ks-input"
+            style="padding:5px 8px;font-size:12px;"
+            maxlength="64"
+            placeholder="Photo caption (e.g. Rear CNC I/O)…"
+            value="${escHtml(g.caption || '')}"
+            data-gal-caption="${idx}"
+          />
+          <div style="font-family:var(--ks-font-mono);font-size:10px;color:var(--ks-green-bright);">
+            ${g.hash ? `✓ On-Chain · ${g.hash.slice(0, 10)}…` : 'Preset asset'}
+          </div>
+        </div>
+      </div>`
+    )
+    .join('');
+
+  grid.querySelectorAll('[data-del-gal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-del-gal'));
+      f.gallery.splice(idx, 1);
+      f.dirty = true;
+      renderStudioGalleryGrid();
+      renderStudioReadinessOnly();
+    });
+  });
+
+  grid.querySelectorAll('[data-gal-caption]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const idx = Number(inp.getAttribute('data-gal-caption'));
+      if (f.gallery[idx]) {
+        f.gallery[idx].caption = inp.value;
+        f.dirty = true;
+      }
+    });
+  });
+}
+
+function renderStudioSpecsRows() {
+  const f = state.studioForm;
+  const wrap = document.getElementById('ksStudioSpecsRows');
+  if (!wrap || !f) return;
+
+  wrap.innerHTML = f.specs
+    .map(
+      (row, idx) => `
+      <div class="ks-kv-row">
+        <input
+          type="text"
+          class="ks-input"
+          placeholder="Spec Label (e.g. Peak Output)"
+          maxlength="42"
+          value="${escHtml(row.label)}"
+          data-spec-lbl="${idx}"
+        />
+        <input
+          type="text"
+          class="ks-input"
+          placeholder="Specification Value (e.g. 600W Continuous @ 11 m/s)"
+          maxlength="120"
+          value="${escHtml(row.value)}"
+          data-spec-val="${idx}"
+        />
+        <button type="button" class="ks-row-del-btn" data-del-spec="${idx}" title="Remove row">✕</button>
+      </div>`
+    )
+    .join('');
+
+  wrap.querySelectorAll('[data-spec-lbl]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const idx = Number(inp.getAttribute('data-spec-lbl'));
+      f.specs[idx].label = inp.value;
+      f.dirty = true;
+      renderStudioReadinessOnly();
+    });
+  });
+  wrap.querySelectorAll('[data-spec-val]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const idx = Number(inp.getAttribute('data-spec-val'));
+      f.specs[idx].value = inp.value;
+      f.dirty = true;
+      renderStudioReadinessOnly();
+    });
+  });
+  wrap.querySelectorAll('[data-del-spec]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-del-spec'));
+      f.specs.splice(idx, 1);
+      if (!f.specs.length) f.specs.push({ label: '', value: '' });
+      f.dirty = true;
+      renderStudioSpecsRows();
+      renderStudioReadinessOnly();
+    });
+  });
+}
+
+function renderStudioTimelineRows() {
+  const f = state.studioForm;
+  const wrap = document.getElementById('ksStudioTimelineRows');
+  if (!wrap || !f) return;
+
+  wrap.innerHTML = f.shippingTimeline
+    .map(
+      (row, idx) => `
+      <div class="ks-kv-row">
+        <input
+          type="text"
+          class="ks-input"
+          placeholder="Window (e.g. T+3 Months)"
+          maxlength="36"
+          value="${escHtml(row.phase)}"
+          data-tl-phase="${idx}"
+        />
+        <input
+          type="text"
+          class="ks-input"
+          placeholder="Milestone Deliverable (e.g. DVT Tooling & Safety Certs)"
+          maxlength="140"
+          value="${escHtml(row.detail)}"
+          data-tl-detail="${idx}"
+        />
+        <button type="button" class="ks-row-del-btn" data-del-tl="${idx}" title="Remove milestone">✕</button>
+      </div>`
+    )
+    .join('');
+
+  wrap.querySelectorAll('[data-tl-phase]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const idx = Number(inp.getAttribute('data-tl-phase'));
+      f.shippingTimeline[idx].phase = inp.value;
+      f.dirty = true;
+      renderStudioReadinessOnly();
+    });
+  });
+  wrap.querySelectorAll('[data-tl-detail]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const idx = Number(inp.getAttribute('data-tl-detail'));
+      f.shippingTimeline[idx].detail = inp.value;
+      f.dirty = true;
+      renderStudioReadinessOnly();
+    });
+  });
+  wrap.querySelectorAll('[data-del-tl]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-del-tl'));
+      f.shippingTimeline.splice(idx, 1);
+      if (!f.shippingTimeline.length) f.shippingTimeline.push({ phase: '', detail: '' });
+      f.dirty = true;
+      renderStudioTimelineRows();
+      renderStudioReadinessOnly();
+    });
+  });
+}
+
+function renderStudioSkuCards() {
+  const f = state.studioForm;
+  const wrap = document.getElementById('ksStudioSkuCards');
+  if (!wrap || !f) return;
+
+  wrap.innerHTML = f.skus
+    .map(
+      (sku, idx) => `
+      <div class="ks-studio-sku-card">
+        <div class="ks-studio-sku-top">
+          <label class="ks-sku-thumb-box" title="Upload optional reward tier thumbnail">
+            <input type="file" accept="image/*" data-sku-thumb-file="${idx}" hidden />
+            ${
+              sku.thumbUrl
+                ? `<img src="${escHtml(sku.thumbUrl)}" alt="${escHtml(sku.name)}" />`
+                : `<span>📷 Tier<br />Photo</span>`
+            }
+          </label>
+          <div>
+            <div class="ks-grid-3">
+              <div>
+                <label class="ks-field-label">Tier Name (max 32c)</label>
+                <input type="text" class="ks-input" maxlength="32" value="${escHtml(sku.name)}" data-sku-field="${idx}:name" />
+              </div>
+              <div>
+                <label class="ks-field-label">Pledge Price ($)</label>
+                <input type="number" class="ks-input" min="1" value="${sku.unitPrice}" data-sku-field="${idx}:unitPrice" />
+              </div>
+              <div>
+                <label class="ks-field-label">Max Batch Units</label>
+                <input type="number" class="ks-input" min="1" value="${sku.maxUnits}" data-sku-field="${idx}:maxUnits" />
+              </div>
+            </div>
+            <div class="ks-grid-2" style="margin-top:8px;">
+              <div>
+                <label class="ks-field-label">Estimated Delivery</label>
+                <input type="text" class="ks-input" maxlength="40" value="${escHtml(sku.delivery || '')}" placeholder="e.g. Wave 1 · Q3 2027" data-sku-field="${idx}:delivery" />
+              </div>
+              <div style="display:flex;gap:8px;align-items:flex-end;">
+                <div style="flex:1;">
+                  <label class="ks-field-label">SLXR Bonus (%)</label>
+                  <input type="number" class="ks-input" min="0" max="50" value="${Math.round((sku.voucherTierBps || 0) / 100)}" data-sku-bps="${idx}" />
+                </div>
+                ${
+                  f.skus.length > 1
+                    ? `<button type="button" class="ks-row-del-btn" data-del-sku="${idx}" title="Remove reward tier">✕</button>`
+                    : ''
+                }
+              </div>
+            </div>
+            <div style="margin-top:8px;">
+              <label class="ks-field-label">What's Included / Reward Description</label>
+              <input type="text" class="ks-input" maxlength="200" value="${escHtml(sku.description || '')}" placeholder="Describe included hardware, accessories, warranty…" data-sku-field="${idx}:description" />
+            </div>
+          </div>
+        </div>
+      </div>`
+    )
+    .join('');
+
+  wrap.querySelectorAll('[data-sku-field]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const [idxStr, field] = inp.getAttribute('data-sku-field').split(':');
+      const idx = Number(idxStr);
+      if (!f.skus[idx]) return;
+      if (field === 'unitPrice' || field === 'maxUnits') {
+        f.skus[idx][field] = Math.max(1, Math.round(Number(inp.value) || 1));
+      } else {
+        f.skus[idx][field] = inp.value;
+      }
+      f.dirty = true;
+      renderStudioReadinessOnly();
+    });
+  });
+
+  wrap.querySelectorAll('[data-sku-bps]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const idx = Number(inp.getAttribute('data-sku-bps'));
+      const pct = Math.max(0, Math.min(50, Math.round(Number(inp.value) || 0)));
+      f.skus[idx].voucherTierBps = pct * 100;
+      f.dirty = true;
+    });
+  });
+
+  wrap.querySelectorAll('[data-del-sku]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-del-sku'));
+      if (f.skus.length <= 1) return;
+      f.skus.splice(idx, 1);
+      f.dirty = true;
+      renderStudioSkuCards();
+      renderStudioReadinessOnly();
+    });
+  });
+
+  wrap.querySelectorAll('[data-sku-thumb-file]').forEach((fileInp) => {
+    fileInp.addEventListener('change', async () => {
+      const idx = Number(fileInp.getAttribute('data-sku-thumb-file'));
+      const file = fileInp.files?.[0];
+      if (!file || !f.skus[idx]) return;
+      await handleUploadSkuThumbnail(idx, file);
+      fileInp.value = '';
+    });
+  });
+}
+
+function renderStudioTierRows() {
+  const f = state.studioForm;
+  const box = document.getElementById('boxStudioStretchTiers');
+  const wrap = document.getElementById('ksStudioTierRows');
+  if (!box || !wrap || !f) return;
+
+  const isMulti = Number(f.mode) === CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET;
+  box.hidden = !isMulti;
+  if (!isMulti) return;
+
+  if (!f.tiers.length) {
+    f.tiers.push({
+      threshold: f.baseTarget,
+      budgetAllocation: Math.round(f.baseTarget * 0.65),
+      ifrsCategory: 1,
+      title: 'Base Production Tooling & MOQ',
+    });
+  } else {
+    f.tiers[0].threshold = f.baseTarget;
+  }
+
+  const catOptions = (selCat) =>
+    Object.entries(GROWTH_BUDGET_CATEGORY_META)
+      .map(
+        ([k, meta]) =>
+          `<option value="${k}" ${Number(k) === Number(selCat) ? 'selected' : ''}>${escHtml(
+            meta.code
+          )} · ${escHtml(meta.label)}</option>`
+      )
+      .join('');
+
+  wrap.innerHTML = f.tiers
+    .map(
+      (t, idx) => `
+      <div class="ks-tier-edit-row">
+        <input
+          type="number"
+          class="ks-input"
+          min="1000"
+          step="500"
+          value="${t.threshold}"
+          ${idx === 0 ? 'disabled title="Milestone 1 anchors to Base Funding Goal"' : ''}
+          data-tier-field="${idx}:threshold"
+          placeholder="Unlock ($)"
+        />
+        <input
+          type="number"
+          class="ks-input"
+          min="500"
+          step="500"
+          value="${t.budgetAllocation}"
+          data-tier-field="${idx}:budgetAllocation"
+          placeholder="IFRS Cap ($)"
+        />
+        <select class="ks-input" data-tier-field="${idx}:ifrsCategory">
+          ${catOptions(t.ifrsCategory)}
+        </select>
+        <input
+          type="text"
+          class="ks-input"
+          maxlength="32"
+          value="${escHtml(t.title)}"
+          data-tier-field="${idx}:title"
+          placeholder="Milestone Line Item (max 32c)"
+        />
+        ${
+          idx > 0
+            ? `<button type="button" class="ks-row-del-btn" data-del-tier="${idx}" title="Remove milestone">✕</button>`
+            : `<span style="font-family:var(--ks-font-mono);font-size:10px;color:var(--ks-green-bright);text-align:center;">BASE</span>`
+        }
+      </div>`
+    )
+    .join('');
+
+  wrap.querySelectorAll('[data-tier-field]').forEach((el) => {
+    el.addEventListener('input', () => {
+      const [idxStr, field] = el.getAttribute('data-tier-field').split(':');
+      const idx = Number(idxStr);
+      if (!f.tiers[idx]) return;
+      if (field === 'title') {
+        f.tiers[idx].title = el.value;
+      } else {
+        f.tiers[idx][field] = Math.max(1, Math.round(Number(el.value) || 1));
+      }
+      f.dirty = true;
+      renderStudioReadinessOnly();
+    });
+  });
+
+  wrap.querySelectorAll('[data-del-tier]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-del-tier'));
+      if (idx <= 0) return;
+      f.tiers.splice(idx, 1);
+      f.dirty = true;
+      renderStudioTierRows();
+      renderStudioReadinessOnly();
+    });
+  });
+}
+
+function renderStudioWorkspace() {
+  const f = state.studioForm;
+  if (!f) return;
+
+  const selDraft = document.getElementById('selStudioDraft');
+  if (selDraft) {
+    const drafts = getStudioDraftCampaigns();
+    selDraft.innerHTML = drafts
+      .map((c) => {
+        const stTag = c.summary.state === CROWDFUNDING_STATE.DRAFT ? 'DRAFT' : 'BOARD VOTE';
+        const sel = c.crowdfundingAddr === f.crowdfundingAddr ? 'selected' : '';
+        return `<option value="${escHtml(c.crowdfundingAddr)}" ${sel}>[${stTag}] ${escHtml(
+          c.companyName
+        )} — ${escHtml(c.summary.title)}</option>`;
+      })
+      .join('');
+  }
+
+  const stChip = document.getElementById('lblStudioStateChip');
+  if (stChip) {
+    stChip.textContent =
+      f.onChainState === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION
+        ? `LOCKED · AWAITING BOARD (${shortAddr(f.crowdfundingAddr)})`
+        : `ON-CHAIN DRAFT · ${shortAddr(f.crowdfundingAddr)}`;
+  }
+
+  const coverImg = document.getElementById('imgStudioCoverPreview');
+  const coverSrc =
+    f.cover?.url ||
+    f.cover?.preset ||
+    CATEGORY_HERO_FALLBACK[f.category] ||
+    '/assets/crowdfunding/solfold_solar.jpg';
+  if (coverImg) coverImg.src = coverSrc;
+
+  const coverStatus = document.getElementById('lblStudioCoverStatus');
+  if (coverStatus) {
+    coverStatus.textContent = f.cover?.hash
+      ? `✓ Verified On-Chain (${Math.max(1, Math.round((f.cover.byteLength || 48000) / 1024))} KB)`
+      : f.cover?.preset
+      ? 'Studio Preset Cover Selected'
+      : 'Default Category Visual';
+  }
+  const coverHashEl = document.getElementById('lblStudioCoverHash');
+  if (coverHashEl) {
+    coverHashEl.textContent = f.cover?.hash
+      ? `On-Chain Media Hash: ${f.cover.hash}`
+      : f.cover?.preset
+      ? `Preset Asset: ${f.cover.preset} (or upload custom photo above)`
+      : 'Upload a custom cover image or select a preset';
+  }
+
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && document.activeElement !== el) el.value = val ?? '';
+  };
+  setVal('inStudioTitle', f.title);
+  setVal('selStudioCategory', f.category);
+  setVal('inStudioLocation', f.location);
+  setVal('inStudioSubtitle', f.subtitle);
+  setVal('txStudioStory', f.story);
+  setVal('txStudioRisks', f.risks);
+  setVal('selStudioMode', String(f.mode));
+  setVal('inStudioGoal', String(f.baseTarget));
+  setVal('selStudioDuration', String(f.durationBlocks));
+  setVal('selStudioCoverPreset', f.cover?.preset || '');
+
+  renderStudioGalleryGrid();
+  renderStudioSpecsRows();
+  renderStudioTimelineRows();
+  renderStudioSkuCards();
+  renderStudioTierRows();
+  renderStudioReadinessOnly();
+}
+
+async function openCampaignStudio(addr) {
+  const low = String(addr || '').toLowerCase();
+  let camp = state.campaigns.find((c) => c.crowdfundingAddr === low);
+  if (!camp || camp.isFlagshipShowcase) {
+    const drafts = getStudioDraftCampaigns();
+    camp = drafts[0] || null;
+  }
+  if (!camp) {
+    openLaunchModal();
+    return;
+  }
+  const myId = wallet.getIdentityRecord()?.identityAddr || '';
+  if (myId && typeof checkCharterEditStanding === 'function') {
+    camp.canEditStudio = await checkCharterEditStanding(
+      rpcUrl,
+      camp.summary.corporateCharter,
+      camp.proposer,
+      myId
+    ).catch(() => camp.canEditStudio);
+  }
+
+  state.studioCampaignAddr = camp.crowdfundingAddr;
+  state.studioForm = buildStudioFormFromCampaign(camp);
+  state.studioOpen = true;
+  state.studioPreviewMode = false;
+  setUrlHfsParam(camp.crowdfundingAddr, false);
+  renderAll();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function handleUploadCoverFile(file) {
+  const f = state.studioForm;
+  if (!f || !file || state.busy) return;
+  if (f.onChainState !== CROWDFUNDING_STATE.DRAFT) {
+    showToast('This proposal is locked for Board Resolution — media is now immutable.', 'err');
+    return;
+  }
+  state.busy = true;
+  renderStudioReadinessOnly();
+  try {
+    showToast(`Compressing "${file.name}" in browser for on-chain HFS storage…`, 'ok');
+    const comp = await compressImageFileToJpegBytes(file, {
+      maxW: 1120,
+      maxH: 630,
+      maxBytes: 102_000,
+    });
+    const up = await uploadCampaignMediaBlob({
+      wallet,
+      rpcUrl,
+      crowdfundingAddr: f.crowdfundingAddr,
+      bytes: comp.bytes,
+      mime: comp.mime,
+      label: 'cover photo',
+      onStatus: (m) => showToast(m, 'ok'),
+    });
+    f.cover = {
+      hash: up.blobHash,
+      mime: comp.mime,
+      preset: '',
+      url: comp.previewUrl,
+      byteLength: up.byteLength,
+    };
+    f.dirty = true;
+    showToast(
+      `✓ Cover photo verified on-chain (${Math.max(1, Math.round(up.byteLength / 1024))} KB · ${up.blobHash.slice(0, 10)}…)!`,
+      'ok'
+    );
+  } catch (err) {
+    showToast(`Cover upload failed: ${err.message || err}`, 'err');
+  } finally {
+    state.busy = false;
+    renderStudioWorkspace();
+  }
+}
+
+async function handleUploadGalleryFiles(fileList) {
+  const f = state.studioForm;
+  if (!f || !fileList?.length || state.busy) return;
+  if (f.onChainState !== CROWDFUNDING_STATE.DRAFT) {
+    showToast('This proposal is locked for Board Resolution — media is now immutable.', 'err');
+    return;
+  }
+  const files = Array.from(fileList).slice(0, Math.max(0, 6 - f.gallery.length));
+  if (!files.length) {
+    showToast('Maximum 6 gallery photos reached — remove one to upload another.', 'err');
+    return;
+  }
+
+  state.busy = true;
+  renderStudioReadinessOnly();
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      showToast(`Compressing gallery photo ${i + 1}/${files.length} ("${file.name}")…`, 'ok');
+      const comp = await compressImageFileToJpegBytes(file, {
+        maxW: 1024,
+        maxH: 640,
+        maxBytes: 92_000,
+      });
+      const up = await uploadCampaignMediaBlob({
+        wallet,
+        rpcUrl,
+        crowdfundingAddr: f.crowdfundingAddr,
+        bytes: comp.bytes,
+        mime: comp.mime,
+        label: `gallery photo ${i + 1}`,
+        onStatus: (m) => showToast(m, 'ok'),
+      });
+      const defaultCaption = file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').slice(0, 48);
+      f.gallery.push({
+        hash: up.blobHash,
+        mime: comp.mime,
+        preset: '',
+        url: comp.previewUrl,
+        caption: defaultCaption || `Product View ${f.gallery.length + 1}`,
+        byteLength: up.byteLength,
+      });
+      f.dirty = true;
+    }
+    showToast(`✓ Uploaded ${files.length} gallery photo${files.length > 1 ? 's' : ''} on-chain!`, 'ok');
+  } catch (err) {
+    showToast(`Gallery upload error: ${err.message || err}`, 'err');
+  } finally {
+    state.busy = false;
+    renderStudioWorkspace();
+  }
+}
+
+async function handleUploadSkuThumbnail(skuIdx, file) {
+  const f = state.studioForm;
+  if (!f || !f.skus[skuIdx] || !file || state.busy) return;
+  if (f.onChainState !== CROWDFUNDING_STATE.DRAFT) {
+    showToast('This proposal is locked for Board Resolution — media is now immutable.', 'err');
+    return;
+  }
+  state.busy = true;
+  renderStudioReadinessOnly();
+  try {
+    const comp = await compressImageFileToJpegBytes(file, {
+      maxW: 560,
+      maxH: 420,
+      maxBytes: 52_000,
+    });
+    const up = await uploadCampaignMediaBlob({
+      wallet,
+      rpcUrl,
+      crowdfundingAddr: f.crowdfundingAddr,
+      bytes: comp.bytes,
+      mime: comp.mime,
+      label: `Tier ${skuIdx + 1} thumbnail`,
+      onStatus: (m) => showToast(m, 'ok'),
+    });
+    f.skus[skuIdx].thumbHash = up.blobHash;
+    f.skus[skuIdx].thumbMime = comp.mime;
+    f.skus[skuIdx].thumbPreset = '';
+    f.skus[skuIdx].thumbUrl = comp.previewUrl;
+    f.dirty = true;
+    showToast(`✓ Reward Tier ${skuIdx + 1} thumbnail stored on-chain!`, 'ok');
+  } catch (err) {
+    showToast(`Tier thumbnail error: ${err.message || err}`, 'err');
+  } finally {
+    state.busy = false;
+    renderStudioSkuCards();
+    renderStudioReadinessOnly();
+  }
+}
+
+function buildDossierPayloadFromForm(f) {
+  return {
+    fullTitle: String(f.title || '').trim(),
+    category: f.category || 'Design & Tech',
+    location: String(f.location || 'Singapore').trim(),
+    subtitle: String(f.subtitle || '').trim(),
+    cover: f.cover?.hash
+      ? { hash: f.cover.hash, mime: f.cover.mime || 'image/jpeg', byteLength: f.cover.byteLength || 0 }
+      : f.cover?.preset
+      ? { preset: f.cover.preset }
+      : null,
+    gallery: (f.gallery || []).map((g) => ({
+      hash: g.hash || '',
+      mime: g.mime || 'image/jpeg',
+      preset: g.preset || '',
+      caption: String(g.caption || '').trim(),
+      byteLength: g.byteLength || 0,
+    })),
+    story: String(f.story || '').trim(),
+    specs: (f.specs || [])
+      .map((r) => ({ label: String(r.label || '').trim(), value: String(r.value || '').trim() }))
+      .filter((r) => r.label && r.value),
+    shippingTimeline: (f.shippingTimeline || [])
+      .map((r) => ({ phase: String(r.phase || '').trim(), detail: String(r.detail || '').trim() }))
+      .filter((r) => r.phase && r.detail),
+    risks: String(f.risks || '').trim(),
+    skuDetails: (f.skus || []).map((s) => ({
+      delivery: String(s.delivery || '').trim(),
+      description: String(s.description || '').trim(),
+      thumbHash: s.thumbHash || '',
+      thumbMime: s.thumbMime || 'image/jpeg',
+      thumbPreset: s.thumbPreset || '',
+    })),
+  };
+}
+
+async function persistStudioDraftOnChain(f) {
+  const mode = Number(f.mode) || CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET;
+  const baseTarget = Math.max(1000, Math.round(Number(f.baseTarget) || 50_000));
+  const durationBlocks = Number(f.durationBlocks) || 48_000;
+  const rewardSkus = (f.skus || []).map((s, idx) => ({
+    skuCode: s.skuCode || idx + 1,
+    name: String(s.name || `Reward Tier ${idx + 1}`).trim(),
+    unitPrice: Math.max(1, Math.round(Number(s.unitPrice) || 199)),
+    maxUnits: Math.max(1, Math.round(Number(s.maxUnits) || 100)),
+    voucherTierBps: Math.max(0, Math.round(Number(s.voucherTierBps) || 0)),
+  }));
+  const budgetTiers =
+    mode === CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET
+      ? (f.tiers || []).map((t, idx) => ({
+          threshold: idx === 0 ? baseTarget : Math.round(Number(t.threshold) || baseTarget),
+          budgetAllocation: Math.max(1, Math.round(Number(t.budgetAllocation) || 1000)),
+          ifrsCategory: Number(t.ifrsCategory) || 1,
+          title: String(t.title || `Milestone ${idx + 1}`).trim(),
+        }))
+      : [];
+
+  const dossier = buildDossierPayloadFromForm(f);
+  const res = await saveCrowdfundingStudioDraft({
+    wallet,
+    rpcUrl,
+    crowdfundingAddr: f.crowdfundingAddr,
+    campaignMode: mode,
+    baseTarget,
+    durationBlocks,
+    title: f.title,
+    rewardSkus,
+    budgetTiers,
+    dossier,
+    onStatus: (m) => showToast(m, 'ok'),
+  });
+  f.dossierHash = res.dossierHash;
+  f.canEditStudio = true;
+  f.dirty = false;
+  return res;
+}
+
+async function handleSaveStudioDraft() {
+  const f = state.studioForm;
+  if (!f || state.busy) return;
+  state.busy = true;
+  renderStudioReadinessOnly();
+  try {
+    const res = await persistStudioDraftOnChain(f);
+    await reloadSingleCampaign(f.crowdfundingAddr, { preserveStudioForm: true });
+    showToast(`✓ Studio Draft saved on-chain (Dossier ${res.dossierHash.slice(0, 10)}…)!`, 'ok');
+  } catch (err) {
+    showToast(`Save draft error: ${err.message || err}`, 'err');
+  } finally {
+    state.busy = false;
+    renderStudioReadinessOnly();
+  }
+}
+
+async function handlePublishStudioDraft() {
+  const f = state.studioForm;
+  if (!f || state.busy) return;
+
+  if (f.onChainState === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
+    state.busy = true;
+    renderStudioReadinessOnly();
+    try {
+      const res = await signAndEnactPendingCrowdfundingBoard({
+        wallet,
+        rpcUrl,
+        manifest: state.manifest,
+        crowdfundingAddr: f.crowdfundingAddr,
+        onStatus: (m) => showToast(m, 'ok'),
+      });
+      await refreshAllCampaigns(f.crowdfundingAddr);
+      if (res.enactedLive) {
+        selectCampaign(f.crowdfundingAddr, { scrollHero: true, exitStudio: true });
+        showToast(`🚀 "${f.title}" is now LIVE on Subnet 1!`, 'ok');
+      } else {
+        await openCampaignStudio(f.crowdfundingAddr);
+        showToast('✓ Signature recorded — awaiting remaining co-director signature for Board quorum.', 'ok');
+      }
+    } catch (err) {
+      showToast(`Board ratification error: ${err.message || err}`, 'err');
+    } finally {
+      state.busy = false;
+      renderStudioReadinessOnly();
+    }
+    return;
+  }
+
+  const r = evaluateStudioReadiness(f);
+  if (!r.allReady) {
+    const missing = r.items.find((i) => !i.ok);
+    showToast(`Please complete checklist before publishing: ${missing?.title} — ${missing?.sub}`, 'err');
+    return;
+  }
+
+  state.busy = true;
+  renderStudioReadinessOnly();
+  try {
+    await persistStudioDraftOnChain(f);
+    const pub = await lockAndSubmitCrowdfundingDraft({
+      wallet,
+      rpcUrl,
+      manifest: state.manifest,
+      crowdfundingAddr: f.crowdfundingAddr,
+      onStatus: (m) => showToast(m, 'ok'),
+    });
+    await refreshAllCampaigns(f.crowdfundingAddr);
+    if (pub.enactedLive) {
+      selectCampaign(f.crowdfundingAddr, { scrollHero: true, exitStudio: true });
+      showToast(`🚀 Published "${f.title}" by ${f.companyName} LIVE on Subnet 1!`, 'ok');
+    } else {
+      await openCampaignStudio(f.crowdfundingAddr);
+      showToast(
+        `📜 Proposal locked & signed! Awaiting co-director quorum on ${shortAddr(pub.boardAuthAddr)}.`,
+        'ok'
+      );
+    }
+  } catch (err) {
+    showToast(`Publish error: ${err.message || err}`, 'err');
+  } finally {
+    state.busy = false;
+    renderStudioReadinessOnly();
+  }
+}
+
+function handleAutofillHardwareTemplate() {
+  const f = state.studioForm;
+  if (!f) return;
+  if (!f.cover?.hash && !f.cover?.preset) {
+    f.cover.preset = CATEGORY_HERO_FALLBACK[f.category] || '/assets/crowdfunding/solfold_solar.jpg';
+    f.cover.url = f.cover.preset;
+  }
+  if (!f.subtitle.trim()) {
+    f.subtitle = `${f.title || 'Next-Gen Hardware'} engineered by ${f.companyName} with modular field-serviceable architecture & verified on-chain PUSD escrow.`;
+  }
+  if (!f.story.trim()) {
+    f.story = `${f.companyName} spent 14 months developing and field-testing ${f.title} to deliver industrial reliability in a compact, silent package.\n\nEvery pre-order is protected inside a segregated Halt-Free Subroutine Escrow Identity on Subnet 1: proceeds release to our double-entry IFRS AccountingLedger (Account 2300 Contract Liabilities) only when our ${fmtUsd(f.baseTarget)} batch tooling goal is reached.`;
+  }
+  const hasSpecs = (f.specs || []).filter((r) => r.label.trim() && r.value.trim()).length >= 2;
+  if (!hasSpecs) {
+    f.specs = [
+      { label: 'Primary Architecture', value: 'CNC 6061-T6 Anodized Chassis + Conformal-Coated 6-Layer PCBA' },
+      { label: 'Power & Efficiency', value: '600W Continuous Output · Integrated LiFePO4 Smart BMS Buffer' },
+      { label: 'Connectivity & Telemetry', value: 'Sub-GHz Mesh + USB-C PD 3.1 Diagnostics & Signed Firmware OTA' },
+      { label: 'Ingress & Warranty', value: 'IP66 Weatherproof Rating · 2-Year Serialized Hardware Warranty' },
+    ];
+  }
+  const hasTl = (f.shippingTimeline || []).filter((r) => r.phase.trim() && r.detail.trim()).length >= 2;
+  if (!hasTl) {
+    f.shippingTimeline = [
+      { phase: 'T+1 Month', detail: 'Final DVT Sign-Off, Die-Cast Mold Release & Long-Lead Silicon Reels' },
+      { phase: 'T+3 Months', detail: 'FCC / CE / RoHS Lab Certification & Pilot Line Run (50 Units)' },
+      { phase: 'T+6 Months', detail: 'Wave 1 Mass Assembly, Automated Burn-In & Tracked Backer Dispatch' },
+    ];
+  }
+  if (!f.risks.trim()) {
+    f.risks =
+      'Precision CNC tooling and EMC laboratory certification slots can experience 3–5 week seasonal queues. We have pre-qualified two ISO-9001 contract manufacturers, locked second-source BOM alternates for all power semiconductors, and ring-fenced milestone disbursements on our CorporateCharter.';
+  }
+  f.dirty = true;
+  renderStudioWorkspace();
+  showToast('✨ Populated Studio template — customize any field or upload custom photos!', 'ok');
+}
+
+// ---------------------------------------------------------------------------
+// Stage 1: "Start a Project" Lightweight Draft Creation Modal
 // ---------------------------------------------------------------------------
 async function openLaunchModal() {
   const modal = document.getElementById('ksLaunchModal');
   if (!modal) return;
+  const statusBox = document.getElementById('ksModalStatus');
+  if (statusBox) statusBox.hidden = true;
   modal.hidden = false;
 
   const sel = document.getElementById('selExistingCharter');
@@ -1761,6 +3277,21 @@ function closeLaunchModal() {
   if (modal) modal.hidden = true;
 }
 
+function addModalSkuRow() {
+  const wrap = document.getElementById('modalSkuBuilder');
+  if (!wrap) return;
+  const count = wrap.querySelectorAll('.ks-sku-row').length;
+  if (count >= 6) return;
+  const row = document.createElement('div');
+  row.className = 'ks-sku-row';
+  row.innerHTML = `
+    <input type="text" class="ks-input sku-name" value="" maxlength="32" placeholder="Tier ${count + 1} Name" />
+    <input type="number" class="ks-input sku-price" value="${299 + count * 200}" min="1" placeholder="Price ($)" />
+    <input type="number" class="ks-input sku-cap" value="100" min="1" placeholder="Max Units" />
+  `;
+  wrap.appendChild(row);
+}
+
 async function handleLaunchSubmit(ev) {
   ev.preventDefault();
   if (state.busy) return;
@@ -1780,31 +3311,31 @@ async function handleLaunchSubmit(ev) {
     const entitySource =
       document.querySelector('input[name="entitySource"]:checked')?.value || 'new';
     const title = String(document.getElementById('inLaunchTitle')?.value || '').trim();
-    const category = String(document.getElementById('selLaunchCategory')?.value || 'Design & Tech');
-    const subtitle = String(document.getElementById('inLaunchSubtitle')?.value || '').trim();
+    const category = String(document.getElementById('selLaunchCategory')?.value || 'Clean Energy');
     const mode = Number(document.getElementById('selLaunchMode')?.value || 3);
     const goal = Math.max(1000, Math.round(Number(document.getElementById('inLaunchGoal')?.value || 50000)));
-    const heroImage = String(
-      document.getElementById('selLaunchHero')?.value || '/assets/crowdfunding/solfold_solar.jpg'
-    );
+    const durationBlocks = Number(document.getElementById('selLaunchDuration')?.value || 48000);
 
-    const skuRows = Array.from(document.querySelectorAll('.ks-sku-row'));
+    const skuRows = Array.from(document.querySelectorAll('#modalSkuBuilder .ks-sku-row'));
     const rewardSkus = skuRows
       .map((row, idx) => ({
         skuCode: 501 + idx,
-        name: String(row.querySelector('.sku-name')?.value || `Reward Tier ${idx + 1}`).trim(),
+        name: String(row.querySelector('.sku-name')?.value || '').trim(),
         unitPrice: Math.max(1, Math.round(Number(row.querySelector('.sku-price')?.value || 199))),
         maxUnits: Math.max(1, Math.round(Number(row.querySelector('.sku-cap')?.value || 100))),
         voucherTierBps: 1500,
       }))
       .filter((s) => s.name);
+    if (!rewardSkus.length) {
+      throw new Error('Please provide at least 1 initial reward tier.');
+    }
 
     const budgetTiers =
       mode === CROWDFUNDING_MODE.MULTI_TIER_GROWTH_BUDGET
         ? [
             {
               threshold: goal,
-              budgetAllocation: Math.round(goal * 0.75),
+              budgetAllocation: Math.round(goal * 0.7),
               ifrsCategory: 1,
               title: 'Base Tooling & First Batch MOQ',
             },
@@ -1815,14 +3346,7 @@ async function handleLaunchSubmit(ev) {
               title: 'Global Safety & EMC Certifications',
             },
           ]
-        : [
-            {
-              threshold: goal,
-              budgetAllocation: Math.round(goal * 0.8),
-              ifrsCategory: 1,
-              title: 'Base Manufacturing & Fulfillment MOQ',
-            },
-          ];
+        : [];
 
     let accountingLedger = '';
     let corporateCharter = '';
@@ -1852,7 +3376,7 @@ async function handleLaunchSubmit(ev) {
       companyName = chosen.companyName;
     }
 
-    const deployed = await deployAndLaunchCrowdfundingCampaign({
+    const deployed = await createCrowdfundingDraft({
       wallet,
       rpcUrl,
       manifest: state.manifest,
@@ -1861,23 +3385,20 @@ async function handleLaunchSubmit(ev) {
       companyName,
       category,
       location,
-      heroImage,
-      subtitle,
       title,
       campaignMode: mode,
       baseTarget: goal,
-      durationBlocks: 48_000,
+      durationBlocks,
       rewardSkus,
       budgetTiers,
       onStatus: setModalStatus,
     });
 
-    await refreshAllCampaigns(deployed.crowdfundingAddr);
+    await refreshAllCampaigns();
     closeLaunchModal();
+    await openCampaignStudio(deployed.crowdfundingAddr);
     showToast(
-      deployed.enactedLive
-        ? `🚀 Launched "${title}" by ${companyName} LIVE on Subnet 1!`
-        : `📜 Proposed "${title}" for ${companyName} — awaiting co-director Board signature.`,
+      `📝 Draft "${title}" deployed on-chain! Upload photos, complete story/specs/risks & publish when ready.`,
       'ok'
     );
   } catch (err) {
@@ -1914,14 +3435,16 @@ function applyUrlPreorderParams() {
   }
 }
 
-async function reloadSingleCampaign(addr) {
+async function reloadSingleCampaign(addr, { preserveStudioForm = false } = {}) {
   if (addr === FLAGSHIP_ADDR) {
     renderAll();
     return;
   }
   const idx = state.campaigns.findIndex((c) => c.crowdfundingAddr === addr.toLowerCase());
   const prevEntry = idx >= 0 ? state.campaigns[idx] : null;
+  const myId = wallet.getIdentityRecord()?.identityAddr || '';
   const fresh = await hydrateCrowdfundingCampaign(rpcUrl, addr, {
+    viewerIdentity: myId,
     regEntry: prevEntry
       ? {
           label: prevEntry.label,
@@ -1943,6 +3466,14 @@ async function reloadSingleCampaign(addr) {
     if (state.activeAddr === fresh.crowdfundingAddr) {
       state.activeCampaign = fresh;
     }
+    if (
+      !preserveStudioForm &&
+      state.studioOpen &&
+      state.studioCampaignAddr === fresh.crowdfundingAddr &&
+      !state.studioForm?.dirty
+    ) {
+      state.studioForm = buildStudioFormFromCampaign(fresh);
+    }
     renderAll();
   }
 }
@@ -1952,21 +3483,245 @@ async function refreshAllCampaigns(preferAddr = '') {
     state.campaigns.find((c) => c.isFlagshipShowcase) ||
     createFlagshipShowcaseCampaign(state.manifest);
 
+  const myId = wallet.getIdentityRecord()?.identityAddr || '';
   const onChainList = await discoverCrowdfundingCampaigns({
     rpcUrl,
     registryAddr: state.manifest?.hfsRegistry || null,
+    viewerIdentity: myId,
   }).catch(() => []);
 
   state.campaigns = [existingFlagship, ...onChainList];
+  const pubList = getPublicCampaigns();
   const urlAddr = preferAddr || getUrlHfsParam() || state.activeAddr;
+  const explicitMatch = state.campaigns.find(
+    (c) => c.crowdfundingAddr === String(urlAddr).toLowerCase()
+  );
+
   const target =
-    state.campaigns.find((c) => c.crowdfundingAddr === String(urlAddr).toLowerCase()) ||
+    (explicitMatch && explicitMatch.summary.state !== CROWDFUNDING_STATE.DRAFT
+      ? explicitMatch
+      : null) ||
+    pubList[0] ||
     state.campaigns[0];
 
   state.activeAddr = target.crowdfundingAddr;
   state.activeCampaign = target;
-  renderAll();
+
+  if (
+    !state.studioOpen &&
+    explicitMatch &&
+    explicitMatch.summary.state === CROWDFUNDING_STATE.DRAFT
+  ) {
+    await openCampaignStudio(explicitMatch.crowdfundingAddr);
+  } else {
+    renderAll();
+  }
   await refreshWalletPusdBalance();
+}
+
+function bindStudioDomEvents() {
+  document.getElementById('btnOpenStudioNav')?.addEventListener('click', () => {
+    if (state.studioOpen) {
+      state.studioOpen = false;
+      state.studioPreviewMode = false;
+      renderAll();
+      return;
+    }
+    const drafts = getStudioDraftCampaigns();
+    if (drafts.length > 0) {
+      openCampaignStudio(state.studioCampaignAddr || drafts[0].crowdfundingAddr);
+    } else {
+      showToast('Create an on-chain Campaign Draft first to open Campaign Studio.', 'ok');
+      openLaunchModal();
+    }
+  });
+
+  document.getElementById('btnExitStudio')?.addEventListener('click', () => {
+    state.studioOpen = false;
+    state.studioPreviewMode = false;
+    renderAll();
+  });
+
+  document.getElementById('selStudioDraft')?.addEventListener('change', (e) => {
+    if (e.target.value) openCampaignStudio(e.target.value);
+  });
+
+  const setPreviewMode = (isPreview) => {
+    state.studioPreviewMode = Boolean(isPreview);
+    state.heroGalleryIdx = -1;
+    document.getElementById('btnStudioModeEdit')?.classList.toggle('active', !isPreview);
+    document.getElementById('btnStudioModePreview')?.classList.toggle('active', isPreview);
+    renderAll();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  document.getElementById('btnStudioModeEdit')?.addEventListener('click', () => setPreviewMode(false));
+  document.getElementById('btnStudioModePreview')?.addEventListener('click', () => setPreviewMode(true));
+  document.getElementById('btnRailPreview')?.addEventListener('click', () => setPreviewMode(true));
+  document.getElementById('btnBackToStudioEditor')?.addEventListener('click', () => setPreviewMode(false));
+
+  document.querySelectorAll('[data-studio-jump]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-studio-jump]').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const secId = btn.getAttribute('data-studio-jump');
+      document.getElementById(secId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  // Cover & Gallery uploads
+  document.getElementById('inStudioCoverFile')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (file) await handleUploadCoverFile(file);
+    e.target.value = '';
+  });
+
+  const dropBox = document.getElementById('boxCoverDropzone');
+  if (dropBox) {
+    dropBox.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    dropBox.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (file && file.type.startsWith('image/')) {
+        await handleUploadCoverFile(file);
+      }
+    });
+  }
+
+  document.getElementById('selStudioCoverPreset')?.addEventListener('change', (e) => {
+    const f = state.studioForm;
+    if (!f || !e.target.value) return;
+    f.cover = {
+      hash: '',
+      mime: 'image/jpeg',
+      preset: e.target.value,
+      url: e.target.value,
+      byteLength: 0,
+    };
+    f.dirty = true;
+    renderStudioWorkspace();
+  });
+
+  document.getElementById('inStudioGalleryFiles')?.addEventListener('change', async (e) => {
+    if (e.target.files?.length) await handleUploadGalleryFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  // Story, Specs, Timeline & Risks inputs
+  const bindTextField = (id, key, transform = (v) => v) => {
+    document.getElementById(id)?.addEventListener('input', (e) => {
+      const f = state.studioForm;
+      if (!f) return;
+      f[key] = transform(e.target.value);
+      f.dirty = true;
+      renderStudioReadinessOnly();
+    });
+  };
+  bindTextField('inStudioTitle', 'title');
+  bindTextField('selStudioCategory', 'category');
+  bindTextField('inStudioLocation', 'location');
+  bindTextField('inStudioSubtitle', 'subtitle');
+  bindTextField('txStudioStory', 'story');
+  bindTextField('txStudioRisks', 'risks');
+
+  document.getElementById('selStudioMode')?.addEventListener('change', (e) => {
+    const f = state.studioForm;
+    if (!f) return;
+    f.mode = Number(e.target.value) || 3;
+    f.dirty = true;
+    renderStudioTierRows();
+    renderStudioReadinessOnly();
+  });
+
+  document.getElementById('inStudioGoal')?.addEventListener('input', (e) => {
+    const f = state.studioForm;
+    if (!f) return;
+    f.baseTarget = Math.max(1000, Math.round(Number(e.target.value) || 1000));
+    if (f.tiers?.length) f.tiers[0].threshold = f.baseTarget;
+    f.dirty = true;
+    renderStudioTierRows();
+    renderStudioReadinessOnly();
+  });
+
+  document.getElementById('selStudioDuration')?.addEventListener('change', (e) => {
+    const f = state.studioForm;
+    if (!f) return;
+    f.durationBlocks = Number(e.target.value) || 48_000;
+    f.dirty = true;
+  });
+
+  document.getElementById('btnAutofillTemplate')?.addEventListener('click', () =>
+    handleAutofillHardwareTemplate()
+  );
+
+  document.getElementById('btnAddSpecRow')?.addEventListener('click', () => {
+    const f = state.studioForm;
+    if (!f || f.specs.length >= 12) return;
+    f.specs.push({ label: '', value: '' });
+    f.dirty = true;
+    renderStudioSpecsRows();
+  });
+
+  document.getElementById('btnAddTimelineRow')?.addEventListener('click', () => {
+    const f = state.studioForm;
+    if (!f || f.shippingTimeline.length >= 10) return;
+    f.shippingTimeline.push({ phase: '', detail: '' });
+    f.dirty = true;
+    renderStudioTimelineRows();
+  });
+
+  document.getElementById('btnAddStudioSku')?.addEventListener('click', () => {
+    const f = state.studioForm;
+    if (!f || f.skus.length >= 8) return;
+    const nextNum = f.skus.length + 1;
+    f.skus.push({
+      skuCode: 500 + nextNum,
+      name: `Reward Tier ${nextNum}`,
+      unitPrice: 299 + nextNum * 150,
+      maxUnits: 120,
+      soldUnits: 0,
+      voucherTierBps: 1500,
+      delivery: 'Wave 1 · T+6 Months',
+      description: '',
+      thumbHash: '',
+      thumbMime: 'image/jpeg',
+      thumbPreset: '',
+      thumbUrl: '',
+    });
+    f.dirty = true;
+    renderStudioSkuCards();
+    renderStudioReadinessOnly();
+  });
+
+  document.getElementById('btnAddStudioTier')?.addEventListener('click', () => {
+    const f = state.studioForm;
+    if (!f || f.tiers.length >= 8) return;
+    const lastTh = f.tiers.length ? Number(f.tiers[f.tiers.length - 1].threshold) : f.baseTarget;
+    const nextTh = Math.round(lastTh * 1.5);
+    f.tiers.push({
+      threshold: nextTh,
+      budgetAllocation: Math.round((nextTh - lastTh) * 0.6),
+      ifrsCategory: Math.min(5, f.tiers.length + 1),
+      title: `Stretch Milestone ${f.tiers.length + 1}`,
+    });
+    f.dirty = true;
+    renderStudioTierRows();
+    renderStudioReadinessOnly();
+  });
+
+  document.getElementById('btnSaveStudioDraft')?.addEventListener('click', () => handleSaveStudioDraft());
+  document.getElementById('btnRailSaveDraft')?.addEventListener('click', () => handleSaveStudioDraft());
+  document.getElementById('btnPublishStudioDraft')?.addEventListener('click', () =>
+    handlePublishStudioDraft()
+  );
+  document.getElementById('btnRailPublishLive')?.addEventListener('click', () =>
+    handlePublishStudioDraft()
+  );
+  document.getElementById('btnPublishFromPreview')?.addEventListener('click', () =>
+    handlePublishStudioDraft()
+  );
 }
 
 function bindDomEvents() {
@@ -1981,8 +3736,10 @@ function bindDomEvents() {
         .forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       state.categoryFilter = btn.getAttribute('data-cat') || 'ALL';
+      state.studioOpen = false;
+      state.studioPreviewMode = false;
       state.discoverOpen = true;
-      renderDiscoverGrid();
+      renderAll();
       const filtered = getFilteredCampaigns();
       if (filtered.length && !filtered.some((c) => c.crowdfundingAddr === state.activeAddr)) {
         selectCampaign(filtered[0].crowdfundingAddr);
@@ -1992,11 +3749,20 @@ function bindDomEvents() {
 
   document.getElementById('inSearchCampaigns')?.addEventListener('input', (e) => {
     state.searchQuery = e.target.value || '';
+    state.studioOpen = false;
+    state.studioPreviewMode = false;
     state.discoverOpen = true;
-    renderDiscoverGrid();
+    renderAll();
   });
 
   document.getElementById('btnToggleDiscover')?.addEventListener('click', () => {
+    if (state.studioOpen) {
+      state.studioOpen = false;
+      state.studioPreviewMode = false;
+      state.discoverOpen = true;
+      renderAll();
+      return;
+    }
     state.discoverOpen = !state.discoverOpen;
     renderDiscoverGrid();
   });
@@ -2008,12 +3774,21 @@ function bindDomEvents() {
 
   document.getElementById('btnRefreshCampaigns')?.addEventListener('click', async () => {
     await refreshAllCampaigns(state.activeAddr);
-    showToast(`Refreshed ${state.campaigns.length} campaigns on Subnet 1.`, 'ok');
+    showToast(`Refreshed ${getPublicCampaigns().length} public campaigns on Subnet 1.`, 'ok');
   });
 
   document.getElementById('btnTopUpPusd')?.addEventListener('click', () => handleTopUpDemoPusd());
 
   document.getElementById('btnHeroBackProject')?.addEventListener('click', () => {
+    if (state.studioOpen && state.studioPreviewMode) {
+      state.studioPreviewMode = false;
+      renderAll();
+      return;
+    }
+    if (state.activeCampaign?.summary?.state === CROWDFUNDING_STATE.DRAFT) {
+      openCampaignStudio(state.activeCampaign.crowdfundingAddr);
+      return;
+    }
     const targetEl = state.activeCampaign?.isFlagshipShowcase
       ? document.getElementById('ksSubnetsBundleSection')
       : document.getElementById('ksRewardsSidebar');
@@ -2021,12 +3796,13 @@ function bindDomEvents() {
   });
 
   document.getElementById('btnSwitchNextCompany')?.addEventListener('click', () => {
-    if (state.campaigns.length < 2) {
+    const pubList = getPublicCampaigns();
+    if (pubList.length < 2) {
       openLaunchModal();
       return;
     }
-    const idx = state.campaigns.findIndex((c) => c.crowdfundingAddr === state.activeAddr);
-    const next = state.campaigns[(idx + 1) % state.campaigns.length];
+    const idx = pubList.findIndex((c) => c.crowdfundingAddr === state.activeAddr);
+    const next = pubList[(idx + 1) % pubList.length];
     if (next) selectCampaign(next.crowdfundingAddr);
   });
 
@@ -2055,7 +3831,7 @@ function bindDomEvents() {
     if (e.target.id === 'ksDeviceSpecsModal') e.currentTarget.hidden = true;
   });
 
-  // Start a Project Modal
+  // Stage 1 Draft Modal
   document.getElementById('btnOpenLaunchModal')?.addEventListener('click', () => openLaunchModal());
   document.getElementById('btnCloseLaunchModal')?.addEventListener('click', () =>
     closeLaunchModal()
@@ -2063,6 +3839,7 @@ function bindDomEvents() {
   document.getElementById('btnCancelLaunchModal')?.addEventListener('click', () =>
     closeLaunchModal()
   );
+  document.getElementById('btnAddModalSkuRow')?.addEventListener('click', () => addModalSkuRow());
 
   document.querySelectorAll('input[name="entitySource"]').forEach((radio) => {
     radio.addEventListener('change', () => {
@@ -2077,6 +3854,8 @@ function bindDomEvents() {
   document
     .getElementById('formLaunchCampaign')
     ?.addEventListener('submit', (ev) => handleLaunchSubmit(ev));
+
+  bindStudioDomEvents();
 }
 
 async function boot() {
@@ -2086,9 +3865,22 @@ async function boot() {
     activePage: 'crowdfunding',
     title: 'Pre-Order Launchpad',
     subtitle: 'Charter-Backed Hardware & Multi-Company Crowdfunding',
-    onWalletChanged: () => {
+    onWalletChanged: async () => {
       refreshWalletPusdBalance();
-      if (state.activeCampaign) renderBackersTab(state.activeCampaign);
+      if (state.studioOpen && state.studioForm) {
+        const myId = wallet.getIdentityRecord()?.identityAddr || '';
+        if (myId && typeof checkCharterEditStanding === 'function') {
+          state.studioForm.canEditStudio = await checkCharterEditStanding(
+            rpcUrl,
+            state.studioForm.corporateCharter,
+            state.studioForm.proposer,
+            myId
+          ).catch(() => state.studioForm.canEditStudio);
+        }
+        renderStudioReadinessOnly();
+      } else if (state.activeCampaign) {
+        renderBackersTab(state.activeCampaign);
+      }
     },
     onSubnetChanged: async (nextProfile) => {
       if (nextProfile?.rpcUrl) rpcUrl = nextProfile.rpcUrl;
@@ -2126,7 +3918,9 @@ async function boot() {
         if (hb) hb.textContent = `Subnet 1 Block #${fmtInt(blockNumberNum)}`;
       }
     },
-    onRefresh: () => refreshAllCampaigns(),
+    onRefresh: () => {
+      if (!state.studioOpen && !state.busy) refreshAllCampaigns();
+    },
     offlineFallbackMs: 8000,
   });
 }

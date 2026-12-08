@@ -124,7 +124,7 @@
     "vrfBeaconAddr": "0x5827825c8aaf0ea439373600965dfe24361d1f81"
   },
   "codeHashes": {
-    "accounting_ledger": "0xd72c49ce3eec1e0147d4e88da3303b039fb8bea8359f2281ac54f68a3890fabf",
+    "accounting_ledger": "0xa79fefcf06aae77b45a856b2e815d03ef5b9377aca356e3cbd6974f64c73d8ad",
     "app_store": "0x19cb126e21e08e6c0b0b69491bfc89c8834de5451a769a30dec9063e900ad913",
     "asset_ledger": "0x3e5e00e9ffd64baf91cdfed93eaebba529cc41bd7018d4e66d538893a99aa5d9",
     "authorization": "0xec3f58106d10d3e71e4d78154eb512eb21d3e7ab5acb939bf67e7fe6d295d9a7",
@@ -133,7 +133,7 @@
     "cipher_noir": "0x263597981bc8c33e6a7aaa99c216c838bf46c04738896c23f90c2c048ef5cb25",
     "confidential_ledger": "0xa4315a8bd66f2d8f8bfd74289f78288bfc9abd6337a7e39b9889ef2a28e1c506",
     "corporate_charter": "0x75bc75fd32058f18db157fa43bbe616cf1bbb281ffd9997182eb6972fa329994",
-    "crowdfunding": "0xf6673e54cc130d33fe8b230e1abd566087964c8bd8859dd4feb13d00c46e6626",
+    "crowdfunding": "0x3834dae7bb44f6c07ed37837ed742cce773c6e5d0f1d94b7912ad1119d6bdb49",
     "dex_clob": "0x8c6048c9d9a62bf39bdd257fffe53972deebd78b38e3cbc2d2c9a7c12dc35195",
     "event_oracle": "0x667f414e79c390208270339080f582bac7d7c8490aa3fa3b1a91abe79851fe7a",
     "haltfree_ecosystem": "0x3a63814104f0fb93b910ba111f5439e426069b3364e36308b57d6f2cb288c235",

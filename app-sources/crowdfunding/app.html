@@ -60,12 +60,274 @@
           <span class="ks-faucet-plus">+$2.5k</span>
         </button>
 
+        <button type="button" class="ks-studio-nav-btn" id="btnOpenStudioNav" title="Open Campaign Studio to edit drafts or review pending Board approvals">
+          <span>🛠️ Studio</span>
+          <span class="ks-studio-count" id="lblDraftCount">0</span>
+        </button>
+
         <button type="button" class="ks-start-btn" id="btnOpenLaunchModal">
           + Start a project
         </button>
       </div>
     </div>
   </header>
+
+  <!-- Sticky Preview Banner (Shown when previewing a Studio Draft as a Backer) -->
+  <div id="ksStudioPreviewBar" class="ks-preview-bar" hidden>
+    <div class="ks-container ks-preview-bar-inner">
+      <div class="ks-preview-bar-left">
+        <span class="ks-preview-pill">👁️ BACKER PREVIEW</span>
+        <span id="lblPreviewBarTitle">Previewing unpublished Studio Draft — hidden from public Discovery until published.</span>
+      </div>
+      <div class="ks-preview-bar-actions">
+        <button type="button" class="ks-btn-secondary" id="btnBackToStudioEditor">✏️ Return to Studio Editor</button>
+        <button type="button" class="ks-btn-emerald-sm" id="btnPublishFromPreview">🚀 Lock &amp; Publish Live</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stage 2: Dedicated Pre-Launch Campaign Studio Workspace -->
+  <section id="ksStudioWorkspace" class="ks-studio-workspace" hidden>
+    <div class="ks-studio-header">
+      <div class="ks-container ks-studio-header-inner">
+        <div class="ks-studio-head-left">
+          <button type="button" class="ks-ghost-btn" id="btnExitStudio">← Back to Launchpad</button>
+          <div class="ks-studio-draft-picker">
+            <span class="ks-picker-label">Draft / Proposal</span>
+            <select id="selStudioDraft" class="ks-company-select" aria-label="Select Campaign Draft"></select>
+          </div>
+          <span class="ks-studio-state-chip" id="lblStudioStateChip">STUDIO DRAFT</span>
+        </div>
+
+        <div class="ks-studio-head-right">
+          <div class="ks-mode-seg">
+            <button type="button" class="ks-mode-seg-btn active" id="btnStudioModeEdit">✏️ Studio Editor</button>
+            <button type="button" class="ks-mode-seg-btn" id="btnStudioModePreview">👁️ Backer Preview</button>
+          </div>
+          <button type="button" class="ks-btn-secondary" id="btnSaveStudioDraft">💾 Save Draft On-Chain</button>
+          <button type="button" class="ks-cta-launch" id="btnPublishStudioDraft">🚀 Publish Live</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ks-container ks-studio-grid">
+      <!-- Left Main Studio Editor Column -->
+      <div class="ks-studio-main">
+        <div class="ks-studio-jumps">
+          <button type="button" class="ks-jump-pill active" data-studio-jump="secStudioMedia">1. Photos &amp; Media</button>
+          <button type="button" class="ks-jump-pill" data-studio-jump="secStudioStory">2. Story, Specs &amp; Risks</button>
+          <button type="button" class="ks-jump-pill" data-studio-jump="secStudioRewards">3. Rewards &amp; Milestones</button>
+        </div>
+
+        <!-- 1. Photo & Media Uploads -->
+        <div class="ks-studio-card" id="secStudioMedia">
+          <div class="ks-studio-card-head">
+            <div>
+              <span class="ks-eyebrow">STAGE 2.1 · 100% ON-CHAIN VERIFIED MEDIA</span>
+              <h3>Cover Image &amp; Product Photo Gallery</h3>
+            </div>
+            <span class="ks-studio-hint">Auto-compressed in browser &amp; stored in 16 KiB HFS chunks</span>
+          </div>
+
+          <div class="ks-media-cover-grid">
+            <div class="ks-cover-preview-box" id="boxCoverDropzone">
+              <img id="imgStudioCoverPreview" src="/assets/crowdfunding/solfold_solar.jpg" alt="Campaign cover preview" />
+              <div class="ks-cover-overlay-badge" id="lblStudioCoverStatus">Preset Cover Selected</div>
+            </div>
+
+            <div class="ks-cover-controls">
+              <label class="ks-field-label">Primary Campaign Cover (16:9 Hero &amp; Discovery Card)</label>
+              <p class="ks-muted-p" style="margin: 0 0 10px;">
+                Upload a high-impact product render, prototype photo, or studio shot. Automatically resized to <code>1120×630</code> JPEG and verified by Keccak-256 hash inside <code>crowdfunding.wasm</code>.
+              </p>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <label class="ks-upload-btn">
+                  <input type="file" id="inStudioCoverFile" accept="image/*" hidden />
+                  <span>📷 Upload Cover Photo</span>
+                </label>
+                <select id="selStudioCoverPreset" class="ks-input" style="width:auto;min-width:195px;">
+                  <option value="">Or pick a studio preset…</option>
+                  <option value="/assets/crowdfunding/solfold_solar.jpg">Clean Energy Studio</option>
+                  <option value="/assets/crowdfunding/dgx_spark.jpg">AI Compute Hardware</option>
+                  <option value="/assets/crowdfunding/rover_mini.jpg">Autonomous Robotics</option>
+                  <option value="/assets/crowdfunding/klang_planar.jpg">Artisan Audio &amp; Craft</option>
+                  <option value="/assets/crowdfunding/slx_dongle.jpg">Sub-GHz Radio Hardware</option>
+                </select>
+              </div>
+              <div class="ks-hash-readout" id="lblStudioCoverHash">On-Chain Media Hash: pending upload or preset</div>
+            </div>
+          </div>
+
+          <div class="ks-gallery-header">
+            <div>
+              <label class="ks-field-label" style="margin:0;">Product Photo Gallery (Prototypes, Angles, PCBA / CAD &amp; UI Views)</label>
+              <span style="font-size:12px;color:var(--ks-ink-muted);">Up to 6 additional gallery photos shown in an interactive strip below the campaign hero.</span>
+            </div>
+            <label class="ks-upload-btn sm">
+              <input type="file" id="inStudioGalleryFiles" accept="image/*" multiple hidden />
+              <span>+ Add Gallery Photos</span>
+            </label>
+          </div>
+          <div id="ksStudioGalleryGrid" class="ks-studio-gallery-grid"></div>
+        </div>
+
+        <!-- 2. Story, Technical Specs, Shipping Timeline & Risk Disclosures -->
+        <div class="ks-studio-card" id="secStudioStory">
+          <div class="ks-studio-card-head">
+            <div>
+              <span class="ks-eyebrow">STAGE 2.2 · PRODUCT DOSSIER &amp; DISCLOSURES</span>
+              <h3>Campaign Story, Technical Specifications &amp; Risks</h3>
+            </div>
+            <button type="button" class="ks-ghost-btn" id="btnAutofillTemplate">✨ Insert Hardware Template</button>
+          </div>
+
+          <div class="ks-grid-2">
+            <div>
+              <label class="ks-field-label" for="inStudioTitle">Campaign Title (max 32 chars on-chain)</label>
+              <input type="text" id="inStudioTitle" class="ks-input" maxlength="32" placeholder="e.g. AeroBlade 600W Micro-Turbine" />
+            </div>
+            <div class="ks-grid-2">
+              <div>
+                <label class="ks-field-label" for="selStudioCategory">Category</label>
+                <select id="selStudioCategory" class="ks-input">
+                  <option value="Radio & Mesh">Radio &amp; Mesh</option>
+                  <option value="Design & Tech">Design &amp; Tech</option>
+                  <option value="Robotics">Robotics</option>
+                  <option value="Clean Energy">Clean Energy</option>
+                  <option value="Audio & Craft">Audio &amp; Craft</option>
+                </select>
+              </div>
+              <div>
+                <label class="ks-field-label" for="inStudioLocation">Fulfillment / HQ Location</label>
+                <input type="text" id="inStudioLocation" class="ks-input" maxlength="28" placeholder="Stockholm, SE" />
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <label class="ks-field-label" for="inStudioSubtitle">Editorial Subtitle / One-Line Pitch (max 140 chars)</label>
+            <input type="text" id="inStudioSubtitle" class="ks-input" maxlength="140" placeholder="Concise value proposition shown beneath your headline and on Discovery cards…" />
+          </div>
+
+          <div style="margin-top:12px;">
+            <label class="ks-field-label" for="txStudioStory">Detailed Product Description &amp; Engineering Story</label>
+            <textarea id="txStudioStory" class="ks-textarea" rows="6" placeholder="Explain what you built, how the prototype works, why backers need it, and what funding unlocks…"></textarea>
+          </div>
+
+          <div class="ks-subbuilder-block">
+            <div class="ks-subbuilder-head">
+              <div>
+                <label class="ks-field-label" style="margin:0;">Technical Specifications Table</label>
+                <span style="font-size:12px;color:var(--ks-ink-muted);">Add at least 2 key hardware, software, or material specifications.</span>
+              </div>
+              <button type="button" class="ks-ghost-btn" id="btnAddSpecRow">+ Add Spec Row</button>
+            </div>
+            <div id="ksStudioSpecsRows" class="ks-rows-stack"></div>
+          </div>
+
+          <div class="ks-subbuilder-block">
+            <div class="ks-subbuilder-head">
+              <div>
+                <label class="ks-field-label" style="margin:0;">Production &amp; Shipping Timeline</label>
+                <span style="font-size:12px;color:var(--ks-ink-muted);">Outline EVT/DVT, tooling, certifications, and backer shipping waves.</span>
+              </div>
+              <button type="button" class="ks-ghost-btn" id="btnAddTimelineRow">+ Add Milestone</button>
+            </div>
+            <div id="ksStudioTimelineRows" class="ks-rows-stack"></div>
+          </div>
+
+          <div style="margin-top:14px;">
+            <label class="ks-field-label" for="txStudioRisks">Risks, Challenges &amp; Mitigation Disclosures (Required before publish)</label>
+            <textarea id="txStudioRisks" class="ks-textarea" rows="4" placeholder="Disclose component lead times, regulatory certification dependencies, manufacturing tolerances, and your mitigation plan…"></textarea>
+          </div>
+        </div>
+
+        <!-- 3. Reward Tiers, Funding Goal & Stretch Milestones -->
+        <div class="ks-studio-card" id="secStudioRewards">
+          <div class="ks-studio-card-head">
+            <div>
+              <span class="ks-eyebrow">STAGE 2.3 · PRICING, REWARDS &amp; IFRS BUDGET</span>
+              <h3>Funding Rules, Reward Tiers &amp; Stretch Milestones</h3>
+            </div>
+            <button type="button" class="ks-ghost-btn" id="btnAddStudioSku">+ Add Reward Tier</button>
+          </div>
+
+          <div class="ks-grid-3">
+            <div>
+              <label class="ks-field-label" for="selStudioMode">Campaign Funding Rule</label>
+              <select id="selStudioMode" class="ks-input">
+                <option value="3">All-or-Nothing + Stretch Goals</option>
+                <option value="2">Classic All-or-Nothing</option>
+                <option value="1">Strict Hard-Cap Batch</option>
+              </select>
+            </div>
+            <div>
+              <label class="ks-field-label" for="inStudioGoal">Base Funding Goal (PUSD)</label>
+              <input type="number" id="inStudioGoal" class="ks-input" min="1000" step="500" value="50000" />
+            </div>
+            <div>
+              <label class="ks-field-label" for="selStudioDuration">Campaign Duration Window</label>
+              <select id="selStudioDuration" class="ks-input">
+                <option value="28800">~14 Days (28,800 Blocks)</option>
+                <option value="48000" selected>~30 Days (48,000 Blocks)</option>
+                <option value="72000">~45 Days (72,000 Blocks)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-top:16px;">
+            <label class="ks-field-label">Backer Reward Tiers (SKUs) &amp; Optional Thumbnails</label>
+            <div id="ksStudioSkuCards" class="ks-studio-sku-stack"></div>
+          </div>
+
+          <div class="ks-subbuilder-block" id="boxStudioStretchTiers">
+            <div class="ks-subbuilder-head">
+              <div>
+                <label class="ks-field-label" style="margin:0;">IAS / IFRS Ring-Fenced Stretch Milestones</label>
+                <span style="font-size:12px;color:var(--ks-ink-muted);">Milestone 1 anchors to your Base Funding Goal; higher milestones unlock governed corporate budget lines.</span>
+              </div>
+              <button type="button" class="ks-ghost-btn" id="btnAddStudioTier">+ Add Stretch Milestone</button>
+            </div>
+            <div id="ksStudioTierRows" class="ks-rows-stack"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Sticky Column: Readiness Checklist & Constitutional Publish Gate -->
+      <aside class="ks-studio-rail">
+        <div class="ks-studio-rail-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="ks-eyebrow" style="margin:0;">PRE-LAUNCH READINESS</span>
+            <span class="ks-pct-pill" id="lblReadinessScore">0 / 5 Ready</span>
+          </div>
+          <h3 style="margin:6px 0 8px;font-size:17px;">Launch Checklist &amp; Charter Gate</h3>
+          <div class="ks-progress-track" style="height:7px;margin-bottom:14px;">
+            <div class="ks-progress-fill" id="barReadinessFill" style="width:0%"></div>
+          </div>
+
+          <ul class="ks-checklist" id="ulStudioChecklist"></ul>
+
+          <div class="ks-charter-standing-box" id="boxStudioCharterStanding"></div>
+
+          <div class="ks-studio-rail-actions">
+            <button type="button" class="ks-btn-secondary" id="btnRailPreview" style="width:100%;">
+              👁️ Preview as Backer
+            </button>
+            <button type="button" class="ks-btn-secondary" id="btnRailSaveDraft" style="width:100%;">
+              💾 Save Draft On-Chain
+            </button>
+            <button type="button" class="ks-cta-back" id="btnRailPublishLive" style="width:100%;">
+              🚀 Lock Proposal &amp; Publish Live
+            </button>
+          </div>
+
+          <p class="ks-studio-rail-note" id="lblStudioPublishNote">
+            Publishing freezes your photos, story, technical specs, risk disclosures, and SKUs into <code>specHash()</code>, signs a <code>CorporateCharter</code> Board Resolution, and opens live pre-orders once Board quorum passes.
+          </p>
+        </div>
+      </aside>
+    </div>
+  </section>
 
   <!-- Toast Banner -->
   <div id="ksToast" class="ks-toast" role="status" aria-live="polite" hidden></div>
@@ -307,18 +569,22 @@
     </div>
   </div>
 
-  <!-- "Start a Project" Multi-Company Creator Modal -->
+  <!-- Stage 1: "Start a Project" Lightweight Draft Creation Modal -->
   <div class="ks-modal-backdrop" id="ksLaunchModal" hidden>
     <div class="ks-modal" role="dialog" aria-modal="true" aria-labelledby="ksModalTitle">
       <div class="ks-modal-header">
         <div>
-          <span class="ks-eyebrow">CORPORATE CHARTER PRE-ORDER CREATOR</span>
-          <h2 id="ksModalTitle">Launch a New Pre-Order Campaign</h2>
+          <span class="ks-eyebrow">STAGE 1 OF 2 · DEPLOY ON-CHAIN CAMPAIGN DRAFT</span>
+          <h2 id="ksModalTitle">Create Pre-Order Draft &amp; Open Studio</h2>
         </div>
         <button type="button" class="ks-modal-close" id="btnCloseLaunchModal" aria-label="Close">✕</button>
       </div>
 
       <form id="formLaunchCampaign" class="ks-modal-body">
+        <p class="ks-help-note" style="margin: 0 0 14px; line-height: 1.5;">
+          Set up your issuing corporate charter, core funding goal, and initial reward tiers. Your campaign deploys in an unpublished on-chain <code>STATE_DRAFT</code> and opens directly into <strong>Campaign Studio</strong> to upload photos, write specs &amp; risks, and preview before going live.
+        </p>
+
         <div class="ks-form-section">
           <label class="ks-form-label">1. Issuing Corporate Entity</label>
           <div class="ks-radio-tabs">
@@ -347,16 +613,16 @@
             <label class="ks-field-label" for="selExistingCharter">Select Active CorporateCharter / AccountingLedger</label>
             <select id="selExistingCharter" class="ks-input"></select>
             <p class="ks-help-note">
-              Proposing a campaign on an existing Charter requires your wallet Identity to be an active Director or Officer.
+              Drafting or publishing on an existing Charter requires your wallet Identity to be an active Director or Officer.
             </p>
           </div>
         </div>
 
         <div class="ks-form-section">
-          <label class="ks-form-label">2. Campaign Details &amp; Funding Model</label>
+          <label class="ks-form-label">2. Core Campaign Settings</label>
           <div class="ks-grid-2">
             <div>
-              <label class="ks-field-label" for="inLaunchTitle">Project Title (max 32 chars on-chain)</label>
+              <label class="ks-field-label" for="inLaunchTitle">Project Title (max 32 chars)</label>
               <input type="text" id="inLaunchTitle" class="ks-input" value="AeroBlade Micro-Turbine" maxlength="32" required />
             </div>
             <div>
@@ -366,19 +632,9 @@
                 <option value="Design & Tech">Design &amp; Tech</option>
                 <option value="Robotics">Robotics</option>
                 <option value="Clean Energy" selected>Clean Energy</option>
+                <option value="Audio & Craft">Audio &amp; Craft</option>
               </select>
             </div>
-          </div>
-
-          <div style="margin-top: 10px;">
-            <label class="ks-field-label" for="inLaunchSubtitle">Editorial Subtitle / Pitch</label>
-            <input
-              type="text"
-              id="inLaunchSubtitle"
-              class="ks-input"
-              value="Whisper-quiet 600W rooftop micro-wind turbine with carbon-fiber blades &amp; LiFePO4 buffer."
-              maxlength="140"
-            />
           </div>
 
           <div class="ks-grid-3" style="margin-top: 10px;">
@@ -395,20 +651,22 @@
               <input type="number" id="inLaunchGoal" class="ks-input" min="1000" step="1000" value="50000" required />
             </div>
             <div>
-              <label class="ks-field-label" for="selLaunchHero">Showcase Visual Preset</label>
-              <select id="selLaunchHero" class="ks-input">
-                <option value="/assets/crowdfunding/solfold_solar.jpg">Clean Energy Studio</option>
-                <option value="/assets/crowdfunding/dgx_spark.jpg">AI Compute Hardware</option>
-                <option value="/assets/crowdfunding/rover_mini.jpg">Autonomous Robotics</option>
-                <option value="/assets/crowdfunding/klang_planar.jpg">Artisan Audio &amp; Craft</option>
+              <label class="ks-field-label" for="selLaunchDuration">Duration Window</label>
+              <select id="selLaunchDuration" class="ks-input">
+                <option value="28800">~14 Days (28,800 Blocks)</option>
+                <option value="48000" selected>~30 Days (48,000 Blocks)</option>
+                <option value="72000">~45 Days (72,000 Blocks)</option>
               </select>
             </div>
           </div>
         </div>
 
         <div class="ks-form-section">
-          <label class="ks-form-label">3. Pre-Order Reward Tiers (SKUs)</label>
-          <div class="ks-sku-builder">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+            <label class="ks-form-label" style="margin:0;">3. Initial Reward Tiers (Editable in Studio)</label>
+            <button type="button" class="ks-ghost-btn" id="btnAddModalSkuRow">+ Add Tier</button>
+          </div>
+          <div class="ks-sku-builder" id="modalSkuBuilder">
             <div class="ks-sku-row">
               <input type="text" class="ks-input sku-name" value="Early Bird Single Unit" maxlength="32" placeholder="Tier 1 Name" />
               <input type="number" class="ks-input sku-price" value="399" min="1" placeholder="Price ($)" />
@@ -419,11 +677,6 @@
               <input type="number" class="ks-input sku-price" value="749" min="1" placeholder="Price ($)" />
               <input type="number" class="ks-input sku-cap" value="150" min="1" placeholder="Max Units" />
             </div>
-            <div class="ks-sku-row">
-              <input type="text" class="ks-input sku-name" value="Dual-Array Studio Edition" maxlength="32" placeholder="Tier 3 Name" />
-              <input type="number" class="ks-input sku-price" value="1399" min="1" placeholder="Price ($)" />
-              <input type="number" class="ks-input sku-cap" value="80" min="1" placeholder="Max Units" />
-            </div>
           </div>
         </div>
 
@@ -432,7 +685,7 @@
         <div class="ks-modal-footer">
           <button type="button" class="ks-ghost-btn" id="btnCancelLaunchModal">Cancel</button>
           <button type="submit" class="ks-cta-launch" id="btnSubmitLaunch">
-            🚀 Deploy, Ratify Board Resolution &amp; Publish Live
+            📝 Deploy Draft &amp; Open Campaign Studio →
           </button>
         </div>
       </form>
