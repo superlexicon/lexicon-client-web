@@ -30,18 +30,18 @@
         </button>
         <nav class="ks-cat-nav" id="ksCategoryNav" aria-label="Project Categories">
           <button type="button" class="ks-cat-btn active" data-cat="ALL">Discover All</button>
+          <button type="button" class="ks-cat-btn" data-cat="Radio & Mesh">Radio &amp; Mesh</button>
           <button type="button" class="ks-cat-btn" data-cat="Design & Tech">Design &amp; Tech</button>
           <button type="button" class="ks-cat-btn" data-cat="Robotics">Robotics</button>
           <button type="button" class="ks-cat-btn" data-cat="Clean Energy">Clean Energy</button>
-          <button type="button" class="ks-cat-btn" data-cat="Audio & Craft">Audio &amp; Craft</button>
         </nav>
       </div>
 
       <div class="ks-selector-group">
         <div class="ks-company-picker-wrap">
-          <label for="selActiveCampaign" class="ks-picker-label">Company / Campaign</label>
+          <label for="selActiveCampaign" class="ks-picker-label">Campaign</label>
           <select id="selActiveCampaign" class="ks-company-select" aria-label="Select Company or Pre-Order Campaign">
-            <option value="">Loading live Subnet 1 campaigns…</option>
+            <option value="">Loading Subnet 1 campaigns…</option>
           </select>
         </div>
 
@@ -50,7 +50,7 @@
             type="search"
             id="inSearchCampaigns"
             class="ks-search-input"
-            placeholder="Search companies or products…"
+            placeholder="Search companies or devices…"
             aria-label="Search companies or products"
           />
         </div>
@@ -61,7 +61,7 @@
         </button>
 
         <button type="button" class="ks-start-btn" id="btnOpenLaunchModal">
-          Start a project
+          + Start a project
         </button>
       </div>
     </div>
@@ -75,9 +75,9 @@
     <div class="ks-container">
       <div class="ks-discover-header">
         <div>
-          <span class="ks-eyebrow">LIVE CORPORATE CHARTER PRE-ORDERS ON SUBNET 1</span>
+          <span class="ks-eyebrow">CHARTER-VERIFIED HARDWARE &amp; PRODUCT PRE-ORDERS</span>
           <h2 class="ks-discover-title">
-            Explore <span id="lblCampaignCount">0</span> Projects Across Independent Companies
+            Explore <span id="lblCampaignCount">0</span> Campaigns Across Sovereign Companies
           </h2>
         </div>
         <div class="ks-discover-actions">
@@ -86,57 +86,54 @@
         </div>
       </div>
 
-      <div class="ks-discover-grid" id="ksDiscoverGrid">
-        <!-- Populated dynamically with Kickstarter project cards -->
-      </div>
+      <div class="ks-discover-grid" id="ksDiscoverGrid"></div>
     </div>
   </section>
 
-  <!-- Active Selected Project View (Authentic Kickstarter Campaign Layout) -->
+  <!-- Active Selected Project View (Dark-Theme Kickstarter Campaign Layout) -->
   <main class="ks-project-main" id="ksProjectMain">
-    <!-- Centered Project Title & Subtitle -->
     <section class="ks-project-header">
       <div class="ks-container ks-project-header-inner">
         <div class="ks-project-kicker" id="projKicker">
           <span class="ks-pill-love">♥ Charter Verified</span>
-          <span id="projCategoryLoc">Design &amp; Tech · Singapore</span>
+          <span id="projCategoryLoc">Radio &amp; Mesh · Singapore</span>
         </div>
-        <h1 class="ks-project-title" id="projTitle">Loading Campaign…</h1>
+        <h1 class="ks-project-title" id="projTitle">BYOR — Sovereign Radio Hardware &amp; Turnkey Subnets</h1>
         <p class="ks-project-subtitle" id="projSubtitle">
-          Connecting to Subnet 1 HfsRegistry to load live Board-ratified corporate pre-order campaigns…
+          Four single-SKU radio validators &amp; cross-subnet repeaters — order single units or save 10%–20% with a custom Subnets Bundle.
         </p>
       </div>
     </section>
 
-    <!-- 2-Column Hero: Left 62% Product Showcase + Creator Card | Right 38% Green Progress + Stats + CTA -->
+    <!-- 2-Column Hero: Left Media + Device Switcher + Creator Bar | Right Progress + Stats + CTA -->
     <section class="ks-hero-section">
       <div class="ks-container ks-hero-grid">
-        <!-- Left Media Column -->
         <div class="ks-hero-media-col">
           <div class="ks-hero-frame">
             <img
               id="projHeroImg"
               class="ks-hero-img"
-              src=""
+              src="/assets/crowdfunding/slx_dongle.jpg"
               alt="Campaign product showcase"
             />
             <div class="ks-hero-badges">
               <span class="ks-state-badge" id="projStateBadge">LIVE</span>
-              <span class="ks-mode-badge" id="projModeBadge">All-or-Nothing</span>
+              <span class="ks-mode-badge" id="projModeBadge">All-or-Nothing + Stretch Goals</span>
             </div>
           </div>
 
+          <!-- Optional 4-Device Thumbnail Switcher (Shown on Multi-SKU Hardware Campaigns) -->
+          <div id="projHeroThumbs" class="ks-hero-thumbs" hidden></div>
+
           <!-- Creator / Corporate Charter Strip -->
           <div class="ks-creator-bar">
-            <div class="ks-creator-avatar" id="projCompanyAvatar">CO</div>
+            <div class="ks-creator-avatar" id="projCompanyAvatar">SL</div>
             <div class="ks-creator-meta">
               <div class="ks-creator-byline">
-                Created by <strong id="projCompanyName">—</strong>
+                Created by <strong id="projCompanyName">Superlexicon Pte. Ltd.</strong>
                 <span class="ks-verified-tag" title="Verified Active CorporateCharter &amp; IFRS AccountingLedger on Subnet 1">✓ Active Charter</span>
               </div>
-              <div class="ks-creator-links" id="projCharterLinks">
-                <!-- Populated with Charter, AccountingLedger, Escrow Identity & Board Auth links -->
-              </div>
+              <div class="ks-creator-links" id="projCharterLinks"></div>
             </div>
           </div>
         </div>
@@ -149,7 +146,7 @@
 
           <div class="ks-stat-primary">
             <div class="ks-pledged-amount" id="projPledgedUsd">$0</div>
-            <div class="ks-pledged-goal" id="projGoalText">pledged of $0 PUSD goal</div>
+            <div class="ks-pledged-goal" id="projGoalText">pledged of $250,000 PUSD goal</div>
           </div>
 
           <div class="ks-stat-row">
@@ -163,12 +160,10 @@
             </div>
           </div>
 
-          <!-- Governance Pending Banner (shown if awaiting multi-director Board Resolution) -->
+          <!-- Governance Pending Banner -->
           <div id="projPendingBoardBox" class="ks-board-alert" hidden>
             <div class="ks-board-alert-title">⏳ Awaiting CorporateCharter Board Resolution</div>
-            <p class="ks-board-alert-copy" id="projPendingBoardCopy">
-              Pre-orders are locked by Wasmtime guard (-26) until Directors sign quorum and enact the resolution.
-            </p>
+            <p class="ks-board-alert-copy" id="projPendingBoardCopy"></p>
             <div class="ks-board-alert-actions">
               <button type="button" class="ks-btn-secondary" id="btnSignBoardRes">✍️ Sign as Director</button>
               <button type="button" class="ks-btn-emerald-sm" id="btnEnactBoardRes">⚡ Enact Live</button>
@@ -181,7 +176,7 @@
 
           <div class="ks-secondary-cta-row">
             <button type="button" class="ks-remind-btn" id="btnSwitchNextCompany" title="Cycle to the next company's campaign">
-              ⇄ Next company campaign
+              ⇄ Next campaign
             </button>
             <span class="ks-pct-pill" id="projPctPill">0% funded</span>
           </div>
@@ -195,6 +190,13 @@
             <span>💳 $0-Upfront Card Holds: <strong id="projHoldPart">$0</strong></span>
           </div>
         </aside>
+      </div>
+    </section>
+
+    <!-- Featured Interactive "Subnets" Bundle Package Builder (Shown for SuperLexicon Hardware Campaign) -->
+    <section class="ks-subnets-section" id="ksSubnetsBundleSection" hidden>
+      <div class="ks-container">
+        <div class="ks-subnets-shell" id="ksSubnetsBuilderMount"></div>
       </div>
     </section>
 
@@ -217,19 +219,14 @@
       </div>
     </div>
 
-    <!-- 2-Column Body: Left 64% Tab Content | Right 36% Stacked Reward Cards -->
-    <section class="ks-body-section">
+    <!-- 2-Column Body: Left Tab Content | Right Stacked Reward Cards -->
+    <section class="ks-body-section" id="preorder-checkout">
       <div class="ks-container ks-body-grid">
-        <!-- Left Main Column -->
         <div class="ks-main-col">
-          <!-- TAB 1: Campaign Story & Specs -->
           <div class="ks-tab-panel" id="panel-campaign">
-            <article class="ks-editorial" id="projStoryContainer">
-              <!-- Populated dynamically per company/project -->
-            </article>
+            <article class="ks-editorial" id="projStoryContainer"></article>
           </div>
 
-          <!-- TAB 2: Stretch Goals & Board Governance -->
           <div class="ks-tab-panel" id="panel-milestones" hidden>
             <div class="ks-section-card">
               <div class="ks-section-head">
@@ -247,17 +244,14 @@
               <div id="ksStretchList" class="ks-stretch-list"></div>
             </div>
 
-            <div class="ks-section-card" id="ksGovernanceProofCard">
-              <!-- Populated with Constitutional Addresses, SpecHash, BoardAuth, Escrow Identity -->
-            </div>
+            <div class="ks-section-card" id="ksGovernanceProofCard"></div>
           </div>
 
-          <!-- TAB 3: Backers & My Pre-Orders -->
           <div class="ks-tab-panel" id="panel-backers" hidden>
             <div class="ks-section-card">
               <div class="ks-section-head">
                 <div>
-                  <span class="ks-eyebrow">VERIFIED ON-CHAIN PRE-ORDER LEDGER</span>
+                  <span class="ks-eyebrow">VERIFIED PRE-ORDER LEDGER</span>
                   <h3>Live Backers &amp; Pledge Receipts</h3>
                 </div>
               </div>
@@ -265,48 +259,53 @@
             </div>
           </div>
 
-          <!-- TAB 4: Charter & Escrow FAQ -->
           <div class="ks-tab-panel" id="panel-faq" hidden>
             <div class="ks-section-card ks-faq-list">
-              <h3>How Charter-Backed Pre-Orders Protect Backers &amp; Companies</h3>
+              <h3>How Charter-Backed Pre-Orders &amp; Subnets Bundles Work</h3>
               <details open>
-                <summary>Can any CorporateCharter or company launch a campaign here?</summary>
+                <summary>How does the "Subnets" Bundle Deal work?</summary>
                 <p>
-                  Yes. This Launchpad is completely company-agnostic: any active <code>CorporateCharter</code> + <code>AccountingLedger</code> on Subnet 1 can propose a pre-order campaign, ratify it via <code>POLICY_BOARD_RESOLUTION</code>, and publish it to the global <code>HfsRegistry</code>. Click <strong>Start a project</strong> in the top bar to launch from an existing company or incorporate a new company on the spot.
+                  Deploying a sovereign local BFT radio subnet requires <code>3+</code> validator devices. Ordering a <strong>1-Subnet Pack (3+ devices)</strong> saves <strong>10%</strong>; deploying <strong>2 Subnets</strong> saves <strong>15%</strong> and includes <strong>1 Stationary Solar Repeater (<code>Station Pro</code>) or Mobile Roamer Repeater (<code>Slate Pro</code>)</strong> to bridge traffic across subnets; deploying <strong>3+ Subnets</strong> saves <strong>20%</strong> across all validators and repeaters.
                 </p>
               </details>
               <details open>
-                <summary>Why can't pre-orders be accepted before the Board of Directors signs?</summary>
+                <summary>Can any CorporateCharter or company launch a campaign here?</summary>
                 <p>
-                  Every <code>Crowdfunding</code> HFS starts in <code>STATE_PENDING_BOARD_RESOLUTION (1)</code>. Any pledge attempt before the company's Board Resolution reaches quorum and is enacted reverts deterministically in Wasmtime with <code>ERR_AWAITING_BOARD_ACTIVATION (-26)</code>.
+                  Yes. Any active <code>CorporateCharter</code> + <code>AccountingLedger</code> on Subnet 1 can propose a pre-order campaign, ratify it via <code>POLICY_BOARD_RESOLUTION</code>, and publish it to <code>HfsRegistry</code>. Click <strong>+ Start a project</strong> in the top bar to launch from an existing company or incorporate a new company on the spot.
                 </p>
               </details>
               <details open>
                 <summary>What is the difference between PUSD On-Chain Escrow and Card Pre-Auth Hold?</summary>
                 <p>
-                  <strong>PUSD On-Chain Escrow</strong> locks PaperUSD inside a segregated HFS-controlled <code>escrowIdentity</code> (100% trustlessly refundable if the goal is missed). <strong>Card / PayNow Pre-Auth Hold</strong> places a <code>$0</code>-upfront authorization hold via SuperOracle acquiring—backers can self-cancel anytime prior to capture, and cards are only captured if the campaign meets its goal.
-                </p>
-              </details>
-              <details>
-                <summary>How are funds accounted for when a campaign succeeds?</summary>
-                <p>
-                  Calling <code>finalizeCampaign()</code> once the funding target is met sweeps escrowed PUSD into the company's <code>treasuryIdentity</code> and automatically records double-entry <code>Dr 1010 Cash / Cr 2300 Contract Liabilities (IFRS 15 Unearned Pre-Order Revenue)</code> on the company's <code>AccountingLedger</code>.
+                  <strong>PUSD On-Chain Escrow</strong> locks PaperUSD inside a segregated HFS-controlled <code>escrowIdentity</code> (100% trustlessly refundable if the goal is missed). <strong>Card / PayNow Pre-Auth Hold</strong> places a <code>$0</code>-upfront authorization hold via SuperOracle acquiring—only captured if the campaign meets its goal.
                 </p>
               </details>
             </div>
           </div>
         </div>
 
-        <!-- Right Sticky Sidebar: Kickstarter "Select this reward" Tier Cards -->
+        <!-- Right Sticky Sidebar: Single-Device Reward Tier Cards -->
         <aside class="ks-rewards-col" id="ksRewardsSidebar">
-          <div class="ks-rewards-heading">Support / Select a Reward</div>
-          <div id="ksRewardsList" class="ks-rewards-list">
-            <!-- Populated dynamically with Kickstarter "Pledge $X or more" cards -->
-          </div>
+          <div class="ks-rewards-heading">Single-Device Rewards</div>
+          <div id="ksRewardsList" class="ks-rewards-list"></div>
         </aside>
       </div>
     </section>
   </main>
+
+  <!-- Hardware Device Full Specs Popup Modal -->
+  <div class="ks-modal-backdrop" id="ksDeviceSpecsModal" hidden>
+    <div class="ks-modal" role="dialog" aria-modal="true" aria-labelledby="ksSpecsModalTitle">
+      <div class="ks-modal-header">
+        <div>
+          <span class="ks-eyebrow" id="ksSpecsModalWave">HARDWARE ARCHITECTURE</span>
+          <h2 id="ksSpecsModalTitle">Device Specifications</h2>
+        </div>
+        <button type="button" class="ks-modal-close" id="btnCloseSpecsModal" aria-label="Close">✕</button>
+      </div>
+      <div class="ks-modal-body" id="ksSpecsModalBody"></div>
+    </div>
+  </div>
 
   <!-- "Start a Project" Multi-Company Creator Modal -->
   <div class="ks-modal-backdrop" id="ksLaunchModal" hidden>
@@ -320,7 +319,6 @@
       </div>
 
       <form id="formLaunchCampaign" class="ks-modal-body">
-        <!-- Step A: Choose Existing Charter OR Incorporate New Company -->
         <div class="ks-form-section">
           <label class="ks-form-label">1. Issuing Corporate Entity</label>
           <div class="ks-radio-tabs">
@@ -349,12 +347,11 @@
             <label class="ks-field-label" for="selExistingCharter">Select Active CorporateCharter / AccountingLedger</label>
             <select id="selExistingCharter" class="ks-input"></select>
             <p class="ks-help-note">
-              Note: Proposing a campaign on an existing Charter requires your current wallet Identity to be a consented Director or Officer of that Charter.
+              Proposing a campaign on an existing Charter requires your wallet Identity to be an active Director or Officer.
             </p>
           </div>
         </div>
 
-        <!-- Step B: Campaign Identity & Funding Rules -->
         <div class="ks-form-section">
           <label class="ks-form-label">2. Campaign Details &amp; Funding Model</label>
           <div class="ks-grid-2">
@@ -365,10 +362,10 @@
             <div>
               <label class="ks-field-label" for="selLaunchCategory">Category</label>
               <select id="selLaunchCategory" class="ks-input">
+                <option value="Radio & Mesh">Radio &amp; Mesh</option>
                 <option value="Design & Tech">Design &amp; Tech</option>
                 <option value="Robotics">Robotics</option>
                 <option value="Clean Energy" selected>Clean Energy</option>
-                <option value="Audio & Craft">Audio &amp; Craft</option>
               </select>
             </div>
           </div>
@@ -409,7 +406,6 @@
           </div>
         </div>
 
-        <!-- Step C: Reward Tiers -->
         <div class="ks-form-section">
           <label class="ks-form-label">3. Pre-Order Reward Tiers (SKUs)</label>
           <div class="ks-sku-builder">

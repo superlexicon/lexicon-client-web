@@ -188,11 +188,11 @@
       "summary": "Kickstarter-style multi-company Pre-Order Launchpad where any CorporateCharter + IFRS AccountingLedger can deploy, Board-ratify, and settle pre-order campaigns in PaperUSD (PUSD) or $0-upfront holds.",
       "icon": "\ud83d\ude80",
       "category": 3,
-      "version": "3.0.2",
+      "version": "3.1.0",
       "execMode": 1,
-      "uiHash": "0x081d1bcb68f5077fb1a93385e527f57483586915cdf56926660bdd74135c7726",
-      "uncompressedLen": 182731,
-      "compressedLen": 42447,
+      "uiHash": "0x9f283f850a96a2c62f1b3e9c93ac749cc176634c4baa403eb3539f5045faf26e",
+      "uncompressedLen": 220361,
+      "compressedLen": 50808,
       "chunkCount": 2,
       "bundleUrl": "/app-bundles/crowdfunding.html.gz",
       "route": "/crowdfunding.html",
@@ -216,6 +216,30 @@
           "hash": "0xc3d4753f88050b5a912fb9da967d8a4965003d156c7b02c023e1aa7b223c4a48",
           "mime": "image/jpeg",
           "size": 65555
+        },
+        {
+          "path": "/assets/crowdfunding/slx_dongle.jpg",
+          "hash": "0x40920206f3b4769efc8d634289c1b54ca089ff3af5e1bef38929793e3ff79373",
+          "mime": "image/jpeg",
+          "size": 58938
+        },
+        {
+          "path": "/assets/crowdfunding/slx_slate_pro.jpg",
+          "hash": "0x80aa403a1b5f6203b9bae2d34ae9628d51198b527c9433d28a583acede6d9a25",
+          "mime": "image/jpeg",
+          "size": 78645
+        },
+        {
+          "path": "/assets/crowdfunding/slx_station_pro.jpg",
+          "hash": "0x4f445679cf58ff531636c4525a6a364ff1a7b690620fbdba89350371dad6e2ad",
+          "mime": "image/jpeg",
+          "size": 32347
+        },
+        {
+          "path": "/assets/crowdfunding/slx_watch_ultra.jpg",
+          "hash": "0xfbd033051c508b3c5238bddcd534a94ef390224944c4eefbe5f276f391523c78",
+          "mime": "image/jpeg",
+          "size": 77262
         },
         {
           "path": "/assets/crowdfunding/solfold_solar.jpg",

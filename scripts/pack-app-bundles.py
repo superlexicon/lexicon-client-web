@@ -234,7 +234,7 @@ CORE_APPS = [
         "title": "Pre-Order Launchpad — Multi-Company Charter Crowdfunding",
         "icon": "🚀",
         "category": 3,
-        "version": "3.0.2",
+        "version": "3.1.0",
         "summary": "Kickstarter-style multi-company Pre-Order Launchpad where any CorporateCharter + IFRS AccountingLedger can deploy, Board-ratify, and settle pre-order campaigns in PaperUSD (PUSD) or $0-upfront holds.",
         "wasmKey": "crowdfunding",
         "wasmFile": "crowdfunding.wasm",

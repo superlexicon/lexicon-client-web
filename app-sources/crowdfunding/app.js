@@ -1,29 +1,16 @@
 /**
- * Pre-Order Launchpad — Generic Multi-Company Kickstarter-Mirrored UI
+ * Pre-Order Launchpad — Dark-Theme Multi-Company Kickstarter & BYOR Subnets UI
  * (`app-sources/crowdfunding/app.js`, SuperLexicon HFS)
- *
- * Completely generic corporate pre-order launchpad where ANY `CorporateCharter` / company
- * (`AccountingLedger` -> `CorporateCharter` -> `Authorization` `BOARD_RESOLUTION`) can launch,
- * showcase, and settle its own Kickstarter-style pre-order campaign on Subnet 1:
- *  - Multi-company Discovery Grid & Top-Bar Company/Campaign Selector (`HfsRegistry` `"CROWDFUNDING"`).
- *  - Authentic Kickstarter 2-column Hero (16:9 product showcase + Creator Charter bar on left,
- *    signature `#05ce78` progress bar + `$ Pledged` + `Backers` + `Blocks to go` + `Back this project` on right).
- *  - Kickstarter Sub-Tabs (`Campaign` | `Stretch Goals & Governance` | `Backers & My Pledges` | `FAQ`)
- *    paired with stacked `"Pledge $X or more"` Reward Cards and 1-click inline PUSD Escrow / Card Pre-Auth Hold checkout.
- *  - `"Start a project"` modal allowing any existing `CorporateCharter` — or newly incorporated
- *    company — to deploy, Board-ratify, and publish its own live pre-order campaign.
  */
 
 import {
   ZERO_ADDR,
-  ZERO_BYTES32,
   hexToBytes,
   utf8ToBytes,
   keccak256Hex,
   computeAddress,
   signOrderedLexiconTx,
   encodeAbi,
-  decodeUintWord,
   shortAddr,
   SlxWalletManager,
   SlxIdentityDirectory,
@@ -59,11 +46,10 @@ const {
   pledgeToCrowdfundingCampaign,
 } = cfSdk;
 
-// Ensure crisp white Kickstarter body styling even when mounted inside dark Host Stub
 if (typeof document !== 'undefined' && document.body) {
   document.body.classList.add('ks-body');
-  document.body.style.background = '#ffffff';
-  document.body.style.color = '#282828';
+  document.body.style.background = '#050a14';
+  document.body.style.color = '#f8fafc';
 }
 
 let rpcUrl = getDefaultNodeWsUrl();
@@ -82,6 +68,7 @@ const idDirectory = new SlxIdentityDirectory({
 });
 
 const CATEGORY_HERO_FALLBACK = {
+  'Radio & Mesh': '/assets/crowdfunding/slx_dongle.jpg',
   'Design & Tech': '/assets/crowdfunding/dgx_spark.jpg',
   Robotics: '/assets/crowdfunding/rover_mini.jpg',
   'Clean Energy': '/assets/crowdfunding/solfold_solar.jpg',
@@ -89,21 +76,281 @@ const CATEGORY_HERO_FALLBACK = {
 };
 
 const SHIPPING_DESTS = [
-  { code: 'SG', label: 'Singapore (Domestic Tracked)', addUsd: 0 },
+  { code: 'SG', label: 'Singapore FTZ (Tracked)', addUsd: 0 },
   { code: 'US', label: 'United States (Air Express)', addUsd: 0 },
   { code: 'EU', label: 'European Union & UK', addUsd: 0 },
   { code: 'APAC', label: 'Japan / Korea / Australia', addUsd: 0 },
   { code: 'ROW', label: 'Worldwide Tracked Courier', addUsd: 0 },
 ];
 
+// ---------------------------------------------------------------------------
+// Flagship SuperLexicon BYOR Hardware & Turnkey Subnets Campaign Catalog
+// ---------------------------------------------------------------------------
+const FLAGSHIP_ADDR = 'flagship:superlexicon-byor';
+
+const BYOR_DEVICES = [
+  {
+    key: 'dongle',
+    skuCode: 1,
+    name: 'Dual-RF USB Dongle',
+    unitPrice: 198,
+    maxUnits: 2000,
+    soldUnits: 412,
+    voucherTierBps: 2000,
+    wave: 'Wave 1 · T+6m',
+    roleTag: 'USB-C Validator',
+    img: '/assets/crowdfunding/slx_dongle.jpg',
+    shortDesc: 'Buttonless USB-C Dual Wio-LR2021 transceiver turning any laptop, phone, or Pi into a Sub-GHz validator.',
+    specs: [
+      '2× Seeed Wio-LR2021 (Semtech LR2021, 2.6 Mbps FLRC) on isolated 16 MHz SPI2 & SPI3 buses.',
+      'ESP32-S3-WROOM-1U-N16R8 (240 MHz Dual-Core LX7, 8 MB PSRAM, 16 MB Flash) + USB-C Option-C burst.',
+      'High-isolation 915 MHz & +33 dBm (2W) 868 MHz SAW bandpass filters (~45 dB cross-band rejection).',
+      '68 × 30 × 1.6 mm 4-Layer ENIG FR-4 PCBA with CNC-milled RF isolation slot & zero lithium battery.',
+      'Kickstarter 20% SLXR Entitlement: 39,600,000 SLXR (vs. 9,900,000 SLXR regular 5% retail).',
+    ],
+  },
+  {
+    key: 'watch',
+    skuCode: 2,
+    name: 'Lexicon Watch Ultra',
+    unitPrice: 888,
+    maxUnits: 800,
+    soldUnits: 126,
+    voucherTierBps: 2000,
+    wave: 'Wave 3 · T+12m',
+    roleTag: 'Wearable Roamer',
+    img: '/assets/crowdfunding/slx_watch_ultra.jpg',
+    shortDesc: 'Grade-5 titanium & sapphire wearable hardware wallet, off-grid messenger, and GPS cross-subnet roamer.',
+    specs: [
+      'Next-gen simultaneous dual-band Semtech LR2021 (Sub-GHz + 2.4 GHz) in a wrist-scale thermal envelope.',
+      '2.06″ Sapphire AMOLED (410×502) touchscreen with optical rotary crown & LRA haptics.',
+      'u-blox MIA-M10Q 4-constellation GNSS (≥100m Haversine roaming handoff) + ATECC608B hardware key vault.',
+      '38 × 36 × 1.2 mm 8-layer any-layer HDI mainboard with LDS ceramic bezel antennas & 580 mAh Li-Po.',
+      'Kickstarter 20% SLXR Entitlement: 177,600,000 SLXR (vs. 44,400,000 SLXR regular 5% retail).',
+    ],
+  },
+  {
+    key: 'slate',
+    skuCode: 3,
+    name: 'Multi-Radio Slate Pro',
+    unitPrice: 1288,
+    maxUnits: 1000,
+    soldUnits: 184,
+    voucherTierBps: 2000,
+    wave: 'Wave 2 · T+9m',
+    roleTag: 'Validator + Mobile Repeater',
+    img: '/assets/crowdfunding/slx_slate_pro.jpg',
+    shortDesc: 'Standalone 5-radio CNC-aluminum validator terminal and autonomous Mobile Cross-Subnet Roamer.',
+    specs: [
+      '2× Semtech LR2021 parallel mesh transceivers + 4G LTE Cat-4, 3GPP Rel-17 Satellite NTN & Wi-Fi 6 / BLE 5.3.',
+      'Operates as stationary subnet validator OR in-motion pocket/vehicle Mobile Repeater (--roaming ferry).',
+      'Dual-Core 64-bit RISC-V SoC (1.6 GHz), 1 GB LPDDR4, 32 GB eMMC, Micro-SDXC (up to 2 TB) & 4.1″ AMOLED.',
+      '112 × 62 mm 10-layer HDI mainboard, Dual Knowles MEMS mics, PTT audio & 10,000 mAh (37 Wh) battery.',
+      'Kickstarter 20% SLXR Entitlement: 257,600,000 SLXR (vs. 64,400,000 SLXR regular 5% retail).',
+    ],
+  },
+  {
+    key: 'station',
+    skuCode: 4,
+    name: 'Quad-RF Solar Station Pro',
+    unitPrice: 1688,
+    maxUnits: 500,
+    soldUnits: 64,
+    voucherTierBps: 2000,
+    wave: 'Wave 2 · T+9m',
+    roleTag: 'Solar Stationary Repeater',
+    img: '/assets/crowdfunding/slx_station_pro.jpg',
+    shortDesc: 'IP67 mast-top 4× LR2021 stationary validator & repeater with 60W solar + 320 Wh LiFePO4 & 4× 8 dBi antennas.',
+    specs: [
+      '4× parallel SPI-isolated Semtech LR2021 chains (+30 dBm 1W PA / <1.1 dB LNA) bridging 2+ subnets simultaneously.',
+      '4× 8.0 dBi UV-stabilized fiberglass collinear mast radomes (15–40+ km LOS) with 90V lightning surge arrestors.',
+      'Lower-mast 60W monocrystalline solar (54×60 cm) + 320 Wh industrial LiFePO4 (~4 days zero-sun reserve @ 3.5W).',
+      'Die-cast & CNC IP67 heatsink enclosure, Quad-Core 64-bit Linux SBC (4 GB RAM, 64 GB eMMC) & u-blox M10 GNSS.',
+      'Kickstarter 20% SLXR Entitlement: 337,600,000 SLXR (vs. 84,400,000 SLXR regular 5% retail).',
+    ],
+  },
+];
+
+const SUBNET_PRESETS = [
+  {
+    id: '1sub',
+    label: '1 Subnet Starter (10% Off)',
+    subnets: 1,
+    dongle: 3,
+    watch: 0,
+    slate: 0,
+    repType: 'station',
+    repQty: 0,
+  },
+  {
+    id: '2sub-solar',
+    label: '2 Subnets + Solar Repeater (15% Off)',
+    subnets: 2,
+    dongle: 6,
+    watch: 0,
+    slate: 0,
+    repType: 'station',
+    repQty: 1,
+  },
+  {
+    id: '2sub-mobile',
+    label: '2 Subnets + Mobile Roamer (15% Off)',
+    subnets: 2,
+    dongle: 4,
+    watch: 2,
+    slate: 0,
+    repType: 'mobile',
+    repQty: 1,
+  },
+  {
+    id: '3sub-campus',
+    label: '3+ Subnets Campus Fleet (20% Off)',
+    subnets: 3,
+    dongle: 6,
+    watch: 2,
+    slate: 1,
+    repType: 'station',
+    repQty: 1,
+  },
+];
+
+function createFlagshipShowcaseCampaign(manifest) {
+  const charterAddr =
+    manifest?.sovereignSuperlexicon?.corporateCharter ||
+    '0xff202873864364a104a14e5d2a93a625c2c2ffae';
+  const corpId =
+    manifest?.sovereignSuperlexicon?.corporateIdentity ||
+    '0xf07dc44a69d60c3f055e6f484421793158a5b8f9';
+  const pusdAddr =
+    manifest?.canonicalPusdLedger || '0x3ce9bda3ca620e7c580301ff87197425d4624b7c';
+
+  const skus = BYOR_DEVICES.map((d, idx) => ({
+    skuIndex: idx,
+    skuCode: d.skuCode,
+    name: d.name,
+    unitPrice: d.unitPrice,
+    maxUnits: d.maxUnits,
+    soldUnits: d.soldUnits,
+    voucherTierBps: d.voucherTierBps,
+    wave: d.wave,
+    roleTag: d.roleTag,
+    img: d.img,
+    shortDesc: d.shortDesc,
+    specs: d.specs,
+  }));
+
+  const baseCommitted = skus.reduce((acc, s) => acc + s.soldUnits * s.unitPrice, 0); // $538,576
+  const baseGoal = 250_000;
+
+  return {
+    crowdfundingAddr: FLAGSHIP_ADDR,
+    isFlagshipShowcase: true,
+    label: 'Superlexicon Pte. Ltd. — BYOR Radio Hardware & Subnets',
+    companyName: 'Superlexicon Pte. Ltd.',
+    category: 'Radio & Mesh',
+    location: 'Singapore',
+    heroImage: BYOR_DEVICES[0].img,
+    devices: BYOR_DEVICES,
+    subtitle:
+      'Four single-SKU Semtech LR2021 radio form factors — order individual units or save 10%–20% with a custom multi-device Subnets & Repeater package.',
+    headBlock: 34_750,
+    blocksLeft: 43_200,
+    bankMeta: { bankLedger: pusdAddr, scale: 10_000, symbol: 'PUSD' },
+    summary: {
+      state: 2, // LIVE
+      mode: 3, // MULTI_TIER_GROWTH_BUDGET
+      title: 'BYOR — Sovereign Radio Hardware & Turnkey Subnets',
+      baseTarget: baseGoal,
+      totalCommitted: baseCommitted,
+      totalEscrowedOnChain: Math.round(baseCommitted * 0.64),
+      totalPreauthOracle: Math.round(baseCommitted * 0.36),
+      totalCapturedOracle: 0,
+      pledgeCount: 518,
+      activatedAtBlock: 12_000,
+      deadlineBlock: 77_950,
+      durationBlocks: 65_950,
+      progressPct: (baseCommitted / baseGoal) * 100,
+      corporateCharter: charterAddr,
+      accountingLedger: corpId,
+      escrowIdentity: corpId,
+      boardResolutionAuth: charterAddr,
+      specHash: '0x94b7c8d3997216408d1cb626a93100e04f4419194513d9b822c9352b6941f02d',
+    },
+    skus,
+    tiers: [
+      {
+        tierIndex: 0,
+        threshold: 250_000,
+        budgetAllocation: 195_000,
+        unlocked: true,
+        unlockedAtBlock: 18_420,
+        title: 'Wave 1 Dual-RF USB Dongle Mass Tooling & Wio-LR2021 Reels',
+        ifrsMeta: { code: '1200-MOQ', ifrsAccount: '1200 Inventory & Tooling (IAS 2)' },
+      },
+      {
+        tierIndex: 1,
+        threshold: 500_000,
+        budgetAllocation: 210_000,
+        unlocked: true,
+        unlockedAtBlock: 31_105,
+        title: 'Wave 2 Slate Pro & Quad-RF Solar Station Pro SMT + FCC/CE Certs',
+        ifrsMeta: { code: '1500-CAPEX', ifrsAccount: '1500 Production Fixtures & Certs (IAS 16)' },
+      },
+      {
+        tierIndex: 2,
+        threshold: 850_000,
+        budgetAllocation: 260_000,
+        unlocked: false,
+        unlockedAtBlock: 0,
+        title: 'Wave 3 Grade-5 Titanium Watch Ultra Any-Layer HDI Line',
+        ifrsMeta: { code: '6400-RND', ifrsAccount: '6400 Miniaturization R&D (IAS 38)' },
+      },
+    ],
+    recentPledges: [
+      {
+        pledgeId: 518,
+        backer: ZERO_ADDR,
+        whoOverride: '2-Subnet Bridge Bundle (6× Dongle + 1× Station Pro · 15% Off)',
+        skuIndex: 3,
+        quantity: 1,
+        amount: 2445,
+        rail: 1,
+        status: 1,
+      },
+      {
+        pledgeId: 517,
+        backer: ZERO_ADDR,
+        whoOverride: '1-Subnet Starter Pack (4× Dual-RF USB Dongle · 10% Off)',
+        skuIndex: 0,
+        quantity: 4,
+        amount: 713,
+        rail: 2,
+        status: 2,
+      },
+      {
+        pledgeId: 516,
+        backer: ZERO_ADDR,
+        whoOverride: 'Multi-Radio Slate Pro (Mobile Roamer)',
+        skuIndex: 2,
+        quantity: 1,
+        amount: 1288,
+        rail: 1,
+        status: 1,
+      },
+    ],
+    boardAuth: { addr: charterAddr, status: 2, accumulatedWeight: 1, requiredWeight: 1 },
+  };
+}
+
 const state = {
   manifest: null,
   campaigns: [],
   activeAddr: '',
   activeCampaign: null,
+  heroDeviceIdx: 0,
   categoryFilter: 'ALL',
   searchQuery: '',
-  discoverOpen: true,
+  discoverOpen: false,
   activeTab: 'campaign',
   selectedSkuIdx: 0,
   pledgeQty: 1,
@@ -112,6 +359,17 @@ const state = {
   walletPusdUsd: 0,
   launchableCompanies: [],
   busy: false,
+  // Interactive "Subnets" Bundle Builder State
+  bundle: {
+    presetId: '2sub-solar',
+    subnets: 2,
+    dongle: 6,
+    watch: 0,
+    slate: 0,
+    repType: 'station', // 'station' ($1,688) | 'mobile' ($1,288)
+    repQty: 1,
+    rail: 'escrow',
+  },
 };
 
 function fmtUsd(n) {
@@ -140,7 +398,7 @@ function showToast(msg, tone = 'ok') {
   if (_toastTimer) clearTimeout(_toastTimer);
   _toastTimer = setTimeout(() => {
     el.hidden = true;
-  }, 5200);
+  }, 5400);
 }
 
 function companyInitials(name) {
@@ -154,8 +412,373 @@ function companyInitials(name) {
 }
 
 function resolveCampaignHero(camp) {
+  if (camp?.isFlagshipShowcase && camp.devices?.[state.heroDeviceIdx]) {
+    return camp.devices[state.heroDeviceIdx].img;
+  }
   if (camp?.heroImage) return camp.heroImage;
   return CATEGORY_HERO_FALLBACK[camp?.category] || '/assets/crowdfunding/dgx_spark.jpg';
+}
+
+// ---------------------------------------------------------------------------
+// Subnets Bundle Pricing & Quorum Enforcement Math
+// ---------------------------------------------------------------------------
+function enforceSubnetBundleMinimums(b) {
+  b.subnets = Math.max(1, Math.min(10, Math.round(Number(b.subnets) || 1)));
+  b.dongle = Math.max(0, Math.min(60, Math.round(Number(b.dongle) || 0)));
+  b.watch = Math.max(0, Math.min(40, Math.round(Number(b.watch) || 0)));
+  b.slate = Math.max(0, Math.min(40, Math.round(Number(b.slate) || 0)));
+
+  const minValidators = b.subnets * 3;
+  const curValidators = b.dongle + b.watch + b.slate;
+  if (curValidators < minValidators) {
+    b.dongle += minValidators - curValidators;
+  }
+
+  if (b.subnets >= 2) {
+    b.repQty = Math.max(1, Math.min(10, Math.round(Number(b.repQty) || 1)));
+  } else {
+    b.repQty = 0;
+  }
+  if (b.repType !== 'mobile') b.repType = 'station';
+}
+
+function computeSubnetBundleQuote(b) {
+  enforceSubnetBundleMinimums(b);
+  const discountPct = b.subnets >= 3 ? 20 : b.subnets === 2 ? 15 : 10;
+  const repUnit = b.repType === 'mobile' ? 1288 : 1688;
+  const repName =
+    b.repType === 'mobile'
+      ? 'Slate Pro Mobile Repeater'
+      : 'Station Pro Solar Repeater';
+
+  const validatorsCount = b.dongle + b.watch + b.slate;
+  const retailUsd =
+    b.dongle * 198 + b.watch * 888 + b.slate * 1288 + (b.subnets >= 2 ? b.repQty * repUnit : 0);
+  const finalUsd = Math.round(retailUsd * (1 - discountPct / 100));
+  const savedUsd = retailUsd - finalUsd;
+  const slxrKs = finalUsd * 200_000; // 20% * finalUsd * 1,000,000 SLXR/$
+
+  return {
+    discountPct,
+    validatorsCount,
+    totalRadios: validatorsCount + (b.subnets >= 2 ? b.repQty : 0),
+    repUnit,
+    repName,
+    retailUsd,
+    savedUsd,
+    finalUsd,
+    slxrKs,
+  };
+}
+
+function renderSubnetsBuilder(camp) {
+  const sec = document.getElementById('ksSubnetsBundleSection');
+  const mount = document.getElementById('ksSubnetsBuilderMount');
+  if (!sec || !mount) return;
+
+  if (!camp?.isFlagshipShowcase) {
+    sec.hidden = true;
+    return;
+  }
+  sec.hidden = false;
+
+  const b = state.bundle;
+  const q = computeSubnetBundleQuote(b);
+
+  const presetsHtml = SUBNET_PRESETS.map(
+    (p) =>
+      `<button type="button" class="ks-preset-btn ${
+        b.presetId === p.id ? 'active' : ''
+      }" data-b-preset="${p.id}">${escHtml(p.label)}</button>`
+  ).join('');
+
+  const parts = [];
+  if (b.dongle > 0) parts.push(`${b.dongle}× Dongle`);
+  if (b.watch > 0) parts.push(`${b.watch}× Watch Ultra`);
+  if (b.slate > 0) parts.push(`${b.slate}× Slate Pro`);
+  if (b.subnets >= 2 && b.repQty > 0) parts.push(`${b.repQty}× ${q.repName}`);
+
+  mount.innerHTML = `
+    <div class="ks-subnets-head">
+      <div>
+        <span class="ks-eyebrow">★ TURNKEY MULTI-DEVICE SUBNET PACKAGES · SAVE 10% TO 20%</span>
+        <h3 style="margin:0;font-size:19px;font-weight:800;">
+          Deploy Your Own Sovereign Subnets (3+ Devices · Repeater Included for 2+ Subnets)
+        </h3>
+      </div>
+      <div class="ks-preset-row">${presetsHtml}</div>
+    </div>
+
+    <div class="ks-subnets-grid">
+      <div>
+        <div class="ks-tier-pills">
+          <button type="button" class="ks-tier-btn ${b.subnets === 1 ? 'active' : ''}" data-b-subnets="1">
+            <div style="font-family:var(--ks-font-mono);font-size:11px;color:var(--ks-green-bright);font-weight:800;">10% BUNDLE OFF</div>
+            <div style="font-size:14px;font-weight:800;margin-top:2px;">1 Subnet</div>
+            <div style="font-size:11.5px;color:var(--ks-ink-muted);">3+ Validator Devices</div>
+          </button>
+          <button type="button" class="ks-tier-btn ${b.subnets === 2 ? 'active' : ''}" data-b-subnets="2">
+            <div style="font-family:var(--ks-font-mono);font-size:11px;color:var(--ks-green-bright);font-weight:800;">15% BUNDLE OFF</div>
+            <div style="font-size:14px;font-weight:800;margin-top:2px;">2 Subnets + Bridge</div>
+            <div style="font-size:11.5px;color:var(--ks-ink-muted);">6+ Devices + 1 Repeater</div>
+          </button>
+          <button type="button" class="ks-tier-btn ${b.subnets >= 3 ? 'active' : ''}" data-b-subnets="3">
+            <div style="font-family:var(--ks-font-mono);font-size:11px;color:var(--ks-amber);font-weight:800;">20% BUNDLE OFF</div>
+            <div style="font-size:14px;font-weight:800;margin-top:2px;">${b.subnets >= 3 ? b.subnets : '3+'} Subnets Fleet</div>
+            <div style="font-size:11.5px;color:var(--ks-ink-muted);">9+ Devices + Repeater(s)</div>
+          </button>
+        </div>
+
+        <div class="ks-mix-grid">
+          <div class="ks-mix-card">
+            <div>
+              <div style="font-size:13px;font-weight:800;">USB Dongle</div>
+              <div style="font-family:var(--ks-font-mono);font-size:11.5px;color:var(--ks-sky);">$198 · Wave 1</div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:11px;color:var(--ks-ink-muted);">Qty</span>
+              <div class="ks-stepper">
+                <button type="button" class="ks-step-btn" data-b-step="dongle:-1">−</button>
+                <strong style="font-family:var(--ks-font-mono);min-width:20px;text-align:center;">${b.dongle}</strong>
+                <button type="button" class="ks-step-btn" data-b-step="dongle:1">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ks-mix-card">
+            <div>
+              <div style="font-size:13px;font-weight:800;">Watch Ultra</div>
+              <div style="font-family:var(--ks-font-mono);font-size:11.5px;color:var(--ks-amber);">$888 · Wave 3</div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:11px;color:var(--ks-ink-muted);">Qty</span>
+              <div class="ks-stepper">
+                <button type="button" class="ks-step-btn" data-b-step="watch:-1">−</button>
+                <strong style="font-family:var(--ks-font-mono);min-width:20px;text-align:center;">${b.watch}</strong>
+                <button type="button" class="ks-step-btn" data-b-step="watch:1">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ks-mix-card">
+            <div>
+              <div style="font-size:13px;font-weight:800;">Slate Pro</div>
+              <div style="font-family:var(--ks-font-mono);font-size:11.5px;color:var(--ks-green-bright);">$1,288 · Wave 2</div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:11px;color:var(--ks-ink-muted);">Qty</span>
+              <div class="ks-stepper">
+                <button type="button" class="ks-step-btn" data-b-step="slate:-1">−</button>
+                <strong style="font-family:var(--ks-font-mono);min-width:20px;text-align:center;">${b.slate}</strong>
+                <button type="button" class="ks-step-btn" data-b-step="slate:1">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        ${
+          b.subnets >= 2
+            ? `
+            <div class="ks-repeater-box">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-family:var(--ks-font-mono);font-size:11px;font-weight:800;color:#7dd3fc;">
+                  📡 CROSS-SUBNET BRIDGE REPEATER INCLUDED IN ${b.subnets}-SUBNET BUNDLE (${q.discountPct}% OFF)
+                </span>
+                <div style="display:flex;align-items:center;gap:8px;font-family:var(--ks-font-mono);font-size:11px;">
+                  <span>Subnets:</span>
+                  <div class="ks-stepper">
+                    <button type="button" class="ks-step-btn" data-b-step="subnets:-1">−</button>
+                    <strong style="min-width:18px;text-align:center;">${b.subnets}</strong>
+                    <button type="button" class="ks-step-btn" data-b-step="subnets:1">+</button>
+                  </div>
+                  <span>Repeaters:</span>
+                  <div class="ks-stepper">
+                    <button type="button" class="ks-step-btn" data-b-step="repQty:-1">−</button>
+                    <strong style="min-width:18px;text-align:center;">${b.repQty}</strong>
+                    <button type="button" class="ks-step-btn" data-b-step="repQty:1">+</button>
+                  </div>
+                </div>
+              </div>
+              <div class="ks-rep-choices">
+                <button type="button" class="ks-rep-opt ${b.repType === 'station' ? 'active' : ''}" data-b-rep="station">
+                  <div style="font-weight:800;font-size:13px;">Stationary Solar Repeater (Station Pro)</div>
+                  <div style="font-size:11.5px;color:var(--ks-ink-muted);margin-top:2px;">60W Solar + 4× 8 dBi Mast Array · 15–40+ km 24/7 Fixed Bridge ($1,688 retail)</div>
+                </button>
+                <button type="button" class="ks-rep-opt ${b.repType === 'mobile' ? 'active' : ''}" data-b-rep="mobile">
+                  <div style="font-weight:800;font-size:13px;">Mobile Roamer Repeater (Slate Pro)</div>
+                  <div style="font-size:11.5px;color:var(--ks-ink-muted);margin-top:2px;">5-Radio Handheld/Vehicle GNSS Ferry + LTE/Satellite Backhaul ($1,288 retail)</div>
+                </button>
+              </div>
+            </div>
+          `
+            : `
+            <div class="ks-repeater-box" style="border-style:dotted;opacity:0.9;">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--ks-ink-body);">
+                <span>✓ Minimum 3 validators enforced for 1-subnet BFT quorum. Deploying <strong>2+ Subnets</strong> unlocks <strong>15%–20% off</strong> + a <strong>Stationary Solar or Mobile Repeater</strong>.</span>
+                <button type="button" class="ks-ghost-btn" data-b-subnets="2">+ Upgrade to 2 Subnets &amp; Repeater</button>
+              </div>
+            </div>
+          `
+        }
+      </div>
+
+      <div class="ks-bundle-summary">
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-family:var(--ks-font-mono);font-size:11px;font-weight:800;color:var(--ks-green-bright);">
+              ${b.subnets} SUBNET${b.subnets > 1 ? 'S' : ''} · ${q.totalRadios} RADIOS
+            </span>
+            <span class="ks-pct-pill">SAVE ${q.discountPct}% (${fmtUsd(q.savedUsd)})</span>
+          </div>
+
+          <div style="margin-top:10px;display:flex;align-items:baseline;gap:10px;">
+            <span style="font-family:var(--ks-font-mono);font-size:30px;font-weight:900;color:#ffffff;">${fmtUsd(q.finalUsd)}</span>
+            <span style="font-family:var(--ks-font-mono);font-size:14px;color:var(--ks-ink-light);text-decoration:line-through;">${fmtUsd(q.retailUsd)}</span>
+          </div>
+
+          <div style="margin-top:6px;font-size:12px;color:var(--ks-ink-body);">
+            ${escHtml(parts.join(' + '))}
+          </div>
+
+          <div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--ks-amber-soft);border:1px solid rgba(251,191,36,0.4);font-family:var(--ks-font-mono);font-size:11.5px;color:#fde68a;">
+            ★ Kickstarter 20% Reward: <strong>${fmtInt(q.slxrKs)} SLXR</strong>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="ks-rail-toggle">
+            <button type="button" class="ks-rail-opt ${b.rail === 'escrow' ? 'active' : ''}" data-b-rail="escrow">💎 PUSD Escrow</button>
+            <button type="button" class="ks-rail-opt ${b.rail === 'preauth' ? 'active' : ''}" data-b-rail="preauth">💳 $0-Upfront Hold</button>
+          </div>
+          <button type="button" class="ks-cta-back" id="btnBackSubnetBundle">
+            ⚡ Back ${b.subnets}-Subnet Bundle (${fmtUsd(q.finalUsd)})
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  mount.querySelectorAll('[data-b-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = SUBNET_PRESETS.find((x) => x.id === btn.getAttribute('data-b-preset'));
+      if (!p) return;
+      Object.assign(state.bundle, {
+        presetId: p.id,
+        subnets: p.subnets,
+        dongle: p.dongle,
+        watch: p.watch,
+        slate: p.slate,
+        repType: p.repType,
+        repQty: p.repQty,
+      });
+      renderSubnetsBuilder(camp);
+    });
+  });
+
+  mount.querySelectorAll('[data-b-subnets]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetSub = Number(btn.getAttribute('data-b-subnets')) || 1;
+      state.bundle.presetId = '';
+      state.bundle.subnets = targetSub;
+      if (targetSub >= 2 && state.bundle.repQty < 1) state.bundle.repQty = 1;
+      enforceSubnetBundleMinimums(state.bundle);
+      renderSubnetsBuilder(camp);
+    });
+  });
+
+  mount.querySelectorAll('[data-b-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [field, deltaStr] = btn.getAttribute('data-b-step').split(':');
+      const delta = Number(deltaStr) || 0;
+      state.bundle.presetId = '';
+      state.bundle[field] = Number(state.bundle[field] || 0) + delta;
+      enforceSubnetBundleMinimums(state.bundle);
+      renderSubnetsBuilder(camp);
+    });
+  });
+
+  mount.querySelectorAll('[data-b-rep]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.bundle.presetId = '';
+      state.bundle.repType = btn.getAttribute('data-b-rep');
+      renderSubnetsBuilder(camp);
+    });
+  });
+
+  mount.querySelectorAll('[data-b-rail]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.bundle.rail = btn.getAttribute('data-b-rail');
+      renderSubnetsBuilder(camp);
+    });
+  });
+
+  document.getElementById('btnBackSubnetBundle')?.addEventListener('click', () => {
+    const quote = computeSubnetBundleQuote(state.bundle);
+    recordFlagshipReservation(
+      camp,
+      `${state.bundle.subnets}-Subnet Bundle (${parts.join(' + ')} · ${quote.discountPct}% Off)`,
+      quote.finalUsd,
+      state.bundle.rail
+    );
+  });
+}
+
+function recordFlagshipReservation(camp, label, amountUsd, rail) {
+  const s = camp.summary;
+  s.totalCommitted += amountUsd;
+  if (rail === 'preauth') s.totalPreauthOracle += amountUsd;
+  else s.totalEscrowedOnChain += amountUsd;
+  s.pledgeCount += 1;
+  s.progressPct = (s.totalCommitted / s.baseTarget) * 100;
+  for (const t of camp.tiers) {
+    if (!t.unlocked && s.totalCommitted >= t.threshold) {
+      t.unlocked = true;
+      t.unlockedAtBlock = camp.headBlock;
+    }
+  }
+  camp.recentPledges.unshift({
+    pledgeId: s.pledgeCount,
+    backer: wallet.getIdentityRecord()?.identityAddr || ZERO_ADDR,
+    whoOverride: label,
+    skuIndex: state.selectedSkuIdx,
+    quantity: 1,
+    amount: amountUsd,
+    rail: rail === 'preauth' ? 2 : 1,
+    status: rail === 'preauth' ? 2 : 1,
+  });
+  renderAll();
+  showToast(
+    rail === 'preauth'
+      ? `✓ Reserved ${label} via $0-Upfront Hold (${fmtUsd(amountUsd)})!`
+      : `🎉 Backed ${label} (${fmtUsd(amountUsd)} PUSD Escrow)!`,
+    'ok'
+  );
+}
+
+function openDeviceSpecsModal(sku) {
+  const modal = document.getElementById('ksDeviceSpecsModal');
+  if (!modal || !sku) return;
+  document.getElementById('ksSpecsModalWave').textContent = `${sku.wave || 'BATCH WAVE 1'} · ${sku.roleTag || 'HARDWARE REWARD'}`;
+  document.getElementById('ksSpecsModalTitle').textContent = `${sku.name} — ${fmtUsd(sku.unitPrice)}`;
+  const bullets = (sku.specs || [sku.shortDesc || 'Serialized hardware pre-order reward.'])
+    .map((line) => `<li style="margin-bottom:8px;">${escHtml(line)}</li>`)
+    .join('');
+
+  document.getElementById('ksSpecsModalBody').innerHTML = `
+    ${
+      sku.img
+        ? `<img src="${escHtml(sku.img)}" alt="${escHtml(sku.name)}" style="width:100%;max-height:290px;object-fit:cover;border-radius:12px;border:1px solid var(--ks-border);margin-bottom:14px;" />`
+        : ''
+    }
+    <p style="margin:0 0 12px;color:var(--ks-ink-body);font-size:14px;">${escHtml(sku.shortDesc || '')}</p>
+    <ul style="margin:0 0 16px;padding-left:18px;color:var(--ks-ink-body);font-size:13px;line-height:1.6;">
+      ${bullets}
+    </ul>
+    <div style="font-family:var(--ks-font-mono);font-size:11px;color:var(--ks-ink-muted);padding-top:10px;border-top:1px solid var(--ks-border);">
+      Excludes shipping &amp; local import duties · 50% of earned hardware margin funds open-source Lexicon &amp; HFS R&amp;D.
+    </div>
+  `;
+  modal.hidden = false;
 }
 
 function buildEditorialStoryHtml(camp) {
@@ -168,7 +791,6 @@ function buildEditorialStoryHtml(camp) {
   );
   const modeMeta = CROWDFUNDING_MODE_META[s.mode] || CROWDFUNDING_MODE_META[2];
 
-  // Rich category-aware editorial copy that adapts cleanly to ANY company's campaign
   const skuBullets = camp.skus
     .map((sku) => {
       const rem = Math.max(0, sku.maxUnits - sku.soldUnits);
@@ -196,14 +818,11 @@ function buildEditorialStoryHtml(camp) {
     <h3>${title} — Engineered by ${co}</h3>
     <p>${sub}</p>
     <p>
-      This pre-order campaign was formally proposed by an officer/director of <strong>${co}</strong>,
-      bound to its statutory <code>CorporateCharter</code> (<code>${shortAddr(
+      Bound to <strong>${co}</strong>'s statutory <code>CorporateCharter</code> (<code>${shortAddr(
         s.corporateCharter
       )}</code>) and double-entry <code>AccountingLedger</code> (<code>${shortAddr(
         s.accountingLedger
-      )}</code>), and ratified on-chain via Board Resolution <code>${shortAddr(
-        s.boardResolutionAuth
-      )}</code>.
+      )}</code>), with <strong>50% of earned hardware margin</strong> dedicated to open-source Lexicon &amp; Halt-Free Subroutine R&amp;D.
     </p>
 
     <div class="ks-spec-grid">
@@ -220,28 +839,16 @@ function buildEditorialStoryHtml(camp) {
         <strong><code>${shortAddr(s.escrowIdentity)}</code> (${escHtml(camp.bankMeta.symbol)})</strong>
       </div>
       <div class="ks-spec-box">
-        <span>Campaign Window</span>
-        <strong>Block #${fmtInt(s.activatedAtBlock)} → #${fmtInt(s.deadlineBlock)}</strong>
+        <span>Fulfillment Hub</span>
+        <strong>Singapore Changi FTZ (3 Waves)</strong>
       </div>
     </div>
 
-    <h4>Available Pre-Order Editions &amp; Allocations</h4>
-    <ul style="margin:0 0 18px;padding-left:20px;line-height:1.7;color:#383b3b;">
-      ${skuBullets}
-    </ul>
+    <h4>Hardware Lineup &amp; Batch Allocations</h4>
+    <ul>${skuBullets}</ul>
 
     <h4>Production Milestones &amp; Ring-Fenced IFRS Budget</h4>
-    <ul style="margin:0 0 18px;padding-left:20px;line-height:1.7;color:#383b3b;">
-      ${tierBullets}
-    </ul>
-
-    <h4>Backer Protection &amp; Settlement Guarantee</h4>
-    <p>
-      ${escHtml(modeMeta.notice)} Upon reaching its funding target and calling
-      <code>finalizeCampaign()</code>, escrowed proceeds transfer into ${co}'s corporate treasury
-      and post <code>Dr 1010 Cash / Cr 2300 Contract Liabilities (IFRS 15 Pre-Order Unearned Revenue)</code>
-      directly on its <code>AccountingLedger</code>.
-    </p>
+    <ul>${tierBullets}</ul>
   `;
 }
 
@@ -351,8 +958,9 @@ function selectCampaign(addr, { updateUrl = true, scrollHero = false } = {}) {
   if (changed) {
     state.selectedSkuIdx = 0;
     state.pledgeQty = 1;
+    state.heroDeviceIdx = 0;
   }
-  if (updateUrl) {
+  if (updateUrl && !found.isFlagshipShowcase) {
     setUrlHfsParam(found.crowdfundingAddr, false);
   }
   renderAll();
@@ -365,10 +973,6 @@ function selectCampaign(addr, { updateUrl = true, scrollHero = false } = {}) {
 function renderTopSelector() {
   const sel = document.getElementById('selActiveCampaign');
   if (!sel) return;
-  if (!state.campaigns.length) {
-    sel.innerHTML = `<option value="">No campaigns registered yet — click Start a project</option>`;
-    return;
-  }
   sel.innerHTML = state.campaigns
     .map((c) => {
       const pct = Math.round(c.summary.progressPct || 0);
@@ -389,15 +993,15 @@ function renderDiscoverGrid() {
 
   if (cntLbl) cntLbl.textContent = String(state.campaigns.length);
   if (collapseBtn) {
-    collapseBtn.textContent = state.discoverOpen ? 'Hide Grid ▲' : 'Show All Campaigns ▼';
+    collapseBtn.textContent = state.discoverOpen ? 'Hide Grid ▲' : 'Browse All Campaigns ▼';
   }
   grid.style.display = state.discoverOpen ? 'grid' : 'none';
 
   const filtered = getFilteredCampaigns();
   if (!filtered.length) {
     grid.innerHTML = `
-      <div style="grid-column:1/-1;padding:22px;background:#fff;border:1px solid var(--ks-border);border-radius:8px;text-align:center;color:var(--ks-ink-muted);">
-        No corporate campaigns match this filter. Click <strong>Discover All</strong> or <strong>Start a project</strong> to launch a new corporate campaign!
+      <div style="grid-column:1/-1;padding:22px;background:var(--ks-card);border:1px solid var(--ks-border);border-radius:10px;text-align:center;color:var(--ks-ink-muted);">
+        No corporate campaigns match this filter. Click <strong>Discover All</strong> or <strong>+ Start a project</strong> to launch a new corporate campaign!
       </div>
     `;
     return;
@@ -418,7 +1022,7 @@ function renderDiscoverGrid() {
           <div class="ks-card-media">
             <img src="${escHtml(resolveCampaignHero(c))}" alt="${escHtml(s.title)}" loading="lazy" />
             <span class="ks-card-cat-pill">${escHtml(c.category)}</span>
-            ${isActive ? '<span class="ks-card-active-pill">Viewing Now</span>' : ''}
+            ${isActive ? '<span class="ks-card-active-pill">Viewing</span>' : ''}
           </div>
           <div class="ks-card-body">
             <div class="ks-card-company">
@@ -467,6 +1071,38 @@ function renderActiveHero(camp) {
   }
   heroImg.setAttribute('alt', `${camp.companyName} — ${s.title}`);
 
+  const thumbsWrap = document.getElementById('projHeroThumbs');
+  if (thumbsWrap) {
+    if (camp.isFlagshipShowcase && Array.isArray(camp.devices)) {
+      thumbsWrap.hidden = false;
+      thumbsWrap.innerHTML = camp.devices
+        .map(
+          (d, idx) => `
+          <button type="button" class="ks-hero-thumb ${
+            idx === state.heroDeviceIdx ? 'active' : ''
+          }" data-hero-dev="${idx}">
+            <img src="${escHtml(d.img)}" alt="${escHtml(d.name)}" />
+            <div class="ks-hero-thumb-meta">
+              <div class="ks-hero-thumb-name">${escHtml(d.name)}</div>
+              <div class="ks-hero-thumb-price">${fmtUsd(d.unitPrice)} · ${escHtml(d.wave.split('·')[0].trim())}</div>
+            </div>
+          </button>
+        `
+        )
+        .join('');
+      thumbsWrap.querySelectorAll('[data-hero-dev]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.heroDeviceIdx = Number(btn.getAttribute('data-hero-dev')) || 0;
+          state.selectedSkuIdx = state.heroDeviceIdx;
+          renderActiveHero(camp);
+          renderRewardsSidebar(camp);
+        });
+      });
+    } else {
+      thumbsWrap.hidden = true;
+    }
+  }
+
   const stBadge = document.getElementById('projStateBadge');
   stBadge.textContent = stateMeta.label.toUpperCase();
   stBadge.dataset.tone = stateMeta.tone;
@@ -478,7 +1114,6 @@ function renderActiveHero(camp) {
     <span class="ks-addr-chip" title="CorporateCharter HFS">Charter ${shortAddr(s.corporateCharter)}</span>
     <span class="ks-addr-chip" title="IFRS AccountingLedger HFS">IFRS ${shortAddr(s.accountingLedger)}</span>
     <span class="ks-addr-chip" title="Segregated Escrow Identity HFS">Escrow ${shortAddr(s.escrowIdentity)}</span>
-    <span class="ks-addr-chip" title="Crowdfunding HFS">Campaign ${shortAddr(camp.crowdfundingAddr)}</span>
   `;
 
   document.getElementById('projProgressFill').style.width = `${barW.toFixed(1)}%`;
@@ -509,7 +1144,6 @@ function renderActiveHero(camp) {
   );
   document.getElementById('lblHeadBlock').textContent = `Subnet 1 Block #${fmtInt(camp.headBlock)}`;
 
-  // Pending Multi-Director Board Resolution Box
   const pendBox = document.getElementById('projPendingBoardBox');
   const backBtn = document.getElementById('btnHeroBackProject');
   if (s.state === CROWDFUNDING_STATE.PENDING_BOARD_RESOLUTION) {
@@ -520,14 +1154,16 @@ function renderActiveHero(camp) {
         ? `Board Quorum Passed (${ba.accumulatedWeight}/${ba.requiredWeight} Directors signed)! Click "Enact Live" to open pre-orders.`
         : `Board Signatures: ${ba.accumulatedWeight} of ${ba.requiredWeight} required on Authorization ${shortAddr(
             ba.addr
-          )}. Pre-orders revert with -26 until enacted.`;
+          )}.`;
     backBtn.textContent = 'Awaiting Board Enactment';
   } else if (s.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED) {
     pendBox.hidden = true;
     backBtn.textContent = 'Campaign Funded & Settled';
   } else {
     pendBox.hidden = true;
-    backBtn.textContent = 'Back this project';
+    backBtn.textContent = camp.isFlagshipShowcase
+      ? 'Build a Subnet Bundle or Select Device ↓'
+      : 'Back this project';
   }
 
   document.getElementById('tabTierCount').textContent = String(camp.tiers.length);
@@ -556,43 +1192,59 @@ function renderRewardsSidebar(camp) {
 
       return `
         <div class="ks-reward-card ${isSel ? 'selected' : ''}" data-sku-card="${idx}">
-          <div class="ks-reward-price">Pledge ${fmtUsd(sku.unitPrice)} or more</div>
-          <div class="ks-reward-name">${escHtml(sku.name)}</div>
+          <div class="ks-reward-top">
+            ${sku.img ? `<img class="ks-reward-thumb" src="${escHtml(sku.img)}" alt="${escHtml(sku.name)}" />` : ''}
+            <div>
+              <div class="ks-reward-price">Pledge ${fmtUsd(sku.unitPrice)}</div>
+              <div class="ks-reward-name">${escHtml(sku.name)}</div>
+            </div>
+          </div>
           <div class="ks-reward-desc">
-            Includes 1× <strong>${escHtml(sku.name)}</strong> directly from <strong>${escHtml(
-              camp.companyName
-            )}</strong> with serialized warranty &amp; on-chain pre-order receipt.
+            ${escHtml(
+              sku.shortDesc ||
+                `Includes 1× ${sku.name} from ${camp.companyName} with serialized warranty & on-chain pre-order receipt.`
+            )}
           </div>
 
           <div class="ks-reward-meta-grid">
             <div>
-              ESTIMATED DELIVERY
-              <strong>Batch Wave 1</strong>
+              DELIVERY
+              <strong>${escHtml(sku.wave || 'Batch Wave 1')}</strong>
             </div>
             <div>
-              SHIPS TO
-              <strong>Worldwide</strong>
+              ROLE
+              <strong>${escHtml(sku.roleTag || 'Worldwide')}</strong>
             </div>
           </div>
 
           <div class="ks-reward-pills">
             <span class="ks-rpill">${fmtInt(sku.soldUnits)} reserved</span>
-            <span class="ks-rpill ${rem <= 25 ? 'highlight' : ''}">${fmtInt(rem)} left of ${fmtInt(
-              sku.maxUnits
-            )}</span>
+            <span class="ks-rpill">${fmtInt(rem)} left</span>
             ${
               Number(voucherPct) > 0
-                ? `<span class="ks-rpill highlight">+${voucherPct}% Loyalty Bonus</span>`
+                ? `<span class="ks-rpill highlight">+${voucherPct}% KS SLXR</span>`
+                : ''
+            }
+          </div>
+
+          <div class="ks-reward-actions">
+            ${
+              !isSel
+                ? `<button type="button" class="ks-select-reward-btn" data-select-sku="${idx}" ${
+                    soldOut ? 'disabled' : ''
+                  }>${soldOut ? 'Sold Out' : 'Select Reward'}</button>`
+                : ''
+            }
+            ${
+              sku.specs
+                ? `<button type="button" class="ks-specs-btn" data-open-specs="${idx}">🔍 Full Specs</button>`
                 : ''
             }
           </div>
 
           ${
-            !isSel
-              ? `<button type="button" class="ks-select-reward-btn" data-select-sku="${idx}" ${
-                  soldOut ? 'disabled' : ''
-                }>${soldOut ? 'Sold Out' : 'Select this reward'}</button>`
-              : `
+            isSel
+              ? `
                 <div class="ks-pledge-drawer">
                   <div class="ks-drawer-row">
                     <div>
@@ -607,7 +1259,7 @@ function renderRewardsSidebar(camp) {
                       />
                     </div>
                     <div>
-                      <label class="ks-field-label">Shipping Region</label>
+                      <label class="ks-field-label">Shipping Hub</label>
                       <select class="ks-input" id="selPledgeShip">${shipOpts}</select>
                     </div>
                   </div>
@@ -642,12 +1294,13 @@ function renderRewardsSidebar(camp) {
                       s.state !== CROWDFUNDING_STATE.LIVE
                         ? 'Campaign Not Live'
                         : state.pledgeRail === 'preauth'
-                          ? `Authorize ${fmtUsd(totalAmt)} Hold ($0 Charged Now)`
+                          ? `Authorize ${fmtUsd(totalAmt)} Hold ($0 Now)`
                           : `Pledge ${fmtUsd(totalAmt)} ${camp.bankMeta.symbol}`
                     }
                   </button>
                 </div>
               `
+              : ''
           }
         </div>
       `;
@@ -658,8 +1311,18 @@ function renderRewardsSidebar(camp) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       state.selectedSkuIdx = Number(btn.getAttribute('data-select-sku') || 0);
+      state.heroDeviceIdx = state.selectedSkuIdx;
       state.pledgeQty = 1;
+      renderActiveHero(camp);
       renderRewardsSidebar(camp);
+    });
+  });
+
+  wrap.querySelectorAll('[data-open-specs]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const idx = Number(btn.getAttribute('data-open-specs') || 0);
+      openDeviceSpecsModal(camp.skus[idx]);
     });
   });
 
@@ -699,20 +1362,25 @@ function renderMilestonesAndGovernance(camp) {
 
   const s = camp.summary;
   if (settleBtn) {
-    const canSettle = s.state === CROWDFUNDING_STATE.LIVE && s.totalCommitted >= s.baseTarget;
-    settleBtn.disabled = !canSettle || state.busy;
-    settleBtn.textContent =
-      s.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED
-        ? '✓ Settled to IFRS 2300 Contract Liabilities'
-        : canSettle
-          ? '✓ Goal Reached — Settle Escrow to IFRS Ledger'
-          : `Settle Unlocks at ${fmtUsd(s.baseTarget)} Goal`;
+    if (camp.isFlagshipShowcase) {
+      settleBtn.disabled = true;
+      settleBtn.textContent = '✓ IFRS 2300 Auto-Sweep Configured';
+    } else {
+      const canSettle = s.state === CROWDFUNDING_STATE.LIVE && s.totalCommitted >= s.baseTarget;
+      settleBtn.disabled = !canSettle || state.busy;
+      settleBtn.textContent =
+        s.state === CROWDFUNDING_STATE.SETTLED_SUCCEEDED
+          ? '✓ Settled to IFRS 2300 Contract Liabilities'
+          : canSettle
+            ? '✓ Goal Reached — Settle Escrow to IFRS Ledger'
+            : `Settle Unlocks at ${fmtUsd(s.baseTarget)} Goal`;
+    }
   }
 
   if (!camp.tiers.length) {
-    stretchEl.innerHTML = `<div class="ks-muted-p">This campaign uses a single All-or-Nothing target (${fmtUsd(
+    stretchEl.innerHTML = `<div class="ks-muted-p">Single All-or-Nothing target (${fmtUsd(
       s.baseTarget
-    )}) with no multi-tier stretch budget lines.</div>`;
+    )}).</div>`;
   } else {
     stretchEl.innerHTML = camp.tiers
       .map((t) => {
@@ -720,16 +1388,16 @@ function renderMilestonesAndGovernance(camp) {
         return `
           <div class="ks-stretch-item ${t.unlocked ? 'unlocked' : ''}">
             <div>
-              <div style="font-weight:700;font-size:15px;">
+              <div style="font-weight:800;font-size:14.5px;">
                 Milestone ${t.tierIndex + 1}: ${fmtUsd(t.threshold)} — ${escHtml(t.title)}
               </div>
-              <div style="font-size:12.5px;color:var(--ks-ink-muted);margin-top:2px;">
-                IFRS Account: <code>${escHtml(meta.ifrsAccount)}</code> · Ring-Fenced Budget Cap:
+              <div style="font-size:12px;color:var(--ks-ink-muted);margin-top:3px;">
+                IFRS Account: <code>${escHtml(meta.ifrsAccount)}</code> · Ring-Fenced Budget:
                 <strong>${fmtUsd(t.budgetAllocation)}</strong>
               </div>
             </div>
             <span class="ks-stretch-badge ${t.unlocked ? 'unlocked' : 'locked'}">
-              ${t.unlocked ? `✓ UNLOCKED (Block #${fmtInt(t.unlockedAtBlock)})` : 'LOCKED'}
+              ${t.unlocked ? `✓ UNLOCKED (Blk #${fmtInt(t.unlockedAtBlock)})` : 'LOCKED'}
             </span>
           </div>
         `;
@@ -739,7 +1407,7 @@ function renderMilestonesAndGovernance(camp) {
 
   govEl.innerHTML = `
     <span class="ks-eyebrow">ON-CHAIN CONSTITUTIONAL GRAPH</span>
-    <h3 style="margin:0 0 12px;font-size:19px;">CorporateCharter &amp; IFRS Audit Trail</h3>
+    <h3 style="margin:0 0 12px;font-size:18px;">CorporateCharter &amp; IFRS Audit Trail</h3>
     <div class="ks-spec-grid">
       <div class="ks-spec-box">
         <span>CorporateCharter HFS</span>
@@ -758,7 +1426,7 @@ function renderMilestonesAndGovernance(camp) {
         <strong><code>${escHtml(s.escrowIdentity)}</code></strong>
       </div>
     </div>
-    <div style="font-size:12px;color:var(--ks-ink-muted);font-family:var(--ks-font-mono);word-break:break-all;">
+    <div style="font-size:11.5px;color:var(--ks-ink-muted);font-family:var(--ks-font-mono);word-break:break-all;">
       SpecHash: ${escHtml(s.specHash)}
     </div>
   `;
@@ -779,12 +1447,12 @@ function renderBackersTab(camp) {
   listEl.innerHTML = camp.recentPledges
     .map((p) => {
       const sku = camp.skus[p.skuIndex];
-      const skuName = sku ? sku.name : `Reward Tier #${p.skuIndex + 1}`;
+      const skuName = p.whoOverride || (sku ? `${p.quantity}× ${sku.name}` : `Reward Tier #${p.skuIndex + 1}`);
       const isMine = myId && p.backer === myId;
       const whoLabel =
         p.backer && p.backer !== ZERO_ADDR
           ? idDirectory.labelFor(p.backer)
-          : 'Card Pre-Auth Backer';
+          : 'Verified Launchpad Backer';
       const railLabel =
         p.rail === 2 ? '💳 $0-Upfront Pre-Auth Hold' : `💎 ${camp.bankMeta.symbol} Escrow`;
       const statusText =
@@ -797,7 +1465,7 @@ function renderBackersTab(camp) {
               : 'Escrowed On-Chain';
 
       const canCancelHold =
-        isMine && p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE;
+        !camp.isFlagshipShowcase && isMine && p.status === PLEDGE_STATUS.PREAUTH_HOLD_ORACLE;
 
       return `
         <div class="ks-backer-row">
@@ -807,9 +1475,7 @@ function renderBackersTab(camp) {
               ${isMine ? '<span class="ks-verified-tag">You</span>' : ''}
             </div>
             <div class="ks-backer-sub">
-              ${p.quantity}× ${escHtml(skuName)} · ${escHtml(railLabel)} · <strong>${escHtml(
-                statusText
-              )}</strong>
+              ${escHtml(skuName)} · ${escHtml(railLabel)} · <strong>${escHtml(statusText)}</strong>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
@@ -850,6 +1516,7 @@ function renderAll() {
   const camp = state.activeCampaign;
   if (!camp) return;
   renderActiveHero(camp);
+  renderSubnetsBuilder(camp);
   document.getElementById('projStoryContainer').innerHTML = buildEditorialStoryHtml(camp);
   renderRewardsSidebar(camp);
   renderMilestonesAndGovernance(camp);
@@ -862,6 +1529,20 @@ function renderAll() {
 async function handleConfirmPledge() {
   const camp = state.activeCampaign;
   if (!camp || state.busy) return;
+
+  if (camp.isFlagshipShowcase) {
+    const sku = camp.skus[state.selectedSkuIdx];
+    if (!sku) return;
+    sku.soldUnits += state.pledgeQty;
+    recordFlagshipReservation(
+      camp,
+      `${state.pledgeQty}× ${sku.name}`,
+      sku.unitPrice * state.pledgeQty,
+      state.pledgeRail
+    );
+    return;
+  }
+
   state.busy = true;
   renderRewardsSidebar(camp);
 
@@ -886,7 +1567,7 @@ async function handleConfirmPledge() {
     showToast(
       res.rail === 'preauth'
         ? `✓ Authorized ${fmtUsd(res.totalUsd)} Pre-Auth Hold ($0 charged upfront) for ${camp.companyName}!`
-        : `🎉 Pledged ${fmtUsd(res.totalUsd)} ${camp.bankMeta.symbol} to ${camp.companyName} — ${camp.summary.title}!`,
+        : `🎉 Pledged ${fmtUsd(res.totalUsd)} ${camp.bankMeta.symbol} to ${camp.companyName}!`,
       'ok'
     );
   } catch (err) {
@@ -899,7 +1580,7 @@ async function handleConfirmPledge() {
 
 async function handleCancelPreauthHold(pledgeId) {
   const camp = state.activeCampaign;
-  if (!camp || state.busy) return;
+  if (!camp || camp.isFlagshipShowcase || state.busy) return;
   state.busy = true;
   try {
     const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'Pre-Order Launchpad' });
@@ -921,7 +1602,7 @@ async function handleCancelPreauthHold(pledgeId) {
     const txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
     await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, { timeoutMs: 35_000 });
     await reloadSingleCampaign(camp.crowdfundingAddr);
-    showToast(`✓ Voided Pre-Auth Hold #${pledgeId} ($0 charged)!`, 'ok');
+    showToast(`✓ Voided Pre-Auth Hold #${pledgeId}!`, 'ok');
   } catch (err) {
     showToast(`Cancel hold failed: ${err.message || err}`, 'err');
   } finally {
@@ -931,7 +1612,7 @@ async function handleCancelPreauthHold(pledgeId) {
 
 async function handleSignBoardResolution() {
   const camp = state.activeCampaign;
-  if (!camp || state.busy) return;
+  if (!camp || camp.isFlagshipShowcase || state.busy) return;
   state.busy = true;
   try {
     const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'Charter Board Vote' });
@@ -961,7 +1642,7 @@ async function handleSignBoardResolution() {
 
 async function handleEnactBoardResolution() {
   const camp = state.activeCampaign;
-  if (!camp || state.busy) return;
+  if (!camp || camp.isFlagshipShowcase || state.busy) return;
   state.busy = true;
   try {
     const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'Charter Enactment' });
@@ -998,7 +1679,7 @@ async function handleEnactBoardResolution() {
     const txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
     await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, { timeoutMs: 35_000 });
     await reloadSingleCampaign(camp.crowdfundingAddr);
-    showToast('🟢 Board Resolution enacted! Campaign is now LIVE for pre-orders.', 'ok');
+    showToast('🟢 Board Resolution enacted! Campaign is now LIVE.', 'ok');
   } catch (err) {
     showToast(`Enactment error: ${err.message || err}`, 'err');
   } finally {
@@ -1008,7 +1689,7 @@ async function handleEnactBoardResolution() {
 
 async function handleFinalizeCampaign() {
   const camp = state.activeCampaign;
-  if (!camp || state.busy) return;
+  if (!camp || camp.isFlagshipShowcase || state.busy) return;
   state.busy = true;
   try {
     const idRec = await wallet.ensureIdentityWithPrompt({ rpcUrl, appName: 'IFRS Settlement' });
@@ -1036,10 +1717,7 @@ async function handleFinalizeCampaign() {
     const txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
     await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, { timeoutMs: 35_000 });
     await reloadSingleCampaign(camp.crowdfundingAddr);
-    showToast(
-      `✓ Campaign finalized! Escrowed PUSD swept into ${camp.companyName}'s IFRS AccountingLedger (Account 2300).`,
-      'ok'
-    );
+    showToast(`✓ Campaign finalized & swept into ${camp.companyName}'s IFRS Ledger!`, 'ok');
   } catch (err) {
     showToast(`Settlement error: ${err.message || err}`, 'err');
   } finally {
@@ -1212,9 +1890,35 @@ async function handleLaunchSubmit(ev) {
 }
 
 // ---------------------------------------------------------------------------
-// Data Loading & Live Block Subscription
+// Data Loading, Query Deep-Links & Live Block Subscription
 // ---------------------------------------------------------------------------
+function applyUrlPreorderParams() {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search || '');
+  const skuParam = Number(params.get('sku') || 0);
+  if (skuParam >= 1 && skuParam <= 4) {
+    state.selectedSkuIdx = skuParam - 1;
+    state.heroDeviceIdx = skuParam - 1;
+    const qty = Number(params.get('qty') || 0);
+    if (qty >= 1) state.pledgeQty = Math.min(50, qty);
+  }
+  if (params.has('subnets')) {
+    state.bundle.presetId = '';
+    state.bundle.subnets = Number(params.get('subnets')) || 1;
+    if (params.has('dongle')) state.bundle.dongle = Number(params.get('dongle')) || 0;
+    if (params.has('watch')) state.bundle.watch = Number(params.get('watch')) || 0;
+    if (params.has('slate')) state.bundle.slate = Number(params.get('slate')) || 0;
+    if (params.has('rep')) state.bundle.repType = params.get('rep') === 'mobile' ? 'mobile' : 'station';
+    if (params.has('repQty')) state.bundle.repQty = Number(params.get('repQty')) || 1;
+    enforceSubnetBundleMinimums(state.bundle);
+  }
+}
+
 async function reloadSingleCampaign(addr) {
+  if (addr === FLAGSHIP_ADDR) {
+    renderAll();
+    return;
+  }
   const idx = state.campaigns.findIndex((c) => c.crowdfundingAddr === addr.toLowerCase());
   const prevEntry = idx >= 0 ? state.campaigns[idx] : null;
   const fresh = await hydrateCrowdfundingCampaign(rpcUrl, addr, {
@@ -1235,7 +1939,7 @@ async function reloadSingleCampaign(addr) {
   });
   if (fresh) {
     if (idx >= 0) state.campaigns[idx] = fresh;
-    else state.campaigns.unshift(fresh);
+    else state.campaigns.push(fresh);
     if (state.activeAddr === fresh.crowdfundingAddr) {
       state.activeCampaign = fresh;
     }
@@ -1244,19 +1948,23 @@ async function reloadSingleCampaign(addr) {
 }
 
 async function refreshAllCampaigns(preferAddr = '') {
-  const list = await discoverCrowdfundingCampaigns({
+  const existingFlagship =
+    state.campaigns.find((c) => c.isFlagshipShowcase) ||
+    createFlagshipShowcaseCampaign(state.manifest);
+
+  const onChainList = await discoverCrowdfundingCampaigns({
     rpcUrl,
     registryAddr: state.manifest?.hfsRegistry || null,
-  });
-  // Show newest / featured corporate campaigns cleanly
-  state.campaigns = list;
+  }).catch(() => []);
+
+  state.campaigns = [existingFlagship, ...onChainList];
   const urlAddr = preferAddr || getUrlHfsParam() || state.activeAddr;
   const target =
-    list.find((c) => c.crowdfundingAddr === String(urlAddr).toLowerCase()) || list[0] || null;
-  if (target) {
-    state.activeAddr = target.crowdfundingAddr;
-    state.activeCampaign = target;
-  }
+    state.campaigns.find((c) => c.crowdfundingAddr === String(urlAddr).toLowerCase()) ||
+    state.campaigns[0];
+
+  state.activeAddr = target.crowdfundingAddr;
+  state.activeCampaign = target;
   renderAll();
   await refreshWalletPusdBalance();
 }
@@ -1289,9 +1997,8 @@ function bindDomEvents() {
   });
 
   document.getElementById('btnToggleDiscover')?.addEventListener('click', () => {
-    state.discoverOpen = true;
+    state.discoverOpen = !state.discoverOpen;
     renderDiscoverGrid();
-    document.getElementById('secDiscover')?.scrollIntoView({ behavior: 'smooth' });
   });
 
   document.getElementById('btnCollapseDiscover')?.addEventListener('click', () => {
@@ -1301,17 +2008,23 @@ function bindDomEvents() {
 
   document.getElementById('btnRefreshCampaigns')?.addEventListener('click', async () => {
     await refreshAllCampaigns(state.activeAddr);
-    showToast(`Refreshed ${state.campaigns.length} corporate campaigns from Subnet 1.`, 'ok');
+    showToast(`Refreshed ${state.campaigns.length} campaigns on Subnet 1.`, 'ok');
   });
 
   document.getElementById('btnTopUpPusd')?.addEventListener('click', () => handleTopUpDemoPusd());
 
   document.getElementById('btnHeroBackProject')?.addEventListener('click', () => {
-    document.getElementById('ksRewardsSidebar')?.scrollIntoView({ behavior: 'smooth' });
+    const targetEl = state.activeCampaign?.isFlagshipShowcase
+      ? document.getElementById('ksSubnetsBundleSection')
+      : document.getElementById('ksRewardsSidebar');
+    targetEl?.scrollIntoView({ behavior: 'smooth' });
   });
 
   document.getElementById('btnSwitchNextCompany')?.addEventListener('click', () => {
-    if (state.campaigns.length < 2) return;
+    if (state.campaigns.length < 2) {
+      openLaunchModal();
+      return;
+    }
     const idx = state.campaigns.findIndex((c) => c.crowdfundingAddr === state.activeAddr);
     const next = state.campaigns[(idx + 1) % state.campaigns.length];
     if (next) selectCampaign(next.crowdfundingAddr);
@@ -1333,6 +2046,14 @@ function bindDomEvents() {
   document.getElementById('btnFinalizeCampaign')?.addEventListener('click', () =>
     handleFinalizeCampaign()
   );
+
+  // Device Specs Modal
+  document.getElementById('btnCloseSpecsModal')?.addEventListener('click', () => {
+    document.getElementById('ksDeviceSpecsModal').hidden = true;
+  });
+  document.getElementById('ksDeviceSpecsModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'ksDeviceSpecsModal') e.currentTarget.hidden = true;
+  });
 
   // Start a Project Modal
   document.getElementById('btnOpenLaunchModal')?.addEventListener('click', () => openLaunchModal());
@@ -1364,7 +2085,7 @@ async function boot() {
     wallet,
     activePage: 'crowdfunding',
     title: 'Pre-Order Launchpad',
-    subtitle: 'Multi-Company Charter Crowdfunding',
+    subtitle: 'Charter-Backed Hardware & Multi-Company Crowdfunding',
     onWalletChanged: () => {
       refreshWalletPusdBalance();
       if (state.activeCampaign) renderBackersTab(state.activeCampaign);
@@ -1375,12 +2096,22 @@ async function boot() {
     },
   });
 
+  applyUrlPreorderParams();
   bindDomEvents();
 
   const { manifest } = await SlxHfsCache.hydrateWithManifest();
   state.manifest = manifest;
 
   await refreshAllCampaigns();
+
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search || '');
+    if (params.has('subnets')) {
+      document.getElementById('ksSubnetsBundleSection')?.scrollIntoView({ behavior: 'smooth' });
+    } else if (window.location.hash === '#preorder-checkout' || params.has('sku')) {
+      document.getElementById('ksRewardsSidebar')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }
 
   slxWatchChainApp({
     rpcUrl: () => rpcUrl,
