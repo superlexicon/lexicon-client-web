@@ -51,8 +51,10 @@ const OPERATOR_PRIV =
   process.env.SLX_OPERATOR_PRIV ||
   '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
-async function sendOrderedBatch(txSpecs) {
+async function sendOrderedBatch(txSpecs, chainIdBig) {
   if (!txSpecs.length) return [];
+  const resolvedChainId =
+    chainIdBig ?? BigInt(await slxNodeRpc(PRIMARY_RPC, 'eth_chainId', []));
   const eoa = computeAddress(OPERATOR_PRIV).toLowerCase();
   let nonce = BigInt(await slxNodeRpc(PRIMARY_RPC, 'eth_getTransactionCount', [eoa, 'latest']));
   let prevHash = undefined;
@@ -74,7 +76,7 @@ async function sendOrderedBatch(txSpecs) {
       to: sp.to,
       data: sp.data,
       gasLimit: sp.gasLimit || 8_500_000n,
-      chainId: 1337n,
+      chainId: resolvedChainId,
       extraTargets: uniqExtra,
       ...(prevHash ? { lowerBoundHashHex: prevHash } : {}),
     });
@@ -116,7 +118,7 @@ async function sendOrderedBatch(txSpecs) {
   const lastBlk = Number(BigInt(rcpts[rcpts.length - 1].blockNumber));
   console.log(`  ✓ Batch (${signedList.length} txs) sealed @ blk #${lastBlk}: ${signedList.map((x) => x.label).join(', ')}`);
   if (deferredSpecs.length) {
-    const rest = await sendOrderedBatch(deferredSpecs);
+    const rest = await sendOrderedBatch(deferredSpecs, resolvedChainId);
     rcpts.push(...rest);
   }
   return rcpts;
@@ -162,7 +164,7 @@ async function main() {
   const deployManifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
   const catalog = JSON.parse(fs.readFileSync(APP_MANIFEST_PATH, 'utf8'));
   const appStoreAddr = deployManifest.appStore;
-  const storeClient = new AppStoreClient({ rpcUrl: PRIMARY_RPC, appStoreAddr });
+  const storeClient = new AppStoreClient({ rpcUrl: PRIMARY_RPC, storeAddr: appStoreAddr });
 
   const targetApps = catalog.apps.filter((a) => filterSlugs.size === 0 || filterSlugs.has(a.slug));
 

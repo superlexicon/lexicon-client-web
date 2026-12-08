@@ -42,7 +42,8 @@
     "corporate_charter": "0xceb2781ec58af817fcc69500ca0708311d22edad8afcccbdf323836809c9d286",
     "asset_ledger": "0xe2ae7d3fcba933c0f9bf0742a9af67de3dfed02595cb628eaad3a15ebadf40b2",
     "diligence_vault": "0x7580352474f15c52e4e9d890c55b252694d2679ab5f59a0abcaf622cc909632c",
-    "diligence_vault_v2": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea"
+    "diligence_vault_v2": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea",
+    "hfs_replica": "0x7beeb2b6f90de167bf697565fefe26d3222c8d9fb8041b557c19f0c172b4db52"
   },
   "fleetSocial": {
     "identityRegistry": "0xa4efb910a2183a28648b5c2832694cf710255a16",
@@ -210,12 +211,18 @@
     "founderFullName": "Manogaran Thanabalan",
     "takeoverVerifier": "0xc1379c0fa80e216a45ca8d69a20c4f8577187337",
     "identityRegistry": "0xa4efb910a2183a28648b5c2832694cf710255a16",
-    "diligenceVault": "0xd8ab9dab03cebd767103a1c251d8470f16571ba8"
+    "diligenceVault": "0xd8ab9dab03cebd767103a1c251d8470f16571ba8",
+    "replicaFlag": "MIRROR_COPY",
+    "isCopy": true,
+    "activeChainUuid": "6nevvmzampnbdcs0b4mzg2w0ya",
+    "activeCorporateCharter": "0xff202873864364a104a14e5d2a93a625c2c2ffae",
+    "activeDiligenceVault": "0xb3c1109d377ca166c89abf3e83fc06f067445f51"
   },
   "cipherVault": {
     "abiVersion": 3,
     "contractAddr": "0x5af08ac1c27ae070448a2786756fd483c9f1e229",
     "ownerIdentity": "0x70324d4b7cb300a6b22a5fc59d5eb622351e577a",
     "label": "Subnet 2 Public Showcase CipherVault [SIM-BOT]"
-  }
+  },
+  "hfsReplicaRegistry": "0x62390cd3f36db6fe3e5f0ee87f8c38fa78876fca"
 }

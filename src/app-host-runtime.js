@@ -16,6 +16,7 @@ import * as lexiWorldCup from '@superlexicon/sdk/lexi-world-cup';
 import * as weatherInsurance from '@superlexicon/sdk/weather-insurance';
 import * as superOracle from '@superlexicon/sdk/super-oracle';
 import * as diligenceVault from '@superlexicon/sdk/diligence-vault';
+import * as multiSubnet from '@superlexicon/sdk/multi-subnet';
 import * as domainHistory from '@superlexicon/sdk/domain-history';
 import * as instSuite from '@superlexicon/sdk/inst-suite';
 import * as hfsRegistry from '@superlexicon/sdk/hfs-deployers';
@@ -41,6 +42,7 @@ export const HOST_MODULE_MAP = Object.freeze({
   '@superlexicon/sdk/weather-insurance': weatherInsurance,
   '@superlexicon/sdk/super-oracle': superOracle,
   '@superlexicon/sdk/diligence-vault': diligenceVault,
+  '@superlexicon/sdk/multi-subnet': multiSubnet,
   '@superlexicon/sdk/domain-history': domainHistory,
   '@superlexicon/sdk/inst-suite': instSuite,
   '@superlexicon/sdk/hfs-deployers': hfsRegistry,
