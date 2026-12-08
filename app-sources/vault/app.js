@@ -24,11 +24,8 @@ import {
   slxResolveSubnetChainInfo,
   getDefaultNodeWsUrl,
   readOnChainIdentityNickname,
-  fetchRegisteredHfsByType,
   slxWatchChainApp,
   sealDiligenceEnvelope,
-  openDiligenceEnvelope,
-  decodeDiligenceVaultMetaHex,
   buildAdminSealAad,
   resolveIdentityEncryptionKeys,
   normalizeSubnetScopeKey,
@@ -37,18 +34,13 @@ import {
 } from '@superlexicon/sdk';
 import { SlxMultiSubnetManager } from '@superlexicon/sdk/multi-subnet';
 import { mountSlxUnifiedHeader } from '@superlexicon/sdk/ui';
-import {
-  mountHfsRegistryDropdown,
-  deployNewDiligenceVaultHfs,
-} from '@superlexicon/sdk/hfs-deployers';
+import { mountHfsRegistryDropdown } from '@superlexicon/sdk/hfs-deployers';
 
 const {
   DILIGENCE_STATUS,
   SLXVAULT_CHUNK_SIZE,
   DiligenceVaultAbi,
   DiligenceVaultClient,
-  wrapItemCekForVaultAdmins,
-  unwrapItemCekForVaultAdmins,
   isZipBytes,
   packFilesToZipBytes,
   extractZipBytesToFiles,
@@ -77,7 +69,6 @@ let hfsDropdown = null;
 let stopWatcher = null;
 let activeTab = 'open';
 let vaultState = null;
-let activeReplicaEntry = null;
 let catalogItems = [];
 let selectedAdminItemId = 0; // 0 = root vault, >=1 = published item
 let stagedUploadFiles = []; // [{ path, bytes, mimeType, mtimeMs }]
@@ -235,14 +226,9 @@ async function renderHeroAndCatalog() {
 
   const isCorp =
     vaultState.sovereignCharterAddr && vaultState.sovereignCharterAddr !== ZERO_ADDR;
-  const isReadOnlyReplica = Boolean(activeReplicaEntry && activeReplicaEntry.isWritable === false);
-  const replicaPillSuffix = isReadOnlyReplica
-    ? ` • ${activeReplicaEntry?.badge?.icon || '🪞'} ${activeReplicaEntry?.badge?.shortText || 'READ-ONLY COPY'}`
-    : '';
-  document.getElementById('cvVaultModePill').textContent =
-    (isCorp
-      ? `🏛️ CORPORATE CHARTER VAULT • ${shortAddr(vaultState.vaultAddr)}`
-      : `👤 PERSONAL IDENTITY VAULT • ${shortAddr(vaultState.vaultAddr)}`) + replicaPillSuffix;
+  document.getElementById('cvVaultModePill').textContent = isCorp
+    ? `🏛️ CORPORATE CHARTER VAULT • ${shortAddr(vaultState.vaultAddr)}`
+    : `👤 PERSONAL IDENTITY VAULT • ${shortAddr(vaultState.vaultAddr)}`;
 
   const displayTitle =
     vaultState.vaultTitle ||
@@ -262,11 +248,7 @@ async function renderHeroAndCatalog() {
 
   let roleText = '🔒 VISITOR';
   if (vaultState.isViewerAdmin) {
-    roleText = isReadOnlyReplica
-      ? '🪞 OWNER (READ-ONLY COPY)'
-      : vaultState.unwrappedSlidesCek32
-        ? '🛡️ OWNER / ADMIN'
-        : '🛡️ ADMIN (UNSEALED)';
+    roleText = vaultState.unwrappedSlidesCek32 ? '🛡️ OWNER / ADMIN' : '🛡️ ADMIN (UNSEALED)';
   } else if (vaultState.viewerStatus === DILIGENCE_STATUS.GRANTED && !vaultState.isExpired) {
     roleText = '✅ GRANTED VIEWER';
   } else if (vaultState.viewerStatus === DILIGENCE_STATUS.PENDING) {
@@ -275,15 +257,14 @@ async function renderHeroAndCatalog() {
   document.getElementById('cvMyRoleLabel').textContent = roleText;
   document.getElementById('cvItemCountVal').textContent = String(catalogItems.length);
 
-  // Admin / Bootstrap tools bar (locked when viewing a MIRROR_COPY or MIGRATED_OUT deployment)
+  // Admin / Bootstrap tools bar
   const adminBar = document.getElementById('cvAdminToolsBar');
   const bootBtn = document.getElementById('btnBootstrapToggle');
   const addAdminBtn = document.getElementById('btnAddOrSealAdmin');
   const coInput = document.getElementById('cvCoAdminInput');
 
-  const showBoot =
-    !isReadOnlyReplica && !vaultState.bootClaimed && vaultState.bootCiphertextBytes?.length > 0;
-  if (!isReadOnlyReplica && (vaultState.isViewerAdmin || showBoot)) {
+  const showBoot = !vaultState.bootClaimed && vaultState.bootCiphertextBytes?.length > 0;
+  if (vaultState.isViewerAdmin || showBoot) {
     adminBar.style.display = 'flex';
     bootBtn.style.display = showBoot ? 'inline-flex' : 'none';
     coInput.style.display = vaultState.isViewerAdmin && vaultState.unwrappedSlidesCek32 ? 'block' : 'none';
@@ -298,12 +279,10 @@ async function renderHeroAndCatalog() {
     document.getElementById('cvBootstrapBox').style.display = 'none';
   }
 
-  // Publish non-admin / read-only copy notice
+  // Publish non-admin notice
   const nonAdminNotice = document.getElementById('cvPublishNonAdminNotice');
   const pubSubmitBtn = document.getElementById('btnPublishSubmit');
-  const canPublish = Boolean(
-    !isReadOnlyReplica && vaultState.isViewerAdmin && vaultState.unwrappedSlidesCek32
-  );
+  const canPublish = Boolean(vaultState.isViewerAdmin && vaultState.unwrappedSlidesCek32);
   nonAdminNotice.style.display = canPublish ? 'none' : 'flex';
   pubSubmitBtn.disabled = !canPublish;
 
@@ -583,15 +562,13 @@ async function resolveActiveVaultEndpointForContainer(headerVaultAddr, headerCha
     chainUuid: curChainInfo?.chainUuid || '',
     rpcUrl,
   });
-  const hdrScope = headerChainUuid
-    ? normalizeSubnetScopeKey({ chainUuid: headerChainUuid })
-    : curScope;
 
   if (!cleanAddr) {
     return {
       targetVaultAddr: (vaultState?.vaultAddr || '').toLowerCase(),
       targetRpcUrl: rpcUrl,
       targetChainUuid: curScope,
+      subnetKey: '',
       subnetLabel: '',
       wasMigrated: false,
       isRemoteSubnet: false,
@@ -599,38 +576,23 @@ async function resolveActiveVaultEndpointForContainer(headerVaultAddr, headerCha
   }
 
   try {
-    const cat = await multiSubnetMgr.fetchMultiSubnetHfsCatalog('DILIGENCE_VAULT');
-    const exactEntry =
-      cat.bySubnetAddr?.get(`${hdrScope}:${cleanAddr}`) ||
-      (cat.entries || []).find((e) => e.primaryAddr === cleanAddr) ||
-      null;
-    if (exactEntry?.activeTarget?.contractAddr && exactEntry?.activeTarget?.rpcUrl) {
-      const act = exactEntry.activeTarget;
+    const resolved = await multiSubnetMgr.resolveHfsRoute({
+      chainUuid: headerChainUuid,
+      rpcUrl,
+      contractAddr: cleanAddr,
+      typeName: 'DILIGENCE_VAULT',
+    });
+    if (resolved?.contractAddr && resolved?.rpcUrl) {
       return {
-        targetVaultAddr: act.contractAddr.toLowerCase(),
-        targetRpcUrl: act.rpcUrl,
-        targetChainUuid: act.chainUuid,
-        subnetKey: act.subnetKey || '',
-        subnetLabel: act.shortLabel || act.subnetName || act.chainUuid.slice(0, 8),
-        wasMigrated:
-          act.chainUuid !== exactEntry.subnetChainUuid ||
-          act.contractAddr.toLowerCase() !== cleanAddr,
-        isRemoteSubnet: act.chainUuid !== curScope,
+        targetVaultAddr: resolved.contractAddr.toLowerCase(),
+        targetRpcUrl: resolved.rpcUrl,
+        targetChainUuid: resolved.chainUuid || curScope,
+        subnetKey: resolved.subnetKey || '',
+        subnetLabel:
+          resolved.shortLabel || resolved.subnetName || (resolved.chainUuid || '').slice(0, 8),
+        wasMigrated: Boolean(resolved.wasRedirected),
+        isRemoteSubnet: Boolean(resolved.chainUuid && resolved.chainUuid !== curScope),
       };
-    }
-    if (hdrScope && hdrScope !== curScope) {
-      const hdrSub = cat.subnetByUuid?.get(hdrScope);
-      if (hdrSub?.rpcUrl) {
-        return {
-          targetVaultAddr: cleanAddr,
-          targetRpcUrl: hdrSub.rpcUrl,
-          targetChainUuid: hdrScope,
-          subnetKey: hdrSub.key || '',
-          subnetLabel: hdrSub.shortLabel || hdrSub.name || hdrScope.slice(0, 8),
-          wasMigrated: false,
-          isRemoteSubnet: true,
-        };
-      }
     }
   } catch (_) {}
 
@@ -1152,13 +1114,6 @@ function renderStagedFilesSummary() {
 
 async function handlePublishSubmit(ev) {
   ev.preventDefault();
-  if (activeReplicaEntry && activeReplicaEntry.isWritable === false) {
-    setStatus(
-      `This deployment is read-only (${activeReplicaEntry.badge?.shortText || 'COPY'}). Switch to the Active Subnet in the top banner to publish new items.`,
-      true
-    );
-    return;
-  }
   if (!stagedUploadFiles.length) {
     setStatus('Select or drop at least 1 file (or folder) to encrypt first.', true);
     return;
@@ -1742,7 +1697,7 @@ async function boot() {
   const urlVault = (params.get('vault') || params.get('hfs') || '').trim().toLowerCase();
   const urlSrc = (params.get('src') || '').trim();
 
-  const { manifest } = await SlxHfsCache.hydrateWithManifest({ rpcUrl }).catch(() => ({
+  const { manifest } = await SlxHfsCache.hydrateWithManifest(rpcUrl).catch(() => ({
     manifest: null,
   }));
   const defaultAddr =
@@ -1754,142 +1709,12 @@ async function boot() {
   }
   await refreshAll();
 
-  async function unwrapVaultMasterAndInboxSeed64(targetRpc, targetAddr) {
-    const idRec = wallet.getIdentityRecord?.(wallet.keypair?.address, { rpcUrl: targetRpc });
-    const myId = idRec?.identityAddr?.toLowerCase();
-    if (!myId || !wallet.keypair?.privateKey) return null;
-    const [rawHex, myKeys] = await Promise.all([
-      slxNodeRpc(targetRpc, 'eth_call', [
-        { to: targetAddr, data: DiligenceVaultAbi.getVaultMeta(myId) },
-        'latest',
-      ]).catch(() => '0x'),
-      resolveIdentityEncryptionKeys(targetRpc, wallet.keypair.privateKey, myId).catch(() => null),
-    ]);
-    if (!myKeys || !rawHex || rawHex === '0x') return null;
-    const meta = decodeDiligenceVaultMetaHex(rawHex);
-    if (!meta?.isViewerAdmin || !meta.adminSealBytes?.length) return null;
-    const plain64 = await openDiligenceEnvelope(
-      meta.adminSealBytes,
-      myKeys,
-      buildAdminSealAad(targetAddr, myId)
-    );
-    if (!plain64 || plain64.length < 64) return null;
-    return {
-      vaultMasterKey32: plain64.slice(0, 32),
-      inboxSeed32: plain64.slice(32, 64),
-    };
-  }
-
-  async function syncCatalogItemsAcrossVaults({
-    sourceRpcUrl,
-    targetRpcUrl,
-    sourceAddr,
-    targetAddr,
-  }) {
-    if (
-      typeof wrapItemCekForVaultAdmins !== 'function' ||
-      typeof unwrapItemCekForVaultAdmins !== 'function'
-    ) {
-      return;
-    }
-    const srcSecrets = await unwrapVaultMasterAndInboxSeed64(sourceRpcUrl, sourceAddr);
-    const tgtSecrets = await unwrapVaultMasterAndInboxSeed64(targetRpcUrl, targetAddr);
-    if (!srcSecrets || !tgtSecrets) return;
-
-    const srcClient = new DiligenceVaultClient({
-      rpcUrlFn: () => sourceRpcUrl,
-      vaultAddr: sourceAddr,
-    });
-    const tgtClient = new DiligenceVaultClient({
-      rpcUrlFn: () => targetRpcUrl,
-      vaultAddr: targetAddr,
-    });
-    const [srcList, tgtList] = await Promise.all([
-      srcClient.listAllItems(wallet),
-      tgtClient.listAllItems(wallet),
-    ]);
-    const existingCount = Number(tgtList.items?.length || 0);
-    const orderedSrc = [...(srcList.items || [])].sort((a, b) => a.itemId - b.itemId);
-
-    for (const it of orderedSrc) {
-      if (it.itemId <= existingCount) continue;
-      const cek = await unwrapItemCekForVaultAdmins(
-        srcSecrets.vaultMasterKey32,
-        sourceAddr,
-        it.ciphertextMerkleRoot,
-        it.adminWrappedItemCekBytes
-      );
-      if (!cek) continue;
-      const tgtWrapped = await wrapItemCekForVaultAdmins(
-        tgtSecrets.vaultMasterKey32,
-        targetAddr,
-        it.ciphertextMerkleRoot,
-        cek
-      );
-      cek.fill(0);
-      await tgtClient.executeViaIdentity(
-        wallet,
-        DiligenceVaultAbi.publishItem({
-          title: it.title,
-          kind: it.kind,
-          totalPlainBytes: it.totalPlainBytes,
-          chunkSize: it.chunkSize || SLXVAULT_CHUNK_SIZE,
-          chunkCount: it.chunkCount,
-          ciphertextMerkleRoot: it.ciphertextMerkleRoot,
-          externalUri: it.externalUri || '',
-          adminWrappedItemCek: tgtWrapped,
-        }),
-        `mirrorVaultItem(#${it.itemId})`
-      );
-    }
-    srcSecrets.vaultMasterKey32.fill(0);
-    srcSecrets.inboxSeed32.fill(0);
-    tgtSecrets.vaultMasterKey32.fill(0);
-    tgtSecrets.inboxSeed32.fill(0);
-  }
-
   hfsDropdown = mountHfsRegistryDropdown({
     mountContainer: unifiedHdr?.contextSlot,
     wallet,
     typeName: 'DILIGENCE_VAULT',
     rpcUrlFn: () => rpcUrl,
     getCurrentPrimaryAddr: () => vaultClient.vaultAddr || '',
-    onReplicaStatusChange: (repEntry) => {
-      activeReplicaEntry = repEntry;
-      renderHeroAndCatalog().catch(() => {});
-    },
-    customReplicaDeployFn: async (ctx) => {
-      const srcAddr = String(ctx.sourceInstance?.primaryAddr || '').toLowerCase();
-      const srcRpc = ctx.sourceRpcUrl || rpcUrl;
-      const preserveKeys = ctx.mode === 'MIRROR_COPY' || ctx.mode === 'MIGRATE';
-      const secrets =
-        preserveKeys && srcAddr ? await unwrapVaultMasterAndInboxSeed64(srcRpc, srcAddr) : null;
-      const dep = await deployNewDiligenceVaultHfs({
-        wallet: ctx.wallet,
-        label: ctx.label,
-        rpcUrl: ctx.rpcUrl,
-        metaExtra: ctx.metaExtra,
-        vaultMasterKey32Override: secrets?.vaultMasterKey32 || null,
-        inboxSeed32Override: secrets?.inboxSeed32 || null,
-        onStatus: ctx.onStatus,
-      });
-      if (secrets) {
-        secrets.vaultMasterKey32.fill(0);
-        secrets.inboxSeed32.fill(0);
-      }
-      if (preserveKeys && srcAddr) {
-        await syncCatalogItemsAcrossVaults({
-          sourceRpcUrl: srcRpc,
-          targetRpcUrl: ctx.rpcUrl,
-          sourceAddr: srcAddr,
-          targetAddr: dep.primaryAddr,
-        }).catch(() => {});
-      }
-      return dep;
-    },
-    customReplicaSyncFn: async (syncCtx) => {
-      await syncCatalogItemsAcrossVaults(syncCtx);
-    },
     onSelectInstance: async (inst) => {
       await selectVaultAddress(inst.primaryAddr);
     },
