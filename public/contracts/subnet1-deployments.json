@@ -173,7 +173,7 @@
     "diligence_vault_v2": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea",
     "hfs_replica": "0x211d02a56bf34f747737a90ae7215d831e2de544ed0db5eedf44aa170dba3e97",
     "sandbox_faucet": "0x6c4fdc924cdc496ceb25ceb88e70f98885f6745a5396f35237d47f863740764f",
-    "swarm_mesh": "0x3f0f112ec8b890e3a7aec5986936314604cf6cb7d45a511e358364271a4af55e"
+    "swarm_mesh": "0xb3f642c447326ae379b6a6dad78178d1fa232dd12418d7d0bc7b7b76bcb7c5f9"
   },
   "commonsRf": {
     "charter": "0x3863d3070685a2529598ffd52f73f853e739fe82",
@@ -658,7 +658,7 @@
   "hfsReplicaRegistry": "0xe9197384881f229bdebb8a0dee74b4511bfdcd52",
   "sandboxFaucet": "0xf59ef9bb7a1346f8956dcb6e3371264926510e29",
   "swarmMesh": {
-    "contractAddr": "0xb069c7261d98d2be690801eb302c4e82e7aaeb08",
-    "label": "SwarmMesh Autonomous Subnet #1"
+    "contractAddr": "0xce682ccbced6b8788059cc634f9c84ed2641d292",
+    "label": "SwarmMesh Coordination Subnet v2"
   }
 }
