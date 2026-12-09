@@ -308,9 +308,13 @@ async function refreshAll() {
       document.getElementById('myIdentityShort').textContent = myRec.nickname
         ? `${myRec.nickname} (${shortAddr(myId)})`
         : shortAddr(myId);
-      document.getElementById('btnFaucetTopup').style.display = manifestCache?.institutional?.faucetPriv
-        ? ''
-        : 'none';
+      const hasFaucetSupport = Boolean(
+        manifestCache?.sandboxFaucet ||
+          manifestCache?.institutional?.sandboxFaucet ||
+          manifestCache?.institutional?.faucetPriv ||
+          typeof wallet.claimSandboxPusd === 'function'
+      );
+      document.getElementById('btnFaucetTopup').style.display = hasFaucetSupport ? '' : 'none';
       const [balHex, decHex, statsHex] = await Promise.all([
         slxNodeRpc(rpcUrl, 'eth_call', [
           {
@@ -520,7 +524,13 @@ async function buySlipTicketsTx() {
     const rawBig = BigInt('0x' + (String(balHex || '0x0').replace(/^0x/i, '').slice(0, 64) || '0'));
     const curBal = Number(rawBig) / scale;
     if (curBal < needed) {
-      if (manifestCache?.institutional?.faucetPriv && manifestCache?.institutional?.faucetIdentity) {
+      const canAutoTopUp = Boolean(
+        manifestCache?.sandboxFaucet ||
+          manifestCache?.institutional?.sandboxFaucet ||
+          typeof wallet.claimSandboxPusd === 'function' ||
+          (manifestCache?.institutional?.faucetPriv && manifestCache?.institutional?.faucetIdentity)
+      );
+      if (canAutoTopUp) {
         setStatus(`Auto-funding 1,000 PUSD from Subnet 1 Faucet…`);
         await claimTestSgdInternal(myId, 1000n);
       } else {
@@ -598,8 +608,8 @@ async function buySlipTicketsTx() {
 
 async function claimTestSgdInternal(targetIdentity, amountSgd = 1000n) {
   const inst = manifestCache?.institutional;
-  if (!inst?.faucetPriv || !inst?.faucetIdentity || !inst?.fiatLedger) {
-    throw new Error('Faucet not configured in manifest');
+  if (!inst?.fiatLedger) {
+    throw new Error('PaperUSD ledger not configured in manifest');
   }
   const decHex = await slxNodeRpc(rpcUrl, 'eth_call', [
     { to: inst.fiatLedger, data: encodeAbi('decimals()', []) },
@@ -608,6 +618,20 @@ async function claimTestSgdInternal(targetIdentity, amountSgd = 1000n) {
   const dec = Math.max(0, Math.min(9, Number(decodeUintWord(decHex))));
   const scaleBig = dec > 0 ? 10n ** BigInt(dec) : 1n;
   const atomicAmt = BigInt(amountSgd) * scaleBig;
+
+  if (!inst.faucetPriv && typeof wallet.claimSandboxPusd === 'function') {
+    await wallet.claimSandboxPusd({
+      identityAddr: targetIdentity,
+      amountUnits: atomicAmt,
+      rpcUrl,
+      manifest: manifestCache,
+    });
+    return;
+  }
+
+  if (!inst.faucetPriv || !inst.faucetIdentity) {
+    throw new Error('Faucet not configured in manifest');
+  }
   const fEoa = computeAddress(inst.faucetPriv);
   const fn = BigInt(await slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [fEoa, 'latest']));
   const tx = signOrderedLexiconTx({

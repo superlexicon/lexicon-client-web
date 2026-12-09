@@ -1134,16 +1134,29 @@ async function handleTopUpDemoPusd() {
     });
     const myId = idRec.identityAddr.toLowerCase();
     const inst = state.manifest?.institutional;
-    if (!inst?.faucetPriv || !inst?.faucetIdentity) {
-      throw new Error('Demo PUSD faucet credentials not present in Subnet 1 manifest');
-    }
-
     const bankMeta = state.activeCampaign?.bankMeta || {
-      bankLedger: state.manifest?.canonicalPusdLedger || inst.fiatLedger,
+      bankLedger: state.manifest?.canonicalPusdLedger || inst?.fiatLedger,
       scale: 10_000,
       symbol: 'PUSD',
     };
     const amtUnits = BigInt(2_500) * BigInt(bankMeta.scale || 10_000);
+
+    if (!inst?.faucetPriv && typeof wallet.claimSandboxPusd === 'function') {
+      await wallet.claimSandboxPusd({
+        identityAddr: myId,
+        amountUnits: amtUnits,
+        rpcUrl,
+        manifest: state.manifest,
+      });
+      await refreshWalletPusdBalance();
+      showToast(`✓ Credited +$2,500 ${bankMeta.symbol} to your Identity (${shortAddr(myId)})!`, 'ok');
+      return;
+    }
+
+    if (!inst?.faucetPriv || !inst?.faucetIdentity) {
+      throw new Error('Demo PUSD faucet credentials not present in Subnet 1 manifest');
+    }
+
     const fEoa = computeAddress(inst.faucetPriv).toLowerCase();
     const n0 = BigInt(await slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [fEoa, 'latest']));
     const signed = signOrderedLexiconTx({

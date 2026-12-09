@@ -874,7 +874,10 @@ async function _runRefreshDexStateInner(meta = null) {
         );
       }
       const balRes = await Promise.all(balPromises);
-      state.faucetHasBase = (balRes[0] || 0) >= 100;
+      const isForbiddenSlxCommon =
+        String(session.inst.shareLedger || '').toLowerCase() ===
+        '0x05864958971908335cec49dc4352cf94a249b8ce';
+      state.faucetHasBase = !isForbiddenSlxCommon && (balRes[0] || 0) >= 100;
       if (session.myIdentityAddr) {
         state.myFiat = balRes[1] || 0;
         state.myShare = balRes[2] || 0;

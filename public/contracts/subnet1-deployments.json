@@ -171,7 +171,8 @@
     "asset_ledger_v2": "0xe2ae7d3fcba933c0f9bf0742a9af67de3dfed02595cb628eaad3a15ebadf40b2",
     "diligence_vault": "0x7580352474f15c52e4e9d890c55b252694d2679ab5f59a0abcaf622cc909632c",
     "diligence_vault_v2": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea",
-    "hfs_replica": "0x211d02a56bf34f747737a90ae7215d831e2de544ed0db5eedf44aa170dba3e97"
+    "hfs_replica": "0x211d02a56bf34f747737a90ae7215d831e2de544ed0db5eedf44aa170dba3e97",
+    "sandbox_faucet": "0x6c4fdc924cdc496ceb25ceb88e70f98885f6745a5396f35237d47f863740764f"
   },
   "commonsRf": {
     "charter": "0x3863d3070685a2529598ffd52f73f853e739fe82",
@@ -443,7 +444,8 @@
       "0x88c068886ba36456118e3fe54cd52597893e4eec",
       "0x797cbad0a2d5fb8ae4d4d0555e66267bf7ef5c29",
       "0xf6c074bded6bc85853bdab4aae788f4b0aa24a31"
-    ]
+    ],
+    "sandboxFaucet": "0xf59ef9bb7a1346f8956dcb6e3371264926510e29"
   },
   "jonesBlockchain": {
     "contractAddr": "0x6de8979e0221a55d71272a3479ab192a1e3497ad",
@@ -652,5 +654,6 @@
     "ownerIdentity": "0x7b3f9277eedf8bfeda662b774f9931ea8eb38758",
     "label": "Subnet 1 Public Showcase CipherVault [SIM-BOT]"
   },
-  "hfsReplicaRegistry": "0xe9197384881f229bdebb8a0dee74b4511bfdcd52"
+  "hfsReplicaRegistry": "0xe9197384881f229bdebb8a0dee74b4511bfdcd52",
+  "sandboxFaucet": "0xf59ef9bb7a1346f8956dcb6e3371264926510e29"
 }
