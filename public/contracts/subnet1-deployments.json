@@ -173,7 +173,7 @@
     "diligence_vault_v2": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea",
     "hfs_replica": "0x211d02a56bf34f747737a90ae7215d831e2de544ed0db5eedf44aa170dba3e97",
     "sandbox_faucet": "0x6c4fdc924cdc496ceb25ceb88e70f98885f6745a5396f35237d47f863740764f",
-    "swarm_mesh": "0x07cbdc0c15dc25975f426bcdf645bcbe6d5702fa78c73db39f9bdc3090c61df7"
+    "swarm_mesh": "0xa11e6d0dc5e3abf4cdeb04154e77ca8bbc3858cd4c0583472b5ebdd97308945d"
   },
   "commonsRf": {
     "charter": "0x3863d3070685a2529598ffd52f73f853e739fe82",
@@ -658,7 +658,7 @@
   "hfsReplicaRegistry": "0xe9197384881f229bdebb8a0dee74b4511bfdcd52",
   "sandboxFaucet": "0xf59ef9bb7a1346f8956dcb6e3371264926510e29",
   "swarmMesh": {
-    "contractAddr": "0xf0380396d2766008778a227ea01b8335a70d86a2",
-    "label": "SwarmMesh Coordination Subnet v3.1 (Multi-Square Fog-of-War)"
+    "contractAddr": "0x6bde15303a0bb92638d86d248b5bb331f6138638",
+    "label": "SwarmMesh Coordination Subnet v3.2 (2400×1440 Left-to-Right)"
   }
 }

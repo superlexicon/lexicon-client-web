@@ -11,13 +11,13 @@
   <div class="sm-shell">
     <div id="slxUnifiedHeaderMount"></div>
 
-    <!-- Clean 2-Column Workspace: Maximised Edge-to-Edge 1000x640 Widescreen AO | 3-Stage Battle Progress Panel (Plan -> Recon -> Attack) -->
+    <!-- Clean 2-Column Workspace: Maximised Edge-to-Edge 2400x1440 Left-to-Right Widescreen AO | 3-Stage Battle Progress Panel -->
     <main class="sm-main">
-      <!-- Column 1 (Left): Maximised High-Resolution 1000x640 Widescreen Tactical Arena -->
+      <!-- Column 1 (Left): Maximised Ultra-High-Resolution 2400x1440 Widescreen Tactical Arena (Left Base -> Right Targets) -->
       <section class="sm-arena-col">
         <div class="sm-stage">
           <div class="sm-canvas-wrap" id="swarmCanvasWrap">
-            <canvas id="swarmCanvas" width="1200" height="768"></canvas>
+            <canvas id="swarmCanvas" width="1600" height="960"></canvas>
             <div class="sm-pattern-hud mono" id="patternToggleHud" aria-label="Search Pattern Overlays">
               <span class="sm-pattern-lbl">PATTERN:</span>
               <button type="button" class="sm-pat-btn active" data-pat-toggle="wedges" title="Toggle 16-sector polar search wedges">🕸️ Sectors</button>
@@ -30,7 +30,7 @@
               <div class="sm-spinner"></div>
               <div>
                 <div class="sm-tx-title" id="lblTxTitle">⛓️ Launching Autonomous Swarm Subnet…</div>
-                <div class="sm-tx-sub mono" id="lblTxSub">Sealing high-resolution 1000×640 mission parameters on Subnet 1 HFS</div>
+                <div class="sm-tx-sub mono" id="lblTxSub">Sealing ultra-high-res 2400×1440 mission parameters on Subnet 1 HFS</div>
               </div>
             </div>
           </div>
@@ -40,7 +40,7 @@
             <div class="sm-barrier-info mono" id="barrierStatusMount">
               <span class="sm-pill sm-pill-emerald">⬡ Validators 5/5</span>
               <span class="sm-pill sm-pill-cyan">📡 Barrier 0/0 Ready</span>
-              <span class="sm-muted">Plan sortie &amp; launch autonomous 1000×640 theater sweep</span>
+              <span class="sm-muted">Plan sortie from Left Home Base &amp; launch 2400×1440 theater sweep</span>
             </div>
             <div class="sm-exec-btns">
               <button type="button" id="btnStopAuto" class="sm-btn sm-btn-ghost" style="display:none;">
@@ -62,7 +62,7 @@
         <div class="sm-card sm-summary-card">
           <div class="sm-summary-top">
             <div>
-              <span class="sm-eyebrow mono">HIGH-RES 1000×640 SWARM SUBNET HFS v3.1</span>
+              <span class="sm-eyebrow mono">ULTRA-RES 2400×1440 SWARM SUBNET HFS v3.2</span>
               <h2 class="sm-side-title" id="lblPhaseHeadline">Stage 1 · Mission Planning</h2>
             </div>
             <div class="sm-summary-actions">
@@ -103,7 +103,7 @@
         <!-- Stage 1 Pane: PLAN (AO Bounds, Formation, 1..8 Targets & 1..16 Drones) -->
         <div id="smPlanPane" class="sm-card sm-stage-pane">
           <div class="sm-sec-hdr">
-            <span class="sm-sec-title">⚡ Theater Presets (1000×640 Grid)</span>
+            <span class="sm-sec-title">⚡ Theater Presets (2400×1440 Left &rarr; Right)</span>
             <span class="sm-sec-sub mono">1-click load</span>
           </div>
           <div class="sm-preset-row">
@@ -113,23 +113,23 @@
           </div>
 
           <div class="sm-sec-hdr" style="margin-top:0.3rem;">
-            <span class="sm-sec-title">🗺️ High-Res AO Boundary (1000 × 640) &amp; Formation</span>
+            <span class="sm-sec-title">🗺️ Ultra-Res AO Boundary (2400 × 1440) &amp; Formation</span>
           </div>
           <div class="sm-form-grid">
             <label class="sm-field">
-              <span>AO X-Bounds (0..1000)</span>
+              <span>AO X-Bounds (0..2400)</span>
               <div class="sm-pair-inp">
-                <input type="number" id="inpAoXMin" min="0" max="800" step="10" value="24" />
+                <input type="number" id="inpAoXMin" min="0" max="1800" step="20" value="40" />
                 <span>..</span>
-                <input type="number" id="inpAoXMax" min="200" max="1000" step="10" value="976" />
+                <input type="number" id="inpAoXMax" min="400" max="2400" step="20" value="2360" />
               </div>
             </label>
             <label class="sm-field">
-              <span>AO Y-Bounds (0..640)</span>
+              <span>AO Y-Bounds (0..1440)</span>
               <div class="sm-pair-inp">
-                <input type="number" id="inpAoYMin" min="0" max="480" step="10" value="24" />
+                <input type="number" id="inpAoYMin" min="0" max="1080" step="20" value="40" />
                 <span>..</span>
-                <input type="number" id="inpAoYMax" min="150" max="640" step="10" value="616" />
+                <input type="number" id="inpAoYMax" min="300" max="1440" step="20" value="1400" />
               </div>
             </label>
             <label class="sm-field">
@@ -142,8 +142,8 @@
               </select>
             </label>
             <label class="sm-field">
-              <span>Separation (16..120)</span>
-              <input type="number" id="inpSeparation" min="16" max="120" step="4" value="44" />
+              <span>Separation (32..240)</span>
+              <input type="number" id="inpSeparation" min="32" max="240" step="8" value="88" />
             </label>
           </div>
 
