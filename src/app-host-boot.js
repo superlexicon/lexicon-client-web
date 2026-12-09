@@ -69,6 +69,10 @@ async function bootHostStub() {
     'rf-micro-poll': '/ballot.html',
     'hfs-bounty-splits': '/charter.html',
     betting: '/super-oracle.html',
+    identity: '/persona.html',
+    dataroom: '/vault.html',
+    secretvote: '/ballot.html',
+    'dclob-dex': '/dex.html',
   };
   if (RETIRED_REDIRECTS[slug]) {
     window.location.replace(

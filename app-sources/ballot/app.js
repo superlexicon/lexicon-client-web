@@ -895,7 +895,7 @@ async function boot() {
     mountContainer: document.getElementById('slxUnifiedHeaderMount'),
     wallet,
     activeAppId: 'ballot',
-    title: 'CipherVote Secret Ballot',
+    title: 'SecretVote — Verifiable Secret Ballot',
     subtitle:
       'Threshold Homomorphic ElGamal • CDS 0/1 Zero-Knowledge Proofs • Quorum-Only Tally Decryption',
     rpcUrlFn: () => rpcUrl,

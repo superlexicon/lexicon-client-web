@@ -223,7 +223,14 @@ async function main() {
   for (const app of targetApps) {
     const onChain = await storeClient.fetchAppBySlug(app.slug).catch(() => null);
     const wantHfs = (app.defaultHfsAddr || ZERO_ADDR).toLowerCase();
-    const wantWasm = (app.wasmCodeHash || ZERO_BYTES32).toLowerCase();
+    const sameLiveInstance =
+      onChain &&
+      wantHfs !== ZERO_ADDR &&
+      String(onChain.defaultHfsAddr || ZERO_ADDR).toLowerCase() === wantHfs &&
+      String(onChain.wasmCodeHash || ZERO_BYTES32).toLowerCase() !== ZERO_BYTES32;
+    const wantWasm = sameLiveInstance
+      ? String(onChain.wasmCodeHash).toLowerCase()
+      : (app.wasmCodeHash || ZERO_BYTES32).toLowerCase();
     const wantUi = app.uiHash.toLowerCase();
 
     const upToDate =
@@ -231,7 +238,9 @@ async function main() {
       String(onChain.uiHash || '').toLowerCase() === wantUi &&
       String(onChain.defaultHfsAddr || ZERO_ADDR).toLowerCase() === wantHfs &&
       String(onChain.wasmCodeHash || ZERO_BYTES32).toLowerCase() === wantWasm &&
-      String(onChain.version || '') === String(app.version || '');
+      String(onChain.version || '') === String(app.version || '') &&
+      Number(onChain.category || 0) === Number(app.category || 0) &&
+      String(onChain.title || '') === String(app.title || '');
 
     if (!upToDate) {
       publishSpecs.push({

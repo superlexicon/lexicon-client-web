@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🛡️ Code Auditor — Verify Any HFS Before You Play or Engage</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/src/slx-wallet.css" />
+</head>
+<body>
+  <div class="ca-app">
+    <div id="slxUnifiedHeaderMount"></div>
+
+    <div id="caHeaderExtras" class="ca-hdr-extras">
+      <label class="ca-upload-btn" title="Audit a local compiled .wasm binary">
+        <span>📂 Upload .wasm</span>
+        <input id="inpUploadWasm" type="file" accept=".wasm,application/wasm" style="display:none;" />
+      </label>
+      <button type="button" id="btnReauditNow" class="ca-hdr-btn">↻ Re-Verify Live</button>
+    </div>
+
+    <main class="ca-workspace">
+      <!-- LEFT COLUMN: Main HFS Safety & Fairness Audit Workbench (Flush Top-Left) -->
+      <section class="ca-main-col">
+        <!-- 1. Executive Verdict & Trust Scorecard Banner -->
+        <div class="ca-verdict-card" id="verdictCard">
+          <div class="ca-verdict-left">
+            <div class="ca-score-ring" id="scoreRing">
+              <span class="ca-score-num mono" id="lblTrustScore">--</span>
+              <span class="ca-score-sub">TRUST</span>
+            </div>
+            <div class="ca-verdict-meta">
+              <div class="ca-verdict-top">
+                <span class="ca-verdict-pill" id="lblVerdictPill">Scanning Subnet 1…</span>
+                <span class="ca-cat-tag" id="lblTargetCat">HFS Audit</span>
+              </div>
+              <h1 class="ca-target-title" id="lblTargetTitle">Selecting HFS Target…</h1>
+              <div class="ca-target-sub mono" id="lblTargetAddrLine">0x…</div>
+            </div>
+          </div>
+
+          <div class="ca-verdict-actions">
+            <a id="btnLaunchAuditedApp" href="/apps.html" class="ca-btn ca-btn-emerald">
+              ▶️ Open Audited App
+            </a>
+          </div>
+        </div>
+
+        <!-- 2. Four Plain-English Pre-Play / Pre-Engagement Safety Checks -->
+        <div class="ca-checks-grid" id="plainChecksGrid">
+          <div class="ca-check-card" id="chkCardIntegrity">
+            <div class="ca-chk-hdr">
+              <span class="ca-chk-icon" id="icoIntegrity">⏳</span>
+              <strong>1. Verified On-Chain Code</strong>
+            </div>
+            <p id="txtIntegrity">Checking live WASM bytecode &amp; 0x0101 UI bundle hashes…</p>
+          </div>
+
+          <div class="ca-check-card" id="chkCardCustody">
+            <div class="ca-chk-hdr">
+              <span class="ca-chk-icon" id="icoCustody">⏳</span>
+              <strong>2. Fund &amp; Wallet Safety</strong>
+            </div>
+            <p id="txtCustody">Inspecting cross-contract transfer &amp; storage permissions…</p>
+          </div>
+
+          <div class="ca-check-card" id="chkCardFairness">
+            <div class="ca-chk-hdr">
+              <span class="ca-chk-icon" id="icoFairness">⏳</span>
+              <strong>3. Fairness &amp; Determinism</strong>
+            </div>
+            <p id="txtFairness">Scanning WASM instructions for VRF randomness &amp; halt-free rules…</p>
+          </div>
+
+          <div class="ca-check-card" id="chkCardPrivacy">
+            <div class="ca-chk-hdr">
+              <span class="ca-chk-icon" id="icoPrivacy">⏳</span>
+              <strong>4. Serverless UI Privacy</strong>
+            </div>
+            <p id="txtPrivacy">Verifying UI bundle for zero external trackers or key leaks…</p>
+          </div>
+        </div>
+
+        <!-- 3. Deep Technical & AI Audit Tabs -->
+        <div class="ca-inspector-panel">
+          <div class="ca-tabs-bar">
+            <button type="button" class="ca-tab active" data-audit-tab="capabilities">
+              🔑 Host Permissions (<span id="cntHostImports">0</span>)
+            </button>
+            <button type="button" class="ca-tab" data-audit-tab="wasm">
+              📦 WASM Binary &amp; Hashes
+            </button>
+            <button type="button" class="ca-tab" data-audit-tab="onchain">
+              ⛓️ Live On-Chain Proofs (<span id="cntRecentLogs">0</span>)
+            </button>
+            <button type="button" class="ca-tab" data-audit-tab="ai">
+              🤖 Ask Auditor Q&amp;A
+            </button>
+          </div>
+
+          <!-- TAB 1: Host Capabilities & Permissions Matrix -->
+          <div id="auditPaneCapabilities" class="ca-tab-body">
+            <div id="capabilitiesSummaryStrip" class="ca-cap-summary"></div>
+            <div id="hostImportsTableWrap" class="ca-table-wrap"></div>
+          </div>
+
+          <!-- TAB 2: WASM Binary Sections, Exports & Keccak-256 Proofs -->
+          <div id="auditPaneWasm" class="ca-tab-body" style="display:none;">
+            <div id="wasmHashesBox" class="ca-kv-grid mono"></div>
+            <div id="wasmSectionsTableWrap" class="ca-table-wrap"></div>
+          </div>
+
+          <!-- TAB 3: Live On-Chain AppStore, 0x0101 UI Scan & Subnet 1 Event Receipts -->
+          <div id="auditPaneOnchain" class="ca-tab-body" style="display:none;">
+            <div id="uiBundleScanBox" class="ca-ui-scan-box"></div>
+            <div id="onchainLogsList" class="ca-logs-list mono"></div>
+          </div>
+
+          <!-- TAB 4: Interactive Pre-Play / Pre-Engagement Security Q&A (Instant Evidence + Optional BYOK LLM) -->
+          <div id="auditPaneAi" class="ca-tab-body ca-ai-pane" style="display:none;">
+            <div class="ca-ai-presets">
+              <button type="button" class="ca-chip" data-qa-preset="fair">🎲 Can this game or market be rigged?</button>
+              <button type="button" class="ca-chip" data-qa-preset="funds">💰 Can it move my funds without approval?</button>
+              <button type="button" class="ca-chip" data-qa-preset="halt">⚡ Is it guaranteed halt-free?</button>
+              <button type="button" class="ca-chip" data-qa-preset="privacy">🕵️ What data is public vs private?</button>
+            </div>
+            <div id="auditorQaFeed" class="ca-qa-feed"></div>
+            <form id="formAuditorQa" class="ca-qa-form">
+              <input
+                id="inpAuditorQuestion"
+                class="ca-inp"
+                type="text"
+                maxlength="280"
+                placeholder="Ask anything about this HFS before playing or engaging…"
+              />
+              <button type="submit" id="btnAskAuditor" class="ca-btn ca-btn-cyan">Ask Auditor</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Select Any Game, Market, or HFS Address to Audit -->
+      <aside class="ca-side-col">
+        <div class="ca-side-card">
+          <div class="ca-side-hdr">
+            <strong>🔎 Audit Custom HFS Address</strong>
+          </div>
+          <form id="formAuditAddress" class="ca-addr-form">
+            <input
+              id="inpCustomHfsAddr"
+              class="ca-inp ca-inp-sm mono"
+              type="text"
+              placeholder="0x… HFS contract address"
+            />
+            <button type="submit" class="ca-btn ca-btn-cyan ca-btn-sm">Audit</button>
+          </form>
+        </div>
+
+        <div class="ca-side-card ca-side-grow">
+          <div class="ca-side-hdr">
+            <strong>📱 Live Apps &amp; Games (<span id="cntCatalogApps">0</span>)</strong>
+          </div>
+
+          <input
+            id="inpCatalogFilter"
+            class="ca-inp ca-inp-sm"
+            type="search"
+            placeholder="Filter games or apps (e.g. World Cup, DEX)…"
+          />
+
+          <div class="ca-filter-pills" id="catQuickFilters">
+            <button type="button" class="ca-fpill active" data-cat-filter="all">All</button>
+            <button type="button" class="ca-fpill" data-cat-filter="games">🎮 Games</button>
+            <button type="button" class="ca-fpill" data-cat-filter="markets">📈 Markets</button>
+            <button type="button" class="ca-fpill" data-cat-filter="apps">🏛️ Core Apps</button>
+          </div>
+
+          <div id="catalogAuditList" class="ca-catalog-list"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>

@@ -1446,7 +1446,7 @@ async function boot() {
     mountContainer: document.getElementById('slxUnifiedHeaderMount'),
     wallet,
     activeAppId: 'vault',
-    title: 'CipherVault',
+    title: 'Dataroom',
     subtitle:
       'Post-Quantum .slxvault Files & Multi-File ZIP Archives • 16 KiB Merkle Chunks • Per-Identity Grants',
     rpcUrlFn: () => rpcUrl,

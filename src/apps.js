@@ -69,6 +69,7 @@ const ICON_GRADIENTS_BY_SLUG = {
   jones: 'linear-gradient(145deg, #fde047 0%, #f59e0b 52%, #0284c7 100%)',
   'haltfree-ecosystem': 'linear-gradient(145deg, #34d399 0%, #10b981 52%, #0369a1 100%)',
   'hfs-ide': 'linear-gradient(145deg, #38bdf8 0%, #0284c7 52%, #4f46e5 100%)',
+  'code-auditor': 'linear-gradient(145deg, #10b981 0%, #0d9488 52%, #1e3a8a 100%)',
 };
 
 const WASM_LABELS_BY_SLUG = {
@@ -90,6 +91,7 @@ const WASM_LABELS_BY_SLUG = {
   jones: 'jones_blockchain.wasm',
   'haltfree-ecosystem': 'haltfree_ecosystem.wasm',
   'hfs-ide': 'rustc -> .wasm + BrowserHfsVm',
+  'code-auditor': 'WebAssembly Auditor + HfsRegistry + 0x0101',
 };
 
 const state = {

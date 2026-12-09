@@ -106,7 +106,7 @@ const header = mountSlxUnifiedHeader({
   mountContainer: document.getElementById('slxUnifiedHeaderMount'),
   activeAppId: 'persona',
   wallet,
-  title: 'Persona — Sovereign Identity & Wallet',
+  title: 'Identity — Sovereign Account & Wallet',
   subtitle: 'On-Chain Identity HFS (identity.wasm) • Passkeys & Video Selfie Recovery • Multi-Ledger Portfolio',
   rpcUrlFn: () => SlxHfsCache.load().rpcUrl || getDefaultNodeWsUrl(),
   getContractAddr: () => wallet.getIdentityRecord()?.identityAddr || registryAddr,

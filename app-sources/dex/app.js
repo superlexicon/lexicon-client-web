@@ -412,9 +412,9 @@ const refreshDexState = createSingleFlightRefresh(_runRefreshDexStateInner);
 
 const session = new SlxInstSession({
   activePage: 'dex',
-  title: 'SuperLexicon Exchange — Multi-Market FIFO CLOB',
+  title: 'dCLOB DEX — Multi-Market FIFO CLOB',
   subtitle: 'dex_clob.wasm (AVL Price-Level Tree + O(1) Queues) • Multi-Listing AssetLedger Settlement',
-  appTitle: 'SuperLexicon Exchange — Multi-Market DEX CLOB',
+  appTitle: 'dCLOB DEX — Multi-Market Central Limit Order Book',
   onRefresh: refreshDexState,
   onIdentityLabelsUpdated: () => renderAll(),
   onSelectHfsEntry: async (entry) => {
