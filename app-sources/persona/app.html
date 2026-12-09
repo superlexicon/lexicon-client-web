@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Persona — Sovereign On-Chain Identity, Passkeys &amp; Wallet (SuperLexicon Subnet 1)</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/src/persona.css" />
+  <link rel="stylesheet" href="/src/slx-wallet.css" />
+</head>
+<body>
+  <div class="ps-shell">
+    <div id="slxUnifiedHeaderMount"></div>
+
+    <!-- Context Quick-Tab Jumpers Adopted into Unified Header -->
+    <div id="psHeaderTabs" data-uh-unhide="1" class="ps-hdr-tabs" style="display:none;">
+      <button type="button" class="ps-hdr-tab active" data-ps-jump="wallet">🪪 Profile</button>
+      <button type="button" class="ps-hdr-tab" data-ps-jump="holdings">💼 Holdings</button>
+      <button type="button" class="ps-hdr-tab" data-ps-jump="security">🔐 Passkeys &amp; Recovery</button>
+      <button type="button" class="ps-hdr-tab" data-ps-jump="whitelist">🛡️ Whitelist</button>
+      <button type="button" class="ps-hdr-tab" data-ps-jump="txs">💵 Tx History</button>
+    </div>
+
+    <main class="ps-main">
+      <!-- Compact Sovereign Identity Hero Strip -->
+      <section class="ps-hero" aria-label="Sovereign Identity Overview">
+        <div class="ps-hero-id">
+          <div class="ps-avatar" id="psHeroAvatar">🪪</div>
+          <div class="ps-hero-copy">
+            <div class="ps-eyebrow">
+              <span class="ps-dot" id="psHeroDot"></span>
+              <span id="psHeroStanding">VERIFYING ON-CHAIN IDENTITY…</span>
+              <span class="ps-chip">identity.wasm • HFS</span>
+            </div>
+            <h1 class="ps-title" id="psHeroName">Persona Sovereign Identity &amp; Wallet</h1>
+            <p class="ps-sub" id="psHeroSub">
+              Your unified on-chain smart account across every SuperLexicon app — hardware Passkey custody, encrypted delivery profile, multi-ledger portfolio, video-selfie recovery, and HFS spam firewall.
+            </p>
+          </div>
+        </div>
+
+        <div class="ps-hero-pillars">
+          <button type="button" class="ps-pillar" data-ps-jump="security">
+            <span class="ps-pillar-k">CUSTODY &amp; RECOVERY</span>
+            <strong class="ps-pillar-v">P-256 Passkeys + Video Selfie</strong>
+            <span class="ps-pillar-s">Seedless WebAuthn, PQ keys &amp; guardians →</span>
+          </button>
+          <button type="button" class="ps-pillar" data-ps-jump="holdings">
+            <span class="ps-pillar-k">UNIFIED PORTFOLIO</span>
+            <strong class="ps-pillar-v">Fiat, Equity, SLXR &amp; Protocols</strong>
+            <span class="ps-pillar-s">Live multi-ledger holdings &amp; positions →</span>
+          </button>
+          <button type="button" class="ps-pillar" data-ps-jump="whitelist">
+            <span class="ps-pillar-k">CONTRACT FIREWALL</span>
+            <strong class="ps-pillar-v">On-Chain HFS Whitelist</strong>
+            <span class="ps-pillar-s">Approve trusted apps &amp; quarantine spam →</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Full-Page Mounted Identity, Holdings, Passkeys, Whitelist & Tx History Workspace -->
+      <section id="personaWorkspaceMount" class="ps-workspace" aria-label="Identity and Wallet Management"></section>
+    </main>
+  </div>
+
+  <script type="module" src="/src/persona.js"></script>
+</body>
+</html>

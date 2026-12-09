@@ -27,6 +27,7 @@ import { openSlxUseCaseDescription, USECASE_DESCRIPTIONS } from '@superlexicon/s
 
 const ICON_GRADIENTS = {
   telephony: 'linear-gradient(145deg, #38bdf8 0%, #2563eb 55%, #4f46e5 100%)',
+  persona: 'linear-gradient(145deg, #38bdf8 0%, #0ea5e9 50%, #0f766e 100%)',
   accounting: 'linear-gradient(145deg, #34d399 0%, #059669 55%, #0f766e 100%)',
   charter: 'linear-gradient(145deg, #818cf8 0%, #4f46e5 58%, #312e81 100%)',
   dex: 'linear-gradient(145deg, #a78bfa 0%, #7c3aed 56%, #4c1d95 100%)',

@@ -112,6 +112,18 @@ def deterministic_gzip(raw_bytes: bytes) -> bytes:
 
 CORE_APPS = [
     {
+        "slug": "persona",
+        "title": "Persona — Sovereign Identity & Wallet",
+        "icon": "🪪",
+        "category": 2,
+        "version": "1.0.0",
+        "summary": "Manage your shared on-chain Identity HFS (identity.wasm), NIST P-256 Passkeys, post-quantum & video-selfie recovery, multi-ledger holdings, HFS spam firewall, and decoded Fiat tx history.",
+        "wasmKey": "identity",
+        "wasmFile": "identity.wasm",
+        "instKey": "identityRegistry",
+        "hasCss": True,
+    },
+    {
         "slug": "accounting",
         "title": "IFRS & Confidential Accounting",
         "icon": "📒",
