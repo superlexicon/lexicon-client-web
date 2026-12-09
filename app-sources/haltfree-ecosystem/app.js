@@ -42,7 +42,7 @@ const HALTFREE_MANUAL_SPEC = {
   title: 'Haltfree Ecosystem — Turn-Based On-Chain Ecology Guide',
   accent: '#10b981',
   tagline:
-    'Build a living 2,400-year-old "Infinite Food" ecosystem one season at a time on Subnet 1 ($0.00 gas)—each confirmed block emits the next ecological season!',
+    'Build a living 2,400-year-old "Infinite Food" ecosystem one season at a time on Subnet 1—each confirmed block emits the next ecological season!',
   welcomePrimaryLabel: '🚀 Launch Season 1 Expedition',
   quickSteps: [
     {
@@ -1694,7 +1694,7 @@ function renderTimelineAndHud() {
   if (startBtn) {
     startBtn.disabled = txBusy;
     startBtn.textContent =
-      snap && snap.status === STATUS_ACTIVE ? '↺ Restart Expedition ($0 Gas)' : '🚀 New Expedition ($0 Gas)';
+      snap && snap.status === STATUS_ACTIVE ? '↺ Restart' : '🚀 New Run';
   }
 
   // 8-Season Track
@@ -1761,7 +1761,7 @@ function renderCommandDeck() {
         ? `Halted at Season ${snap.lastRoundPlayed} — launch a fresh 8-season expedition on Subnet 1 to test a better food web!`
         : `Start your 8-Season Expedition in ${activeArena.shortName} — each round confirms on Subnet 1!`;
     execBtn.disabled = txBusy;
-    execBtn.textContent = txBusy ? '⛓️ Confirming on Subnet 1…' : `🚀 Start Season 1 Expedition ($0 Gas)`;
+    execBtn.textContent = txBusy ? '⛓️ Confirming…' : `🚀 Start Season 1`;
   } else {
     badgeEl.textContent = `SEASON ${snap.round} OF 8`;
     let chosenLabel = '';
@@ -1772,11 +1772,11 @@ function renderCommandDeck() {
       const st = STEWARD_ACTIONS.find((s) => s.target === pendingAction.target);
       chosenLabel = st ? `${st.icon} ${st.name}` : 'Steward Action';
     }
-    promptEl.textContent = `Selected Move: ${chosenLabel}`;
+    promptEl.textContent = `Selected: ${chosenLabel}`;
     execBtn.disabled = txBusy;
     execBtn.textContent = txBusy
-      ? '⛓️ Sealing Season on Subnet 1…'
-      : `⚡ Commit Season ${snap.round} Action ($0 Gas)`;
+      ? '⛓️ Sealing Season…'
+      : `⚡ Commit Season ${snap.round}`;
   }
 
   // Render 6 Zone Tabs + 1 Steward Tab
@@ -1933,33 +1933,23 @@ function renderSidebar() {
     evBox.innerHTML = `<strong>⛓️ Pure On-Chain Gameplay:</strong> Each season submits your chosen move to Subnet 1 and renders the emitted <code>RoundResolved</code> event once confirmed!`;
   }
 
-  // Coach Banner
+  // Coach Banner: only surface when 6/6 closed loop is unlocked for 2x hands-off bonus
+  const coachEl = document.getElementById('heCoachMount');
   if (snap.status === STATUS_ACTIVE && snap.loopLinks === 6 && snap.shortcutCount === 0) {
+    if (coachEl) coachEl.style.display = '';
     heGuide?.updateCoach({
-      pill: '♾️ 6/6 LOOP READY!',
+      pill: '♾️ 6/6 LOOP',
       tone: 'action',
-      html: `All 6 Closed-Loop Guilds are active! Play <strong>♾️ Autonomous Hands-Off Season</strong> in the <em>Steward &amp; Loop</em> tab for a <strong>2&times; Harvest Multiplier</strong>!`,
-      actionLabel: '♾️ Run Hands-Off Season',
+      html: 'All 6 guilds active — run a Hands-Off Season for <strong>2&times; Harvest</strong>!',
+      actionLabel: '♾️ Hands-Off',
       onAction: () => {
         focusedTab = 6;
         pendingAction = { actionKind: 1, target: 3, choice: 0 };
         playRoundActionOnChain();
       },
     });
-  } else if (!isRunMatchingSelectedArena() || snap.status !== STATUS_ACTIVE) {
-    heGuide?.updateCoach({
-      pill: `🌿 ARENA ${selectedArena + 1}`,
-      tone: 'action',
-      html: `Ready to engineer <strong>${escapeHtml(ARENAS[selectedArena].shortName)}</strong>? Launch an 8-season on-chain expedition at <strong>$0.00 gas</strong>!`,
-      actionLabel: '🚀 Start Season 1',
-      onAction: () => startExpeditionOnChain(selectedArena),
-    });
-  } else {
-    heGuide?.updateCoach({
-      pill: `⛓️ SEASON ${snap.round}/8`,
-      tone: 'info',
-      html: `Choose 1 species or stewardship move below, then click <strong>Commit Season ${snap.round} Action</strong> to advance on Subnet 1!`,
-    });
+  } else if (coachEl) {
+    coachEl.style.display = 'none';
   }
 
   // Eco-Scholar Passport & Unlockable Badges
@@ -2119,19 +2109,38 @@ async function selectSanctuaryInstance(addr) {
   }
 }
 
+function bindEcoTabs() {
+  const tabs = [
+    { btn: 'tabHeVitals', pane: 'heVitalsPane' },
+    { btn: 'tabHePassport', pane: 'hePassportPane' },
+    { btn: 'tabHeLeaders', pane: 'heLeadersPane' },
+  ];
+  tabs.forEach(({ btn, pane }) => {
+    document.getElementById(btn)?.addEventListener('click', () => {
+      tabs.forEach((t) => {
+        document.getElementById(t.btn)?.classList.toggle('active', t.btn === btn);
+        const pEl = document.getElementById(t.pane);
+        if (pEl) pEl.style.display = t.pane === pane ? 'flex' : 'none';
+      });
+    });
+  });
+}
+
 async function boot() {
   const unifiedHdr = mountSlxUnifiedHeader({
     mountContainer: document.getElementById('slxUnifiedHeaderMount'),
     wallet,
     activeAppId: 'haltfree-ecosystem',
     title: 'Haltfree Ecosystem',
-    subtitle: 'Turn-Based On-Chain Closed-Loop Permaculture & Biospherics • $0.00 Gas',
+    subtitle: 'Turn-Based Closed-Loop Permaculture Arena',
     rpcUrlFn: () => rpcUrl,
     getContractAddr: () => contractAddr || '',
     getContractLabel: () => 'HaltfreeEcosystem',
     onWalletSwitch: () => refreshOnChainState(true),
     extraElements: [document.getElementById('btnHowToPlay')],
   });
+
+  bindEcoTabs();
 
   syncDefaultPendingActionForTab();
   bindEvents();

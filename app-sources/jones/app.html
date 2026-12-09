@@ -3,106 +3,109 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>⚡ JONES IN THE BLOCKCHAIN — Cyberpunk Life-Sim &amp; Career Strategy (SuperLexicon HFS #24)</title>
+  <title>Jones in the Blockchain — SuperLexicon City Board</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/slx-wallet.css" />
 </head>
 <body>
   <div class="jb-shell">
     <div id="slxUnifiedHeaderMount"></div>
-    <button id="btnHowToPlay" data-uh-unhide="1" class="jb-btn" style="display:none;">📖 How to Play</button>
+    <button id="btnHowToPlay" data-uh-unhide="1" class="jb-btn" style="display:none;">📖 Guide</button>
 
-    <main class="jb-main">
-      <!-- Left / Center: Full Illustrated Cyberpunk Sector Map + Overlaid Interactive Venue Hitboxes -->
+    <!-- Simple 2-Column Workspace: Left-Aligned 16:9 City Board | Right Chrono-Planner & Pillars -->
+    <main class="jb-main" id="jbMainLayout">
+      <!-- Column 1 (Left): Pure 16:9 Cyberpunk City Board (Zero widgets above or below) -->
       <section class="jb-board-col">
-        <div id="jbWelcomeMount"></div>
-        <div id="jbCoachMount"></div>
-
-        <!-- Top Sector Telemetry & Match Controls Ribbon -->
-        <div class="jb-ribbon">
-          <div class="jb-ribbon-left mono">
-            <span class="jb-chip jb-chip-neon">⚡ WEEK <strong id="hudWeek">1</strong></span>
-            <span class="jb-chip" id="hudEconomyChip">🌐 Cyber-Index 100%</span>
-            <span class="jb-chip jb-chip-phase" id="hudTurnBadge">Syncing Neo-Sector HFS…</span>
-          </div>
-          <div class="jb-ribbon-actions">
-            <button type="button" id="btnNewSoloModal" class="jb-btn jb-btn-cyber" title="Jack into a new Solo run against Rival Jones (Quick Run, Classic Fast-Lane, or Mega-Corp Tycoon)">
-              ⚡ Play vs. Jones
-            </button>
-            <button type="button" id="btnOpenLobbyModal" class="jb-btn jb-btn-cyan" title="Create or join a persistent 2–4 player Family &amp; Crew PvP board">
-              🌐 Crew / PvP Boards
-            </button>
-            <button type="button" id="btnOpenCatalogModal" class="jb-btn" title="Browse all 12 Cyber-Careers, 4 Neural Degrees, and 6 Socket City Upgrades">
-              🧬 Careers &amp; Tech
-            </button>
-          </div>
-        </div>
-
-        <!-- Full 16:9 Illustrated Cyberpunk City Map with Overlaid Venue Hitboxes & Central Holo-Terminal -->
-        <div class="jb-map-frame">
+        <div class="jb-map-frame" id="jbMapFrame">
           <div class="jb-cyber-map-canvas" id="cyberMapCanvas">
-            <!-- 12 Venue Overlay Hitboxes dynamically positioned over each building on town_center.jpg -->
+            <!-- 12 Venue Overlay Hitboxes dynamically positioned over town_center.jpg -->
             <div id="venueHotspotsLayer" class="jb-hotspots-layer"></div>
 
             <!-- Central Courtyard Layer: Floating Clocktower HUD Pill OR Active Venue Holo-Terminal -->
             <div id="centerHoloLayer" class="jb-center-holo-layer"></div>
           </div>
         </div>
-
-        <!-- Weekly Chrono-Watch & Atomic 1-Tx Week Planner Bar -->
-        <div class="jb-planner-bar" id="plannerBar">
-          <div class="jb-watch-box">
-            <div class="jb-watch-dial">
-              <span class="jb-watch-icon">⏱️</span>
-              <div>
-                <div class="jb-watch-label">CHRONO-BUDGET</div>
-                <div class="jb-watch-hours mono"><strong id="lblHoursLeft">60</strong> / <span id="lblHoursMax">60</span> hrs</div>
-              </div>
-            </div>
-            <div class="jb-watch-track">
-              <div class="jb-watch-fill" id="barHoursFill" style="width: 100%;"></div>
-            </div>
-          </div>
-
-          <div class="jb-plan-steps-wrap">
-            <div class="jb-plan-hdr">
-              <span class="mono" id="lblPlanSummary">Queued Ops (0): Click any neon building directly on the map above to move, work, study, or upgrade!</span>
-              <div class="jb-plan-mini-btns">
-                <button type="button" id="btnUndoStep" class="jb-btn jb-btn-xs" disabled>↩ Undo</button>
-                <button type="button" id="btnResetWeek" class="jb-btn jb-btn-xs" disabled>↺ Clear</button>
-              </div>
-            </div>
-            <div class="jb-plan-pills" id="planPillsRow"></div>
-          </div>
-
-          <button type="button" id="btnFinishWeek" class="jb-btn jb-btn-emerald jb-finish-btn" disabled>
-            🌙 Commit Week &amp; Roll Feed!
-          </button>
-        </div>
       </section>
 
-      <!-- Right Sidebar: 4 Life Pillars, Cyberdeck Inventory, Rivals & Neon Weekend Wire -->
+      <!-- Column 2 (Right): Match Controls, 60-Hr Chrono-Planner, 4 Pillars, Rivals & Net-Feed -->
       <aside class="jb-side-col">
-        <div class="jb-card jb-goals-card">
+        <!-- Week Status & Match Controls (Moved from above City Board) -->
+        <div class="jb-card jb-controls-card">
+          <div class="jb-status-top mono">
+            <span class="jb-chip jb-chip-neon">⚡ Wk <strong id="hudWeek">1</strong></span>
+            <span class="jb-chip" id="hudEconomyChip">🌐 100%</span>
+            <span class="jb-chip jb-chip-phase" id="hudTurnBadge">Syncing…</span>
+          </div>
+          <div class="jb-ribbon-actions">
+            <button type="button" id="btnNewSoloModal" class="jb-btn jb-btn-cyber" title="Start a Solo run against Rival Jones">
+              ⚡ vs. Jones
+            </button>
+            <button type="button" id="btnOpenLobbyModal" class="jb-btn jb-btn-cyan" title="Create or join a 2–4 player PvP board">
+              🌐 PvP
+            </button>
+            <button type="button" id="btnOpenCatalogModal" class="jb-btn" title="Browse all 12 Careers, 4 Degrees &amp; 6 Upgrades">
+              🧬 Almanac
+            </button>
+          </div>
+        </div>
+
+        <!-- Onboarding & Urgent Alerts (Moved from above City Board) -->
+        <div id="jbWelcomeMount" class="jb-side-welcome"></div>
+        <div id="jbCoachMount" class="jb-side-coach"></div>
+
+        <!-- Weekly 60-Hour Chrono-Planner (Moved from below City Board into Right Column) -->
+        <div class="jb-card jb-planner-card" id="plannerBar">
+          <div class="jb-watch-row">
+            <div class="jb-watch-dial">
+              <span>⏱️</span>
+              <span class="jb-watch-hours mono"><strong id="lblHoursLeft">60</strong>/<span id="lblHoursMax">60</span>h</span>
+            </div>
+            <div class="jb-plan-mini-btns">
+              <button type="button" id="btnUndoStep" class="jb-btn jb-btn-xs" disabled>↩ Undo</button>
+              <button type="button" id="btnResetWeek" class="jb-btn jb-btn-xs" disabled>↺ Clear</button>
+            </div>
+          </div>
+          <div class="jb-watch-track">
+            <div class="jb-watch-fill" id="barHoursFill" style="width: 100%;"></div>
+          </div>
+          <div class="jb-plan-summary mono" id="lblPlanSummary">Click a building on the map to plan your week.</div>
+          <div class="jb-plan-pills" id="planPillsRow"></div>
+          <button type="button" id="btnFinishWeek" class="jb-btn jb-btn-emerald jb-finish-btn" disabled>
+            🌙 Commit Week &amp; Roll Feed
+          </button>
+        </div>
+
+        <!-- 3-Tab Switcher: Pillars | Rivals | Net-Feed -->
+        <div class="jb-side-tabs mono">
+          <button type="button" id="tabJbGoals" class="jb-side-tab active">⚡ Pillars</button>
+          <button type="button" id="tabJbRivals" class="jb-side-tab">
+            🕶️ Rivals <span id="lblSeatCount" class="jb-tab-pill">4</span>
+          </button>
+          <button type="button" id="tabJbFeed" class="jb-side-tab">📡 Feed</button>
+        </div>
+
+        <!-- Pane A: 4 Victory Pillars & Cyberdeck Inventory -->
+        <div id="jbGoalsPane" class="jb-card jb-goals-card jb-tab-pane">
           <div class="jb-card-hdr">
-            <span class="jb-card-title" id="lblMyCardTitle">⚡ Your 4 Victory Pillars</span>
+            <span class="jb-card-title" id="lblMyCardTitle">⚡ 4 Victory Pillars</span>
             <span class="jb-badge mono" id="lblNetWealth">$240 Net</span>
           </div>
           <div id="myGoalsMount" class="jb-goals-list"></div>
           <div id="myStatsMount" class="jb-my-stats"></div>
         </div>
 
-        <div class="jb-card">
+        <!-- Pane B: Rivals -->
+        <div id="jbRivalsPane" class="jb-card jb-tab-pane" style="display:none;">
           <div class="jb-card-hdr">
             <span class="jb-card-title">🕶️ Keeping Up With Jones</span>
-            <span class="jb-sub-mono mono" id="lblSeatCount">4 Runners</span>
           </div>
           <div id="rivalsMount" class="jb-rivals-list"></div>
         </div>
 
-        <div class="jb-card jb-gazette-card">
+        <!-- Pane C: Weekend Net-Feed -->
+        <div id="jbFeedPane" class="jb-card jb-gazette-card jb-tab-pane" style="display:none;">
           <div class="jb-card-hdr">
-            <span class="jb-card-title">📡 “Oh, What a Weekend!” Net-Feed</span>
+            <span class="jb-card-title">📡 Weekend Net-Feed</span>
             <span class="jb-sub-mono mono">Sector Wire</span>
           </div>
           <div id="gazetteMount" class="jb-gazette-list"></div>
@@ -121,42 +124,42 @@
           <div class="jb-solo-hero">
             <img src="/assets/jones/rival_jones.jpg" alt="Rival Jones" class="jb-solo-avatar" />
             <div>
-              <div style="font-weight:800;font-size:0.95rem;color:#67e8f9;">“Visor’s calibrated, neighbor! First runner to 100% across all four pillars owns the block.”</div>
-              <p style="margin:4px 0 0;font-size:0.8rem;color:#cbd5e1;line-height:1.45;">
-                Pick your target pace and choose how many cyber-rivals join the grid. Every board persists permanently on Subnet 1 at <strong>$0.00 gas</strong>!
+              <div style="font-weight:800;font-size:0.9rem;color:#67e8f9;">“First runner to 100% across all four pillars owns the block.”</div>
+              <p style="margin:4px 0 0;font-size:0.77rem;color:#cbd5e1;line-height:1.42;">
+                Pick your target pace and choose how many cyber-rivals join the grid.
               </p>
             </div>
           </div>
 
-          <div class="jb-field-label">1. Select Campaign Pace &amp; Victory Thresholds</div>
+          <div class="jb-field-label">1. Campaign Pace &amp; Thresholds</div>
           <div class="jb-preset-grid" id="soloPresetGrid">
             <button type="button" class="jb-preset-card is-selected" data-preset="0">
               <div class="jb-preset-badge">⚡ Quick Neon Sprint (~15 min)</div>
               <strong>$2,500 Wealth · 40 Vibe · 2 Degrees · Lv.4 Career</strong>
-              <span>Breezy, fun pace for kids, newcomers, or a quick coffee-break run!</span>
+              <span>Fast, breezy run for newcomers or a quick break.</span>
             </button>
             <button type="button" class="jb-preset-card" data-preset="1">
               <div class="jb-preset-badge">🕰️ Classic Fast-Lane (~30 min)</div>
               <strong>$5,000 Wealth · 65 Vibe · 3 Degrees · Lv.6 Career</strong>
-              <span>The balanced classic—cyberdecks, hover-scooters, degrees, and stock swings!</span>
+              <span>Balanced classic—cyberdecks, hover-scooters, degrees, and market swings.</span>
             </button>
             <button type="button" class="jb-preset-card" data-preset="2">
               <div class="jb-preset-badge">🏙️ Mega-Block Tycoon (~60+ min)</div>
               <strong>$10,000 Wealth · 100 Vibe · All 4 Degrees · Chief Architect</strong>
-              <span>Epic long-running climb to Chief Wasm Architect or Cryo-Bank President!</span>
+              <span>Full climb to Chief Wasm Architect or Cryo-Bank President.</span>
             </button>
           </div>
 
-          <div class="jb-field-label" style="margin-top:10px;">2. Select Sector Rivals</div>
+          <div class="jb-field-label" style="margin-top:8px;">2. Sector Rivals</div>
           <div class="jb-bot-row" id="soloBotCountRow">
-            <button type="button" class="jb-chip-btn is-selected" data-bots="1">🕶️ 1v1 vs. Jones (2 Seats)</button>
-            <button type="button" class="jb-chip-btn" data-bots="2">🐷 Jones + Penny Hodl (3 Seats)</button>
-            <button type="button" class="jb-chip-btn" data-bots="3">🛴 Full Grid: Jones + Penny + Sunny (4 Seats)</button>
+            <button type="button" class="jb-chip-btn is-selected" data-bots="1">🕶️ 1v1 vs. Jones</button>
+            <button type="button" class="jb-chip-btn" data-bots="2">🐷 Jones + Penny</button>
+            <button type="button" class="jb-chip-btn" data-bots="3">🛴 Full Grid (4 Seats)</button>
           </div>
 
-          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;">
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
             <button type="button" class="jb-btn" data-close="soloModal">Cancel</button>
-            <button type="button" id="btnConfirmSoloStart" class="jb-btn jb-btn-cyber">🚀 Launch Run ($0 Gas)</button>
+            <button type="button" id="btnConfirmSoloStart" class="jb-btn jb-btn-cyber">🚀 Launch Run</button>
           </div>
         </div>
       </div>
@@ -171,9 +174,9 @@
         </div>
         <div class="jb-modal-body">
           <div class="jb-lobby-create-box">
-            <div style="font-weight:800;font-size:0.86rem;color:#67e8f9;">🏙️ Host a Persistent Crew / Family Board</div>
-            <p style="margin:2px 0 8px;font-size:0.77rem;color:#cbd5e1;">
-              Open a multi-player board where friends or family join from their own browsers—and optionally fill remaining seats with Jones!
+            <div style="font-weight:800;font-size:0.84rem;color:#67e8f9;">🏙️ Host a Persistent Board</div>
+            <p style="margin:2px 0 8px;font-size:0.75rem;color:#cbd5e1;">
+              Open a board where friends join from their own browsers—or fill remaining seats with Jones.
             </p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <select id="selLobbyPreset" class="jb-select">
@@ -181,11 +184,11 @@
                 <option value="1" selected>🕰️ Classic Fast-Lane ($5,000 / 3 Deg)</option>
                 <option value="2">🏙️ Mega-Block Tycoon ($10,000 / 4 Deg)</option>
               </select>
-              <button type="button" id="btnCreateLobbyGame" class="jb-btn jb-btn-emerald">+ Open New Board</button>
+              <button type="button" id="btnCreateLobbyGame" class="jb-btn jb-btn-emerald">+ Open Board</button>
             </div>
           </div>
 
-          <div class="jb-field-label" style="margin-top:10px;">📋 Live Boards on This Sector HFS</div>
+          <div class="jb-field-label" style="margin-top:8px;">📋 Live Boards</div>
           <div id="gamesDirectoryMount" class="jb-games-dir"></div>
         </div>
       </div>
@@ -195,7 +198,7 @@
     <div class="jb-modal-backdrop" id="catalogModal">
       <div class="jb-modal-card jb-modal-wide">
         <div class="jb-modal-hdr">
-          <h3>🧬 Neo-Sector Almanac — 12 Careers, 4 Degrees &amp; 6 Cyber-Upgrades</h3>
+          <h3>🧬 Neo-Sector Almanac — 12 Careers, 4 Degrees &amp; 6 Upgrades</h3>
           <button type="button" class="jb-close-btn" data-close="catalogModal">✕</button>
         </div>
         <div class="jb-modal-body" id="catalogBodyMount"></div>

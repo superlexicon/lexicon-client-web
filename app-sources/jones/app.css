@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap');
+
 :root {
   --jb-bg: #040814;
   --jb-panel: #091226;
@@ -17,15 +19,17 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
-  min-height: 100vh;
+  padding: 0;
+  min-height: 100dvh;
   background:
-    radial-gradient(circle at 18% 8%, rgba(34, 211, 238, 0.14) 0%, transparent 42%),
-    radial-gradient(circle at 84% 14%, rgba(232, 121, 249, 0.13) 0%, transparent 44%),
-    linear-gradient(180deg, #060d1f 0%, #040814 65%, #02050d 100%);
+    radial-gradient(circle at 18% 8%, rgba(34, 211, 238, 0.11) 0%, transparent 42%),
+    linear-gradient(180deg, #060d1f 0%, #040814 70%);
   color: var(--jb-text);
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
 }
 
 .mono {
@@ -33,109 +37,129 @@ body {
 }
 
 .jb-shell {
-  min-height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
-.jb-main {
-  flex: 1;
-  max-width: 1580px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 10px 16px 24px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 368px;
-  gap: 14px;
-  align-items: start;
-}
-
-@media (max-width: 1180px) {
-  .jb-main {
-    grid-template-columns: 1fr;
+@media (max-width: 1120px) {
+  html,
+  body {
+    height: auto;
+    overflow: auto;
+  }
+  .jb-shell {
+    height: auto;
+    overflow: visible;
   }
 }
 
-.jb-board-col,
+/* Simple 2-Column Workspace: Left-Aligned 16:9 City Board + Right Chrono-Planner & Pillars */
+.jb-main {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+
+/* Column 1: Left-Aligned 16:9 City Board (Zero widgets above or below) */
+.jb-board-col {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.jb-map-frame {
+  width: min(calc(100vw - 412px), calc((100dvh - 104px) * 1.77778));
+  aspect-ratio: 16 / 9;
+  padding: 3px;
+  border-radius: 0.72rem;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.38), rgba(168, 85, 247, 0.32));
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.7);
+}
+
+.jb-cyber-map-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 0.58rem;
+  overflow: hidden;
+  background: #050b1a url('/assets/jones/town_center.jpg') center / 100% 100% no-repeat;
+  box-shadow: inset 0 0 36px rgba(2, 6, 23, 0.5);
+  user-select: none;
+}
+
+/* Column 2: Right Controls, Chrono-Planner & Tabs */
 .jb-side-col {
+  flex: 1 1 368px;
+  min-width: 345px;
+  max-width: 470px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-/* Top Cyberpunk Telemetry Ribbon */
-.jb-ribbon {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 8px 13px;
-  border-radius: 13px;
-  background: linear-gradient(90deg, rgba(8, 17, 38, 0.95), rgba(14, 24, 52, 0.95));
-  border: 1px solid rgba(34, 211, 238, 0.42);
-  box-shadow: 0 0 24px rgba(34, 211, 238, 0.1), 0 8px 24px rgba(2, 6, 23, 0.55);
-}
-
-.jb-ribbon-left,
-.jb-ribbon-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 0.46rem;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .jb-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
+  gap: 4px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: rgba(4, 9, 22, 0.88);
-  border: 1px solid rgba(100, 116, 139, 0.45);
-  font-size: 0.74rem;
+  border: 1px solid rgba(100, 116, 139, 0.42);
+  font-size: 0.65rem;
   font-weight: 700;
   color: #e2e8f0;
+  white-space: nowrap;
 }
 
 .jb-chip-neon {
-  border-color: rgba(34, 211, 238, 0.68);
+  border-color: rgba(34, 211, 238, 0.65);
   background: rgba(8, 51, 68, 0.46);
   color: #67e8f9;
-  box-shadow: 0 0 12px rgba(34, 211, 238, 0.2);
 }
 
 .jb-chip-phase {
-  border-color: rgba(232, 121, 249, 0.58);
-  background: rgba(74, 4, 78, 0.36);
+  border-color: rgba(232, 121, 249, 0.55);
+  background: rgba(74, 4, 78, 0.34);
   color: #f5d0fe;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 175px;
 }
 
-/* Cyberpunk Buttons */
 .jb-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 7px 13px;
-  border-radius: 9px;
-  border: 1px solid rgba(100, 116, 139, 0.5);
+  gap: 5px;
+  padding: 0.34rem 0.62rem;
+  border-radius: 0.44rem;
+  border: 1px solid rgba(100, 116, 139, 0.46);
   background: rgba(15, 25, 48, 0.92);
   color: #f8fafc;
   font-family: inherit;
-  font-size: 0.77rem;
+  font-size: 0.71rem;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition: all 0.12s ease;
   white-space: nowrap;
 }
 
 .jb-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
   border-color: #67e8f9;
   background: rgba(22, 38, 72, 0.96);
-  box-shadow: 0 0 14px rgba(34, 211, 238, 0.22);
 }
 
 .jb-btn:disabled {
@@ -144,9 +168,9 @@ body {
 }
 
 .jb-btn-xs {
-  padding: 3px 8px;
-  font-size: 0.69rem;
-  border-radius: 7px;
+  padding: 2px 7px;
+  font-size: 0.64rem;
+  border-radius: 6px;
 }
 
 .jb-btn-cyber {
@@ -154,14 +178,6 @@ body {
   border-color: #67e8f9;
   color: #ffffff;
   font-weight: 800;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-  box-shadow: 0 0 18px rgba(34, 211, 238, 0.34);
-}
-
-.jb-btn-cyber:hover:not(:disabled) {
-  background: linear-gradient(135deg, #22d3ee 0%, #c084fc 100%);
-  border-color: #a5f3fc;
-  box-shadow: 0 0 22px rgba(232, 121, 249, 0.44);
 }
 
 .jb-btn-cyan {
@@ -175,38 +191,9 @@ body {
   border-color: #6ee7b7;
   color: #022c22;
   font-weight: 800;
-  box-shadow: 0 0 18px rgba(16, 185, 129, 0.32);
 }
 
-.jb-btn-emerald:hover:not(:disabled) {
-  background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
-  border-color: #a7f3d0;
-}
-
-/* ============================================================================
- * FULL 16:9 ILLUSTRATED CYBERPUNK MAP + OVERLAID INTERACTIVE VENUE HITBOXES
- * ============================================================================ */
-
-.jb-map-frame {
-  padding: 5px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.42), rgba(168, 85, 247, 0.38), rgba(251, 191, 36, 0.32));
-  box-shadow:
-    0 0 36px rgba(34, 211, 238, 0.16),
-    0 20px 52px rgba(2, 6, 23, 0.78);
-}
-
-.jb-cyber-map-canvas {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: 14px;
-  overflow: hidden;
-  background: #050b1a url('/assets/jones/town_center.jpg') center / 100% 100% no-repeat;
-  box-shadow: inset 0 0 42px rgba(2, 6, 23, 0.55);
-  user-select: none;
-}
-
+/* Overlaid Interactive Venue Hitboxes */
 .jb-hotspots-layer {
   position: absolute;
   inset: 0;
@@ -214,13 +201,12 @@ body {
   pointer-events: none;
 }
 
-/* Individual Overlaid Venue Hitbox */
 .jb-venue-hotspot {
   position: absolute;
   pointer-events: auto;
   padding: 0;
   margin: 0;
-  border-radius: 11px;
+  border-radius: 10px;
   border: 1.5px solid var(--v-border, rgba(34, 211, 238, 0.55));
   background: radial-gradient(
     circle at 50% 44%,
@@ -228,8 +214,8 @@ body {
     rgba(4, 9, 22, 0.28) 100%
   );
   box-shadow:
-    0 0 12px var(--v-glow, rgba(34, 211, 238, 0.22)),
-    inset 0 0 12px rgba(2, 6, 23, 0.28);
+    0 0 10px var(--v-glow, rgba(34, 211, 238, 0.2)),
+    inset 0 0 10px rgba(2, 6, 23, 0.25);
   color: #f8fafc;
   font-family: inherit;
   text-align: left;
@@ -238,55 +224,46 @@ body {
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
-/* Cyberpunk HUD Corner Reticle Brackets */
 .jb-venue-hotspot::before,
 .jb-venue-hotspot::after {
   content: '';
   position: absolute;
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   pointer-events: none;
-  transition: all 0.15s ease;
 }
 
 .jb-venue-hotspot::before {
   top: 3px;
   left: 3px;
-  border-top: 2.5px solid var(--v-neon, #22d3ee);
-  border-left: 2.5px solid var(--v-neon, #22d3ee);
-  border-top-left-radius: 4px;
+  border-top: 2px solid var(--v-neon, #22d3ee);
+  border-left: 2px solid var(--v-neon, #22d3ee);
+  border-top-left-radius: 3px;
 }
 
 .jb-venue-hotspot::after {
   top: 3px;
   right: 3px;
-  border-top: 2.5px solid var(--v-neon, #22d3ee);
-  border-right: 2.5px solid var(--v-neon, #22d3ee);
-  border-top-right-radius: 4px;
+  border-top: 2px solid var(--v-neon, #22d3ee);
+  border-right: 2px solid var(--v-neon, #22d3ee);
+  border-top-right-radius: 3px;
 }
 
 .jb-venue-hotspot:hover {
   z-index: 16;
-  transform: scale(1.018);
+  transform: scale(1.016);
   border-color: var(--v-neon, #22d3ee);
-  background: radial-gradient(
-    circle at 50% 44%,
-    rgba(34, 211, 238, 0.08) 25%,
-    rgba(6, 12, 28, 0.22) 100%
-  );
-  box-shadow:
-    0 0 22px var(--v-neon, #22d3ee),
-    inset 0 0 16px var(--v-glow, rgba(34, 211, 238, 0.35));
+  box-shadow: 0 0 18px var(--v-neon, #22d3ee);
 }
 
 .jb-venue-hotspot.is-here {
   border-color: #34d399;
   box-shadow:
     0 0 0 2px rgba(16, 185, 129, 0.42),
-    0 0 22px rgba(16, 185, 129, 0.55);
+    0 0 18px rgba(16, 185, 129, 0.5);
 }
 
 .jb-venue-hotspot.is-selected {
@@ -294,7 +271,7 @@ body {
   border-color: #fde047;
   box-shadow:
     0 0 0 2px rgba(253, 224, 71, 0.65),
-    0 0 28px var(--v-neon, #22d3ee);
+    0 0 24px var(--v-neon, #22d3ee);
 }
 
 .jb-hotspot-top {
@@ -302,7 +279,7 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 4px;
-  padding: 5px 6px 0;
+  padding: 4px 5px 0;
   width: 100%;
 }
 
@@ -317,15 +294,13 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 999px;
-  font-size: 0.62rem;
+  font-size: 0.59rem;
   font-weight: 900;
-  letter-spacing: 0.02em;
   background: rgba(5, 46, 22, 0.92);
   border: 1px solid #34d399;
   color: #a7f3d0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
 }
 
 .jb-pawn.rival {
@@ -342,26 +317,24 @@ body {
 }
 
 .jb-work-tag {
-  font-size: 0.58rem;
+  font-size: 0.55rem;
   font-weight: 900;
-  padding: 2px 5px;
-  border-radius: 5px;
+  padding: 1px 4px;
+  border-radius: 4px;
   background: rgba(88, 28, 135, 0.92);
   border: 1px solid #e879f9;
   color: #fae8ff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
 }
 
 .jb-hotspot-travel {
-  font-size: 0.62rem;
+  font-size: 0.58rem;
   font-weight: 800;
-  padding: 2px 6px;
+  padding: 1px 5px;
   border-radius: 999px;
   background: rgba(4, 9, 22, 0.9);
-  border: 1px solid rgba(148, 163, 184, 0.52);
+  border: 1px solid rgba(148, 163, 184, 0.5);
   color: #e2e8f0;
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
 }
 
 .jb-hotspot-travel.here {
@@ -374,9 +347,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
+  gap: 4px;
   width: 100%;
-  padding: 4px 7px;
+  padding: 3px 6px;
   background: linear-gradient(90deg, rgba(3, 7, 18, 0.93) 0%, rgba(8, 16, 36, 0.89) 100%);
   border-top: 1.5px solid var(--v-neon, #22d3ee);
   backdrop-filter: blur(4px);
@@ -387,27 +360,22 @@ body {
   align-items: center;
   gap: 4px;
   min-width: 0;
-  font-size: 0.71rem;
+  font-size: 0.67rem;
   font-weight: 800;
   color: #f8fafc;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
 .jb-hotspot-cta {
-  font-size: 0.62rem;
+  font-size: 0.59rem;
   font-weight: 900;
   color: var(--v-neon, #22d3ee);
   flex-shrink: 0;
-  letter-spacing: 0.04em;
 }
 
-/* ============================================================================
- * CENTRAL COURTYARD LAYER: FLOATING CLOCKTOWER HUD OR VENUE HOLO-TERMINAL
- * ============================================================================ */
-
+/* Central Courtyard Layer */
 .jb-center-holo-layer {
   position: absolute;
   inset: 0;
@@ -415,7 +383,6 @@ body {
   pointer-events: none;
 }
 
-/* Compact Floating Plaza HUD Dock (anchored below the Clocktower so art stays visible!) */
 .jb-plaza-dock {
   position: absolute;
   left: 28.8%;
@@ -424,53 +391,36 @@ body {
   pointer-events: auto;
   background: linear-gradient(180deg, rgba(5, 11, 26, 0.88) 0%, rgba(3, 8, 20, 0.95) 100%);
   border: 1.5px solid rgba(34, 211, 238, 0.62);
-  border-radius: 12px;
-  padding: 9px 12px;
+  border-radius: 11px;
+  padding: 8px 11px;
   backdrop-filter: blur(8px);
-  box-shadow:
-    0 0 24px rgba(34, 211, 238, 0.25),
-    0 12px 30px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.8);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .jb-plaza-dock.is-banner {
   bottom: 33.8%;
   border-color: rgba(251, 191, 36, 0.75);
-  box-shadow:
-    0 0 28px rgba(251, 191, 36, 0.28),
-    0 14px 34px rgba(0, 0, 0, 0.85);
 }
 
-/* Active Venue Cyberpunk Holo-Terminal Overlay */
 .jb-holo-terminal {
   position: absolute;
-  left: 20.5%;
-  top: 11.5%;
-  width: 59%;
-  max-height: 77%;
+  left: 19%;
+  top: 10%;
+  width: 62%;
+  max-height: 80%;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 11px 13px;
-  border-radius: 14px;
-  background:
-    repeating-linear-gradient(
-      180deg,
-      rgba(34, 211, 238, 0.025) 0px,
-      rgba(34, 211, 238, 0.025) 1px,
-      transparent 1px,
-      transparent 4px
-    ),
-    linear-gradient(165deg, rgba(6, 13, 31, 0.96) 0%, rgba(3, 8, 20, 0.98) 100%);
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: linear-gradient(165deg, rgba(6, 13, 31, 0.96) 0%, rgba(3, 8, 20, 0.98) 100%);
   border: 1.5px solid var(--v-neon, #22d3ee);
   backdrop-filter: blur(10px);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 0 34px var(--v-glow, rgba(34, 211, 238, 0.35)),
-    0 22px 54px rgba(0, 0, 0, 0.88);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.88);
   overflow: hidden;
 }
 
@@ -479,41 +429,40 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 6px;
+  padding-bottom: 5px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.22);
 }
 
 .jb-shop-keeper-row {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 9px;
   align-items: center;
   background: rgba(4, 9, 22, 0.78);
   border: 1px solid rgba(56, 189, 248, 0.28);
-  border-radius: 11px;
-  padding: 7px 10px;
+  border-radius: 10px;
+  padding: 6px 9px;
 }
 
 .jb-keeper-img {
-  width: 72px;
-  height: 72px;
-  border-radius: 10px;
+  width: 62px;
+  height: 62px;
+  border-radius: 9px;
   object-fit: cover;
-  border: 2px solid var(--v-neon, #22d3ee);
-  box-shadow: 0 0 14px var(--v-glow, rgba(34, 211, 238, 0.35));
+  border: 1.5px solid var(--v-neon, #22d3ee);
 }
 
 .jb-speech-bubble {
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   color: #e0f2fe;
-  line-height: 1.4;
+  line-height: 1.36;
   font-style: italic;
 }
 
 .jb-shop-actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 6px;
   overflow-y: auto;
   padding-right: 3px;
   flex: 1;
@@ -523,23 +472,21 @@ body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
-  padding: 7px 10px;
-  border-radius: 9px;
+  gap: 2px;
+  padding: 6px 9px;
+  border-radius: 8px;
   background: rgba(13, 25, 48, 0.94);
-  border: 1px solid rgba(100, 116, 139, 0.48);
+  border: 1px solid rgba(100, 116, 139, 0.46);
   color: #f8fafc;
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: all 0.13s ease;
+  transition: all 0.12s ease;
 }
 
 .jb-act-btn:hover:not(:disabled) {
   border-color: var(--v-neon, #22d3ee);
   background: rgba(20, 38, 72, 0.98);
-  transform: translateY(-1px);
-  box-shadow: 0 0 12px rgba(34, 211, 238, 0.22);
 }
 
 .jb-act-btn:disabled {
@@ -552,110 +499,126 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  font-size: 0.74rem;
+  gap: 5px;
+  font-size: 0.71rem;
   font-weight: 800;
 }
 
 .jb-act-cost {
-  font-size: 0.66rem;
+  font-size: 0.63rem;
   color: #67e8f9;
   font-family: 'JetBrains Mono', monospace;
   white-space: nowrap;
 }
 
 .jb-act-desc {
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   color: #cbd5e1;
-  line-height: 1.28;
+  line-height: 1.25;
 }
 
-@media (max-width: 860px) {
-  .jb-hotspot-title {
-    font-size: 0.58rem;
-  }
-  .jb-hotspot-cta {
-    display: none;
-  }
-  .jb-center-holo-layer {
-    position: static;
-    pointer-events: auto;
-    margin-top: 8px;
-  }
-  .jb-cyber-map-canvas {
-    overflow: visible;
-    aspect-ratio: auto;
-    background: none;
-  }
-  .jb-hotspots-layer {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    border-radius: 12px;
-    overflow: hidden;
-    background: #050b1a url('/assets/jones/town_center.jpg') center / 100% 100% no-repeat;
-  }
-  .jb-plaza-dock,
-  .jb-holo-terminal {
-    position: static;
-    width: 100%;
-    max-height: none;
-    margin-top: 8px;
-  }
-}
-
-/* Weekly Chrono-Watch & Atomic 1-Tx Planner Bar */
-.jb-planner-bar {
-  display: grid;
-  grid-template-columns: 205px minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: linear-gradient(90deg, rgba(9, 18, 38, 0.96), rgba(13, 24, 50, 0.96));
-  border: 1.5px solid rgba(34, 211, 238, 0.42);
-  box-shadow: 0 10px 28px rgba(2, 6, 23, 0.55);
-}
-
-@media (max-width: 900px) {
-  .jb-planner-bar {
-    grid-template-columns: 1fr;
-  }
-}
-
-.jb-watch-box {
+/* Right Column Cards, Controls & Planner */
+.jb-card {
+  border-radius: 0.58rem;
+  background: rgba(9, 18, 38, 0.95);
+  border: 1px solid var(--jb-border);
+  padding: 0.52rem 0.64rem;
   display: flex;
   flex-direction: column;
+  gap: 0.42rem;
+}
+
+.jb-controls-card,
+.jb-planner-card {
+  flex-shrink: 0;
+}
+
+.jb-status-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.jb-ribbon-actions {
+  display: grid;
+  grid-template-columns: 1.15fr 0.8fr 0.95fr;
   gap: 5px;
 }
 
-.jb-watch-dial {
+/* Compact Right-Column Welcome & Coach Mounts */
+.jb-side-welcome:empty,
+.jb-side-coach:empty {
+  display: none;
+}
+
+.jb-side-welcome .slx-gg-welcome {
+  margin: 0 !important;
+  padding: 0.6rem 0.68rem !important;
+  border-radius: 0.58rem !important;
+}
+
+.jb-side-welcome .slx-gg-welcome-steps {
+  grid-template-columns: 1fr !important;
+  gap: 0.35rem !important;
+  margin: 0.45rem 0 !important;
+}
+
+.jb-side-welcome .slx-gg-welcome-step {
+  padding: 0.4rem 0.5rem !important;
+  font-size: 0.67rem !important;
+}
+
+.jb-side-welcome .slx-gg-welcome-sub,
+.jb-side-welcome .slx-gg-welcome-note {
+  display: none !important;
+}
+
+.jb-side-coach .slx-gg-coach {
+  margin: 0 !important;
+  padding: 0.36rem 0.55rem !important;
+  border-radius: 0.52rem !important;
+  gap: 0.38rem !important;
+}
+
+.jb-side-coach .slx-gg-coach-text {
+  font-size: 0.66rem !important;
+  line-height: 1.32 !important;
+}
+
+.jb-side-coach [data-coach-help] {
+  display: none !important;
+}
+
+/* Right-Column 60-Hr Chrono-Planner */
+.jb-planner-card {
+  border-color: rgba(34, 211, 238, 0.4);
+}
+
+.jb-watch-row {
   display: flex;
   align-items: center;
-  gap: 9px;
+  justify-content: space-between;
+  gap: 6px;
 }
 
-.jb-watch-icon {
-  font-size: 1.5rem;
-}
-
-.jb-watch-label {
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #67e8f9;
+.jb-watch-dial {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .jb-watch-hours {
-  font-size: 0.92rem;
+  font-size: 0.82rem;
   color: #f8fafc;
 }
 
 .jb-watch-track {
-  height: 8px;
+  height: 6px;
   border-radius: 999px;
   background: rgba(4, 9, 20, 0.95);
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  border: 1px solid rgba(56, 189, 248, 0.32);
   overflow: hidden;
 }
 
@@ -665,118 +628,148 @@ body {
   transition: width 0.2s ease;
 }
 
-.jb-plan-steps-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-
-.jb-plan-hdr {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.72rem;
+.jb-plan-summary {
+  font-size: 0.65rem;
   color: #cbd5e1;
 }
 
 .jb-plan-mini-btns {
   display: inline-flex;
-  gap: 5px;
+  gap: 4px;
 }
 
 .jb-plan-pills {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: wrap;
-  min-height: 22px;
+  max-height: 54px;
+  overflow-y: auto;
+}
+
+.jb-plan-pills:empty {
+  display: none;
 }
 
 .jb-step-pill {
-  font-size: 0.67rem;
+  font-size: 0.62rem;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(34, 211, 238, 0.16);
-  border: 1px solid rgba(34, 211, 238, 0.52);
+  background: rgba(34, 211, 238, 0.15);
+  border: 1px solid rgba(34, 211, 238, 0.48);
   color: #cffafe;
 }
 
 .jb-finish-btn {
-  padding: 11px 16px;
-  font-size: 0.83rem;
-  border-radius: 11px;
+  width: 100%;
+  padding: 0.44rem 0.65rem;
+  font-size: 0.75rem;
 }
 
-/* Sidebar Cards */
-.jb-card {
-  border-radius: 14px;
-  background: rgba(9, 18, 38, 0.95);
+/* 3-Tab Switcher */
+.jb-side-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.24rem;
+  background: #060d1d;
+  padding: 0.2rem;
+  border-radius: 0.52rem;
   border: 1px solid var(--jb-border);
-  padding: 11px 13px;
+  flex-shrink: 0;
+}
+
+.jb-side-tab {
+  padding: 0.32rem 0.4rem;
+  border-radius: 0.38rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 10px 26px rgba(2, 6, 23, 0.5);
+  align-items: center;
+  justify-content: center;
+  gap: 0.26rem;
+  transition: all 0.12s ease;
+}
+
+.jb-side-tab.active {
+  background: rgba(34, 211, 238, 0.16);
+  border-color: rgba(34, 211, 238, 0.48);
+  color: #ecfeff;
+}
+
+.jb-tab-pill {
+  padding: 0.03rem 0.32rem;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.22);
+  color: #e9d5ff;
+  font-size: 0.58rem;
+}
+
+.jb-tab-pane {
+  flex: 1;
+  min-height: 170px;
+  overflow-y: auto;
 }
 
 .jb-goals-card {
-  border-color: rgba(34, 211, 238, 0.45);
+  border-color: rgba(34, 211, 238, 0.38);
 }
 
 .jb-card-hdr {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .jb-card-title {
-  font-size: 0.85rem;
+  font-size: 0.76rem;
   font-weight: 800;
   color: #a5f3fc;
 }
 
 .jb-badge {
-  padding: 3px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(16, 185, 129, 0.2);
-  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.5);
   color: #6ee7b7;
-  font-size: 0.72rem;
+  font-size: 0.67rem;
   font-weight: 800;
 }
 
 .jb-sub-mono {
-  font-size: 0.69rem;
+  font-size: 0.64rem;
   color: #94a3b8;
 }
 
-/* 4-Pillar Progress Bars */
 .jb-goals-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .jb-goal-row {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .jb-goal-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 700;
 }
 
 .jb-goal-track {
-  height: 9px;
+  height: 7px;
   border-radius: 999px;
   background: #040915;
   border: 1px solid rgba(100, 116, 139, 0.35);
@@ -789,28 +782,27 @@ body {
   transition: width 0.24s ease;
 }
 
-/* Home & Cyberdeck Inventory Grid */
 .jb-my-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  padding-top: 6px;
+  gap: 5px;
+  padding-top: 5px;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
 }
 
 .jb-stat-box {
   background: rgba(5, 11, 24, 0.8);
-  border: 1px solid rgba(56, 189, 248, 0.22);
-  border-radius: 8px;
-  padding: 6px 8px;
-  font-size: 0.7rem;
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  border-radius: 7px;
+  padding: 5px 7px;
+  font-size: 0.67rem;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
 .jb-stat-box span {
-  font-size: 0.61rem;
+  font-size: 0.58rem;
   color: #94a3b8;
   text-transform: uppercase;
   font-weight: 700;
@@ -818,31 +810,30 @@ body {
 
 .jb-stat-box strong {
   color: #f8fafc;
-  font-size: 0.73rem;
+  font-size: 0.69rem;
 }
 
-/* Rival Cards */
 .jb-rivals-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .jb-rival-card {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 9px;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
   align-items: center;
-  padding: 8px 9px;
-  border-radius: 10px;
+  padding: 6px 8px;
+  border-radius: 9px;
   background: rgba(5, 11, 24, 0.82);
-  border: 1px solid rgba(56, 189, 248, 0.28);
+  border: 1px solid rgba(56, 189, 248, 0.26);
 }
 
 .jb-rival-avatar {
-  width: 48px;
-  height: 48px;
-  border-radius: 9px;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
   object-fit: cover;
   border: 1.5px solid #22d3ee;
 }
@@ -850,55 +841,53 @@ body {
 .jb-mini-pillars {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  margin-top: 4px;
+  gap: 3px;
+  margin-top: 3px;
 }
 
 .jb-mini-pil {
-  font-size: 0.62rem;
-  padding: 2px 4px;
-  border-radius: 5px;
+  font-size: 0.59rem;
+  padding: 1px 3px;
+  border-radius: 4px;
   background: rgba(12, 21, 42, 0.92);
-  border: 1px solid rgba(100, 116, 139, 0.32);
+  border: 1px solid rgba(100, 116, 139, 0.3);
   text-align: center;
   font-family: 'JetBrains Mono', monospace;
 }
 
-/* Weekend Net-Feed */
 .jb-gazette-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  max-height: 245px;
+  gap: 6px;
   overflow-y: auto;
 }
 
 .jb-gazette-item {
   display: flex;
-  gap: 9px;
+  gap: 8px;
   align-items: center;
-  padding: 7px 9px;
-  border-radius: 9px;
+  padding: 6px 8px;
+  border-radius: 8px;
   background: rgba(5, 11, 24, 0.84);
-  border: 1px solid rgba(56, 189, 248, 0.22);
-  font-size: 0.71rem;
-  line-height: 1.35;
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  font-size: 0.68rem;
+  line-height: 1.32;
 }
 
 .jb-gazette-thumb {
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
   object-fit: cover;
   flex-shrink: 0;
-  border: 1px solid rgba(34, 211, 238, 0.55);
+  border: 1px solid rgba(34, 211, 238, 0.5);
 }
 
-/* Modals */
+/* Modals & Toast */
 .jb-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9000;
+  z-index: 9500;
   background: rgba(2, 6, 18, 0.84);
   backdrop-filter: blur(6px);
   display: none;
@@ -913,30 +902,30 @@ body {
 
 .jb-modal-card {
   width: 100%;
-  max-width: 640px;
+  max-width: 620px;
   max-height: 88vh;
   overflow-y: auto;
-  border-radius: 16px;
+  border-radius: 14px;
   background: #081126;
-  border: 1.5px solid rgba(34, 211, 238, 0.58);
-  box-shadow: 0 0 36px rgba(34, 211, 238, 0.2), 0 24px 64px rgba(0, 0, 0, 0.8);
+  border: 1.5px solid rgba(34, 211, 238, 0.55);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
 }
 
 .jb-modal-wide {
-  max-width: 840px;
+  max-width: 820px;
 }
 
 .jb-modal-hdr {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 13px 16px;
+  padding: 12px 15px;
   border-bottom: 1px solid rgba(56, 189, 248, 0.22);
 }
 
 .jb-modal-hdr h3 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   color: #67e8f9;
 }
 
@@ -949,33 +938,33 @@ body {
 }
 
 .jb-modal-body {
-  padding: 15px 16px;
+  padding: 14px 15px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .jb-solo-hero {
   display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 11px;
   align-items: center;
-  padding: 10px 12px;
-  border-radius: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
   background: rgba(4, 9, 22, 0.85);
-  border: 1px solid rgba(34, 211, 238, 0.4);
+  border: 1px solid rgba(34, 211, 238, 0.38);
 }
 
 .jb-solo-avatar {
-  width: 74px;
-  height: 74px;
-  border-radius: 11px;
+  width: 66px;
+  height: 66px;
+  border-radius: 10px;
   object-fit: cover;
   border: 2px solid #22d3ee;
 }
 
 .jb-field-label {
-  font-size: 0.71rem;
+  font-size: 0.69rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -985,18 +974,18 @@ body {
 .jb-preset-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 8px;
+  gap: 7px;
 }
 
 .jb-preset-card {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
-  padding: 10px 12px;
-  border-radius: 11px;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: 10px;
   background: rgba(12, 22, 44, 0.9);
-  border: 1.5px solid rgba(100, 116, 139, 0.42);
+  border: 1.5px solid rgba(100, 116, 139, 0.4);
   color: #f8fafc;
   font-family: inherit;
   text-align: left;
@@ -1006,38 +995,37 @@ body {
 .jb-preset-card.is-selected {
   border-color: #22d3ee;
   background: rgba(8, 51, 68, 0.42);
-  box-shadow: 0 0 16px rgba(34, 211, 238, 0.22);
 }
 
 .jb-preset-badge {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 800;
   color: #67e8f9;
 }
 
 .jb-preset-card strong {
-  font-size: 0.82rem;
+  font-size: 0.79rem;
 }
 
 .jb-preset-card span {
-  font-size: 0.72rem;
+  font-size: 0.69rem;
   color: #cbd5e1;
 }
 
 .jb-bot-row {
   display: flex;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
 .jb-chip-btn {
-  padding: 7px 11px;
-  border-radius: 9px;
+  padding: 6px 10px;
+  border-radius: 8px;
   background: rgba(12, 22, 44, 0.9);
   border: 1.5px solid rgba(100, 116, 139, 0.4);
   color: #e2e8f0;
   font-family: inherit;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1049,25 +1037,25 @@ body {
 }
 
 .jb-lobby-create-box {
-  padding: 11px 13px;
-  border-radius: 11px;
+  padding: 10px 12px;
+  border-radius: 10px;
   background: rgba(4, 9, 22, 0.82);
-  border: 1px solid rgba(52, 211, 153, 0.4);
+  border: 1px solid rgba(52, 211, 153, 0.38);
 }
 
 .jb-select {
-  padding: 7px 10px;
-  border-radius: 8px;
+  padding: 6px 9px;
+  border-radius: 7px;
   background: #040915;
-  border: 1px solid rgba(56, 189, 248, 0.45);
+  border: 1px solid rgba(56, 189, 248, 0.42);
   color: #f8fafc;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
 }
 
 .jb-games-dir {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .jb-dir-row {
@@ -1076,26 +1064,26 @@ body {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 9px 11px;
-  border-radius: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
   background: rgba(12, 22, 44, 0.9);
-  border: 1px solid rgba(56, 189, 248, 0.3);
-  font-size: 0.75rem;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 0.72rem;
 }
 
 .jb-toast {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
-  z-index: 9500;
-  padding: 10px 15px;
-  border-radius: 11px;
+  bottom: 16px;
+  right: 16px;
+  z-index: 9600;
+  padding: 9px 14px;
+  border-radius: 10px;
   background: #060d1f;
   border: 1.5px solid #22d3ee;
   color: #ecfeff;
-  font-size: 0.79rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  box-shadow: 0 0 24px rgba(34, 211, 238, 0.32), 0 12px 32px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
   opacity: 0;
   pointer-events: none;
   transform: translateY(10px);
@@ -1105,4 +1093,57 @@ body {
 .jb-toast.is-visible {
   opacity: 1;
   transform: translateY(0);
+}
+
+/* Responsive Tablet & Mobile Stack */
+@media (max-width: 1120px) {
+  .jb-main {
+    flex-direction: column;
+  }
+  .jb-map-frame {
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 16 / 9;
+  }
+  .jb-side-col {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  .jb-hotspot-title {
+    font-size: 0.56rem;
+  }
+  .jb-hotspot-cta {
+    display: none;
+  }
+  .jb-map-frame {
+    aspect-ratio: auto;
+  }
+  .jb-center-holo-layer {
+    position: static;
+    pointer-events: auto;
+    margin-top: 8px;
+  }
+  .jb-cyber-map-canvas {
+    overflow: visible;
+    height: auto;
+    background: none;
+  }
+  .jb-hotspots-layer {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #050b1a url('/assets/jones/town_center.jpg') center / 100% 100% no-repeat;
+  }
+  .jb-plaza-dock,
+  .jb-holo-terminal {
+    position: static;
+    width: 100%;
+    max-height: none;
+    margin-top: 8px;
+  }
 }

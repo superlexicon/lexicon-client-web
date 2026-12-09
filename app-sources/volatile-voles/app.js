@@ -902,10 +902,10 @@ function renderCenterStage() {
     if (btnForage) btnForage.disabled = true;
     stage.className = 'vv-stage-panel';
     stage.innerHTML = `
-      <div style="display:flex;flex-direction:column;gap:5px;">
-        <div style="font-size:1rem;font-weight:800;color:#fde68a;">🐹 Welcome to the High-Voltage Burrow!</div>
-        <div style="font-size:0.78rem;color:#cbd5e1;max-width:62ch;">
-          Collect <strong>7 Voles</strong> in your Burrow before your rivals! Start with 1 adorable Baby Vole + 5 cards, unleash Chainsaw &amp; Hypno-Voles, drop Potato Truffle Hexes, and slam <strong>SQUEAK-NO!</strong> out of turn at <strong>$0.00 gas</strong>.
+      <div style="display:flex;flex-direction:column;gap:4px;">
+        <div style="font-size:0.92rem;font-weight:800;color:#fde68a;">🐹 Ready to Deal</div>
+        <div style="font-size:0.74rem;color:#cbd5e1;max-width:58ch;">
+          Assemble <strong>7 Voles</strong> in your Burrow first. Start with 1 Baby Vole + 5 cards, deploy Mutant Voles, Perks &amp; Potato Hexes, and slam <strong>SQUEAK-NO!</strong> out of turn.
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1362,7 +1362,7 @@ function renderMyBurrowAndHand() {
 
 function renderSidebarAndHud() {
   document.getElementById('hudTurn').textContent = String(tableState?.turnNumber || 0);
-  document.getElementById('hudTargetVoles').textContent = `${tableState?.targetVoles || 7} VOLES`;
+  document.getElementById('hudTargetVoles').textContent = String(tableState?.targetVoles || 7);
 
   const phasePill = document.getElementById('hudPhaseBadge');
   if (!tableState) {
@@ -1452,43 +1452,18 @@ function renderSidebarAndHud() {
       : '<div class="vv-muted">Play-by-play burrow chaos logs appear here live.</div>';
   }
 
-  // Update Contextual Coach Bar
-  if (vvGuide) {
-    if (!tableState) {
+  // Only show right-column coach bar during active multi-step target wizard prompts
+  const coachEl = document.getElementById('vvCoachMount');
+  if (vvGuide && coachEl) {
+    if (wizard && isMyActionTurn()) {
+      coachEl.style.display = '';
       vvGuide.updateCoach({
-        pill: '🧭 READY TO DEAL',
-        html: 'Click <strong>⚡ Quick Match (vs 3 AI)</strong> to deal 1 Baby Vole + 5 cards immediately in 1 block at <strong>$0.00 gas</strong>!',
-        tone: 'amber',
-        actionLabel: '⚡ Deal Quick Match',
-        onAction: () => quickMatchTx(3, 7),
-      });
-    } else if (tableState.phase === PHASE_REACTION) {
-      vvGuide.updateCoach({
-        pill: '🛑 SQUEAK-NO! WINDOW',
-        html: 'A card is on the stack! Slam <strong>SQUEAK-NO!</strong> in the crimson center banner to cancel it, or click <strong>✓ Allow / Pass</strong>.',
-        tone: 'rose',
-      });
-    } else if (isMyActionTurn()) {
-      const me = getMySeat();
-      vvGuide.updateCoach({
-        pill: `🎯 YOUR TURN (${me?.effectiveVolesLen || 0}/${tableState.targetVoles} VOLES)`,
-        html: wizard
-          ? 'Select a highlighted target in the golden bar above your hand (or click <strong>Cancel</strong>).'
-          : 'Click any <strong>Vole, Perk, Hex, or Chaos Spell</strong> in your Hand below — or click <strong>🌰 Forage (+1)</strong> on the Draw Pile!',
-        tone: 'emerald',
-      });
-    } else if (tableState.phase === PHASE_FINISHED) {
-      vvGuide.updateCoach({
-        pill: '🏆 MATCH COMPLETE',
-        html: 'Click <strong>🔄 Play Rematch</strong> in the center banner to deal the next round and climb the win tally!',
+        pill: '🎯 TARGET',
+        html: 'Choose a highlighted target above your hand (or click Cancel).',
         tone: 'amber',
       });
     } else {
-      vvGuide.updateCoach({
-        pill: '⏳ RIVAL TURN',
-        html: 'Keep your <strong>🛑 SQUEAK-NO!</strong> Instants ready in case a rival plays a game-winning Vole or nasty Hex!',
-        tone: 'info',
-      });
+      coachEl.style.display = 'none';
     }
   }
 }
@@ -1836,8 +1811,8 @@ async function boot() {
     mountContainer: document.getElementById('slxUnifiedHeaderMount'),
     wallet,
     activeAppId: 'volatile-voles',
-    title: 'Volatile Voles: Chaotic Burrow Sabotage',
-    subtitle: '2–5 Player Tabletop Card Chaos • Baby Nest • Perks & Potato Hexes • SQUEAK-NO! Counter-Stacks',
+    title: 'Volatile Voles',
+    subtitle: '2–5 Player Burrow Sabotage Card Table',
     rpcUrlFn: () => rpcUrl,
     getContractAddr: () => contractAddr || '',
     getContractLabel: () => 'VolatileVoles',

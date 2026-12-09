@@ -368,7 +368,7 @@ async function renderState(myId) {
   document.getElementById('tier4dVal').textContent = fmtSgd(st.jackpotPool);
   document.getElementById('curRoundTicketsCnt').textContent = String(st.curTicketCnt);
   document.getElementById('curCommitRoot').textContent = `commit: ${st.commitRoot.slice(0, 14)}…`;
-  document.getElementById('settledCountTag').textContent = `${st.settledCnt} Draws`;
+  document.getElementById('settledCountTag').textContent = String(st.settledCnt);
 
   const btnDraw = document.getElementById('btnTriggerDraw');
   const cdLbl = document.getElementById('countdownLabel');
@@ -417,7 +417,7 @@ async function renderState(myId) {
   // Render Validator Quorum Beacon panel
   if (beaconState) {
     const b = beaconState;
-    document.getElementById('quorumBadge').textContent = `${b.liveThresh}-of-${b.liveValCnt} BFT Quorum`;
+    document.getElementById('quorumBadge').textContent = `${b.liveThresh}/${b.liveValCnt}`;
     const statusLabel =
       b.epStatus === 2 ? 'ACTIVE (Ready in 1 Block)' : b.epStatus === 1 ? 'OPENING DKG…' : 'UNINITIALIZED';
     document.getElementById('beaconMetaSummary').innerHTML =
@@ -801,22 +801,40 @@ async function selectLotteryInstance(addr) {
   });
 }
 
+function bindLotteryTabs() {
+  const tabs = [
+    { btn: 'tabLotHistory', pane: 'lotHistoryPane' },
+    { btn: 'tabLotQuorum', pane: 'lotQuorumPane' },
+  ];
+  tabs.forEach(({ btn, pane }) => {
+    document.getElementById(btn)?.addEventListener('click', () => {
+      tabs.forEach((t) => {
+        document.getElementById(t.btn)?.classList.toggle('active', t.btn === btn);
+        const pEl = document.getElementById(t.pane);
+        if (pEl) pEl.style.display = t.pane === pane ? 'flex' : 'none';
+      });
+    });
+  });
+}
+
 async function boot() {
   const unifiedHdr = mountSlxUnifiedHeader({
     mountContainer: document.getElementById('slxUnifiedHeaderMount'),
     wallet,
     activeAppId: 'lottery',
-    title: 'Quantum 4D Jackpot',
-    subtitle:
-      'Validator-Quorum Threshold ECVRF • Auto BFT Supermajority • Instant PUSD Payouts',
+    title: 'Quantum 4D',
+    subtitle: 'Threshold-VRF 4D Jackpot Arena',
     rpcUrlFn: () => rpcUrl,
     getContractAddr: () => lotteryAddr || '',
-    getContractLabel: () => lotteryState?.title || 'Quantum 4D Jackpot',
+    getContractLabel: () => lotteryState?.title || 'Quantum 4D',
     onWalletSwitch: () => refreshAll(),
     extraElements: [
       document.getElementById('btnFaucetTopup'),
+      document.getElementById('btnCryptoSpec'),
     ],
   });
+
+  bindLotteryTabs();
 
   // Wire 4-digit reel controls
   document.querySelectorAll('.lot-reel-step').forEach((btn) => {

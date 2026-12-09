@@ -1074,91 +1074,107 @@ function renderAll() {
   renderLobbyDirectory();
 }
 
+function resizeJonesBoard() {
+  const mainEl = document.getElementById('jbMainLayout');
+  const frameEl = document.getElementById('jbMapFrame');
+  if (!mainEl || !frameEl) return;
+  const vw = window.innerWidth;
+  if (vw > 1120) {
+    const mRect = mainEl.getBoundingClientRect();
+    const cs = window.getComputedStyle(mainEl);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const gap = parseFloat(cs.columnGap || cs.gap) || 12;
+    const sideMinW = 368;
+    const availW = Math.max(320, mRect.width - padX - sideMinW - gap);
+    const availH = Math.max(200, mRect.height - padY);
+    const aspect = 16 / 9;
+    const targetW = Math.max(320, Math.floor(Math.min(availW, availH * aspect)));
+    const targetH = Math.max(180, Math.floor(targetW / aspect));
+    const wCss = `${targetW}px`;
+    const hCss = `${targetH}px`;
+    if (frameEl.style.width !== wCss) frameEl.style.width = wCss;
+    if (frameEl.style.height !== hCss) frameEl.style.height = hCss;
+  } else if (frameEl.style.width || frameEl.style.height) {
+    frameEl.style.width = '';
+    frameEl.style.height = '';
+  }
+}
+
+function setJbCoachVisible(show) {
+  const el = document.getElementById('jbCoachMount');
+  if (el) el.style.display = show ? '' : 'none';
+}
+
 function renderTopRibbon() {
+  resizeJonesBoard();
   const wkEl = document.getElementById('hudWeek');
   const econEl = document.getElementById('hudEconomyChip');
   const turnEl = document.getElementById('hudTurnBadge');
   if (!gameState) {
     if (wkEl) wkEl.textContent = '1';
-    if (econEl) econEl.textContent = '🌐 Neo-Sector Ready';
-    if (turnEl) turnEl.textContent = contractAddr ? 'Click ⚡ Play vs. Jones to jack in!' : 'Syncing…';
+    if (econEl) econEl.textContent = '🌐 100%';
+    if (turnEl) turnEl.textContent = contractAddr ? 'Ready' : 'Syncing…';
+    setJbCoachVisible(false);
     return;
   }
 
   wkEl.textContent = String(gameState.weekNumber);
   const idx = gameState.economyIndex;
   const arrow = gameState.economyTrend > 0 ? '↗' : gameState.economyTrend < 0 ? '↘' : '→';
-  const pulse = idx >= 108 ? '🔥 Bull Surge' : idx <= 92 ? '⚡ Discount Dip' : '🌐 Cyber-Index';
-  econEl.textContent = `${pulse} ${idx}% ${arrow}`;
+  econEl.textContent = `🌐 ${idx}% ${arrow}`;
 
   if (gameState.phase === PHASE_LOBBY) {
-    turnEl.textContent = `🌐 Crew Lobby (${gameState.seatCount}/4 Runners)`;
-    jbGuide?.updateCoach({
-      pill: '🌐 CREW LOBBY',
-      tone: 'action',
-      html: 'Share this Neo-Sector board with friends/family, or click <strong>⚡ Start Now</strong> to fill empty seats with Rival Jones!',
-    });
+    turnEl.textContent = `Lobby (${gameState.seatCount}/4)`;
+    setJbCoachVisible(false);
   } else if (gameState.phase === PHASE_FINISHED) {
     const winSeat = gameState.seats[gameState.winnerSeat];
-    turnEl.textContent = `🏆 Winner: ${seatDisplayName(winSeat)}!`;
+    turnEl.textContent = `🏆 ${seatDisplayName(winSeat)}`;
+    setJbCoachVisible(true);
     jbGuide?.updateCoach({
-      pill: '🏆 SECTOR LEGEND!',
+      pill: '🏆 WINNER',
       tone: 'action',
-      html: `<strong>${escapeHtml(seatDisplayName(winSeat))}</strong> hit 100% across Wealth, Vibe, Neural Education &amp; Career!`,
+      html: `<strong>${escapeHtml(seatDisplayName(winSeat))}</strong> reached 100% across all 4 pillars.`,
       actionLabel: '🔄 Rematch',
       onAction: () => rematchTx(),
     });
   } else if (gameState.viewerSeat === gameState.turnSeat) {
-    turnEl.textContent = txBusy ? '⛓️ Sealing Week on Subnet 1…' : '🟢 Your 60-Hour Chrono-Week!';
+    turnEl.textContent = txBusy ? '⛓️ Sealing…' : '🟢 Your Week';
     const { simMe } = getActivePreview();
     if (simMe && simMe.jobId === 0) {
+      setJbCoachVisible(true);
       jbGuide?.updateCoach({
-        pill: '💼 OP #1',
+        pill: '💼 GIG',
         tone: 'action',
-        html: 'Click <strong>💼 Job Guild Tower</strong> (bottom-right on map) to land your first gig, work 6h shifts, and grab a Synth-Burger!',
-        actionLabel: '💼 Open Job Guild',
+        html: 'Visit <strong>💼 Job Guild</strong> to land your first gig.',
+        actionLabel: '💼 Job Guild',
         onAction: () => {
           selectedBuilding = 6;
           renderAll();
         },
       });
     } else if (simMe && simMe.foodWeeks === 0) {
+      setJbCoachVisible(true);
       jbGuide?.updateCoach({
-        pill: '🍔 RATIONS ALERT',
+        pill: '🍔 RATIONS',
         tone: 'urgent',
-        html: `You have <strong>0 weeks of food</strong>! Click <strong>🍔 Byte-Burgers</strong> (top-left-center) or <strong>🍏 BioFresh Dome</strong> before committing your week!`,
-        actionLabel: '🍔 Byte-Burgers',
+        html: '0 weeks of food left — grab rations before committing.',
+        actionLabel: '🍔 Burgers',
         onAction: () => {
           selectedBuilding = 1;
           renderAll();
         },
       });
-    } else if (simMe) {
-      jbGuide?.updateCoach({
-        pill: `⏱️ ${simMe.hoursLeft}H LEFT`,
-        tone: 'action',
-        html: `Click venues on the neon map to work 6h shifts, study at <strong>🎓 Haltproof Cyber-U.</strong>, vault cash at <strong>🏦 Cryo-Bank</strong>, then commit your week!`,
-        actionLabel: '🌙 Commit Week',
-        onAction: () => submitWeekPlanTx(),
-      });
+    } else {
+      setJbCoachVisible(false);
     }
   } else if (gameState.viewerSeat === 0xff) {
-    turnEl.textContent = '👀 Live Neo-Sector Feed — Click ⚡ Play vs. Jones!';
-    jbGuide?.updateCoach({
-      pill: '⚡ NEO-SECTOR LIVE',
-      tone: 'action',
-      html: 'Click any glowing venue directly on the cyberpunk city map to explore—or click <strong>⚡ Play vs. Jones</strong> to start your own run at $0.00 gas!',
-      actionLabel: '⚡ Play vs. Jones',
-      onAction: () => openModal('soloModal'),
-    });
+    turnEl.textContent = '👀 Spectating';
+    setJbCoachVisible(false);
   } else {
     const active = gameState.seats[gameState.turnSeat];
-    turnEl.textContent = `⏱️ Waiting on ${seatDisplayName(active)}`;
-    jbGuide?.updateCoach({
-      pill: '🌐 CREW TURN',
-      tone: 'info',
-      html: `Waiting for <strong>${escapeHtml(seatDisplayName(active))}</strong> to commit Week ${gameState.weekNumber}.`,
-    });
+    turnEl.textContent = `⏳ ${seatDisplayName(active)}`;
+    setJbCoachVisible(false);
   }
 }
 
@@ -1724,8 +1740,8 @@ function renderPlannerBar() {
 
   if (plannedSteps.length === 0) {
     sumEl.textContent = isMyTurn
-      ? 'Queued Ops (0): Click any neon venue directly on the city map above to plan your 60-hour week!'
-      : 'Chrono-Planner: Jack into a Solo or Crew board to activate your 60-hour weekly budget.';
+      ? 'Queued Ops (0): Click a building on the map to plan your 60h week.'
+      : 'Click ⚡ vs. Jones above to start a 60-hour run.';
     pillsEl.innerHTML = '';
   } else {
     const foodWarn = simMe && simMe.foodWeeks === 0 ? ' · ⚠ Grab rations!' : ' · 🍔 Rations OK ✓';
@@ -1806,7 +1822,7 @@ function renderSidebar() {
       </div>
     `;
   } else {
-    document.getElementById('lblSeatCount').textContent = `${gameState.seatCount} Runners`;
+    document.getElementById('lblSeatCount').textContent = String(gameState.seatCount);
     const others = gameState.seats.filter((s) => s.seatIdx !== gameState.viewerSeat);
     rivalsMount.innerHTML = others
       .map((s) => {
@@ -2097,13 +2113,30 @@ async function selectTownInstance(addr, gameIdHint) {
   }
 }
 
+function bindJonesTabs() {
+  const tabs = [
+    { btn: 'tabJbGoals', pane: 'jbGoalsPane' },
+    { btn: 'tabJbRivals', pane: 'jbRivalsPane' },
+    { btn: 'tabJbFeed', pane: 'jbFeedPane' },
+  ];
+  tabs.forEach(({ btn, pane }) => {
+    document.getElementById(btn)?.addEventListener('click', () => {
+      tabs.forEach((t) => {
+        document.getElementById(t.btn)?.classList.toggle('active', t.btn === btn);
+        const pEl = document.getElementById(t.pane);
+        if (pEl) pEl.style.display = t.pane === pane ? 'flex' : 'none';
+      });
+    });
+  });
+}
+
 async function boot() {
   const unifiedHdr = mountSlxUnifiedHeader({
     mountContainer: document.getElementById('slxUnifiedHeaderMount'),
     wallet,
     activeAppId: 'jones',
     title: 'Jones in the Blockchain',
-    subtitle: 'Cyberpunk 1–4 Player Career, Cyber-U. & Life-Sim Board Game • 60-Hour Chrono-Weeks • $0.00 Gas',
+    subtitle: 'Cyberpunk 1–4 Player Career & City Life-Sim',
     rpcUrlFn: () => rpcUrl,
     getContractAddr: () => contractAddr || '',
     getContractLabel: () => 'JonesBlockchain',
@@ -2114,6 +2147,9 @@ async function boot() {
     extraElements: [document.getElementById('btnHowToPlay')],
   });
 
+  bindJonesTabs();
+  resizeJonesBoard();
+  window.addEventListener('resize', resizeJonesBoard);
   bindEvents();
 
   jbGuide = mountSlxGameGuide({
@@ -2121,6 +2157,7 @@ async function boot() {
     headerBtnEl: document.getElementById('btnHowToPlay'),
     welcomeMountEl: document.getElementById('jbWelcomeMount'),
     coachMountEl: document.getElementById('jbCoachMount'),
+    onLayoutChange: () => setTimeout(resizeJonesBoard, 20),
     onWelcomePrimaryAction: () => startSoloGameTx(0, 1),
   });
 

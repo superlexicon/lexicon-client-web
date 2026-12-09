@@ -399,44 +399,40 @@ function renderPhaseAndResponder() {
 
   if (hdr.phase === PHASE_LOBBY) {
     const seatedHumans = seats.filter((s) => s.occupied === 1).length;
-    titleEl.textContent = `STAGE 1 — ZERO-KNOWLEDGE BRIEFING LOBBY (${seatedHumans}/5 Human Seats Claimed)`;
+    titleEl.textContent = `Briefing Lobby (${seatedHumans}/5 Seated)`;
     if (mySeat >= 0) {
-      descEl.innerHTML = `You claimed <strong>Seat #${mySeat} (${DOSSIERS[mySeat].name})</strong> with verified <code>Edwards25519</code> DDH/Pedersen PoKs! Click <strong>ZK Shuffle &amp; Deal Now</strong> to launch the 2-party co-shuffle.`;
-      actEl.innerHTML = `<button id="btnDealNow" class="noir-btn noir-btn-emerald" ${txBusy ? 'disabled' : ''}>${txBusy ? '⏳ Proving ZK Shuffle…' : '🔀 ZK Shuffle &amp; Deal Now'}</button>`;
+      descEl.innerHTML = `Seated as <strong>${DOSSIERS[mySeat].name}</strong>. Ready to shuffle &amp; deal.`;
+      actEl.innerHTML = `<button id="btnDealNow" class="noir-btn noir-btn-emerald" ${txBusy ? 'disabled' : ''}>${txBusy ? '⏳ Shuffling…' : '🔀 Shuffle &amp; Deal'}</button>`;
       document.getElementById('btnDealNow').addEventListener('click', requestDealTx);
     } else {
-      descEl.textContent =
-        'Claim an Operative Seat below — zero trusted Arbiter: you & an independent Operative co-shuffle the 18 Dossiers under the 5-Validator Threshold Key!';
+      descEl.textContent = 'Claim a seat and co-shuffle the 18 Dossiers under the Threshold Key.';
       actEl.innerHTML = `
-        <button id="btnJoinAndDeal" class="noir-btn noir-btn-emerald" ${txBusy ? 'disabled' : ''}>${txBusy ? '⏳ Proving ZK Shuffle…' : '⚡ Join, Co-Shuffle &amp; Deal'}</button>
-        <button id="btnClaimSeat" class="noir-btn noir-btn-primary" ${txBusy ? 'disabled' : ''} title="Wait in lobby so friends can claim seats before shuffling">👥 Join Lobby</button>
+        <button id="btnJoinAndDeal" class="noir-btn noir-btn-emerald" ${txBusy ? 'disabled' : ''}>${txBusy ? '⏳ Shuffling…' : '⚡ Join &amp; Deal'}</button>
+        <button id="btnClaimSeat" class="noir-btn noir-btn-primary" ${txBusy ? 'disabled' : ''}>👥 Join Lobby</button>
       `;
       document.getElementById('btnJoinAndDeal').addEventListener('click', () => claimSeatTx(0, true));
       document.getElementById('btnClaimSeat').addEventListener('click', () => claimSeatTx(0, false));
     }
   } else if (hdr.phase === PHASE_SHUFFLING) {
-    titleEl.textContent = `🔀 STAGE 1B — 2-PARTY BULLETPROOFS CO-SHUFFLE (1/2 Verified)`;
-    descEl.innerHTML = `Shuffle #1 verified on-chain via 16-gate <code>Bulletproofs R1CS</code> — independent co-shuffler permuting &amp; re-randomizing under Epoch #${hdr.epochId} next block!`;
-    actEl.innerHTML = `<span class="noir-badge noir-badge-emerald mono">⏳ Co-Shuffling 18 Threshold Ciphertexts…</span>`;
+    titleEl.textContent = `🔀 Co-Shuffle (1/2 Verified)`;
+    descEl.textContent = `Waiting on independent co-shuffler for Epoch #${hdr.epochId}…`;
   } else if (hdr.phase === PHASE_DEALING) {
-    titleEl.textContent = `🔑 STAGE 1C — 5-VALIDATOR THRESHOLD DDH HAND DEAL (${hdr.dealFulfilledMask === 0 ? '0' : '1'}/2 Batches)`;
-    descEl.innerHTML = `3 Vault Dossiers sealed under 4-of-5 Threshold ElGamal; validators fulfilling DDH-blinded hand shares <code>M'<sub>s,k</sub></code>…`;
-    actEl.innerHTML = `<span class="noir-badge noir-badge-emerald mono">⏳ Validators Fulfilling DDH Hand Shares…</span>`;
+    titleEl.textContent = `🔑 Threshold Hand Deal (${hdr.dealFulfilledMask === 0 ? '0' : '1'}/2)`;
+    descEl.textContent = `Validators sealing Vault &amp; delivering DDH hand shares…`;
   } else if (hdr.phase === PHASE_ACTIVE) {
     if (isMyActiveTurn) {
-      titleEl.textContent = `🎯 YOUR TURN — ${seatLabel(mySeat).toUpperCase()}`;
-      descEl.textContent =
-        'Click a cyan-highlighted reachable Facility Sector below to run a 3-Vector Forensic Probe, or click ⚖️ File Indictment if you cracked the Vault!';
+      titleEl.textContent = `🎯 Your Turn — ${seatLabel(mySeat)}`;
+      descEl.textContent = 'Select a cyan reachable Sector on the left or transmit a Probe below.';
     } else {
-      titleEl.textContent = `STAGE 2 — ACTIVE INVESTIGATION (Turn: ${seatLabel(hdr.turnSeat)})`;
+      titleEl.textContent = `Active Case • Turn: ${seatLabel(hdr.turnSeat)}`;
       descEl.innerHTML =
         mySeat < 0
-          ? `Spectating Arbiter-Free Threshold Case (Vault <code>${hdr.vaultHashHex.slice(0, 12)}…</code>, Epoch #${hdr.epochId}). Click <strong>↻ New Case</strong> anytime to play!`
-          : `Waiting for <strong>${seatLabel(hdr.turnSeat)}</strong> to submit a Forensic Probe…`;
+          ? `Spectating Vault <code>${hdr.vaultHashHex.slice(0, 10)}…</code> • Click <strong>↻ New Case</strong> to play.`
+          : `Waiting on <strong>${seatLabel(hdr.turnSeat)}</strong>…`;
     }
   } else if (hdr.phase === PHASE_PROBE_PENDING) {
-    titleEl.textContent = `📡 FORENSIC PROBE #${hdr.probeCount} IN PROGRESS`;
-    descEl.innerHTML = `<strong>${seatLabel(hdr.proberSeat)}</strong> probed <strong>[${DOSSIERS[hdr.probeOperative]?.name}, ${DOSSIERS[hdr.probeExploit]?.name}, ${DOSSIERS[hdr.probeSector]?.name}]</strong> → awaiting ZK Alibi Proof from <strong>${seatLabel(hdr.responderSeat)}</strong>.`;
+    titleEl.textContent = `📡 Probe #${hdr.probeCount} Pending`;
+    descEl.innerHTML = `<strong>${seatLabel(hdr.proberSeat)}</strong> → <strong>${seatLabel(hdr.responderSeat)}</strong>: ${DOSSIERS[hdr.probeOperative]?.name}, ${DOSSIERS[hdr.probeExploit]?.name}, ${DOSSIERS[hdr.probeSector]?.name}`;
 
     if (mySeat >= 0 && hdr.responderSeat === mySeat) {
       const matching = myDecryptedHand.filter(
@@ -448,24 +444,18 @@ function renderPhaseAndResponder() {
       respBar.style.display = 'flex';
       if (matching.length === 0) {
         respBar.innerHTML = `
-          <div>
-            <strong style="color:#f0abfc;">🔔 BULLETPROOFS R1CS NON-MEMBERSHIP PROOF REQUIRED</strong>
-            <div style="font-size:0.73rem;color:#e2e8f0;">Prove in Zero Knowledge (<code>&prod;(c<sub>k</sub> - p<sub>m</sub>) &middot; inv = 1</code>) that none of your 3 committed cards match.</div>
-          </div>
-          <button id="btnPassAlibi" class="noir-btn noir-btn-primary" ${txBusy ? 'disabled' : ''}>${txBusy ? '⏳ Proving R1CS…' : '📭 Prove No Match (Bulletproofs)'}</button>
+          <div style="font-size:0.7rem;color:#f0abfc;font-weight:700;">🔔 No matching Alibi — submit ZK No-Match Proof:</div>
+          <button id="btnPassAlibi" class="noir-btn noir-btn-primary" ${txBusy ? 'disabled' : ''}>${txBusy ? '⏳ Proving…' : '📭 Prove No Match'}</button>
         `;
         document.getElementById('btnPassAlibi').addEventListener('click', passAlibiTx);
       } else {
         respBar.innerHTML = `
-          <div>
-            <strong style="color:#6ee7b7;">🔐 1-OF-3 ZK VERIFIABLE ALIBI WHISPER REQUIRED</strong>
-            <div style="font-size:0.73rem;color:#e2e8f0;">Choose 1 matching Dossier to prove &amp; ElGamal-encrypt exclusively to <strong>${seatLabel(hdr.proberSeat)}</strong>:</div>
-          </div>
-          <div style="display:flex;gap:7px;flex-wrap:wrap;">
+          <div style="font-size:0.7rem;color:#6ee7b7;font-weight:700;">🔐 Whisper 1 matching Alibi to ${seatLabel(hdr.proberSeat)}:</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
             ${matching
               .map(
                 (m) =>
-                  `<button class="noir-btn noir-btn-emerald" ${txBusy ? 'disabled' : ''} data-whisper-slot="${m.slot}" style="display:inline-flex;align-items:center;gap:6px;"><img src="${dossierImg(m.dossierId)}" alt="" style="width:20px;height:26px;object-fit:cover;border-radius:3px;" />🔐 ZK Whisper "${DOSSIERS[m.dossierId].name}"</button>`
+                  `<button class="noir-btn noir-btn-emerald" ${txBusy ? 'disabled' : ''} data-whisper-slot="${m.slot}"><img src="${dossierImg(m.dossierId)}" alt="" style="width:18px;height:22px;object-fit:cover;border-radius:3px;" />🔐 ${DOSSIERS[m.dossierId].name}</button>`
               )
               .join('')}
           </div>
@@ -483,20 +473,15 @@ function renderPhaseAndResponder() {
     hdr.phase === PHASE_UNVEILING_VAULT
   ) {
     titleEl.textContent =
-      hdr.phase === PHASE_INDICTMENT_SHIELDING
-        ? `⚖️ CO-BLINDING INDICTMENT (2-Party Non-Zero Scalar Shield)…`
-        : hdr.phase === PHASE_UNVEILING_VAULT
-        ? `🔓 ALL CLEARANCES REVOKED — 5 VALIDATORS UNVEILING VAULT…`
-        : `⚖️ 5-VALIDATOR 1-BIT THRESHOLD ZERO-CHECK IN PROGRESS…`;
-    descEl.innerHTML = `<strong>${seatLabel(hdr.indictSeat)}</strong> indicted <strong>[${DOSSIERS[hdr.indictOperative]?.name}, ${DOSSIERS[hdr.indictExploit]?.name}, ${DOSSIERS[hdr.indictSector]?.name}]</strong> — resolving with 0-bit partial leakage!`;
+      hdr.phase === PHASE_UNVEILING_VAULT
+        ? `🔓 Unveiling Threshold Vault…`
+        : `⚖️ Verifying Indictment…`;
+    descEl.innerHTML = `<strong>${seatLabel(hdr.indictSeat)}</strong>: ${DOSSIERS[hdr.indictOperative]?.name}, ${DOSSIERS[hdr.indictExploit]?.name}, ${DOSSIERS[hdr.indictSector]?.name}`;
   } else if (hdr.phase === PHASE_SOLVED) {
-    const winTxt =
-      hdr.winnerSeat < 5
-        ? `Solved by ${seatLabel(hdr.winnerSeat)}!`
-        : 'All clearances revoked — Threshold Vault unveiled:';
-    titleEl.textContent = `🏆 THRESHOLD CASE VAULT UNSEALED ON-CHAIN — ${winTxt}`;
-    descEl.innerHTML = `Culprit: <strong style="color:#fbbf24;">${DOSSIERS[hdr.solOperative]?.name}</strong> • Exploit: <strong style="color:#fbbf24;">${DOSSIERS[hdr.solExploit]?.name}</strong> • Sector: <strong style="color:#fbbf24;">${DOSSIERS[hdr.solSector]?.name}</strong>`;
-    actEl.innerHTML = `<button id="btnPlayAgainSolved" class="noir-btn noir-btn-amber" ${txBusy ? 'disabled' : ''}>↻ Start Next Mystery</button>`;
+    const winTxt = hdr.winnerSeat < 5 ? `Solved by ${seatLabel(hdr.winnerSeat)}` : 'Vault Unveiled';
+    titleEl.textContent = `🏆 Case Closed — ${winTxt}`;
+    descEl.innerHTML = `<strong style="color:#fbbf24;">${DOSSIERS[hdr.solOperative]?.name}</strong> • <strong style="color:#fbbf24;">${DOSSIERS[hdr.solExploit]?.name}</strong> • <strong style="color:#fbbf24;">${DOSSIERS[hdr.solSector]?.name}</strong>`;
+    actEl.innerHTML = `<button id="btnPlayAgainSolved" class="noir-btn noir-btn-amber" ${txBusy ? 'disabled' : ''}>↻ Next Mystery</button>`;
     document.getElementById('btnPlayAgainSolved').addEventListener('click', openAndClaimFreshCaseTx);
   }
 
@@ -706,7 +691,7 @@ function renderDeductionMatrix(deduction) {
 
   const { holderByDossier, passSet } = deduction;
   const clearedCount = holderByDossier.size;
-  document.getElementById('deductionSummary').textContent = `${clearedCount}/15 Cleared`;
+  document.getElementById('deductionSummary').textContent = `${clearedCount}/15`;
 
   let html = `
     <thead>
@@ -777,6 +762,11 @@ function renderDeductionMatrix(deduction) {
 
 let noirGuide = null;
 
+function setNoirCoachVisible(show) {
+  const el = document.getElementById('noirCoachMount');
+  if (el) el.style.display = show ? '' : 'none';
+}
+
 function updateNoirCoach(deduction) {
   if (!noirGuide || !caseState) return;
   const { hdr, seats } = caseState;
@@ -788,82 +778,25 @@ function updateNoirCoach(deduction) {
   const remSecs = [10, 11, 12, 13, 14, 15, 16, 17].filter((id) => !deduction.holderByDossier.has(id));
   const solvedLocally = remOps.length === 1 && remExps.length === 1 && remSecs.length === 1;
 
-  if (hdr.phase === PHASE_SOLVED) {
-    noirGuide.updateCoach({
-      pill: '🏆 CASE CLOSED',
-      tone: 'action',
-      html: `Threshold Vault unsealed: <strong>${DOSSIERS[hdr.solOperative]?.name}</strong> used <strong>${DOSSIERS[hdr.solExploit]?.name}</strong> in <strong>${DOSSIERS[hdr.solSector]?.name}</strong>! Ready for a brand-new co-shuffled mystery?`,
-      actionLabel: '↻ Start Next Mystery',
-      onAction: () => openAndClaimFreshCaseTx(),
-    });
-    return;
-  }
-
-  if (hdr.phase === PHASE_LOBBY) {
-    if (mySeat < 0) {
-      noirGuide.updateCoach({
-        pill: 'STEP 1 OF 3 • CO-SHUFFLE & JOIN',
-        tone: 'urgent',
-        html: '<strong>Claim an Operative Seat!</strong> Your browser generates a 16-gate <code>Bulletproofs R1CS</code> deck shuffle under the 5-Validator Threshold Key — nobody knows the Vault!',
-        actionLabel: '⚡ Join, Co-Shuffle & Deal',
-        onAction: () => claimSeatTx(0, true),
-      });
-    } else {
-      noirGuide.updateCoach({
-        pill: '⏳ SEATED IN LOBBY',
-        tone: 'action',
-        html: `You hold <strong>${seatLabel(mySeat)}</strong>. Wait for friends or kick off the 2-party ZK Co-Shuffle immediately!`,
-      });
-    }
-    return;
-  }
-
-  if (hdr.phase === PHASE_SHUFFLING || hdr.phase === PHASE_DEALING) {
-    noirGuide.updateCoach({
-      pill: '🔀 THRESHOLD DEAL CEREMONY',
-      tone: 'info',
-      html: 'Independent co-shuffler &amp; 5 Subnet 1 validators are sealing the Case Vault and delivering DDH-blinded hand shares (~2s)…',
-    });
-    return;
-  }
-
-  if (mySeat < 0) {
-    noirGuide.updateCoach({
-      pill: '👀 SPECTATING CASE',
-      tone: 'info',
-      html: 'This Arbiter-Free ZK investigation is underway. Watch the live Bulletproofs wire, or open a fresh Sabotage Case to jump into Seat #1!',
-      actionLabel: '↻ New Case & Play',
-      onAction: () => openAndClaimFreshCaseTx(),
-    });
-    return;
-  }
-
   if (myRec && myRec.revoked) {
+    setNoirCoachVisible(true);
     noirGuide.updateCoach({
-      pill: '⚠️ CLEARANCE REVOKED',
+      pill: '⚠️ REVOKED',
       tone: 'target',
-      html: 'Your prior indictment failed the 1-bit Threshold Zero-Check — you must still answer ZK Alibi checks when probed, or start a fresh case anytime.',
-      actionLabel: '↻ Fresh Case',
+      html: 'Indictment missed — answer Alibi checks or open a fresh case.',
+      actionLabel: '↻ New Case',
       onAction: () => openAndClaimFreshCaseTx(),
-    });
-    return;
-  }
-
-  if (hdr.phase === PHASE_PROBE_PENDING && hdr.responderSeat === mySeat) {
-    noirGuide.updateCoach({
-      pill: '🔔 YOUR ZK PROOF NEEDED',
-      tone: 'urgent',
-      html: `<strong>${seatLabel(hdr.proberSeat)}</strong> probed your seat! Submit a <strong>1-of-3 ZK Whisper</strong> or a <strong>Bulletproofs R1CS No-Match Proof</strong> below.`,
     });
     return;
   }
 
   if (solvedLocally && (hdr.phase === PHASE_ACTIVE || hdr.phase === PHASE_PROBE_PENDING)) {
+    setNoirCoachVisible(true);
     noirGuide.updateCoach({
-      pill: '🎯 VAULT CRACKED!',
+      pill: '🎯 CRACKED',
       tone: 'urgent',
-      html: `<strong>All 15 Alibis eliminated!</strong> Vault must be <strong>${DOSSIERS[remOps[0]].name}</strong> + <strong>${DOSSIERS[remExps[0]].name}</strong> + <strong>${DOSSIERS[remSecs[0]].name}</strong>!`,
-      actionLabel: '⚖️ File Winning Indictment',
+      html: `All 15 Alibis cleared: <strong>${DOSSIERS[remOps[0]].name}</strong> • <strong>${DOSSIERS[remExps[0]].name}</strong> • <strong>${DOSSIERS[remSecs[0]].name}</strong>`,
+      actionLabel: '⚖️ Indict',
       onAction: () => {
         document.getElementById('selIndictOperative').value = String(remOps[0]);
         document.getElementById('selIndictExploit').value = String(remExps[0]);
@@ -874,22 +807,8 @@ function updateNoirCoach(deduction) {
     return;
   }
 
-  if (hdr.phase === PHASE_ACTIVE && hdr.turnSeat === mySeat) {
-    noirGuide.updateCoach({
-      pill: '🟢 YOUR TURN TO PROBE',
-      tone: 'action',
-      html: '<strong>1)</strong> Click a glowing <strong>Reachable Sector</strong> below &bull; <strong>2)</strong> Pick a Suspect &amp; Exploit (<code>🎯</code> = un-cleared) &bull; <strong>3)</strong> Click <strong>📡 Transmit Probe</strong>!',
-      actionLabel: '📡 Transmit Probe',
-      onAction: () => submitProbeTx(),
-    });
-    return;
-  }
-
-  noirGuide.updateCoach({
-    pill: '📓 OBSERVE & DEDUCE',
-    tone: 'info',
-    html: `Waiting on <strong>${seatLabel(hdr.phase === PHASE_PROBE_PENDING ? hdr.responderSeat : hdr.turnSeat)}</strong>. Study the <strong>Deduction Matrix</strong> on the right (<code>${deduction.holderByDossier.size}/15</code> Alibis cleared so far).`,
-  });
+  // Routine lobby/turn/probe states are already displayed in the top Phase card & Responder alert.
+  setNoirCoachVisible(false);
 }
 
 function renderAll() {
@@ -1361,14 +1280,29 @@ async function selectTribunal(addr, fallbackCaseId) {
   await refreshCaseState();
 }
 
+function bindNoirTabs() {
+  const tabs = [
+    { btn: 'tabNoirProbe', pane: 'noirProbePane' },
+    { btn: 'tabNoirMatrix', pane: 'noirMatrixPane' },
+  ];
+  tabs.forEach(({ btn, pane }) => {
+    document.getElementById(btn)?.addEventListener('click', () => {
+      tabs.forEach((t) => {
+        document.getElementById(t.btn)?.classList.toggle('active', t.btn === btn);
+        const pEl = document.getElementById(t.pane);
+        if (pEl) pEl.style.display = t.pane === pane ? 'flex' : 'none';
+      });
+    });
+  });
+}
+
 async function boot() {
   const unifiedHdr = mountSlxUnifiedHeader({
     mountContainer: document.getElementById('slxUnifiedHeaderMount'),
     wallet,
     activeAppId: 'cipher-noir',
-    title: 'Cipher Noir: Syndicate Sabotage',
-    subtitle:
-      'Bulletproofs R1CS • 5-Validator Threshold Vault • DDH-Blinded Hands • 1-of-3 ZK Whispers • Zero Arbiter',
+    title: 'Cipher Noir',
+    subtitle: 'Arbiter-Free Zero-Knowledge Deduction Table',
     rpcUrlFn: () => rpcUrl,
     getContractAddr: () => contractAddr || '',
     getContractLabel: () => 'Cipher Noir',
@@ -1387,6 +1321,8 @@ async function boot() {
       document.getElementById('btnNoirRules'),
     ],
   });
+
+  bindNoirTabs();
 
   document.getElementById('btnFreshMystery').addEventListener('click', openAndClaimFreshCaseTx);
   document.getElementById('btnSubmitProbe').addEventListener('click', submitProbeTx);
