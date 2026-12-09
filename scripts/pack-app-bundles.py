@@ -307,7 +307,7 @@ CORE_APPS = [
         "title": "Fractured Hegemony",
         "icon": "⬢",
         "category": 5,
-        "version": "2.2.0",
+        "version": "2.3.0",
         "summary": "Simultaneous commit-reveal global grand strategy and verifiable cross-bloc diplomacy.",
         "wasmKey": "hegemony",
         "wasmFile": "hegemony.wasm",

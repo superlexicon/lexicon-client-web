@@ -538,6 +538,35 @@ function onSectorClicked(secId) {
   renderAll();
 }
 
+function resizeMapFrame() {
+  const mainEl = document.getElementById('hegMainLayout');
+  const frameEl = document.getElementById('hegMapFrame');
+  if (!mainEl || !frameEl) return;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isPhoneLandscape = vw <= 1080 && vw > vh && vh <= 580;
+  if (vw > 1080 || isPhoneLandscape) {
+    const mRect = mainEl.getBoundingClientRect();
+    const cs = window.getComputedStyle(mainEl);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const gap = parseFloat(cs.columnGap || cs.gap) || 12;
+    const sideMinW = isPhoneLandscape ? 268 : 356;
+    const availW = Math.max(280, mRect.width - padX - sideMinW - gap);
+    const availH = Math.max(180, mRect.height - padY);
+    const aspect = 1160 / 652;
+    const targetW = Math.max(280, Math.floor(Math.min(availW, availH * aspect)));
+    const targetH = Math.max(158, Math.floor(targetW / aspect));
+    const wCss = `${targetW}px`;
+    const hCss = `${targetH}px`;
+    if (frameEl.style.width !== wCss) frameEl.style.width = wCss;
+    if (frameEl.style.height !== hCss) frameEl.style.height = hCss;
+  } else if (frameEl.style.width || frameEl.style.height) {
+    frameEl.style.width = '';
+    frameEl.style.height = '';
+  }
+}
+
 function renderInspectorAndConsole() {
   if (!realmState) return;
   const mySid = getMySid();
@@ -546,30 +575,32 @@ function renderInspectorAndConsole() {
   const uprisingEl = document.getElementById('uprisingOverlay');
   if (!mySov || mySov.sectorCount === 0) {
     uprisingEl.style.display = 'flex';
-    document.getElementById('uprisingHint').textContent = `Preferred Citadel Zone: ${SECTORS[preferredLanding]?.name || 'Auto'} — Claims 3 Sectors + 8 Supply instantly ($0 Gas)!`;
+    document.getElementById('uprisingHint').textContent = `Landing: ${SECTORS[preferredLanding]?.name || 'Auto'} • Claims 3 Sectors + 8 Supply.`;
   } else {
     uprisingEl.style.display = 'none';
   }
 
   const sumEl = document.getElementById('mySovereignSummary');
   if (!mySov || mySov.sectorCount === 0) {
-    sumEl.innerHTML = `<span style="color:#fbbf24;">UNSEATED COMMANDER</span> • Launch an Uprising above to enter Epoch ${realmState.hdr.epoch}!`;
+    sumEl.innerHTML = `<span style="color:#fbbf24;">Unseated</span> <span style="color:#94a3b8;font-weight:500;">• Claim enclave below</span>`;
   } else {
     const remSupply = Math.max(0, mySov.supply - totalStagedDeploy());
     const alreadyStaged = ((realmState.hdr.stagedMask >>> mySid) & 1) !== 0;
     sumEl.innerHTML = `
       <span class="heg-swatch" style="background:${sovColor(mySid)}"></span>
-      <span>${sovName(mySid)}</span> •
-      <strong>${mySov.sectorCount}/24</strong> Sectors •
-      Supply: <strong style="color:#34d399;">${remSupply}</strong>/${mySov.supply} •
-      🏆 <strong>${mySov.epochsWon}</strong> Epochs
-      ${alreadyStaged ? '<span class="heg-ready-tag" style="margin-left:6px;">✓ COMMITTED ON-CHAIN</span>' : ''}
+      <span>${sovName(mySid)}</span>
+      <span style="color:#64748b;">•</span>
+      <strong>${mySov.sectorCount}/24</strong>
+      <span style="color:#64748b;">•</span>
+      <span style="color:#34d399;">⚡${remSupply}/${mySov.supply}</span>
+      ${mySov.epochsWon > 0 ? `<span style="color:#fbbf24;">🏆${mySov.epochsWon}</span>` : ''}
+      ${alreadyStaged ? '<span class="heg-ready-tag">✓ LOCKED</span>' : ''}
     `;
   }
 
   const insp = document.getElementById('sectorInspector');
   if (selectedSector == null) {
-    insp.textContent = 'Tip: Click your Sector to reinforce (+Supply) or click an adjacent gold-ringed Sector to stage a Vector Strike.';
+    insp.textContent = 'Click your sector to deploy Supply, or an adjacent gold sector to Strike.';
   } else {
     const meta = SECTORS[selectedSector];
     const sec = realmState.sectors[selectedSector];
@@ -578,13 +609,16 @@ function renderInspectorAndConsole() {
     const remSupply = mySov ? Math.max(0, mySov.supply - totalStagedDeploy()) : 0;
 
     insp.innerHTML = `
-      <strong>${meta.name}</strong> <span style="color:${reg.color}">(${reg.short})</span> •
-      Owner: <strong style="color:${sovColor(sec.owner)}">${sovName(sec.owner)}</strong> •
-      Legions: <strong>${sec.legions}</strong>
+      <strong style="color:#f8fafc;">${meta.name}</strong>
+      <span style="color:${reg.color}">(${reg.short})</span> •
+      <strong style="color:${sovColor(sec.owner)}">${sovName(sec.owner)}</strong> •
+      <strong>${sec.legions}</strong> Legions
       ${isMine && remSupply > 0 ? `
-        <button class="heg-mini-btn" data-dep="1">+1 Supply</button>
-        <button class="heg-mini-btn" data-dep="3">+${Math.min(3, remSupply)} Supply</button>
-        <button class="heg-mini-btn" data-dep="${remSupply}">+All (${remSupply})</button>
+        <span style="display:inline-flex;gap:4px;margin-left:auto;">
+          <button class="heg-mini-btn" data-dep="1">+1</button>
+          <button class="heg-mini-btn" data-dep="3">+${Math.min(3, remSupply)}</button>
+          <button class="heg-mini-btn" data-dep="${remSupply}">+All (${remSupply})</button>
+        </span>
       ` : ''}
     `;
     insp.querySelectorAll('[data-dep]').forEach((btn) => {
@@ -601,23 +635,29 @@ function renderInspectorAndConsole() {
   // Staged list summary
   const ops = [];
   for (const [secId, cnt] of stagedDeploys.entries()) {
-    ops.push(`+${cnt} → ${SECTORS[secId]?.name}`);
+    ops.push(`+${cnt} ${SECTORS[secId]?.name}`);
   }
   for (const st of stagedStrikes) {
     ops.push(`⚔${st.count} ${SECTORS[st.from]?.name} → ${SECTORS[st.to]?.name}`);
   }
   document.getElementById('stagedCountLabel').textContent = String(ops.length);
   document.getElementById('stagedList').textContent = ops.length
-    ? ops.join('  |  ')
-    : 'No directives staged for this cycle.';
+    ? ops.join(' • ')
+    : 'None staged';
 
   const blocksElapsed = Math.max(0, latestBlock - realmState.hdr.lastResolvedBlock);
   const canResolve = blocksElapsed >= 2;
-  document.getElementById('hudEpoch').textContent = String(realmState.hdr.epoch);
-  document.getElementById('hudCycle').textContent = String(realmState.hdr.cycle);
+  const epStr = String(realmState.hdr.epoch);
+  const cycStr = String(realmState.hdr.cycle);
+  document.getElementById('hudEpoch').textContent = epStr;
+  document.getElementById('hudCycle').textContent = cycStr;
+  const hdrEp = document.getElementById('hudHdrEpoch');
+  const hdrCyc = document.getElementById('hudHdrCycle');
+  if (hdrEp) hdrEp.textContent = epStr;
+  if (hdrCyc) hdrCyc.textContent = cycStr;
   document.getElementById('hudCycleWindow').textContent = canResolve
-    ? `⚡ Cycle Ready (${blocksElapsed} blks)`
-    : `⏳ Simultaneous Window (${blocksElapsed}/2 blks)`;
+    ? `⚡ Ready (${blocksElapsed}b)`
+    : `⏳ ${blocksElapsed}/2 blk`;
 
   document.getElementById('btnCommitOrders').disabled =
     txBusy || !mySov || mySov.sectorCount === 0 || ops.length === 0;
@@ -637,13 +677,24 @@ function renderSidebars() {
       reg.sectors.every((s) => realmState.sectors[s].owner === firstOwner)
         ? firstOwner
         : null;
-    return `<span class="heg-region-chip mono" style="border-color:${reg.color}55;color:${reg.color};">
-      ${reg.short} +${reg.bonus}${heldBy != null ? ` • ${sovName(heldBy)}` : ''}
-    </span>`;
+    return `<div class="heg-region-chip mono" style="border-color:${reg.color}55;color:${reg.color};">
+      <span>${reg.short} <strong>+${reg.bonus}</strong></span>
+      <span style="font-size:0.6rem;color:${heldBy != null ? '#e2e8f0' : '#64748b'};">${heldBy != null ? sovName(heldBy) : 'Split'}</span>
+    </div>`;
   }).join('');
 
+  // Pending treaty badge on Sovereigns tab
+  const pendingToMe = realmState.compacts.filter(
+    (c) => c.status === 1 && (c.sidA === mySid || c.sidB === mySid) && c.proposer !== mySid
+  ).length;
+  const pactBadge = document.getElementById('pactNotifBadge');
+  if (pactBadge) {
+    pactBadge.textContent = String(pendingToMe);
+    pactBadge.style.display = pendingToMe > 0 ? 'inline-flex' : 'none';
+  }
+
   // Sovereign leaderboard
-  document.getElementById('hudSovereignCount').textContent = `${realmState.sovereigns.length} Registered`;
+  document.getElementById('hudSovereignCount').textContent = `${realmState.sovereigns.length} Active`;
   const sorted = [...realmState.sovereigns].sort(
     (a, b) => b.sectorCount - a.sectorCount || b.epochsWon - a.epochsWon || b.vanquished - a.vanquished
   );
@@ -668,7 +719,7 @@ function renderSidebars() {
             <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${sovName(sv.sid)}${isMe ? ' (You)' : ''}</strong>
             ${ready ? '<span class="heg-ready-tag mono">READY</span>' : ''}
           </div>
-          <div class="mono" style="display:flex;align-items:center;gap:6px;font-size:0.67rem;">
+          <div class="mono" style="display:flex;align-items:center;gap:6px;font-size:0.66rem;flex-shrink:0;">
             <span title="Controlled Sectors">${sv.sectorCount}s</span>
             <span style="color:#34d399;" title="Supply">${sv.supply}⚡</span>
             ${sv.epochsWon > 0 ? `<span style="color:#fbbf24;">🏆${sv.epochsWon}</span>` : ''}
@@ -686,7 +737,7 @@ function renderSidebars() {
   // Compacts panel
   const cmpEl = document.getElementById('compactList');
   if (!realmState.compacts.length) {
-    cmpEl.innerHTML = `<div class="heg-muted">No active Non-Aggression Compacts. Click 🤝 next to any Sovereign above to propose a 6-cycle treaty!</div>`;
+    cmpEl.innerHTML = `<div class="heg-muted">No active treaties. Click 🤝 next to a rival Sovereign above to propose one.</div>`;
   } else {
     cmpEl.innerHTML = realmState.compacts
       .map((c) => {
@@ -694,8 +745,8 @@ function renderSidebars() {
           c.status === 1 && (c.sidA === mySid || c.sidB === mySid) && c.proposer !== mySid;
         const statusBadge =
           c.status === 2
-            ? `<span class="mono" style="color:#34d399;">ACTIVE → C${c.expiresCycle}</span>`
-            : `<span class="mono" style="color:#fbbf24;">PROPOSED</span>`;
+            ? `<span class="mono" style="color:#34d399;">C${c.expiresCycle}</span>`
+            : `<span class="mono" style="color:#fbbf24;">PENDING</span>`;
         return `
           <div class="heg-compact-row">
             <span>${sovName(c.sidA)} ⇄ ${sovName(c.sidB)}</span>
@@ -764,6 +815,11 @@ function pruneStagedToCurrentOwnership() {
 
 let hegGuide = null;
 
+function setHegCoachVisible(show) {
+  const el = document.getElementById('hegCoachMount');
+  if (el) el.style.display = show ? '' : 'none';
+}
+
 function updateHegemonyCoach() {
   if (!hegGuide || !realmState) return;
   const mySid = getMySid();
@@ -772,55 +828,43 @@ function updateHegemonyCoach() {
   const canResolve = blocksElapsed >= 2;
 
   if (!mySov || mySov.sectorCount === 0) {
-    const landingName = SECTORS[preferredLanding]?.name || 'Auto';
-    hegGuide.updateCoach({
-      pill: 'STEP 1 OF 3 • CLAIM ENCLAVE',
-      tone: 'urgent',
-      html: `<strong>Drop in with 0 Gas!</strong> Click any map territory to pick a landing zone (selected: <strong>${landingName}</strong>), then launch your 3-sector Citadel Uprising!`,
-      actionLabel: '⚔️ Launch Uprising',
-      onAction: () => launchUprisingTx(),
-    });
+    // Dedicated Claim Enclave card renders directly inside the Command pane right below.
+    setHegCoachVisible(false);
     return;
   }
 
   const opsCount = stagedDeploys.size + stagedStrikes.length;
   const alreadyCommitted = ((realmState.hdr.stagedMask >>> mySid) & 1) !== 0;
-  const remSupply = Math.max(0, mySov.supply - totalStagedDeploy());
 
   if (opsCount > 0) {
+    setHegCoachVisible(true);
     hegGuide.updateCoach({
-      pill: 'STEP 3 OF 3 • COMMIT ORDERS',
+      pill: 'COMMIT',
       tone: 'urgent',
-      html: `<strong>${opsCount} directive(s) staged locally!</strong> Click <strong>🚀 Commit Directives</strong> now so your reinforcements &amp; strikes lock on-chain for Cycle <code>#${realmState.hdr.cycle}</code>!`,
-      actionLabel: '🚀 Commit Directives',
+      html: `${opsCount} directive(s) staged locally for Cycle #${realmState.hdr.cycle}.`,
+      actionLabel: '🚀 Commit',
       onAction: () => commitDirectivesTx(),
     });
     return;
   }
 
-  if (alreadyCommitted) {
+  if (alreadyCommitted && canResolve) {
+    setHegCoachVisible(true);
     hegGuide.updateCoach({
-      pill: canResolve ? '⚡ CLASH READY' : '✓ ORDERS COMMITTED',
+      pill: '⚡ READY',
       tone: 'action',
-      html: canResolve
-        ? `Cycle <code>#${realmState.hdr.cycle}</code> simultaneous window is complete (<code>${blocksElapsed}</code> blocks elapsed) — resolve clashes now or wait for the keeper!`
-        : `Your Cycle <code>#${realmState.hdr.cycle}</code> orders are locked on-chain (<code>${blocksElapsed}/2</code> blocks). Propose a <strong>🤝 Compact</strong> on the right while awaiting clash!`,
-      actionLabel: canResolve ? '⏱ Resolve Cycle' : '',
-      onAction: canResolve ? () => resolveCycleTx() : null,
+      html: `Cycle #${realmState.hdr.cycle} window complete.`,
+      actionLabel: '⏱ Resolve',
+      onAction: () => resolveCycleTx(),
     });
     return;
   }
 
-  hegGuide.updateCoach({
-    pill: 'STEP 2 OF 3 • PLAN CYCLE',
-    tone: 'action',
-    html: `<strong>1)</strong> Click your colored territory to deploy Supply (<code>${remSupply}</code> left) &bull; <strong>2)</strong> Click a <strong>dashed gold neighbor</strong> to Strike — or click <strong>⚡ Auto-Plan</strong>!`,
-    actionLabel: '⚡ Auto-Plan Moves',
-    onAction: () => autoPlanStage(),
-  });
+  setHegCoachVisible(false);
 }
 
 function renderAll() {
+  resizeMapFrame();
   if (!realmState) return;
   pruneStagedToCurrentOwnership();
   renderMapSvg();
@@ -1117,14 +1161,30 @@ async function selectRealmInstance(addr, nextRealmId) {
   await refreshRealmState();
 }
 
+function bindSideTabs() {
+  const tabs = [
+    { btn: 'tabHegCmd', pane: 'hegCommandPane' },
+    { btn: 'tabHegSov', pane: 'hegSovereignsPane' },
+    { btn: 'tabHegBlocs', pane: 'hegBlocsPane' },
+  ];
+  tabs.forEach(({ btn, pane }) => {
+    document.getElementById(btn)?.addEventListener('click', () => {
+      tabs.forEach((t) => {
+        document.getElementById(t.btn)?.classList.toggle('active', t.btn === btn);
+        const pEl = document.getElementById(t.pane);
+        if (pEl) pEl.style.display = t.pane === pane ? 'flex' : 'none';
+      });
+    });
+  });
+}
+
 async function boot() {
   const unifiedHdr = mountSlxUnifiedHeader({
     mountContainer: document.getElementById('slxUnifiedHeaderMount'),
     wallet,
     activeAppId: 'hegemony',
-    title: 'Fractured Hegemony: Simultaneous Sovereign Conquest',
-    subtitle:
-      'Global Satellite Command Map • 36 Sovereign Sectors • 6 Geopolitical Blocs • 3 Orbital Relays & Compacts',
+    title: 'Fractured Hegemony',
+    subtitle: '36-Sector Simultaneous Conquest & Diplomacy',
     rpcUrlFn: () => rpcUrl,
     getContractAddr: () => contractAddr || '',
     getContractLabel: () => 'Hegemony',
@@ -1137,8 +1197,13 @@ async function boot() {
           label: sovName(sv.sid),
           role: sv.eliminated ? 'Eliminated Sovereign' : `Sovereign Seat #${sv.sid + 1}`,
         })),
+    contextElements: [document.getElementById('hegHeaderStatus')],
     extraElements: [document.getElementById('btnHowToPlay')],
   });
+
+  bindSideTabs();
+  resizeMapFrame();
+  window.addEventListener('resize', resizeMapFrame);
 
   document.getElementById('btnLaunchUprising').addEventListener('click', launchUprisingTx);
   document.getElementById('btnCommitOrders').addEventListener('click', commitDirectivesTx);
@@ -1154,6 +1219,7 @@ async function boot() {
     headerBtnEl: document.getElementById('btnHowToPlay'),
     welcomeMountEl: document.getElementById('hegWelcomeMount'),
     coachMountEl: document.getElementById('hegCoachMount'),
+    onLayoutChange: () => setTimeout(resizeMapFrame, 20),
     onWelcomePrimaryAction: () => {
       const mySid = getMySid();
       const mySov = mySid >= 0 ? realmState?.sovereigns?.[mySid] : null;

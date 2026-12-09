@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FRACTURED HEGEMONY — Simultaneous Sovereign Conquest (SuperLexicon HFS #15)</title>
+  <title>Fractured Hegemony — SuperLexicon Sovereign Arena</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/hegemony.css" />
   <link rel="stylesheet" href="/src/slx-wallet.css" />
@@ -11,116 +11,140 @@
 <body>
   <div class="heg-shell">
     <div id="slxUnifiedHeaderMount"></div>
-    <button id="btnHowToPlay" data-uh-unhide="1" class="heg-btn" style="display:none;">? Rules</button>
 
-    <main class="heg-main">
-      <!-- Left: 36-Sector Shattered Pangaea Interactive Map -->
+    <!-- Adopted into Unified Header Context & Action Slots -->
+    <div id="hegHeaderStatus" data-uh-unhide="1" class="heg-hdr-pill mono" style="display:none;">
+      <span>Epoch <strong id="hudHdrEpoch">1</strong></span>
+      <span style="color:#334155;">|</span>
+      <span>Cycle <strong id="hudHdrCycle">1</strong></span>
+      <span style="color:#334155;">|</span>
+      <span style="color:#94a3b8;">Goal <strong style="color:#7dd3fc;">24/36</strong></span>
+    </div>
+    <button id="btnHowToPlay" data-uh-unhide="1" class="heg-btn" style="display:none;">📖 Guide</button>
+
+    <!-- Simple 2-Column Workspace: Left-Aligned World Arena | Right Command Column -->
+    <main class="heg-main" id="hegMainLayout">
+      <!-- Column 1 (Left): Pure Left-Aligned 36-Sector World Arena -->
       <section class="heg-map-col">
-        <div id="hegWelcomeMount"></div>
-        <div id="hegCoachMount"></div>
-        <div class="heg-status-ribbon">
-          <div class="heg-epoch-cluster mono">
-            <span class="heg-kv">EPOCH <strong id="hudEpoch">1</strong></span>
-            <span class="heg-sep">•</span>
-            <span class="heg-kv">CYCLE <strong id="hudCycle">1</strong></span>
-            <span class="heg-sep">•</span>
-            <span class="heg-kv">GOAL <strong>24 / 36 SECTORS</strong></span>
-            <span class="heg-sep">•</span>
-            <span id="hudCycleWindow" class="heg-window-pill">Syncing Subnet 1…</span>
-          </div>
-          <div class="heg-region-legend" id="regionBonusBar"></div>
-        </div>
-        <div class="mono" style="display:flex;flex-wrap:wrap;gap:4px 14px;padding:4px 10px;font-size:0.65rem;color:#cbd5e1;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.18);border-radius:8px;margin-bottom:5px;">
-          <span><strong style="color:#f8fafc;">◎ Double Ring:</strong> Citadel (<code>+20%</code> Defense)</span>
-          <span><strong style="color:#67e8f9;">⚡ Cyan Ring:</strong> Aether Relay (<code>+2</code> Supply/Cycle)</span>
-          <span><strong style="color:#fbbf24;">◌ Dashed Gold:</strong> Attackable Neighbor</span>
-          <span><strong style="color:#a78bfa;">⤻ Dashed Arc:</strong> Trans-Oceanic Warp Lane</span>
-        </div>
-
-        <div class="heg-map-frame">
-          <svg id="hegemonySvg" viewBox="0 0 1160 652" preserveAspectRatio="xMidYMid meet"></svg>
-
-          <!-- Floating Uprising CTA when player owns 0 sectors -->
-          <div id="uprisingOverlay" class="heg-uprising-banner" style="display:none;">
-            <div>
-              <strong id="uprisingTitle">⚡ SOVEREIGN ENCLAVE READY</strong>
-              <span id="uprisingHint">Click any sector to pick a preferred landing zone, or launch immediately to claim a 3-sector Citadel enclave!</span>
-            </div>
-            <button id="btnLaunchUprising" class="heg-btn heg-btn-amber">⚔️ Launch Sovereign Uprising</button>
-          </div>
-        </div>
-
-        <!-- Bottom Tactical Order Staging Console -->
-        <div class="heg-console">
-          <div class="heg-console-left">
-            <div class="heg-my-stats mono" id="mySovereignSummary">
-              Connecting to Fractured Hegemony HFS…
-            </div>
-            <div class="heg-sector-inspector" id="sectorInspector">
-              Click one of your Sectors to deploy Supply or launch Vector Strikes into adjacent Sectors.
-            </div>
-          </div>
-
-          <div class="heg-console-staged">
-            <div class="heg-staged-hdr mono">
-              <span>STAGED DIRECTIVES (<span id="stagedCountLabel">0</span>)</span>
-              <button id="btnClearStaged" class="heg-link-btn" type="button">Clear</button>
-            </div>
-            <div id="stagedList" class="heg-staged-list mono">No directives staged for this cycle.</div>
-          </div>
-
-          <div class="heg-console-actions">
-            <button id="btnAutoStage" class="heg-btn" title="Auto-fill smart border reinforcements &amp; high-odds strikes">⚡ Auto-Plan</button>
-            <button id="btnCommitOrders" class="heg-btn heg-btn-primary">🚀 Commit Directives</button>
-            <button id="btnResolveCycle" class="heg-btn heg-btn-emerald" title="Resolve simultaneous clashes once 2 blocks have elapsed">⏱ Resolve Cycle</button>
-          </div>
+        <div class="heg-map-frame" id="hegMapFrame">
+          <svg id="hegemonySvg" viewBox="0 0 1160 652" preserveAspectRatio="xMinYMin meet"></svg>
         </div>
       </section>
 
-      <!-- Right: Hall of Sovereigns, Bilateral Diplomacy & Live Combat Wire -->
+      <!-- Column 2 (Right): Sovereign Status, Directives, Diplomacy & War Log -->
       <aside class="heg-side-col">
-        <div class="heg-card">
-          <div class="heg-card-hdr">
-            <h2>👑 Hall of Sovereigns</h2>
-            <span id="hudSovereignCount" class="mono heg-muted">0 Active</span>
+        <!-- Top Sovereign & Cycle Status Card -->
+        <div class="heg-wallet-card">
+          <div id="mySovereignSummary" class="heg-my-stats mono">
+            Connecting…
           </div>
-          <div id="sovereignList" class="heg-sov-list"></div>
+          <div class="heg-cycle-meta mono">
+            <div style="font-size:0.72rem;color:#cbd5e1;">
+              E<strong id="hudEpoch" style="color:#7dd3fc;">1</strong> &bull; C<strong id="hudCycle" style="color:#7dd3fc;">1</strong>
+            </div>
+            <span id="hudCycleWindow" class="heg-window-pill">Syncing…</span>
+          </div>
         </div>
 
-        <div class="heg-card">
-          <div class="heg-card-hdr">
-            <h2>🤝 Non-Aggression Compacts</h2>
-            <span class="mono heg-muted">6-Cycle Treaties</span>
-          </div>
-          <div id="compactList" class="heg-compact-list"></div>
+        <!-- Onboarding & Contextual Hints (Moved from above Map) -->
+        <div id="hegWelcomeMount" class="heg-side-welcome"></div>
+        <div id="hegCoachMount" class="heg-side-coach"></div>
+
+        <!-- 3-Tab Switcher: Command | Sovereigns | Blocs -->
+        <div class="heg-side-tabs mono">
+          <button type="button" id="tabHegCmd" class="heg-side-tab active">⚔️ Command</button>
+          <button type="button" id="tabHegSov" class="heg-side-tab">
+            👑 Sovereigns <span id="pactNotifBadge" class="heg-notif-pill" style="display:none;">0</span>
+          </button>
+          <button type="button" id="tabHegBlocs" class="heg-side-tab">🌐 Blocs</button>
         </div>
 
-        <div class="heg-card heg-feed-card">
-          <div class="heg-card-hdr">
-            <h2>📡 Simultaneous War Wire</h2>
-            <span class="mono heg-live-dot">● LIVE WS</span>
+        <!-- Pane A: Active Command (Uprising, Sector Inspector, Directives & War Log) -->
+        <div id="hegCommandPane" class="heg-cmd-pane">
+          <!-- Uprising Card (only visible when player owns 0 sectors) -->
+          <div id="uprisingOverlay" class="heg-uprising-card" style="display:none;">
+            <div class="heg-uprising-copy">
+              <strong id="uprisingTitle" class="mono">⚡ Claim Enclave</strong>
+              <span id="uprisingHint">Click any sector to pick a landing zone, then launch a 3-sector Citadel uprising.</span>
+            </div>
+            <button id="btnLaunchUprising" type="button" class="heg-btn heg-btn-amber" style="width:100%;">
+              ⚔️ Launch Uprising
+            </button>
           </div>
-          <div id="warFeed" class="heg-feed mono"></div>
+
+          <!-- Selected Sector & Reinforcement Inspector -->
+          <div class="heg-card heg-compact-card">
+            <div id="sectorInspector" class="heg-sector-inspector">
+              Click your sector to deploy Supply, or an adjacent gold sector to Strike.
+            </div>
+          </div>
+
+          <!-- Staged Directives & Simultaneous Cycle Actions -->
+          <div class="heg-card heg-compact-card">
+            <div class="heg-staged-hdr mono">
+              <span>Directives (<strong id="stagedCountLabel" style="color:#7dd3fc;">0</strong>)</span>
+              <button id="btnClearStaged" class="heg-link-btn" type="button">Clear</button>
+            </div>
+            <div id="stagedList" class="heg-staged-list mono">None staged</div>
+            <div class="heg-console-actions mono">
+              <button id="btnAutoStage" type="button" class="heg-btn" title="Auto-plan border reinforcements and high-odds strikes">⚡ Auto</button>
+              <button id="btnCommitOrders" type="button" class="heg-btn heg-btn-primary">🚀 Commit</button>
+              <button id="btnResolveCycle" type="button" class="heg-btn heg-btn-emerald" title="Resolve clashes once 2 blocks have elapsed">⏱ Resolve</button>
+            </div>
+          </div>
+
+          <!-- Compact Live War Log -->
+          <div class="heg-card heg-feed-card">
+            <div class="heg-card-hdr">
+              <strong class="heg-log-title">War Log</strong>
+              <span class="mono heg-live-dot">● LIVE</span>
+            </div>
+            <div id="warFeed" class="heg-feed mono"></div>
+          </div>
+        </div>
+
+        <!-- Pane B: Hall of Sovereigns & Non-Aggression Treaties -->
+        <div id="hegSovereignsPane" class="heg-tab-pane" style="display:none;">
+          <div class="heg-card" style="flex:1;min-height:0;">
+            <div class="heg-card-hdr">
+              <h2>👑 Sovereigns</h2>
+              <span id="hudSovereignCount" class="mono heg-muted">0 Active</span>
+            </div>
+            <div id="sovereignList" class="heg-sov-list"></div>
+
+            <div class="heg-card-hdr" style="margin-top:6px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.16);">
+              <h2>🤝 6-Cycle Treaties</h2>
+              <span class="mono heg-muted">Click 🤝 above</span>
+            </div>
+            <div id="compactList" class="heg-compact-list"></div>
+          </div>
+        </div>
+
+        <!-- Pane C: Confederation Supply Bonuses & Map Legend -->
+        <div id="hegBlocsPane" class="heg-tab-pane" style="display:none;">
+          <div class="heg-card">
+            <div class="heg-card-hdr">
+              <h2>🌐 Confederation Bonuses</h2>
+              <span class="mono heg-muted">Hold all sectors</span>
+            </div>
+            <div class="heg-region-legend" id="regionBonusBar"></div>
+          </div>
+
+          <div class="heg-card">
+            <div class="heg-card-hdr">
+              <h2>🗺️ Map Symbols</h2>
+              <span class="mono heg-muted">24/36 wins Epoch</span>
+            </div>
+            <div class="heg-symbol-grid mono">
+              <div><strong style="color:#f8fafc;">🏰 Citadel</strong> <span>+20% Siege Defense</span></div>
+              <div><strong style="color:#67e8f9;">⚡ Aether Relay</strong> <span>+2 Supply / Cycle</span></div>
+              <div><strong style="color:#fbbf24;">◌ Gold Ring</strong> <span>Attackable Neighbor</span></div>
+              <div><strong style="color:#c084fc;">⇄ Dashed Lane</strong> <span>Wrap-Around Sea Route</span></div>
+            </div>
+          </div>
         </div>
       </aside>
     </main>
-
-    <!-- Rules Modal -->
-    <div id="rulesModal" class="heg-modal-backdrop" style="display:none;">
-      <div class="heg-modal">
-        <div class="heg-modal-hdr">
-          <h3>⬢ Fractured Hegemony — Simultaneous On-Chain Rules</h3>
-          <button id="btnCloseRules" class="heg-btn">✕</button>
-        </div>
-        <div class="heg-modal-body">
-          <p><strong>1. Zero Turn-Order Advantage:</strong> Every Sovereign stages <em>Supply Reinforcements</em> and <em>Vector Strikes</em> simultaneously during the same 2-block (~8.5s) cycle. Opposing strikes down the same corridor collide mid-transit!</p>
-          <p><strong>2. Drop-In Sovereign Uprising:</strong> Click <strong>⚔️ Launch Sovereign Uprising</strong> at any block to claim a 3-sector enclave (Citadel with <code>8</code> Legions + <code>+20%</code> Siege Defense, 2 flanking sectors with <code>5</code> Legions, and <code>8</code> Supply). Wiped out? Re-launch immediately while keeping your Epoch trophies!</p>
-          <p><strong>3. Tectonic Confederations &amp; Aether Relays:</strong> Hold all sectors in any of the 6 color-coded Confederations for <code>+3</code> to <code>+6</code> Cycle Supply, and capture the 3 <strong>⚡ Aether Relays</strong> (<em>Basalt Spire, Rivercrown, Nexus Prime</em>) for <code>+2</code> extra Supply each.</p>
-          <p><strong>4. On-Chain Compacts &amp; Oathbreakers:</strong> Sign bilateral 6-Cycle Non-Aggression Compacts with human or AI Sovereigns. Breaking a ratified treaty logs <code>OathBroken</code> on-chain and grants <code>+6</code> Emergency Supply to the betrayed Sovereign!</p>
-          <p><strong>5. Epoch Hegemony (24 / 36 Sectors):</strong> Capturing <code>24</code> Sectors crowns you <strong>Epoch Hegemon</strong> on-chain, records your victory in the Hall of Sovereigns, and fractures the world into the next Epoch.</p>
-        </div>
-      </div>
-    </div>
   </div>
 
   <script type="module" src="/src/hegemony.js"></script>
