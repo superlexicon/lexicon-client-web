@@ -18,6 +18,12 @@
         <div class="sm-stage">
           <div class="sm-canvas-wrap">
             <canvas id="swarmCanvas" width="840" height="536"></canvas>
+            <div class="sm-pattern-hud mono" id="patternToggleHud" aria-label="Search Pattern Overlays">
+              <span class="sm-pattern-lbl">SEARCH PATTERN:</span>
+              <button type="button" class="sm-pat-btn active" data-pat-toggle="wedges" title="Toggle 16-sector polar search wedges">🕸️ Sectors</button>
+              <button type="button" class="sm-pat-btn active" data-pat-toggle="paths" title="Toggle planned split-arc / spiral search trajectory">🌀 Sweep Path</button>
+              <button type="button" class="sm-pat-btn active" data-pat-toggle="trails" title="Toggle live drone flight trails &amp; sensor swath">〰️ Flight Trail</button>
+            </div>
             <div class="sm-canvas-hud mono" id="canvasLegendHud"></div>
             <div class="sm-event-banner mono" id="canvasEventBanner" style="display:none;"></div>
             <div class="sm-tx-overlay" id="canvasTxOverlay" style="display:none;">

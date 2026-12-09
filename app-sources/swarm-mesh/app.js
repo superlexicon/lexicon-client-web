@@ -243,6 +243,220 @@ let animStartMs = 0;
 let pulseCommandMs = 0;
 const ANIM_DUR_MS = 500;
 
+// Search Pattern Visualization Layers & Per-Rank Tactical Arc Colors
+const RECON_ARC_PALETTE = [
+  {
+    stroke: '#38bdf8',
+    fill: 'rgba(56, 189, 248, 0.24)',
+    tint: 'rgba(56, 189, 248, 0.06)',
+    swath: 'rgba(56, 189, 248, 0.075)',
+  }, // Arc A (Sky Cyan)
+  {
+    stroke: '#34d399',
+    fill: 'rgba(52, 211, 153, 0.24)',
+    tint: 'rgba(52, 211, 153, 0.06)',
+    swath: 'rgba(52, 211, 153, 0.075)',
+  }, // Arc B (Emerald Mint)
+  {
+    stroke: '#e879f9',
+    fill: 'rgba(232, 121, 249, 0.24)',
+    tint: 'rgba(232, 121, 249, 0.06)',
+    swath: 'rgba(232, 121, 249, 0.075)',
+  }, // Arc C (Magenta)
+  {
+    stroke: '#fbbf24',
+    fill: 'rgba(251, 191, 36, 0.24)',
+    tint: 'rgba(251, 191, 36, 0.06)',
+    swath: 'rgba(251, 191, 36, 0.075)',
+  }, // Arc D (Amber)
+];
+
+const patternOverlay = {
+  wedges: true,
+  paths: true,
+  trails: true,
+};
+
+let droneTrails = { missionId: -1, lastStep: -1, byDrone: {} };
+
+function resetDroneTrails() {
+  droneTrails = { missionId: -1, lastStep: -1, byDrone: {} };
+}
+
+function recordMissionDroneTrail(parsed) {
+  const h = parsed?.header;
+  if (!h || h.phase === 0) {
+    resetDroneTrails();
+    return;
+  }
+  if (h.missionId !== droneTrails.missionId || h.stepNum < droneTrails.lastStep) {
+    droneTrails = { missionId: h.missionId, lastStep: h.stepNum, byDrone: {} };
+  }
+  droneTrails.lastStep = h.stepNum;
+  for (const d of parsed.drones) {
+    let list = droneTrails.byDrone[d.idx];
+    if (!list) {
+      list = [{ x: d.prevX, y: d.prevY }];
+      droneTrails.byDrone[d.idx] = list;
+    }
+    const last = list[list.length - 1];
+    if (!last || last.x !== d.x || last.y !== d.y) {
+      list.push({ x: d.x, y: d.y });
+      if (list.length > 48) list.shift();
+    }
+  }
+}
+
+function describeSearchPatternLabel(errorRadius, reconTeamSize) {
+  if (errorRadius <= 6) return 'Direct Point Fix';
+  if (reconTeamSize >= 3) return `${reconTeamSize}-Drone Split Arcs`;
+  if (reconTeamSize === 2) return '2-Drone Split Hemispheres';
+  return '1-Drone Inward Spiral';
+}
+
+/**
+ * Mirrors `configure_and_launch_mission` (`examples/swarm-mesh/src/main.rs`) in JS
+ * so the tactical canvas previews the exact multi-drone split search pattern before launch!
+ */
+function computePreLaunchSearchPlan() {
+  const ao = cfgState.ao;
+  const targets = cfgState.targets.slice(0, 4);
+  const drones = cfgState.drones.slice(0, 12);
+  const baseX = Math.floor((ao.xMin + ao.xMax) / 2);
+  const baseY = Math.max(ao.yMin + 4, ao.yMax - 4);
+
+  const orderedTargets = targets.map((_, idx) => idx);
+  orderedTargets.sort((a, b) => {
+    const da = (targets[a].x - baseX) ** 2 + (targets[a].y - baseY) ** 2;
+    const db = (targets[b].x - baseX) ** 2 + (targets[b].y - baseY) ** 2;
+    return da - db;
+  });
+
+  const remRecon = targets.map((t) => clamp(t.reconQuota, 1, 12));
+  const remEngage = targets.map((t) => clamp(t.engageQuota, 1, 12));
+  const groupCounts = targets.map(() => 0);
+  const reconCounts = targets.map(() => 0);
+  const reconDroneIdsByTarget = targets.map(() => []);
+
+  let repeaterIdx = 0;
+  const plannedDrones = drones.map((cd, i) => {
+    const cls = clamp(cd.classCode, 1, 4);
+    const isValidator = cls === 1;
+    const cap = isValidator ? clamp(cd.capability, 1, 3) : 0;
+    const canRec = isValidator && (cap === 1 || cap === 3);
+    const canEng = (isValidator && (cap === 2 || cap === 3)) || cls === 4;
+
+    if (cls === 2) {
+      const rx = clamp(
+        baseX + ((repeaterIdx % 2) * 2 - 1) * (cfgState.separation * 2),
+        ao.xMin + 3,
+        ao.xMax - 3
+      );
+      const ry = Math.floor((ao.yMin + ao.yMax) / 2);
+      repeaterIdx++;
+      return {
+        idx: i,
+        classCode: cls,
+        isValidator: false,
+        capability: 0,
+        canRec: false,
+        canEng: false,
+        assignedTarget: 0xff,
+        slotInGroup: 0,
+        reconRank: 0,
+        reconTeamSize: 1,
+        startX: baseX,
+        startY: baseY,
+        goalX: rx,
+        goalY: ry,
+        isStandoff: false,
+      };
+    }
+
+    let chosenT = orderedTargets[0] ?? 0;
+    let matched = false;
+    if (canRec) {
+      for (const ti of orderedTargets) {
+        if (remRecon[ti] > 0) {
+          chosenT = ti;
+          matched = true;
+          break;
+        }
+      }
+    }
+    if (!matched && canEng) {
+      for (const ti of orderedTargets) {
+        if (remEngage[ti] > 0) {
+          chosenT = ti;
+          matched = true;
+          break;
+        }
+      }
+    }
+    if (!matched && orderedTargets.length > 0) {
+      chosenT = orderedTargets[i % orderedTargets.length];
+    }
+
+    if (canRec && remRecon[chosenT] > 0) remRecon[chosenT]--;
+    if (canEng && remEngage[chosenT] > 0) remEngage[chosenT]--;
+
+    const slot = groupCounts[chosenT]++;
+    let reconRank = 0;
+    if (canRec) {
+      reconRank = reconCounts[chosenT]++;
+      reconDroneIdsByTarget[chosenT].push(i);
+    }
+
+    const [fx, fy] = formationOffsetJs(cfgState.formation, slot, cfgState.separation);
+    const startX = clamp(baseX + fx, ao.xMin + 2, ao.xMax - 2);
+    const startY = clamp(baseY - Math.abs(Math.round(fy / 2)), ao.yMin + 2, ao.yMax - 2);
+
+    return {
+      idx: i,
+      classCode: cls,
+      isValidator,
+      capability: cap,
+      canRec,
+      canEng,
+      assignedTarget: chosenT,
+      slotInGroup: slot,
+      reconRank,
+      reconTeamSize: 1,
+      startX,
+      startY,
+      goalX: clamp(targets[chosenT].x + fx, ao.xMin, ao.xMax),
+      goalY: clamp(targets[chosenT].y + fy, ao.yMin, ao.yMax),
+      isStandoff: false,
+    };
+  });
+
+  // Second pass: stamp `reconTeamSize`, split entry sector goals, and standoff loiter points
+  for (const pd of plannedDrones) {
+    const ti = pd.assignedTarget;
+    if (ti < targets.length) {
+      const tg = targets[ti];
+      const rCnt = Math.max(1, reconCounts[ti]);
+      pd.reconTeamSize = rCnt;
+      if (tg.radius > 6 && pd.canRec) {
+        const entrySec = rCnt >= 2 ? Math.floor((pd.reconRank * 12) / rCnt) : 0;
+        const [sox, soy] = SECTOR_OFFSETS_16[entrySec];
+        pd.goalX = clamp(tg.x + (sox * tg.radius) / 100, ao.xMin, ao.xMax);
+        pd.goalY = clamp(tg.y + (soy * tg.radius) / 100, ao.yMin, ao.yMax);
+      } else if (tg.radius > 6 && !pd.canRec && reconCounts[ti] > 0) {
+        pd.goalX = clamp(
+          tg.x + ((pd.slotInGroup % 3) - 1) * cfgState.separation,
+          ao.xMin,
+          ao.xMax
+        );
+        pd.goalY = clamp(tg.y + tg.radius + 4, ao.yMin, ao.yMax);
+        pd.isStandoff = true;
+      }
+    }
+  }
+
+  return { plannedDrones, reconCounts, reconDroneIdsByTarget };
+}
+
 function esc(s) {
   return String(s ?? '')
     .replace(/&/g, '&amp;')
@@ -720,6 +934,7 @@ async function refreshOnChainState(triggerAnim = false) {
         missionView?.header?.stepNum !== parsed.header.stepNum ||
         missionView?.header?.phase !== parsed.header.phase;
       missionView = parsed;
+      recordMissionDroneTrail(parsed);
       if (triggerAnim || stepChanged) {
         animStartMs = performance.now();
       }
@@ -944,10 +1159,16 @@ function renderConfiguratorInputs() {
 
   document.getElementById('lblTargetCnt').textContent = String(cfgState.targets.length);
   document.getElementById('lblDroneCnt').textContent = String(cfgState.drones.length);
+  const prePlan = computePreLaunchSearchPlan();
 
   document.getElementById('cfgTargetsMount').innerHTML = cfgState.targets
-    .map(
-      (t, idx) => `
+    .map((t, idx) => {
+      const assignedIds = prePlan.reconDroneIdsByTarget[idx] || [];
+      const patLabel = describeSearchPatternLabel(t.radius, Math.max(1, assignedIds.length));
+      const droneListStr = assignedIds.length
+        ? assignedIds.map((id) => `D${id + 1}`).join(' + ')
+        : 'Fallback';
+      return `
       <div class="sm-cfg-card ${idx === selectedCfgTargetIdx ? 'selected' : ''}" data-cfg-tcard="${idx}">
         <div class="sm-cfg-row">
           <span style="display:inline-flex;align-items:center;gap:6px;">
@@ -995,8 +1216,12 @@ function renderConfiguratorInputs() {
             <input type="number" data-t-field="engageQuota" data-t-idx="${idx}" min="1" max="12" value="${t.engageQuota}" />
           </div>
         </div>
-      </div>`
-    )
+        <div class="sm-cfg-row mono" style="font-size:0.59rem;color:#7dd3fc;">
+          <span>🌀 Pattern: ${esc(patLabel)}</span>
+          <span style="color:#94a3b8;">Sweep Team: ${esc(droneListStr)}</span>
+        </div>
+      </div>`;
+    })
     .join('');
 
   document.getElementById('cfgDronesMount').innerHTML = cfgState.drones
@@ -1149,6 +1374,20 @@ function renderLiveProgressPane() {
         ? `Locked (${t.identifiedX}, ${t.identifiedY})`
         : `Last Known (${t.lkX}, ${t.lkY}) ± R${t.errorRadius}`;
       const stColor = isFound ? '#34d399' : t.state === 4 ? '#fcd34d' : '#7dd3fc';
+      const assignedRecons = missionView.drones.filter(
+        (d) =>
+          d.assignedTarget === t.idx &&
+          d.isValidator &&
+          (d.capability === 1 || d.capability === 3)
+      ).length;
+      const patLabel = describeSearchPatternLabel(t.errorRadius, Math.max(1, assignedRecons));
+      let sectorCells = '';
+      for (let s = 0; s < 16; s++) {
+        const isSwept = (t.sectorMask & (1 << s)) !== 0;
+        sectorCells += `<span class="sm-sector-cell ${isSwept ? 'swept' : ''} ${s >= 12 ? 'inner' : ''}" title="${
+          s < 12 ? `Outer Sector ${s * 30}°` : `Inner Core Q${s - 11}`
+        }"></span>`;
+      }
       return `
         <div class="sm-cfg-card">
           <div class="sm-cfg-row">
@@ -1158,11 +1397,15 @@ function renderLiveProgressPane() {
             </span>
             <span class="mono" style="color:${stColor};font-size:0.62rem;">${esc(stName)}</span>
           </div>
-          <div class="sm-cfg-row mono" style="font-size:0.61rem;color:#94a3b8;">
+          <div class="sm-cfg-row mono" style="font-size:0.60rem;color:#94a3b8;">
             <span>${esc(locStr)}</span>
+            <span style="color:#7dd3fc;">🌀 ${esc(patLabel)}</span>
+          </div>
+          <div class="sm-cfg-row mono" style="font-size:0.60rem;color:#94a3b8;">
+            <span>16-Sector Radar Coverage (12 Outer · 4 Inner)</span>
             <span>Swept: <strong style="color:#f8fafc;">${t.searchedPct}%</strong></span>
           </div>
-          <div class="sm-prog-track"><div class="sm-prog-fill" style="width:${t.searchedPct}%;"></div></div>
+          <div class="sm-sector-strip">${sectorCells}</div>
         </div>`;
     })
     .join('');
@@ -1447,6 +1690,64 @@ function getArenaTransform(canvas) {
   };
 }
 
+function drawArrowChevron(ctx, x, y, angleRad, size, color, alpha = 0.9) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angleRad);
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.65;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-size, -size * 0.72);
+  ctx.lineTo(size * 0.55, 0);
+  ctx.lineTo(-size, size * 0.72);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Builds the per-rank ordered search-pattern waypoint tracks for a target's error circle (`R > 6`),
+ * matching `pick_split_search_sector` in `examples/swarm-mesh/src/main.rs`.
+ */
+function buildTargetSearchArcs(tg, ao, tf, teamSize, reconDroneIds = []) {
+  const k = Math.max(1, Math.min(12, teamSize || 1));
+  const arcs = [];
+  for (let r = 0; r < k; r++) {
+    const outerStart = Math.floor((r * 12) / k);
+    const outerEnd = r + 1 < k ? Math.floor(((r + 1) * 12) / k) : 12;
+    const innerStart = 12 + Math.floor((r * 4) / k);
+    const innerEnd = r + 1 < k ? 12 + Math.floor(((r + 1) * 4) / k) : 16;
+
+    const sectorSeq = [];
+    for (let s = outerStart; s < outerEnd; s++) sectorSeq.push(s);
+    for (let s = innerStart; s < innerEnd; s++) sectorSeq.push(s);
+
+    const waypoints = sectorSeq.map((sec) => {
+      const [sox, soy] = SECTOR_OFFSETS_16[sec];
+      const wx = clamp(tg.lkX + (sox * tg.errorRadius) / 100, ao.xMin, ao.xMax);
+      const wy = clamp(tg.lkY + (soy * tg.errorRadius) / 100, ao.yMin, ao.yMax);
+      const [px, py] = tf.toPx(wx, wy);
+      return {
+        sec,
+        px,
+        py,
+        swept: (tg.sectorMask & (1 << sec)) !== 0,
+      };
+    });
+
+    arcs.push({
+      rank: r,
+      droneIdx: reconDroneIds[r] ?? null,
+      palette: RECON_ARC_PALETTE[r % RECON_ARC_PALETTE.length],
+      outerStart,
+      waypoints,
+    });
+  }
+  return arcs;
+}
+
 function renderCanvasLoop(nowMs) {
   const canvas = document.getElementById('swarmCanvas');
   if (canvas) {
@@ -1480,6 +1781,7 @@ function renderCanvasLoop(nowMs) {
     }
 
     const liveActive = missionView && missionView.header.phase > 0;
+    const prePlan = !liveActive ? computePreLaunchSearchPlan() : null;
     const ao = liveActive
       ? {
           xMin: missionView.header.aoXMin,
@@ -1506,7 +1808,7 @@ function renderCanvasLoop(nowMs) {
     ctx.textAlign = 'left';
     ctx.fillText(`AO BOUNDARY [${ao.xMin}..${ao.xMax}, ${ao.yMin}..${ao.yMax}]`, ax0 + 6, ay0 + 13);
 
-    // 2. Draw Targets, Error-Radius Circles, 16-Sector Sweep Dots & Tactical HVT Silhouettes
+    // 2. Draw Targets, 16-Wedge Polar Search Grid, Split-Spiral Search Paths & Tactical HVT Icons
     const drawTargets = liveActive
       ? missionView.targets
       : cfgState.targets.map((ct, idx) => ({
@@ -1530,43 +1832,219 @@ function renderCanvasLoop(nowMs) {
       const isIdentified =
         (tg.state === 3 || tg.state === 5 || tg.state === 6) && tg.identifiedX <= 100;
 
-      // Error-radius search disk & 16 polar sector points
+      // Determine Recon drones assigned to this target (live or pre-launch plan)
+      let reconDroneIds = [];
+      if (liveActive) {
+        const liveRecons = missionView.drones
+          .filter(
+            (d) =>
+              d.assignedTarget === tg.idx &&
+              d.isValidator &&
+              (d.capability === 1 || d.capability === 3)
+          )
+          .sort((a, b) => a.reconRank - b.reconRank);
+        reconDroneIds = liveRecons.map((d) => d.idx);
+      } else if (prePlan) {
+        reconDroneIds = prePlan.reconDroneIdsByTarget[tg.idx] || [];
+      }
+      const teamSize = Math.max(1, reconDroneIds.length);
+
       if (tg.errorRadius > 0) {
+        // Layer A: 16-Wedge Polar Radar Search Grid (`patternOverlay.wedges`)
+        if (patternOverlay.wedges && tg.errorRadius > 6) {
+          const rInner = rPx * 0.5;
+          // 12 outer 30-degree annular wedges (`0..11`)
+          for (let s = 0; s < 12; s++) {
+            const ownerRank = Math.min(teamSize - 1, Math.floor((s * teamSize) / 12));
+            const pal = RECON_ARC_PALETTE[ownerRank % RECON_ARC_PALETTE.length];
+            const swept = (tg.sectorMask & (1 << s)) !== 0;
+            const centerAng = -s * (Math.PI / 6);
+            const a0 = centerAng - Math.PI / 12;
+            const a1 = centerAng + Math.PI / 12;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, rPx, a0, a1, false);
+            ctx.arc(cx, cy, rInner, a1, a0, true);
+            ctx.closePath();
+            ctx.fillStyle = swept
+              ? isIdentified
+                ? 'rgba(16, 185, 129, 0.20)'
+                : pal.fill
+              : pal.tint;
+            ctx.fill();
+            ctx.strokeStyle = swept
+              ? 'rgba(56, 189, 248, 0.34)'
+              : 'rgba(245, 158, 11, 0.16)';
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 4 inner 90-degree core quadrants (`12..15`: NE, NW, SW, SE)
+          const innerQuadAngles = [
+            [-Math.PI / 2, 0], // 12: NE
+            [-Math.PI, -Math.PI / 2], // 13: NW
+            [Math.PI / 2, Math.PI], // 14: SW
+            [0, Math.PI / 2], // 15: SE
+          ];
+          for (let q = 0; q < 4; q++) {
+            const sec = 12 + q;
+            const ownerRank = Math.min(teamSize - 1, Math.floor((q * teamSize) / 4));
+            const pal = RECON_ARC_PALETTE[ownerRank % RECON_ARC_PALETTE.length];
+            const swept = (tg.sectorMask & (1 << sec)) !== 0;
+            const [qa0, qa1] = innerQuadAngles[q];
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.arc(cx, cy, rInner, qa0, qa1, false);
+            ctx.closePath();
+            ctx.fillStyle = swept
+              ? isIdentified
+                ? 'rgba(16, 185, 129, 0.22)'
+                : pal.fill
+              : pal.tint;
+            ctx.fill();
+            ctx.strokeStyle = swept
+              ? 'rgba(56, 189, 248, 0.34)'
+              : 'rgba(245, 158, 11, 0.16)';
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Split-hemisphere partition spokes when 2+ Recon drones divide this error disk
+          if (teamSize >= 2) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(248, 250, 252, 0.34)';
+            ctx.lineWidth = 1.25;
+            ctx.setLineDash([3, 3]);
+            for (let r = 0; r < teamSize; r++) {
+              const bSec = Math.floor((r * 12) / teamSize);
+              const boundaryAng = -bSec * (Math.PI / 6) + Math.PI / 12;
+              ctx.beginPath();
+              ctx.moveTo(cx, cy);
+              ctx.lineTo(cx + Math.cos(boundaryAng) * rPx, cy + Math.sin(boundaryAng) * rPx);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        } else {
+          // Compact disk fill when R <= 6 or Sector Wedges toggled off
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+          ctx.fillStyle = isIdentified
+            ? 'rgba(16, 185, 129, 0.09)'
+            : tg.state === 4
+            ? 'rgba(148, 163, 184, 0.07)'
+            : 'rgba(245, 158, 11, 0.08)';
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Outer error-radius perimeter ring
         ctx.save();
         ctx.beginPath();
         ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
-        ctx.fillStyle = isIdentified
-          ? 'rgba(16, 185, 129, 0.09)'
-          : tg.state === 4
-          ? 'rgba(148, 163, 184, 0.07)'
-          : 'rgba(245, 158, 11, 0.08)';
-        ctx.fill();
         ctx.strokeStyle = isIdentified
-          ? 'rgba(16, 185, 129, 0.62)'
+          ? 'rgba(16, 185, 129, 0.68)'
           : !liveActive && tg.idx === selectedCfgTargetIdx
           ? '#38bdf8'
-          : 'rgba(245, 158, 11, 0.52)';
-        ctx.setLineDash([4, 4]);
-        ctx.lineWidth = 1.5;
+          : 'rgba(245, 158, 11, 0.56)';
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.6;
         ctx.stroke();
         ctx.restore();
 
-        for (let s = 0; s < 16; s++) {
-          const [sox, soy] = SECTOR_OFFSETS_16[s];
-          const sx = clamp(tg.lkX + (sox * tg.errorRadius) / 100, ao.xMin, ao.xMax);
-          const sy = clamp(tg.lkY + (soy * tg.errorRadius) / 100, ao.yMin, ao.yMax);
-          const [spx, spy] = tf.toPx(sx, sy);
-          const swept = (tg.sectorMask & (1 << s)) !== 0;
-          ctx.fillStyle = swept ? 'rgba(56, 189, 248, 0.78)' : 'rgba(245, 158, 11, 0.25)';
-          ctx.beginPath();
-          ctx.arc(spx, spy, swept ? 3 : 2, 0, Math.PI * 2);
-          ctx.fill();
+        // Layer B: Planned Split-Arc / Inward-Spiral Search Pattern Trajectory (`patternOverlay.paths`)
+        if (patternOverlay.paths && tg.errorRadius > 6) {
+          const arcs = buildTargetSearchArcs(tg, ao, tf, teamSize, reconDroneIds);
+          const patternDimmed = isIdentified || tg.state === 4;
+
+          for (const arc of arcs) {
+            const wps = arc.waypoints;
+            if (wps.length < 2) continue;
+
+            for (let j = 0; j < wps.length - 1; j++) {
+              const p0 = wps[j];
+              const p1 = wps[j + 1];
+              const segDone = p0.swept && p1.swept;
+
+              ctx.save();
+              ctx.strokeStyle = arc.palette.stroke;
+              if (segDone || patternDimmed) {
+                ctx.globalAlpha = 0.24;
+                ctx.lineWidth = 1.25;
+              } else {
+                ctx.globalAlpha = 0.86;
+                ctx.lineWidth = 1.75;
+                ctx.setLineDash([5, 4]);
+                ctx.lineDashOffset = -(nowMs / 40);
+              }
+              ctx.beginPath();
+              ctx.moveTo(p0.px, p0.py);
+              ctx.lineTo(p1.px, p1.py);
+              ctx.stroke();
+              ctx.restore();
+
+              // Directional chevron arrowheads along every other segment + inward-spiral transition
+              if (!patternDimmed && !segDone && (j % 2 === 0 || p1.sec >= 12)) {
+                const mx = (p0.px + p1.px) * 0.5;
+                const my = (p0.py + p1.py) * 0.5;
+                const ang = Math.atan2(p1.py - p0.py, p1.px - p0.px);
+                drawArrowChevron(ctx, mx, my, ang, 4.2, arc.palette.stroke, 0.92);
+              }
+            }
+
+            // Entry point callout tag (`D1` / `D2`) at the start of each split search arc
+            const entry = wps[0];
+            if (entry && !patternDimmed) {
+              ctx.save();
+              ctx.fillStyle = '#04101d';
+              ctx.strokeStyle = arc.palette.stroke;
+              ctx.lineWidth = 1.3;
+              ctx.beginPath();
+              ctx.arc(entry.px, entry.py, 5.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+
+              if (arc.droneIdx !== null) {
+                const lbl = `D${arc.droneIdx + 1}`;
+                ctx.fillStyle = arc.palette.stroke;
+                ctx.font = '700 8.5px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(lbl, entry.px, entry.py - 8);
+              }
+              ctx.restore();
+            }
+          }
+        }
+
+        // 16 polar sector checkpoint nodes
+        if (tg.errorRadius > 6 && (patternOverlay.wedges || patternOverlay.paths)) {
+          for (let s = 0; s < 16; s++) {
+            const [sox, soy] = SECTOR_OFFSETS_16[s];
+            const sx = clamp(tg.lkX + (sox * tg.errorRadius) / 100, ao.xMin, ao.xMax);
+            const sy = clamp(tg.lkY + (soy * tg.errorRadius) / 100, ao.yMin, ao.yMax);
+            const [spx, spy] = tf.toPx(sx, sy);
+            const swept = (tg.sectorMask & (1 << s)) !== 0;
+            const ownerRank =
+              s < 12
+                ? Math.min(teamSize - 1, Math.floor((s * teamSize) / 12))
+                : Math.min(teamSize - 1, Math.floor(((s - 12) * teamSize) / 4));
+            const pal = RECON_ARC_PALETTE[ownerRank % RECON_ARC_PALETTE.length];
+            ctx.fillStyle = swept ? pal.stroke : 'rgba(245, 158, 11, 0.34)';
+            ctx.beginPath();
+            ctx.arc(spx, spy, swept ? 3.1 : 2.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
 
       if (isIdentified) {
         const [ix, iy] = tf.toPx(tg.identifiedX, tg.identifiedY);
-        // If target drifted from Last Known Intel position, show dashed displacement vector
         if (Math.hypot(ix - cx, iy - cy) > 4) {
           ctx.save();
           ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
@@ -1595,7 +2073,6 @@ function renderCanvasLoop(nowMs) {
             : 'rgba(127, 29, 29, 0.85)';
         drawTargetTacticalIcon(ctx, tg.targetType, ix, iy, 11.5, iconColor, iconBg, true);
 
-        // Post-Action BDA damage tag directly under assessed target
         if (tg.state === 6 && tg.bdaGrade > 0) {
           const bdaLbl =
             tg.bdaGrade === 3
@@ -1609,7 +2086,6 @@ function renderCanvasLoop(nowMs) {
           ctx.fillText(bdaLbl, ix, iy + 22);
         }
       } else {
-        // Pre-launch OR unlocated Last-Known Intel tactical marker
         const ghostColor = tg.state === 4 ? '#94a3b8' : '#fcd34d';
         const ghostBg =
           !liveActive && tg.idx === selectedCfgTargetIdx
@@ -1619,8 +2095,14 @@ function renderCanvasLoop(nowMs) {
       }
 
       const tTitle = TARGET_SHORT_CODES[tg.targetType] || 'HVT';
+      const patShort =
+        tg.errorRadius <= 6
+          ? 'POINT FIX'
+          : teamSize >= 2
+          ? `${teamSize}-WAY SPLIT`
+          : 'SPIRAL';
       const statusSuffix = !liveActive
-        ? `R=${tg.errorRadius}`
+        ? `R=${tg.errorRadius} · ${patShort}`
         : tg.state === 3
         ? 'LOCKED'
         : tg.state === 5
@@ -1629,7 +2111,7 @@ function renderCanvasLoop(nowMs) {
         ? `BDA ${tg.bdaDamagePct}%`
         : tg.state === 4
         ? '100% ABSENT'
-        : `${tg.searchedPct}%`;
+        : `${tg.searchedPct}% · ${patShort}`;
       ctx.fillStyle = '#f8fafc';
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
@@ -1640,7 +2122,7 @@ function renderCanvasLoop(nowMs) {
       );
     }
 
-    // 3. Build Drone Coordinates (Live On-Chain OR Pre-Launch Formation Preview)
+    // 3. Build Drone Coordinates (Live On-Chain OR Pre-Launch Planned Formation & Ingress Preview)
     let drawDrones = [];
     if (liveActive) {
       drawDrones = missionView.drones.map((d) => {
@@ -1648,30 +2130,123 @@ function renderCanvasLoop(nowMs) {
         const iy = d.prevY + (d.y - d.prevY) * ease;
         const [px, py] = tf.toPx(ix, iy);
         const [gx, gy] = tf.toPx(d.goalX, d.goalY);
-        return { ...d, px, py, gx, gy };
+        return { ...d, ix, iy, px, py, gx, gy };
       });
-    } else {
-      const baseX = Math.round((ao.xMin + ao.xMax) / 2);
-      const baseY = Math.max(ao.yMin + 4, ao.yMax - 4);
-      drawDrones = cfgState.drones.map((cd, idx) => {
-        const [fx, fy] = formationOffsetJs(cfgState.formation, idx, cfgState.separation);
-        const x = clamp(baseX + fx, ao.xMin + 2, ao.xMax - 2);
-        const y = clamp(baseY - Math.abs(Math.round(fy / 2)), ao.yMin + 2, ao.yMax - 2);
-        const [px, py] = tf.toPx(x, y);
+    } else if (prePlan) {
+      drawDrones = prePlan.plannedDrones.map((pd) => {
+        const [px, py] = tf.toPx(pd.startX, pd.startY);
+        const [gx, gy] = tf.toPx(pd.goalX, pd.goalY);
         return {
-          idx,
-          classCode: cd.classCode,
-          isValidator: cd.classCode === 1,
-          capability: cd.capability,
+          ...pd,
           status: 1,
           connected: true,
-          reconTeamSize: 1,
+          ix: pd.startX,
+          iy: pd.startY,
           px,
           py,
-          gx: px,
-          gy: py,
+          gx,
+          gy,
         };
       });
+    }
+
+    // Pre-launch Ingress & Standoff Preview Lines (`!liveActive && patternOverlay.paths`)
+    if (!liveActive && patternOverlay.paths) {
+      for (const d of drawDrones) {
+        if (Math.hypot(d.gx - d.px, d.gy - d.py) < 8) continue;
+        ctx.save();
+        if (d.canRec) {
+          const pal = RECON_ARC_PALETTE[(d.reconRank || 0) % RECON_ARC_PALETTE.length];
+          ctx.strokeStyle = pal.stroke;
+          ctx.globalAlpha = 0.34;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([3, 4]);
+          ctx.beginPath();
+          ctx.moveTo(d.px, d.py);
+          ctx.lineTo(d.gx, d.gy);
+          ctx.stroke();
+        } else if (d.isStandoff) {
+          ctx.strokeStyle = 'rgba(251, 113, 133, 0.35)';
+          ctx.lineWidth = 1.1;
+          ctx.setLineDash([2, 4]);
+          ctx.beginPath();
+          ctx.moveTo(d.px, d.py);
+          ctx.lineTo(d.gx, d.gy);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(251, 113, 133, 0.72)';
+          ctx.font = '700 7.5px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('HOLD', d.gx, d.gy + 9);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Layer C: Live Flown Flight Breadcrumb Trails & Sensor Swath Ribbons (`patternOverlay.trails`)
+    if (liveActive && patternOverlay.trails) {
+      for (const d of drawDrones) {
+        const hist = droneTrails.byDrone[d.idx];
+        if (!hist || hist.length === 0) continue;
+
+        const isRecon = d.isValidator && (d.capability === 1 || d.capability === 3);
+        const pal = isRecon
+          ? RECON_ARC_PALETTE[(d.reconRank || 0) % RECON_ARC_PALETTE.length]
+          : null;
+        const trailColor = pal
+          ? pal.stroke
+          : d.classCode === 2
+          ? 'rgba(45, 212, 191, 0.45)'
+          : 'rgba(245, 158, 11, 0.42)';
+
+        // Build smooth pixel polyline ending at the interpolated live drone position `(d.px, d.py)`
+        const ptsPx = [];
+        const baseCount = t < 1 && hist.length >= 2 ? hist.length - 1 : hist.length;
+        for (let k = 0; k < baseCount; k++) {
+          ptsPx.push(tf.toPx(hist[k].x, hist[k].y));
+        }
+        ptsPx.push([d.px, d.py]);
+        if (ptsPx.length < 2) continue;
+
+        // Wide translucent swept sensor corridor ribbon for Recon drones
+        if (isRecon && pal) {
+          ctx.save();
+          ctx.strokeStyle = pal.swath;
+          ctx.lineWidth = 14 * tf.scale;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ptsPx.forEach(([tx, ty], idx) => {
+            if (idx === 0) ctx.moveTo(tx, ty);
+            else ctx.lineTo(tx, ty);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Crisp center flight-track polyline + step breadcrumb nodes
+        ctx.save();
+        ctx.strokeStyle = trailColor;
+        ctx.globalAlpha = isRecon ? 0.86 : 0.48;
+        ctx.lineWidth = isRecon ? 2.0 : 1.25;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ptsPx.forEach(([tx, ty], idx) => {
+          if (idx === 0) ctx.moveTo(tx, ty);
+          else ctx.lineTo(tx, ty);
+        });
+        ctx.stroke();
+
+        if (isRecon) {
+          ctx.fillStyle = trailColor;
+          for (let k = 0; k < ptsPx.length - 1; k++) {
+            ctx.beginPath();
+            ctx.arc(ptsPx[k][0], ptsPx[k][1], 2.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
     }
 
     // 4. Draw BFT Validator Consensus Mesh among surviving connected Validators
@@ -1703,9 +2278,8 @@ function renderCanvasLoop(nowMs) {
       ctx.restore();
     }
 
-    // 5. Draw Each Drone (+ Active Recon Sensor Ring & Post-Action BDA Scan Beam)
+    // 5. Draw Each Drone (+ Rotating Recon Sensor Sweep Wedge & Post-Action BDA Scan Beam)
     for (const d of drawDrones) {
-      // Expended Single-Use Pod marker
       if (d.status === 7) {
         ctx.save();
         ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
@@ -1729,16 +2303,26 @@ function renderCanvasLoop(nowMs) {
         continue;
       }
 
-      // Active Recon sensor sweep ring when conducting Split Area Search (`status === 2`)
+      // Active Recon sensor footprint + rotating radar sweep cone (`status === 2`)
       if (liveActive && d.status === 2) {
+        const pal = RECON_ARC_PALETTE[(d.reconRank || 0) % RECON_ARC_PALETTE.length];
+        const sensorPx = 8 * tf.scale;
+        const rot = nowMs * 0.0045 + d.idx * 1.9;
         ctx.save();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
-        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = pal.stroke;
+        ctx.globalAlpha = 0.48;
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.arc(d.px, d.py, 8 * tf.scale, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(d.px, d.py, sensorPx, 0, Math.PI * 2);
         ctx.stroke();
+
+        ctx.fillStyle = pal.fill;
+        ctx.globalAlpha = 0.65;
+        ctx.beginPath();
+        ctx.moveTo(d.px, d.py);
+        ctx.arc(d.px, d.py, sensorPx, rot, rot + 0.68);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       }
 
@@ -1756,11 +2340,10 @@ function renderCanvasLoop(nowMs) {
         ctx.fill();
         ctx.stroke();
         ctx.restore();
-      } else if (Math.hypot(d.gx - d.px, d.gy - d.py) > 6) {
-        // Goal vector line
+      } else if (liveActive && Math.hypot(d.gx - d.px, d.gy - d.py) > 6) {
         ctx.save();
         ctx.strokeStyle =
-          d.status === 4 ? 'rgba(52, 211, 153, 0.55)' : 'rgba(56, 189, 248, 0.28)';
+          d.status === 4 ? 'rgba(52, 211, 153, 0.55)' : 'rgba(56, 189, 248, 0.34)';
         ctx.setLineDash([2, 3]);
         ctx.beginPath();
         ctx.moveTo(d.px, d.py);
@@ -1831,6 +2414,17 @@ function renderCanvasLoop(nowMs) {
 function bindEvents() {
   document.getElementById('btnLaunchSwarm')?.addEventListener('click', () => launchSwarmMission());
   document.getElementById('btnStopAuto')?.addEventListener('click', () => togglePauseResumeAuto());
+
+  // Search Pattern Overlay layer toggles (`wedges`, `paths`, `trails`)
+  document.getElementById('patternToggleHud')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-pat-toggle]');
+    if (!btn) return;
+    const key = btn.getAttribute('data-pat-toggle');
+    if (key in patternOverlay) {
+      patternOverlay[key] = !patternOverlay[key];
+      btn.classList.toggle('active', patternOverlay[key]);
+    }
+  });
 
   ['tabSmConfig', 'tabSmProgress', 'tabSmBda', 'tabSmEvents'].forEach((id) => {
     document.getElementById(id)?.addEventListener('click', () => activateRightTab(id));
