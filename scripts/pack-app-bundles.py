@@ -111,14 +111,14 @@ def deterministic_gzip(raw_bytes: bytes) -> bytes:
 
 
 CORE_APPS = [
-    # 1. Personal: Identity, LexiComm, Dataroom, SecretVote
+    # 1. Personal: Persona, LexiComm, Dataroom, SecretVote
     {
         "slug": "persona",
-        "title": "Identity — Sovereign Account & Wallet",
+        "title": "Persona",
         "icon": "🪪",
         "category": 1,
-        "version": "1.1.0",
-        "summary": "Manage your shared on-chain Identity HFS (identity.wasm), NIST P-256 Passkeys, post-quantum & video-selfie recovery, multi-ledger holdings, HFS spam firewall, and decoded Fiat tx history.",
+        "version": "2.0.0",
+        "summary": "Keypair & devices management, master key & video-selfie recovery, HFS contract whitelisting, and generic HFS contract associations with live fiat balances, shareholdings, and transactions.",
         "wasmKey": "identity",
         "wasmFile": "identity.wasm",
         "instKey": "identityRegistry",

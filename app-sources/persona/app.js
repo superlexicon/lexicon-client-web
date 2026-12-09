@@ -1,44 +1,50 @@
 /**
- * Persona — Sovereign On-Chain Identity, Passkeys & Wallet (`app-sources/persona/app.js`)
+ * Persona (`app-sources/persona/app.js`)
  *
- * Dedicated full-page application mounting the unified 5-tab SuperLexicon Identity HFS & Wallet
- * Management Workspace (`mountSlxPersonaWorkspace` over `identity.wasm` + `identity_registry.wasm`):
- *   1. Identity & Encrypted Order Profile (`@handle`, nickname, `enc1` name/billing/shipping)
- *   2. Holdings & Contracts (Fiat/PaperUSD ledgers, Corporate Equity, SLXR, DEX & Protocol positions)
- *   3. Passkeys & Recovery (NIST P-256 WebAuthn Passkeys, Post-Quantum custody, Video Selfie & Guardians)
- *   4. HFS Whitelist & Spam Firewall (`State 1 Pending`, `State 2 Whitelisted`, `State 3 Blocked`)
- *   5. Decoded Fiat & HFS Transaction History with 1-click receipt verification
+ * Mounts the unified 4-section Persona workspace (`mountSlxPersonaWorkspace` over `identity.wasm`):
+ *   1. Keypair & Devices Management (Persona profile, browser SessionDelegate keypair, P-256 Passkeys & device pairing)
+ *   2. Master Key Recovery (Master Recovery Kit, timelocked emergency recovery, 3-oracle video-selfie + gesture OTP)
+ *   3. Whitelisting HFS Contracts (`State 1 Pending`, `State 2 Whitelisted`, `State 3 Blocked`)
+ *   4. HFS Contract Associations (All HFSes interacted with >= 1 time, enriched inline with live PUSD balance,
+ *      corporate charter shareholdings, protocol escrows, and decoded transactions)
  */
 
 import {
   SlxWalletManager,
   SlxHfsCache,
   getDefaultNodeWsUrl,
-  shortHex,
 } from '@superlexicon/sdk';
 import {
   mountSlxUnifiedHeader,
   mountSlxPersonaWorkspace,
 } from '@superlexicon/sdk/ui';
 
-const VALID_TABS = new Set(['wallet', 'holdings', 'security', 'whitelist', 'txs']);
+function normalizeTab(rawTab) {
+  const t = String(rawTab || '').trim().toLowerCase();
+  if (t === 'devices' || t === 'wallet') return 'devices';
+  if (t === 'recovery' || t === 'security') return 'recovery';
+  if (t === 'whitelist') return 'whitelist';
+  if (t === 'associations' || t === 'holdings' || t === 'txs') return 'associations';
+  return 'devices';
+}
 
-function readTabFromUrl() {
+function readRawTabFromUrl() {
   try {
     const q = new URLSearchParams(window.location.search);
     const t = (q.get('tab') || '').trim().toLowerCase();
-    if (VALID_TABS.has(t)) return t;
+    if (t) return t;
   } catch (_) {}
-  return 'wallet';
+  return 'devices';
 }
 
 function writeTabToUrl(tab) {
   try {
     const url = new URL(window.location.href);
-    if (!tab || tab === 'wallet') {
+    const norm = normalizeTab(tab);
+    if (!norm || norm === 'devices') {
       url.searchParams.delete('tab');
     } else {
-      url.searchParams.set('tab', tab);
+      url.searchParams.set('tab', norm);
     }
     window.history.replaceState({}, '', url.pathname + url.search + url.hash);
   } catch (_) {}
@@ -57,57 +63,25 @@ SlxHfsCache.hydrateWithManifest()
   .catch(() => {});
 
 const elHeaderTabs = document.getElementById('psHeaderTabs');
-const elHeroAvatar = document.getElementById('psHeroAvatar');
-const elHeroDot = document.getElementById('psHeroDot');
-const elHeroStanding = document.getElementById('psHeroStanding');
-const elHeroName = document.getElementById('psHeroName');
-const elHeroSub = document.getElementById('psHeroSub');
 
 function syncHeaderTabButtons(activeTab) {
+  const norm = normalizeTab(activeTab);
   document.querySelectorAll('[data-ps-jump]').forEach((btn) => {
     if (btn.classList.contains('ps-hdr-tab')) {
-      btn.classList.toggle('active', btn.getAttribute('data-ps-jump') === activeTab);
+      btn.classList.toggle('active', normalizeTab(btn.getAttribute('data-ps-jump')) === norm);
     }
   });
 }
 
-function syncHeroBanner(acct) {
-  const rec = wallet.getIdentityRecord();
-  const deployed = Boolean(acct?.deployed || rec?.nickname);
-  if (elHeroAvatar) {
-    elHeroAvatar.textContent = deployed ? '🪪' : '👁️';
-    elHeroAvatar.classList.toggle('spectator', !deployed);
-  }
-  if (elHeroDot) {
-    elHeroDot.classList.toggle('spectator', !deployed);
-  }
-  if (elHeroStanding) {
-    elHeroStanding.textContent = deployed
-      ? `VERIFIED ON-CHAIN IDENTITY • ${shortHex(rec?.identityAddr || acct?.identityAddr || '', 8, 6)}`
-      : `SPECTATOR SESSION • EOA ${shortHex(wallet.keypair.address, 8, 6)}`;
-    elHeroStanding.style.color = deployed ? '#6ee7b7' : '#fcd34d';
-  }
-  if (elHeroName) {
-    elHeroName.textContent = deployed
-      ? `${rec.nickname} (@${rec.handle || rec.nickname.toLowerCase()})`
-      : 'Deploy or Sign In to Your Sovereign Persona';
-  }
-  if (elHeroSub) {
-    elHeroSub.textContent = deployed
-      ? 'Manage your encrypted delivery profile, multi-ledger Fiat/Equity/SLXR holdings, hardware Passkeys, video-selfie recovery, and on-chain HFS subroutine firewall.'
-      : 'You are currently browsing with a disposable local session key. Deploy an on-chain Identity HFS in 1 block or sign in with your Hardware Passkey below.';
-  }
-}
-
-const initialTab = readTabFromUrl();
-syncHeaderTabButtons(initialTab);
+const initialRawTab = readRawTabFromUrl();
+syncHeaderTabButtons(initialRawTab);
 
 const header = mountSlxUnifiedHeader({
   mountContainer: document.getElementById('slxUnifiedHeaderMount'),
   activeAppId: 'persona',
   wallet,
-  title: 'Identity — Sovereign Account & Wallet',
-  subtitle: 'On-Chain Identity HFS (identity.wasm) • Passkeys & Video Selfie Recovery • Multi-Ledger Portfolio',
+  title: 'Persona',
+  subtitle: 'Keypair & Devices • Master Key Recovery • HFS Whitelist • HFS Contract Associations',
   rpcUrlFn: () => SlxHfsCache.load().rpcUrl || getDefaultNodeWsUrl(),
   getContractAddr: () => wallet.getIdentityRecord()?.identityAddr || registryAddr,
   getContractLabel: () =>
@@ -115,29 +89,22 @@ const header = mountSlxUnifiedHeader({
   contextElements: [elHeaderTabs],
   onWalletSwitch: () => {
     personaUi?.refresh?.();
-    syncHeroBanner(personaUi?.getAccountState?.());
   },
 });
 
 const personaUi = mountSlxPersonaWorkspace({
   wallet,
   mountContainer: document.getElementById('personaWorkspaceMount'),
-  initialTab,
-  appTitle: 'Persona — Sovereign Identity & Wallet',
+  initialTab: initialRawTab,
+  appTitle: 'Persona',
   onTabChange: (nextTab) => {
     syncHeaderTabButtons(nextTab);
     writeTabToUrl(nextTab);
   },
   onWalletSwitch: () => {
     header?.refresh?.();
-    syncHeroBanner(personaUi?.getAccountState?.());
-  },
-  onStateUpdate: (acct) => {
-    syncHeroBanner(acct);
   },
 });
-
-syncHeroBanner(personaUi?.getAccountState?.());
 
 document.addEventListener('click', (ev) => {
   const jumpBtn = ev.target.closest('[data-ps-jump]');
@@ -151,7 +118,7 @@ document.addEventListener('click', (ev) => {
 });
 
 window.addEventListener('slx:focus-persona-tab', (ev) => {
-  const targetTab = ev?.detail?.tab || 'wallet';
+  const targetTab = ev?.detail?.tab || 'devices';
   personaUi?.setTab?.(targetTab);
   document
     .getElementById('personaWorkspaceMount')

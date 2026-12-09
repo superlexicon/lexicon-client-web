@@ -171,7 +171,7 @@ const KNOWN_WASM_BY_SLUG = {
 };
 
 const DISPLAY_TITLES_BY_SLUG = {
-  persona: 'Identity',
+  persona: 'Persona',
   telephony: 'LexiComm',
   vault: 'Dataroom',
   ballot: 'SecretVote',
