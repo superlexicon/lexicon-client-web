@@ -1629,6 +1629,7 @@ if (params.get('create') === '1') {
     rewards: '/crowdfunding.html',
     'rf-micro-poll': '/ballot.html',
     'hfs-bounty-splits': '/charter.html',
+    betting: '/super-oracle.html',
   };
   if (RETIRED_RUN_REDIRECTS[runSlug]) {
     window.location.replace(RETIRED_RUN_REDIRECTS[runSlug]);

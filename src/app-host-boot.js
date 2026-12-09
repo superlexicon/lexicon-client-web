@@ -68,6 +68,7 @@ async function bootHostStub() {
     rewards: '/crowdfunding.html',
     'rf-micro-poll': '/ballot.html',
     'hfs-bounty-splits': '/charter.html',
+    betting: '/super-oracle.html',
   };
   if (RETIRED_REDIRECTS[slug]) {
     window.location.replace(

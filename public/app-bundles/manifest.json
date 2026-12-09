@@ -116,28 +116,6 @@
     },
     {
       "appId": 6,
-      "slug": "betting",
-      "slugId": "0x5a7379b0f3c2c014e31494a3ac560398a3fee7145beabb20f96012debf46d0b2",
-      "title": "Event Exchange v4.0 \u2014 21-Domain SuperOracle P2P Outcomes Exchange",
-      "summary": "High-density 2-column Top-3 YES \u00d7 Top-3 NO Event Exchange powered by live 21-domain SuperOracle BFT telemetry, 100% PaperUSD (PUSD) prefunded escrow, Shock-Guard protection, and secondary cash-out.",
-      "icon": "\ud83c\udfaf",
-      "category": 1,
-      "version": "4.0.0",
-      "execMode": 1,
-      "uiHash": "0x8d1de584011bcd6068e4a907fb37066e719b4b5f191a7253f60e73a2833f15f2",
-      "uncompressedLen": 176893,
-      "compressedLen": 42401,
-      "chunkCount": 2,
-      "bundleUrl": "/app-bundles/betting.html.gz",
-      "route": "/betting.html",
-      "wasmCodeHash": "0x0043053fd61a598d51dad37a6d56f848e4a366342d964141c94515a4361319f3",
-      "defaultHfsAddr": "0x0b4098e9196b7d4be4b5b32b14f837939e22ccc2",
-      "assets": [],
-      "publisherLabel": "SuperLexicon Core \u00b7 HFS",
-      "isSystemCore": true
-    },
-    {
-      "appId": 7,
       "slug": "weather-insurance",
       "slugId": "0xe272b7feea878d1bb8c911b0fb83d7b5562a0c6690b8e4deaea80cdfc352c389",
       "title": "WeatherShield v3.0 - Markov Weather & Cat-Bond Exchange",
@@ -159,7 +137,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 8,
+      "appId": 7,
       "slug": "super-oracle",
       "slugId": "0x7fc753a28aaf45409fbe368bb461d728ec10c7e966079806345a60a9d6b40e22",
       "title": "SuperOracle \u2014 21-Domain BFT Data & Banking Explorer",
@@ -181,7 +159,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 9,
+      "appId": 8,
       "slug": "commerce",
       "slugId": "0xc8e23aeebca17e3a0105ef3cc925481e93cf949a429718e846a37db4f5a07618",
       "title": "E-Commerce & B2B Storefront",
@@ -203,7 +181,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 10,
+      "appId": 9,
       "slug": "crowdfunding",
       "slugId": "0x94b7c8d3997216408d1cb626a93100e04f4419194513d9b822c9352b6941f02d",
       "title": "Pre-Order Launchpad \u2014 Multi-Company Charter Crowdfunding",
@@ -274,7 +252,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 11,
+      "appId": 10,
       "slug": "ballot",
       "slugId": "0x77ae50b30bface2825304c1d5f134687351b56f95a718638c0a5c4a19e11ff8a",
       "title": "CipherVote Secret Ballot",
@@ -296,7 +274,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 12,
+      "appId": 11,
       "slug": "telephony",
       "slugId": "0xb28783b755b05c5519f187f3f28cb06164f0f3d5ff90f7e3586afe71e78db855",
       "title": "LexiComm \u2014 Social Network, E2EE Messenger, Groups & Calls",
@@ -318,7 +296,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 13,
+      "appId": 12,
       "slug": "battleship",
       "slugId": "0xb7cddad47609aee763e3866c5d2da4f428ac77b6e0b164974e33b85fc199a58b",
       "title": "Phantom Fleet Naval Arena",
@@ -340,7 +318,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 14,
+      "appId": 13,
       "slug": "cipher-noir",
       "slugId": "0x98226c57974ac7ad74442525ab01f6fb09e3110e2d3fa1aff6dd0379ff5f45c8",
       "title": "Cipher Noir ZK Deduction",
@@ -477,7 +455,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 15,
+      "appId": 14,
       "slug": "hegemony",
       "slugId": "0x9a5307e00a41562a17ff327d1b5d76c3ca915249e39723dc3a5ad6027e0480a0",
       "title": "Fractured Hegemony",
@@ -506,7 +484,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 16,
+      "appId": 15,
       "slug": "lottery",
       "slugId": "0x9ba8f5e26c79b94eec0b96a2610abe847397cb6f2792f2f6cdb526da0e6c305f",
       "title": "Quantum 4D Threshold-VRF Jackpot",
@@ -528,7 +506,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 17,
+      "appId": 16,
       "slug": "volatile-voles",
       "slugId": "0xe83632544c919b18f9362495e876afec33a99fe56b3f52638d551bd6c0772c1e",
       "title": "Volatile Voles \u2014 Chaotic Burrow Sabotage",
@@ -707,7 +685,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 18,
+      "appId": 17,
       "slug": "jones",
       "slugId": "0xd69aa66bf48d4ecbea1b5f342eb2a9ed776131a7512afa04d8c31e6abe64b71f",
       "title": "Jones in the Blockchain \u2014 Cyberpunk Life-Sim",
@@ -790,7 +768,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 19,
+      "appId": 18,
       "slug": "haltfree-ecosystem",
       "slugId": "0xced194776502ff3b9e9d511fa6f38d58ca7e4ee28ce05f5c545ea825b0ceb1c4",
       "title": "Haltfree Ecosystem \u2014 Turn-Based Permaculture Game",
@@ -837,7 +815,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 20,
+      "appId": 19,
       "slug": "lexi-world-cup",
       "slugId": "0x59313a732ac71024ba50961ffa3adba3ea87d5e0fa61e250bde17b5d92d760a2",
       "title": "Lexi World Cup \u2014 Stochastic Multi-Model Pitch & P2P Odds Exchange",
@@ -859,7 +837,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 21,
+      "appId": 20,
       "slug": "hfs-ide",
       "slugId": "0x255fd61befbc4c56aa03c96e2a25bdeb5f00e9f0cb079463d7d6d562c9b08d6b",
       "title": "HFS Studio IDE \u2014 Rust Smart Contracts, Live UI & AI Copilot",
@@ -881,7 +859,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 22,
+      "appId": 21,
       "slug": "vault",
       "slugId": "0x23c14fceac7676b670aa56866076586ea1ce15ddcf19208ec6346cf748dffbee",
       "title": "CipherVault \u2014 Post-Quantum Encrypted Files, Archives & Data Rooms",

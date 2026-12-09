@@ -44,7 +44,6 @@ const ICON_GRADIENTS = {
   'haltfree-ecosystem': 'linear-gradient(145deg, #34d399 0%, #10b981 52%, #0369a1 100%)',
   'hfs-ide': 'linear-gradient(145deg, #38bdf8 0%, #0284c7 52%, #4f46e5 100%)',
   rides: 'linear-gradient(145deg, #fbbf24 0%, #059669 55%, #064e3b 100%)',
-  betting: 'linear-gradient(145deg, #10b981 0%, #0284c7 52%, #312e81 100%)',
   'weather-insurance': 'linear-gradient(145deg, #0ea5e9 0%, #0284c7 48%, #0f766e 100%)',
   'super-oracle': 'linear-gradient(145deg, #38bdf8 0%, #2563eb 50%, #4338ca 100%)',
   'lexi-world-cup': 'linear-gradient(145deg, #10b981 0%, #059669 48%, #f59e0b 100%)',
