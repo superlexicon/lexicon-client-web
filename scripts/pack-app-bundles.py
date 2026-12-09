@@ -420,6 +420,19 @@ CORE_APPS = [
         "defaultHfsPath": ("haltfreeEcosystem", "contractAddr"),
         "hasCss": True,
     },
+    {
+        "slug": "swarm-mesh",
+        "title": "SwarmMesh — Autonomous Swarm Search, Identity & Quorum",
+        "icon": "🛸",
+        "category": 7,
+        "version": "1.0.0",
+        "summary": "Dual-mode autonomous drone swarm subnet simulator (Disaster Search & Rescue + Sci-Fi Tactical Grid) featuring probability-diffusion area search, BFT Relay vs. Client identity separation, commit-reveal blips & 2-angle quorum filtering.",
+        "wasmKey": "swarm_mesh",
+        "wasmFile": "swarm_mesh.wasm",
+        "instKey": "",
+        "defaultHfsPath": ("swarmMesh", "contractAddr"),
+        "hasCss": True,
+    },
 ]
 
 COMMUNITY_SANDBOX_APPS: list[dict] = []

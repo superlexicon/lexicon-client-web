@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SwarmMesh — Autonomous Swarm Area Search, Identity &amp; Quorum HFS</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/src/slx-wallet.css" />
+</head>
+<body>
+  <div class="sm-shell">
+    <div id="slxUnifiedHeaderMount"></div>
+    <button id="btnSwarmGuide" data-uh-unhide="1" class="sm-btn sm-btn-ghost" style="display:none;">📖 Guide</button>
+
+    <!-- Clean 2-Column Workspace: Left-Aligned Tactical Arena (Flush Top) | Right Mode Switcher, Quorum & Telemetry -->
+    <main class="sm-main">
+      <!-- Column 1 (Left): Flush 60-FPS 10x10 Probability-Diffusion & Swarm Arena + Compact Command Bar -->
+      <section class="sm-arena-col">
+        <div class="sm-stage">
+          <div class="sm-canvas-wrap">
+            <canvas id="swarmCanvas" width="840" height="520"></canvas>
+            <div class="sm-canvas-hud mono" id="canvasLegendHud"></div>
+            <div class="sm-tx-overlay" id="canvasTxOverlay" style="display:none;">
+              <div class="sm-spinner"></div>
+              <div>
+                <div class="sm-tx-title" id="lblTxTitle">⛓️ Sealing Swarm Tick on Subnet 1…</div>
+                <div class="sm-tx-sub mono" id="lblTxSub">Executing CBBA frontier auction &amp; multi-angle quorum fusion</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compact 12-Tick Progress & Selected Sector Strip -->
+          <div class="sm-timeline-bar mono">
+            <div class="sm-round-pips" id="roundPipsMount"></div>
+            <div class="sm-sector-pill" id="selectedSectorPill">📍 Sector F6 selected · Click any grid cell to target</div>
+          </div>
+
+          <!-- Compact Command Deck Beneath Arena -->
+          <div class="sm-deck-card">
+            <div class="sm-deck-top">
+              <div class="sm-cmd-tabs" id="cmdTabsMount">
+                <button type="button" class="sm-cmd-tab active" data-cmd="0">
+                  ⚡ Auto Swarm Tick
+                </button>
+                <button type="button" class="sm-cmd-tab" data-cmd="1">
+                  🧭 Flank Sector
+                </button>
+                <button type="button" class="sm-cmd-tab" data-cmd="2" id="btnCmdScreenTab">
+                  🛡️ Relay / Decoy Pulse
+                </button>
+                <button type="button" class="sm-cmd-tab" data-cmd="3">
+                  🎯 Manual Dispatch
+                </button>
+              </div>
+              <button type="button" id="btnExecuteStep" class="sm-btn sm-btn-primary">
+                🚀 Launch Mission
+              </button>
+            </div>
+            <div class="sm-cmd-desc" id="cmdDescMount">
+              Launch an autonomous 8-drone subnet mission on Subnet 1, or step the CBBA frontier search &amp; 2-angle quorum engine.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Column 2 (Right): Dual-Scenario Switcher, Subnet Quorum KPIs, Contacts, Identity & Ranks -->
+      <aside class="sm-side-col">
+        <div class="sm-card sm-mode-card">
+          <div class="sm-mode-hdr">
+            <div>
+              <span class="sm-eyebrow mono" id="lblModeEyebrow">AUTONOMOUS SWARM SUBNET HFS</span>
+              <h2 class="sm-side-title" id="lblModeTitle">🛟 Disaster Search &amp; Rescue</h2>
+            </div>
+            <button type="button" id="btnNewMission" class="sm-btn sm-btn-xs sm-btn-cyan">
+              🚀 New Mission
+            </button>
+          </div>
+
+          <!-- Live Dual-Scenario Mode Switcher on the Shared HFS Core -->
+          <div class="sm-mode-switch" role="tablist" aria-label="Scenario Mode">
+            <button type="button" class="sm-mode-btn active" data-mode="0" id="btnModeSar">
+              🛟 Disaster SAR
+            </button>
+            <button type="button" class="sm-mode-btn" data-mode="1" id="btnModeScifi">
+              🛸 Sci-Fi Tactical Grid
+            </button>
+          </div>
+
+          <div class="sm-kpi-grid mono" id="kpiGridMount"></div>
+        </div>
+
+        <div id="smWelcomeMount"></div>
+        <div id="smCoachMount"></div>
+
+        <!-- 3-Tab Right Inspector -->
+        <div class="sm-side-tabs mono">
+          <button type="button" id="tabSmContacts" class="sm-side-tab active">📡 Contacts &amp; Fleet</button>
+          <button type="button" id="tabSmIdentity" class="sm-side-tab">🔐 Identity &amp; Quorum</button>
+          <button type="button" id="tabSmRanks" class="sm-side-tab">🏆 Ranks</button>
+        </div>
+
+        <!-- Pane 1: Live Contacts Quorum Table & 8-Drone Fleet -->
+        <div id="smContactsPane" class="sm-card sm-tab-pane">
+          <div id="eventDiagBox" class="sm-diag-box"></div>
+          <div class="sm-sec-hdr">
+            <span class="sm-sec-title" id="lblContactsTitle">🎯 Moving Contacts &amp; 2-Angle Quorum</span>
+            <span class="sm-sec-sub mono" id="lblContactsCount">0 detected</span>
+          </div>
+          <div id="contactsListMount" class="sm-contacts-list"></div>
+
+          <div class="sm-sec-hdr" style="margin-top:0.55rem;">
+            <span class="sm-sec-title">🛸 8-Unit Subnet Roster</span>
+            <span class="sm-sec-sub mono" id="lblFleetAlive">8/8 online</span>
+          </div>
+          <div id="fleetGridMount" class="sm-fleet-grid"></div>
+        </div>
+
+        <!-- Pane 2: BFT Validator vs. Client Identity Separation & Commit-Reveal Blips -->
+        <div id="smIdentityPane" class="sm-card sm-tab-pane" style="display:none;">
+          <div class="sm-sec-hdr">
+            <span class="sm-sec-title">⛓️ BFT Validator vs. Client Separation</span>
+            <span class="sm-sec-sub mono" id="lblQuorumHealth">3/3 Finality</span>
+          </div>
+          <div id="quorumArchMount" class="sm-arch-box"></div>
+
+          <div class="sm-sec-hdr" style="margin-top:0.55rem;">
+            <span class="sm-sec-title">🎖️ Swarm Architect Badges</span>
+            <span class="sm-sec-sub mono" id="lblBestScore">Best 0 pts</span>
+          </div>
+          <div id="badgesMount" class="sm-badges-grid"></div>
+        </div>
+
+        <!-- Pane 3: On-Chain Leaderboard & Activity Feed -->
+        <div id="smRanksPane" class="sm-card sm-tab-pane" style="display:none;">
+          <div class="sm-sec-hdr">
+            <span class="sm-sec-title">🏆 Subnet 1 Swarm Commanders</span>
+            <span class="sm-sec-sub mono" id="lblGlobalMissions">0 missions</span>
+          </div>
+          <div id="leadersMount" class="sm-leaders-list"></div>
+          <div class="sm-sec-hdr" style="margin-top:0.55rem;">
+            <span class="sm-sec-title">📜 Recent On-Chain Telemetry</span>
+          </div>
+          <div id="logsMount" class="sm-logs-list"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>

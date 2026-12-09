@@ -168,6 +168,7 @@ const KNOWN_WASM_BY_SLUG = {
   'volatile-voles': 'volatile_voles.wasm',
   jones: 'jones_blockchain.wasm',
   'haltfree-ecosystem': 'haltfree_ecosystem.wasm',
+  'swarm-mesh': 'swarm_mesh.wasm',
 };
 
 const DISPLAY_TITLES_BY_SLUG = {
@@ -193,6 +194,7 @@ const DISPLAY_TITLES_BY_SLUG = {
   'volatile-voles': 'Volatile Voles',
   jones: 'Jones Life',
   'haltfree-ecosystem': 'EcoSim',
+  'swarm-mesh': 'SwarmMesh',
 };
 
 let deploymentManifest = null;
