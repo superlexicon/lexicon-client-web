@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SwarmMesh — Autonomous Swarm Subnet, Area Search &amp; Recon BDA HFS</title>
+  <title>SwarmMesh — High-Res Autonomous Swarm Subnet, Split Recon &amp; BDA HFS</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/slx-wallet.css" />
 </head>
@@ -11,15 +11,15 @@
   <div class="sm-shell">
     <div id="slxUnifiedHeaderMount"></div>
 
-    <!-- Clean 2-Column Workspace: Left-Aligned Tactical AO Canvas (Flush Top) | Right Configurator, Live Search, BDA & Event Bus -->
+    <!-- Clean 2-Column Workspace: Maximised Edge-to-Edge 1000x640 Widescreen AO | 3-Stage Battle Progress Panel (Plan -> Recon -> Attack) -->
     <main class="sm-main">
-      <!-- Column 1 (Left): Flush 100x100 Tactical AO & Error-Radius Arena + Streamlined Launch Bar -->
+      <!-- Column 1 (Left): Maximised High-Resolution 1000x640 Widescreen Tactical Arena -->
       <section class="sm-arena-col">
         <div class="sm-stage">
-          <div class="sm-canvas-wrap">
-            <canvas id="swarmCanvas" width="840" height="536"></canvas>
+          <div class="sm-canvas-wrap" id="swarmCanvasWrap">
+            <canvas id="swarmCanvas" width="1200" height="768"></canvas>
             <div class="sm-pattern-hud mono" id="patternToggleHud" aria-label="Search Pattern Overlays">
-              <span class="sm-pattern-lbl">SEARCH PATTERN:</span>
+              <span class="sm-pattern-lbl">PATTERN:</span>
               <button type="button" class="sm-pat-btn active" data-pat-toggle="wedges" title="Toggle 16-sector polar search wedges">🕸️ Sectors</button>
               <button type="button" class="sm-pat-btn active" data-pat-toggle="paths" title="Toggle planned split-arc / spiral search trajectory">🌀 Sweep Path</button>
               <button type="button" class="sm-pat-btn active" data-pat-toggle="trails" title="Toggle live drone flight trails &amp; sensor swath">〰️ Flight Trail</button>
@@ -30,17 +30,17 @@
               <div class="sm-spinner"></div>
               <div>
                 <div class="sm-tx-title" id="lblTxTitle">⛓️ Launching Autonomous Swarm Subnet…</div>
-                <div class="sm-tx-sub mono" id="lblTxSub">Sealing mission parameters on Subnet 1 HFS</div>
+                <div class="sm-tx-sub mono" id="lblTxSub">Sealing high-resolution 1000×640 mission parameters on Subnet 1 HFS</div>
               </div>
             </div>
           </div>
 
-          <!-- Streamlined Autonomous Launch & Live Barrier Bar (Always Auto-Runs on Launch) -->
+          <!-- Compact Autonomous Launch & Live Barrier Bar -->
           <div class="sm-exec-bar">
             <div class="sm-barrier-info mono" id="barrierStatusMount">
-              <span class="sm-pill sm-pill-emerald">⬡ Validators 4/4</span>
+              <span class="sm-pill sm-pill-emerald">⬡ Validators 5/5</span>
               <span class="sm-pill sm-pill-cyan">📡 Barrier 0/0 Ready</span>
-              <span class="sm-muted">Configure swarm &amp; launch autonomous sortie</span>
+              <span class="sm-muted">Plan sortie &amp; launch autonomous 1000×640 theater sweep</span>
             </div>
             <div class="sm-exec-btns">
               <button type="button" id="btnStopAuto" class="sm-btn sm-btn-ghost" style="display:none;">
@@ -54,57 +54,74 @@
         </div>
       </section>
 
-      <!-- Column 2 (Right): Swarm Configurator, Live Search %, Graphical Recon BDA & HFS Event Log -->
+      <!-- Column 2 (Right): 3-Stage Battle Progress Panel (1. Plan -> 2. Recon -> 3. Attack [BDA + HFS Logs]) -->
       <aside class="sm-side-col">
         <div class="sm-card sm-summary-card">
           <div class="sm-summary-top">
             <div>
-              <span class="sm-eyebrow mono">AUTONOMOUS SWARM SUBNET HFS v2.1</span>
-              <h2 class="sm-side-title" id="lblPhaseHeadline">Pre-Launch Swarm Briefing</h2>
+              <span class="sm-eyebrow mono">HIGH-RES 1000×640 SWARM SUBNET HFS v3.0</span>
+              <h2 class="sm-side-title" id="lblPhaseHeadline">Stage 1 · Mission Planning</h2>
             </div>
-            <span class="sm-phase-badge mono" id="lblPhaseBadge">STANDBY</span>
+            <span class="sm-phase-badge mono" id="lblPhaseBadge">PLAN</span>
           </div>
+
+          <!-- 3-Stage Battle Progress Bar: Plan -> Recon -> Attack -->
+          <div class="sm-battle-stepper" role="navigation" aria-label="Battle Stages">
+            <div class="sm-stepper-track">
+              <div class="sm-stepper-fill" id="battleStepperFill" style="width: 16%;"></div>
+            </div>
+            <div class="sm-stepper-nodes">
+              <button type="button" id="stageBtnPlan" class="sm-stage-node active" data-stage="plan">
+                <span class="sm-stage-dot mono" id="stageDotPlan">1</span>
+                <span class="sm-stage-title">Plan</span>
+                <span class="sm-stage-sub mono" id="stageSubPlan">AO &amp; Intel</span>
+              </button>
+              <button type="button" id="stageBtnRecon" class="sm-stage-node" data-stage="recon">
+                <span class="sm-stage-dot mono" id="stageDotRecon">2</span>
+                <span class="sm-stage-title">Recon</span>
+                <span class="sm-stage-sub mono" id="stageSubRecon">Area Sweep</span>
+              </button>
+              <button type="button" id="stageBtnAttack" class="sm-stage-node" data-stage="attack">
+                <span class="sm-stage-dot mono" id="stageDotAttack">3</span>
+                <span class="sm-stage-title">Attack</span>
+                <span class="sm-stage-sub mono" id="stageSubAttack">BDA &amp; Logs</span>
+              </button>
+            </div>
+          </div>
+
           <div class="sm-kpi-row mono" id="kpiRowMount"></div>
         </div>
 
-        <!-- 4-Tab Right Workspace -->
-        <div class="sm-side-tabs mono">
-          <button type="button" id="tabSmConfig" class="sm-side-tab active">⚙️ Configure</button>
-          <button type="button" id="tabSmProgress" class="sm-side-tab">📊 Live Sweep</button>
-          <button type="button" id="tabSmBda" class="sm-side-tab">🔬 BDA Report</button>
-          <button type="button" id="tabSmEvents" class="sm-side-tab">📡 HFS Logs</button>
-        </div>
-
-        <!-- Pane 1: Pre-Launch Swarm, AO, Formation & 8-Class HVT Intel Configurator -->
-        <div id="smConfigPane" class="sm-card sm-tab-pane">
+        <!-- Stage 1 Pane: PLAN (AO Bounds, Formation, 1..8 Targets & 1..16 Drones) -->
+        <div id="smPlanPane" class="sm-card sm-stage-pane">
           <div class="sm-sec-hdr">
-            <span class="sm-sec-title">⚡ Mission Presets</span>
+            <span class="sm-sec-title">⚡ Theater Presets (1000×640 Grid)</span>
             <span class="sm-sec-sub mono">1-click load</span>
           </div>
           <div class="sm-preset-row">
-            <button type="button" class="sm-chip-btn" data-preset="exact">1. Exact Fix Sync</button>
-            <button type="button" class="sm-chip-btn" data-preset="search">2. Split Radius Sweep</button>
-            <button type="button" class="sm-chip-btn" data-preset="missing">3. Absent Target + BDA</button>
+            <button type="button" class="sm-chip-btn" data-preset="exact">1. 4-HVT Point Sync</button>
+            <button type="button" class="sm-chip-btn" data-preset="search">2. 5-HVT Split Sweep</button>
+            <button type="button" class="sm-chip-btn" data-preset="missing">3. 6-HVT + Absent</button>
           </div>
 
-          <div class="sm-sec-hdr" style="margin-top:0.35rem;">
-            <span class="sm-sec-title">🗺️ Area of Operations &amp; Formation</span>
+          <div class="sm-sec-hdr" style="margin-top:0.3rem;">
+            <span class="sm-sec-title">🗺️ High-Res AO Boundary (1000 × 640) &amp; Formation</span>
           </div>
           <div class="sm-form-grid">
             <label class="sm-field">
-              <span>AO X-Bounds</span>
+              <span>AO X-Bounds (0..1000)</span>
               <div class="sm-pair-inp">
-                <input type="number" id="inpAoXMin" min="0" max="80" value="6" />
+                <input type="number" id="inpAoXMin" min="0" max="800" step="10" value="24" />
                 <span>..</span>
-                <input type="number" id="inpAoXMax" min="20" max="100" value="94" />
+                <input type="number" id="inpAoXMax" min="200" max="1000" step="10" value="976" />
               </div>
             </label>
             <label class="sm-field">
-              <span>AO Y-Bounds</span>
+              <span>AO Y-Bounds (0..640)</span>
               <div class="sm-pair-inp">
-                <input type="number" id="inpAoYMin" min="0" max="80" value="6" />
+                <input type="number" id="inpAoYMin" min="0" max="480" step="10" value="24" />
                 <span>..</span>
-                <input type="number" id="inpAoYMax" min="20" max="100" value="94" />
+                <input type="number" id="inpAoYMax" min="150" max="640" step="10" value="616" />
               </div>
             </label>
             <label class="sm-field">
@@ -117,60 +134,63 @@
               </select>
             </label>
             <label class="sm-field">
-              <span>Separation Dist</span>
-              <input type="number" id="inpSeparation" min="2" max="15" value="6" />
+              <span>Separation (16..120)</span>
+              <input type="number" id="inpSeparation" min="16" max="120" step="4" value="44" />
             </label>
           </div>
 
-          <div class="sm-sec-hdr" style="margin-top:0.4rem;">
-            <span class="sm-sec-title">🎯 Priority Target Intel (<span id="lblTargetCnt">2</span>/4)</span>
+          <div class="sm-sec-hdr" style="margin-top:0.35rem;">
+            <span class="sm-sec-title">🎯 Priority Target Intel (<span id="lblTargetCnt">5</span>/8)</span>
             <button type="button" id="btnAddTarget" class="sm-chip-btn">+ Add Target</button>
           </div>
-          <div class="sm-hint-note">Select a target card and click the tactical canvas to place its Last Known `(X, Y)`.</div>
+          <div class="sm-hint-note">Select any target card and click anywhere on the 1000×640 canvas to place its `(X, Y)`.</div>
           <div id="cfgTargetsMount" class="sm-cfg-list"></div>
 
-          <div class="sm-sec-hdr" style="margin-top:0.4rem;">
-            <span class="sm-sec-title">🛸 Subnet Drone Roster (<span id="lblDroneCnt">8</span>/12)</span>
+          <div class="sm-sec-hdr" style="margin-top:0.35rem;">
+            <span class="sm-sec-title">🛸 Subnet Drone Roster (<span id="lblDroneCnt">11</span>/16)</span>
             <button type="button" id="btnAddDrone" class="sm-chip-btn">+ Add Drone</button>
           </div>
-          <div class="sm-hint-note">Repeaters, Decoys &amp; Single-Use Pods are strictly enforced as <strong>Non-Validators</strong>.</div>
+          <div class="sm-hint-note">Repeaters, Decoys &amp; Single-Use Pods are enforced on-chain as <strong>Non-Validators</strong>.</div>
           <div id="cfgDronesMount" class="sm-cfg-list"></div>
         </div>
 
-        <!-- Pane 2: Live Target Area Search % & Connected Drone Status -->
-        <div id="smProgressPane" class="sm-card sm-tab-pane" style="display:none;">
+        <!-- Stage 2 Pane: RECON (Live Split-Sector Search % & Connected Drone Telemetry) -->
+        <div id="smReconPane" class="sm-card sm-stage-pane" style="display:none;">
           <div class="sm-sec-hdr">
-            <span class="sm-sec-title">🎯 Error-Radius Search Progress</span>
-            <span class="sm-sec-sub mono" id="lblTargetsSummary">0/0 acquired</span>
+            <span class="sm-sec-title">🎯 Error-Radius Recon Sweep</span>
+            <span class="sm-sec-sub mono" id="lblTargetsSummary">0/0 identified</span>
           </div>
           <div id="liveTargetsMount" class="sm-live-list"></div>
 
-          <div class="sm-sec-hdr" style="margin-top:0.45rem;">
+          <div class="sm-sec-hdr" style="margin-top:0.42rem;">
             <span class="sm-sec-title">🛸 Active Subnet Drones</span>
-            <span class="sm-sec-sub mono" id="lblDronesSummary">0 active</span>
+            <span class="sm-sec-sub mono" id="lblDronesSummary">0 intact</span>
           </div>
           <div id="liveDronesMount" class="sm-live-list"></div>
         </div>
 
-        <!-- Pane 3: Graphical Post-Mission Recon Battle Damage Assessment (BDA) -->
-        <div id="smBdaPane" class="sm-card sm-tab-pane" style="display:none;">
-          <div class="sm-sec-hdr">
-            <span class="sm-sec-title">🔬 Post-Action Recon BDA Report</span>
-            <span class="sm-sec-sub mono" id="lblBdaStatusSub">Awaiting sortie</span>
+        <!-- Stage 3 Pane: ATTACK (Section 1: Graphical Recon BDA + Section 2: On-Chain HFS Event Logs) -->
+        <div id="smAttackPane" class="sm-card sm-stage-pane" style="display:none;">
+          <div class="sm-attack-section">
+            <div class="sm-sec-hdr">
+              <span class="sm-sec-title">🔬 Battle Damage Assessment (Recon BDA)</span>
+              <span class="sm-sec-sub mono" id="lblBdaStatusSub">Awaiting sortie</span>
+            </div>
+            <div id="bdaReportMount" class="sm-bda-wrap"></div>
           </div>
-          <div id="bdaReportMount" class="sm-bda-wrap"></div>
-        </div>
 
-        <!-- Pane 4: On-Chain HFS Event Log Bus -->
-        <div id="smEventsPane" class="sm-card sm-tab-pane" style="display:none;">
-          <div class="sm-sec-hdr">
-            <span class="sm-sec-title">📡 Live HFS Event Log Bus</span>
-            <span class="sm-sec-sub mono" id="lblEventCount">0 events</span>
+          <div class="sm-section-divider"></div>
+
+          <div class="sm-attack-section">
+            <div class="sm-sec-hdr">
+              <span class="sm-sec-title">📡 On-Chain HFS Event Logs</span>
+              <span class="sm-sec-sub mono" id="lblEventCount">0 logs</span>
+            </div>
+            <div class="sm-hint-note">
+              Real-time Subnet 1 logs: <code>TargetSearchProgress</code> &rarr; <code>DroneReadyConfirmed</code> &rarr; <code>SwarmCommandIssued</code> &rarr; <code>TargetBdaAssessed</code>.
+            </div>
+            <div id="eventsLogMount" class="sm-events-list mono"></div>
           </div>
-          <div class="sm-hint-note">
-            Real-time Subnet 1 logs: <code>TargetSearchProgress</code> &rarr; <code>DroneReadyConfirmed</code> &rarr; <code>SwarmCommandIssued</code> &rarr; <code>TargetBdaAssessed</code>.
-          </div>
-          <div id="eventsLogMount" class="sm-events-list mono"></div>
         </div>
       </aside>
     </main>
