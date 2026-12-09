@@ -425,7 +425,7 @@ CORE_APPS = [
         "title": "SwarmMesh — Autonomous Swarm Subnet, Split Search & Recon BDA",
         "icon": "🛸",
         "category": 7,
-        "version": "2.2.0",
+        "version": "2.2.1",
         "summary": "Configurable 1–12 drone autonomous subnet simulation with Validator/Non-Validator roles, 8 tactical HVT classes, multi-drone split error-radius search, synchronized HFS event execution & graphical Recon BDA.",
         "wasmKey": "swarm_mesh",
         "wasmFile": "swarm_mesh.wasm",

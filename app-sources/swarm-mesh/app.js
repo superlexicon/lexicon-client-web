@@ -945,80 +945,138 @@ async function refreshOnChainState(triggerAnim = false) {
   }
 }
 
+let txSerialChain = Promise.resolve();
+
+async function ensureSwarmHfsAssociatedSerial() {
+  if (hasRecordedAssoc || !contractAddr) return;
+  hasRecordedAssoc = true;
+  txSerialChain = txSerialChain.then(async () => {
+    if (autoRunning || txBusy) return;
+    txBusy = true;
+    try {
+      const idRec = await wallet.resolveVerifiedIdentity(rpcUrl).catch(() => null);
+      const myId = idRec?.identityAddr?.toLowerCase();
+      if (!myId || myId === ZERO_ADDR) return;
+
+      // Skip redundant write tx if already whitelisted (`status === 2`) on Identity HFS
+      const statusHex = await slxNodeRpc(rpcUrl, 'eth_call', [
+        {
+          to: myId,
+          data: encodeAbi('getHfsAssociationStatus(address)', [['address', contractAddr]]),
+        },
+        'latest',
+      ]).catch(() => '0x');
+      const statusBytes = hexToBytes(statusHex || '0x');
+      if (statusBytes.length >= 32 && statusBytes[31] === 2) {
+        return;
+      }
+
+      await wallet.setHfsAssociation({
+        hfsAddr: contractAddr,
+        typeName: 'SWARM_MESH',
+        status: 2,
+        label: 'SwarmMesh Coordination Subnet v2.1',
+        rpcUrl,
+      });
+    } catch (_) {
+      // Non-critical metadata association; never disrupt gameplay
+    } finally {
+      txBusy = false;
+      renderAllUI();
+    }
+  });
+  return txSerialChain;
+}
+
 async function sendMissionTx(buildCalldataFn, titleText, subText, showOverlay = true) {
   if (txBusy || !contractAddr) return null;
-  txBusy = true;
-  const overlay = document.getElementById('canvasTxOverlay');
-  document.getElementById('lblTxTitle').textContent = titleText;
-  document.getElementById('lblTxSub').textContent = subText;
-  if (overlay && showOverlay) overlay.style.display = 'flex';
-  renderAllUI();
-
-  try {
-    const idRec = await wallet.ensureIdentityWithPrompt({
-      rpcUrl,
-      appName: 'SwarmMesh Coordination Subnet',
-    });
-    const myId = idRec.identityAddr.toLowerCase();
-    const myEoa = wallet.keypair.address;
-    const myPriv = wallet.keypair.privateKey;
-    const [chainIdHex, nonceHex] = await Promise.all([
-      slxNodeRpc(rpcUrl, 'eth_chainId', []),
-      slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']),
-    ]);
-    const dataHex = buildCalldataFn(myId);
-    const signed = signOrderedLexiconTx({
-      privateKey: myPriv,
-      nonce: BigInt(nonceHex),
-      to: contractAddr,
-      data: dataHex,
-      gasLimit: 7_500_000n,
-      chainId: BigInt(chainIdHex),
-      extraTargets: [contractAddr, myId],
-    });
-    const txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
-    wallet.recordExternalRpcTx?.({
-      txHash,
-      rawTx: signed.raw,
-      from: myEoa,
-      to: contractAddr,
-      contractLabel: 'SwarmMesh',
-      fnLabel: titleText,
-      dataHex,
-    });
-    const rcpt = await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, {
-      timeoutMs: 42_000,
-      fallbackPollMs: 200,
-    });
-    if (!rcpt || rcpt.status !== '0x1') {
-      throw new Error('SwarmMesh HFS transaction reverted on Subnet 1');
-    }
-
-    if (!hasRecordedAssoc) {
-      hasRecordedAssoc = true;
-      wallet
-        .setHfsAssociation({
-          hfsAddr: contractAddr,
-          typeName: 'SWARM_MESH',
-          status: 2,
-          label: 'SwarmMesh Coordination Subnet v2.1',
-          rpcUrl,
-        })
-        .catch(() => {});
-    }
-
-    const sawCommand = decodeReceiptLogs(rcpt);
-    await refreshOnChainState(true);
-    return { rcpt, sawCommand };
-  } catch (err) {
-    autoRunning = false;
-    alert(`SwarmMesh transaction error: ${err?.message || err}`);
-    return null;
-  } finally {
-    txBusy = false;
-    if (overlay) overlay.style.display = 'none';
+  const run = async () => {
+    if (!contractAddr) return null;
+    txBusy = true;
+    const overlay = document.getElementById('canvasTxOverlay');
+    document.getElementById('lblTxTitle').textContent = titleText;
+    document.getElementById('lblTxSub').textContent = subText;
+    if (overlay && showOverlay) overlay.style.display = 'flex';
     renderAllUI();
-  }
+
+    try {
+      const idRec = await wallet.ensureIdentityWithPrompt({
+        rpcUrl,
+        appName: 'SwarmMesh Coordination Subnet',
+      });
+      const myId = idRec.identityAddr.toLowerCase();
+
+      // Ensure any background keyless IdentityRegistry seal using `wallet.keypair` has settled first
+      if (wallet._pendingRegistrySeals?.size) {
+        await Promise.allSettled([...wallet._pendingRegistrySeals.values()]);
+      }
+
+      const myEoa = wallet.keypair.address;
+      const myPriv = wallet.keypair.privateKey;
+      const dataHex = buildCalldataFn(myId);
+
+      let txHash = '';
+      let signed = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const [chainIdHex, nonceHex] = await Promise.all([
+          slxNodeRpc(rpcUrl, 'eth_chainId', []),
+          slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']),
+        ]);
+        signed = signOrderedLexiconTx({
+          privateKey: myPriv,
+          nonce: BigInt(nonceHex),
+          to: contractAddr,
+          data: dataHex,
+          gasLimit: 7_500_000n,
+          chainId: BigInt(chainIdHex),
+          extraTargets: [contractAddr, myId],
+        });
+        try {
+          txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
+          break;
+        } catch (sendErr) {
+          if (attempt === 0 && /nonce|replacement|already/i.test(String(sendErr?.message || sendErr))) {
+            await new Promise((r) => setTimeout(r, 260));
+            continue;
+          }
+          throw sendErr;
+        }
+      }
+
+      wallet.recordExternalRpcTx?.({
+        txHash,
+        rawTx: signed.raw,
+        from: myEoa,
+        to: contractAddr,
+        contractLabel: 'SwarmMesh',
+        fnLabel: titleText,
+        dataHex,
+      });
+      const rcpt = await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, {
+        timeoutMs: 42_000,
+        fallbackPollMs: 200,
+      });
+      if (!rcpt || rcpt.status !== '0x1') {
+        throw new Error('SwarmMesh HFS transaction reverted on Subnet 1');
+      }
+
+      const sawCommand = decodeReceiptLogs(rcpt);
+      await refreshOnChainState(true);
+      return { rcpt, sawCommand };
+    } catch (err) {
+      autoRunning = false;
+      alert(`SwarmMesh transaction error: ${err?.message || err}`);
+      return null;
+    } finally {
+      txBusy = false;
+      if (overlay) overlay.style.display = 'none';
+      renderAllUI();
+    }
+  };
+
+  const p = txSerialChain.then(run, run);
+  txSerialChain = p.catch(() => null);
+  return p;
 }
 
 async function stepSwarmOnce() {
@@ -1084,6 +1142,7 @@ async function runAutonomousLoop() {
     if (missionView?.header?.phase === 4) {
       showCanvasBanner('🔬 Recon BDA Overflight Complete — Displaying Graphical Assessment!');
       activateRightTab('tabSmBda');
+      ensureSwarmHfsAssociatedSerial();
     }
     renderAllUI();
   }
