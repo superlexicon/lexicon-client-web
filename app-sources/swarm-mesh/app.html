@@ -99,7 +99,7 @@
             <span class="sm-sec-sub mono">1-click load</span>
           </div>
           <div class="sm-preset-row">
-            <button type="button" class="sm-chip-btn" data-preset="exact">1. 4-HVT Point Sync</button>
+            <button type="button" class="sm-chip-btn" data-preset="exact">1. 4-HVT Multi-Part</button>
             <button type="button" class="sm-chip-btn" data-preset="search">2. 5-HVT Split Sweep</button>
             <button type="button" class="sm-chip-btn" data-preset="missing">3. 6-HVT + Absent</button>
           </div>
@@ -143,7 +143,10 @@
             <span class="sm-sec-title">🎯 Priority Target Intel (<span id="lblTargetCnt">5</span>/8)</span>
             <button type="button" id="btnAddTarget" class="sm-chip-btn">+ Add Target</button>
           </div>
-          <div class="sm-hint-note">Select any target card and click anywhere on the 1000×640 canvas to place its `(X, Y)`.</div>
+          <div class="sm-hint-note">
+            <strong>🌫️ Fog-of-War:</strong> Exact offset &amp; multi-square layout remain hidden on-chain until a Recon sensor enters range.
+          </div>
+          <div id="planReconEtaBanner" class="sm-eta-banner mono"></div>
           <div id="cfgTargetsMount" class="sm-cfg-list"></div>
 
           <div class="sm-sec-hdr" style="margin-top:0.35rem;">
