@@ -1,13 +1,13 @@
 /**
- * SWARMMESH v2.0 (`app-sources/swarm-mesh/app.js`)
+ * SWARMMESH v2.1 (`app-sources/swarm-mesh/app.js`)
  *
- * Configurable 1–12 Drone Subnet Coordination, Formation Ingress, Error-Radius Area Search,
- * & Event-Driven Barrier Synchronization UI powered on-chain by `swarm_mesh.wasm` v2.0.
+ * Configurable 1–12 Drone Subnet Coordination, Formation Ingress, Multi-Drone Split Error-Radius
+ * Search, Event-Driven Barrier Synchronization & Graphical Post-Action Recon BDA UI
+ * powered on-chain by `swarm_mesh.wasm` v2.1.
  */
 
 import {
   hexToBytes,
-  bytesToHex,
   utf8ToBytes,
   concatBytes,
   randomBytes,
@@ -29,7 +29,9 @@ import { mountSlxUnifiedHeader } from '@superlexicon/sdk/ui';
 import { mountHfsRegistryDropdown } from '@superlexicon/sdk/hfs-deployers';
 
 // Exact HFS event topic0 digests matching `examples/swarm-mesh/src/main.rs`
-const TOPIC_LAUNCHED = keccak256Hex(utf8ToBytes('SwarmLaunched(address,uint64,uint64,uint64)')).toLowerCase();
+const TOPIC_LAUNCHED = keccak256Hex(
+  utf8ToBytes('SwarmLaunched(address,uint64,uint64,uint64)')
+).toLowerCase();
 const TOPIC_SEARCH_PROGRESS = keccak256Hex(
   utf8ToBytes('TargetSearchProgress(address,uint64,uint64,uint64,uint64)')
 ).toLowerCase();
@@ -42,12 +44,31 @@ const TOPIC_COMMAND_ISSUED = keccak256Hex(
 const TOPIC_ACTION_EXECUTED = keccak256Hex(
   utf8ToBytes('SwarmActionExecuted(address,uint64,uint64,uint64)')
 ).toLowerCase();
+const TOPIC_TARGET_BDA = keccak256Hex(
+  utf8ToBytes('TargetBdaAssessed(address,uint64,uint64,uint64,uint64,uint64)')
+).toLowerCase();
 
+// Expanded 8-Class Wargame Priority Target Catalog (1..=8)
 const TARGET_TYPES = {
-  1: 'Command Rig',
-  2: 'Radar Array',
-  3: 'Shield Core',
-  4: 'Mobile Crawler',
+  1: 'SAM Radar Array',
+  2: 'Mobile C2 Command',
+  3: 'TEL Mobile Launcher',
+  4: 'EW Jammer System',
+  5: 'Fuel & Supply Depot',
+  6: 'Armored Column',
+  7: 'Hardened Bunker',
+  8: 'Forward Airpad',
+};
+
+const TARGET_SHORT_CODES = {
+  1: 'SAM-RDR',
+  2: 'C2-HQ',
+  3: 'TEL-LCH',
+  4: 'EW-JAM',
+  5: 'DEPOT',
+  6: 'ARMOR',
+  7: 'BUNKER',
+  8: 'AIRPAD',
 };
 
 const TARGET_STATES = {
@@ -55,8 +76,18 @@ const TARGET_STATES = {
   1: 'Intel Pending',
   2: 'Searching Area',
   3: 'Identified & Locked',
-  4: '100% Searched — Absent',
-  5: 'Synchronized Action Complete',
+  4: '100% Swept — Absent',
+  5: 'Action Complete — BDA Queued',
+  6: 'Recon BDA Verified',
+};
+
+const BDA_GRADES = {
+  0: { label: 'BDA Pending', badgeCls: 'sm-pill-cyan', cardCls: '', color: '#38bdf8' },
+  1: { label: 'Light Disruption', badgeCls: 'sm-pill-cyan', cardCls: '', color: '#38bdf8' },
+  2: { label: 'Critical Damage', badgeCls: 'sm-pill-amber', cardCls: 'critical', color: '#f59e0b' },
+  3: { label: 'Neutralized', badgeCls: 'sm-pill-emerald', cardCls: 'destroyed', color: '#10b981' },
+  4: { label: '100% Swept — Vacated', badgeCls: 'sm-pill-amber', cardCls: '', color: '#94a3b8' },
+  5: { label: 'Unverified (No Recon)', badgeCls: 'sm-pill-rose', cardCls: '', color: '#fb7185' },
 };
 
 const DRONE_CLASSES = {
@@ -75,12 +106,29 @@ const VALIDATOR_CAPS = {
 const DRONE_STATUS_LABELS = {
   0: 'Unused',
   1: 'Formation Ingress',
-  2: 'Searching Radius',
-  3: 'READY (Holding Lock)',
-  4: 'READY (100% Swept)',
-  5: 'Commenced on Event',
-  6: 'Expended (Complete)',
-  7: 'Disconnected / Offline',
+  2: 'Split Sector Search',
+  3: 'Standoff Perimeter Hold',
+  4: 'READY (Target Locked)',
+  5: 'READY (100% Swept)',
+  6: 'Synchronized Action',
+  7: 'Expended (Single-Use)',
+  8: 'Recon BDA Overflight',
+  9: 'BDA Sweep Complete',
+  10: 'Offline',
+};
+
+const DRONE_STATUS_PILLS = {
+  0: ['IDLE', 'sm-pill-cyan'],
+  1: ['INGRESS', 'sm-pill-cyan'],
+  2: ['SWEEPING', 'sm-pill-amber'],
+  3: ['STANDOFF', 'sm-pill-cyan'],
+  4: ['LOCKED', 'sm-pill-emerald'],
+  5: ['100% SWEPT', 'sm-pill-emerald'],
+  6: ['EXECUTED', 'sm-pill-emerald'],
+  7: ['EXPENDED', 'sm-pill-rose'],
+  8: ['BDA PASS', 'sm-pill-cyan'],
+  9: ['BDA DONE', 'sm-pill-emerald'],
+  10: ['OFFLINE', 'sm-pill-rose'],
 };
 
 const FORMATIONS = {
@@ -90,12 +138,9 @@ const FORMATIONS = {
   3: 'Echelon',
 };
 
-// Same 16 polar sector points as `SECTOR_OFFSETS_16` in `src/main.rs`
+// Exact 16 polar sector points matching `SECTOR_OFFSETS_16` in `examples/swarm-mesh/src/main.rs` v2.1:
+// 0..11 = 12 outer clock bearings (0 deg East counter-clockwise every 30 deg); 12..15 = 4 inner quadrants
 const SECTOR_OFFSETS_16 = [
-  [27, -27],
-  [-27, -27],
-  [-27, 27],
-  [27, 27],
   [82, 0],
   [71, -41],
   [41, -71],
@@ -108,6 +153,10 @@ const SECTOR_OFFSETS_16 = [
   [0, 82],
   [41, 71],
   [71, 41],
+  [28, -28],
+  [-28, -28],
+  [-28, 28],
+  [28, 28],
 ];
 
 const PRESETS = {
@@ -116,15 +165,17 @@ const PRESETS = {
     formation: 0,
     separation: 5,
     targets: [
-      { type: 1, x: 30, y: 58, radius: 4, reconQuota: 1, engageQuota: 1, hint: 1 },
-      { type: 2, x: 70, y: 30, radius: 4, reconQuota: 1, engageQuota: 1, hint: 1 },
+      { type: 1, x: 28, y: 58, radius: 4, reconQuota: 1, engageQuota: 2, hint: 1 },
+      { type: 2, x: 54, y: 30, radius: 4, reconQuota: 1, engageQuota: 1, hint: 1 },
+      { type: 5, x: 76, y: 50, radius: 4, reconQuota: 1, engageQuota: 1, hint: 1 },
     ],
     drones: [
       { classCode: 1, capability: 1 }, // Validator: Recon-Only
       { classCode: 1, capability: 3 }, // Validator: Recon + Action
-      { classCode: 1, capability: 2 }, // Validator: Action-Only
       { classCode: 1, capability: 3 }, // Validator: Recon + Action
+      { classCode: 1, capability: 2 }, // Validator: Action-Only
       { classCode: 2, capability: 0 }, // Non-Validator: Repeater
+      { classCode: 4, capability: 0 }, // Non-Validator: Single-Use Pod
       { classCode: 4, capability: 0 }, // Non-Validator: Single-Use Pod
     ],
   },
@@ -133,18 +184,18 @@ const PRESETS = {
     formation: 2,
     separation: 6,
     targets: [
-      { type: 2, x: 28, y: 46, radius: 18, reconQuota: 2, engageQuota: 2, hint: 2 },
+      { type: 1, x: 28, y: 46, radius: 18, reconQuota: 2, engageQuota: 2, hint: 2 },
       { type: 3, x: 72, y: 38, radius: 16, reconQuota: 2, engageQuota: 2, hint: 2 },
     ],
     drones: [
-      { classCode: 1, capability: 1 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 1 },
-      { classCode: 1, capability: 3 },
-      { classCode: 2, capability: 0 },
-      { classCode: 3, capability: 0 },
-      { classCode: 4, capability: 0 },
-      { classCode: 4, capability: 0 },
+      { classCode: 1, capability: 1 }, // D1 Recon-Only -> T1 East Arc
+      { classCode: 1, capability: 3 }, // D2 Recon+Action -> T1 West Arc
+      { classCode: 1, capability: 1 }, // D3 Recon-Only -> T2 East Arc
+      { classCode: 1, capability: 3 }, // D4 Recon+Action -> T2 West Arc
+      { classCode: 2, capability: 0 }, // D5 Repeater (AO Mesh)
+      { classCode: 3, capability: 0 }, // D6 Decoy
+      { classCode: 4, capability: 0 }, // D7 Single-Use Pod (Standoff -> Action)
+      { classCode: 4, capability: 0 }, // D8 Single-Use Pod (Standoff -> Action)
     ],
   },
   missing: {
@@ -152,18 +203,19 @@ const PRESETS = {
     formation: 1,
     separation: 6,
     targets: [
-      { type: 1, x: 26, y: 52, radius: 4, reconQuota: 1, engageQuota: 1, hint: 1 },
-      { type: 4, x: 52, y: 34, radius: 16, reconQuota: 2, engageQuota: 1, hint: 2 },
-      { type: 2, x: 76, y: 52, radius: 15, reconQuota: 2, engageQuota: 1, hint: 3 }, // Vacated / Absent!
+      { type: 7, x: 24, y: 54, radius: 5, reconQuota: 1, engageQuota: 2, hint: 1 },
+      { type: 6, x: 52, y: 34, radius: 16, reconQuota: 2, engageQuota: 2, hint: 2 },
+      { type: 4, x: 77, y: 52, radius: 15, reconQuota: 2, engageQuota: 1, hint: 3 }, // Vacated / Absent!
     ],
     drones: [
       { classCode: 1, capability: 3 },
       { classCode: 1, capability: 1 },
       { classCode: 1, capability: 3 },
       { classCode: 1, capability: 1 },
-      { classCode: 1, capability: 2 },
+      { classCode: 1, capability: 3 },
       { classCode: 2, capability: 0 },
       { classCode: 3, capability: 0 },
+      { classCode: 4, capability: 0 },
       { classCode: 4, capability: 0 },
       { classCode: 4, capability: 0 },
     ],
@@ -185,10 +237,11 @@ let missionView = null;
 let eventFeed = [];
 let txBusy = false;
 let autoRunning = false;
+let autoLoopToken = 0;
 let hasRecordedAssoc = false;
 let animStartMs = 0;
 let pulseCommandMs = 0;
-const ANIM_DUR_MS = 560;
+const ANIM_DUR_MS = 500;
 
 function esc(s) {
   return String(s ?? '')
@@ -201,6 +254,230 @@ function esc(s) {
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
 }
+
+// ---------------------------------------------------------------------------
+// Wargame Priority Target Tactical Icons (Inline SVG + 2D Canvas Primitives)
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns clean vector SVG inner primitives in a `24x24` coordinate box for each of the 8 target classes.
+ */
+function getTargetSvgPaths(type, stroke = '#fcd34d') {
+  const s = esc(stroke);
+  switch (Number(type)) {
+    case 1: // SAM Radar Array (parabolic radar dish + mast + scan wave)
+      return `
+        <path d="M5 19h14M12 19v-6" stroke="${s}" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M6.5 9.5a7.5 7.5 0 0 0 11 0L12 13.5Z" fill="rgba(245,158,11,0.18)" stroke="${s}" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="M12 9.5l3.5-4.5M9.5 4.8a6.5 6.5 0 0 1 7.2 1.8" fill="none" stroke="${s}" stroke-width="1.5" stroke-linecap="round"/>`;
+    case 2: // Mobile C2 Command (NATO HQ box + command pennant + dual antennas)
+      return `
+        <rect x="4.5" y="9" width="15" height="9.5" rx="1.5" fill="rgba(56,189,248,0.16)" stroke="${s}" stroke-width="1.7"/>
+        <path d="M7 9V4.5l6 2.2-6 2.1M17 9V5.2" fill="none" stroke="${s}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M4.5 13.8h15M12 9v9.5" stroke="${s}" stroke-width="1.2" opacity="0.8"/>`;
+    case 3: // TEL Mobile Launcher (wheeled chassis + elevated canister tubes)
+      return `
+        <path d="M3.5 17.5h17" stroke="${s}" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="7" cy="19" r="1.7" fill="${s}"/><circle cx="12" cy="19" r="1.7" fill="${s}"/><circle cx="17" cy="19" r="1.7" fill="${s}"/>
+        <path d="M6 15.5l9.5-9.5 3 3-9.5 9.5Z" fill="rgba(245,158,11,0.2)" stroke="${s}" stroke-width="1.6" stroke-linejoin="round"/>`;
+    case 4: // EW Jammer System (emitter mast + bilateral RF interference arcs)
+      return `
+        <path d="M8.5 19.5L12 8l3.5 11.5M9.5 16h5" fill="none" stroke="${s}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="12" cy="6.5" r="1.6" fill="${s}"/>
+        <path d="M6.8 4.5a5.5 5.5 0 0 0 0 7M17.2 4.5a5.5 5.5 0 0 1 0 7M4.2 3a8.5 8.5 0 0 0 0 10M19.8 3a8.5 8.5 0 0 1 0 10" fill="none" stroke="${s}" stroke-width="1.4" stroke-linecap="round"/>`;
+    case 5: // Fuel & Supply Depot (twin storage silos + transfer pipe)
+      return `
+        <rect x="4" y="8" width="6.8" height="11" rx="2" fill="rgba(245,158,11,0.18)" stroke="${s}" stroke-width="1.6"/>
+        <rect x="13.2" y="8" width="6.8" height="11" rx="2" fill="rgba(245,158,11,0.18)" stroke="${s}" stroke-width="1.6"/>
+        <path d="M10.8 11.5h2.4M4 13.5h6.8M13.2 13.5H20" stroke="${s}" stroke-width="1.4"/>`;
+    case 6: // Armored Column (NATO armor track lozenge + turret barrel)
+      return `
+        <rect x="3.5" y="10.5" width="17" height="7.5" rx="3.75" fill="rgba(245,158,11,0.18)" stroke="${s}" stroke-width="1.8"/>
+        <path d="M8.5 10.5l1.5-3.5h4.5l1.2 3.5M14.5 8.5h6" fill="none" stroke="${s}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    case 7: // Hardened Bunker (reinforced casemate dome + observation aperture)
+      return `
+        <path d="M3 19h18M4.5 19l2.2-8.5c1-2.5 9.6-2.5 10.6 0L19.5 19" fill="rgba(148,163,184,0.22)" stroke="${s}" stroke-width="1.8" stroke-linejoin="round"/>
+        <rect x="8.5" y="12.5" width="7" height="2.4" rx="0.8" fill="${s}"/>`;
+    case 8: // Forward Airpad (tactical VTOL helipad ring + H)
+    default:
+      return `
+        <circle cx="12" cy="12" r="8" fill="rgba(56,189,248,0.14)" stroke="${s}" stroke-width="1.7" stroke-dasharray="3 2"/>
+        <path d="M9 8.2v7.6M15 8.2v7.6M9 12h6" stroke="${s}" stroke-width="1.9" stroke-linecap="round"/>`;
+  }
+}
+
+function renderTargetSvgIcon(type, stroke = '#fcd34d', size = 17) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${getTargetSvgPaths(
+    type,
+    stroke
+  )}</svg>`;
+}
+
+/**
+ * Draws the tactical wargame icon for target `type (1..8)` onto the 2D `<canvas>`.
+ */
+function drawTargetTacticalIcon(ctx, type, cx, cy, r, strokeColor, bgFill, isLocked = false) {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // NATO Diamond / Octagon tactical unit frame
+  ctx.fillStyle = bgFill;
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = isLocked ? 2 : 1.5;
+
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 1.18);
+  ctx.lineTo(r * 1.18, 0);
+  ctx.lineTo(0, r * 1.18);
+  ctx.lineTo(-r * 1.18, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Corner target-lock brackets when identified
+  if (isLocked) {
+    const b = r * 1.25;
+    const c = r * 0.48;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-b, -b + c);
+    ctx.lineTo(-b, -b);
+    ctx.lineTo(-b + c, -b);
+    ctx.moveTo(b - c, -b);
+    ctx.lineTo(b, -b);
+    ctx.lineTo(b, -b + c);
+    ctx.moveTo(-b, b - c);
+    ctx.lineTo(-b, b);
+    ctx.lineTo(-b + c, b);
+    ctx.moveTo(b - c, b);
+    ctx.lineTo(b, b);
+    ctx.lineTo(b, b - c);
+    ctx.stroke();
+  }
+
+  // Inner unit silhouette
+  const u = r * 0.62;
+  ctx.strokeStyle = strokeColor;
+  ctx.fillStyle = strokeColor;
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  switch (Number(type)) {
+    case 1: {
+      // SAM Radar dish + mast
+      ctx.beginPath();
+      ctx.moveTo(-u * 0.7, u * 0.85);
+      ctx.lineTo(u * 0.7, u * 0.85);
+      ctx.moveTo(0, u * 0.85);
+      ctx.lineTo(0, u * 0.15);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -u * 0.15, u * 0.75, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -u * 0.05);
+      ctx.lineTo(u * 0.55, -u * 0.75);
+      ctx.stroke();
+      break;
+    }
+    case 2: {
+      // Mobile C2 Command box + HQ flag
+      ctx.strokeRect(-u * 0.75, -u * 0.2, u * 1.5, u * 0.95);
+      ctx.beginPath();
+      ctx.moveTo(-u * 0.45, -u * 0.2);
+      ctx.lineTo(-u * 0.45, -u * 0.9);
+      ctx.lineTo(u * 0.25, -u * 0.62);
+      ctx.lineTo(-u * 0.45, -u * 0.36);
+      ctx.stroke();
+      break;
+    }
+    case 3: {
+      // TEL Mobile Launcher
+      ctx.beginPath();
+      ctx.moveTo(-u * 0.85, u * 0.65);
+      ctx.lineTo(u * 0.85, u * 0.65);
+      ctx.moveTo(-u * 0.55, u * 0.45);
+      ctx.lineTo(u * 0.6, -u * 0.7);
+      ctx.moveTo(-u * 0.2, u * 0.55);
+      ctx.lineTo(u * 0.8, -u * 0.45);
+      ctx.stroke();
+      break;
+    }
+    case 4: {
+      // EW Jammer tower + waves
+      ctx.beginPath();
+      ctx.moveTo(-u * 0.4, u * 0.8);
+      ctx.lineTo(0, -u * 0.55);
+      ctx.lineTo(u * 0.4, u * 0.8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-u * 0.35, -u * 0.25, u * 0.48, 0.65 * Math.PI, 1.35 * Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(u * 0.35, -u * 0.25, u * 0.48, -0.35 * Math.PI, 0.35 * Math.PI);
+      ctx.stroke();
+      break;
+    }
+    case 5: {
+      // Fuel & Supply Depot twin cylinders
+      ctx.strokeRect(-u * 0.82, -u * 0.45, u * 0.66, u * 1.15);
+      ctx.strokeRect(u * 0.16, -u * 0.45, u * 0.66, u * 1.15);
+      ctx.beginPath();
+      ctx.moveTo(-u * 0.16, 0);
+      ctx.lineTo(u * 0.16, 0);
+      ctx.stroke();
+      break;
+    }
+    case 6: {
+      // Armored Column NATO lozenge + barrel
+      ctx.beginPath();
+      ctx.roundRect(-u * 0.85, -u * 0.1, u * 1.7, u * 0.78, u * 0.38);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-u * 0.35, -u * 0.1);
+      ctx.lineTo(-u * 0.15, -u * 0.55);
+      ctx.lineTo(u * 0.3, -u * 0.55);
+      ctx.lineTo(u * 0.45, -u * 0.1);
+      ctx.moveTo(u * 0.35, -u * 0.35);
+      ctx.lineTo(u * 0.92, -u * 0.35);
+      ctx.stroke();
+      break;
+    }
+    case 7: {
+      // Hardened Bunker casemate
+      ctx.beginPath();
+      ctx.moveTo(-u * 0.9, u * 0.72);
+      ctx.lineTo(-u * 0.6, -u * 0.35);
+      ctx.lineTo(u * 0.6, -u * 0.35);
+      ctx.lineTo(u * 0.9, u * 0.72);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fillRect(-u * 0.38, u * 0.02, u * 0.76, u * 0.24);
+      break;
+    }
+    case 8:
+    default: {
+      // Forward Airpad H
+      ctx.beginPath();
+      ctx.moveTo(-u * 0.42, -u * 0.55);
+      ctx.lineTo(-u * 0.42, u * 0.55);
+      ctx.moveTo(u * 0.42, -u * 0.55);
+      ctx.lineTo(u * 0.42, u * 0.55);
+      ctx.moveTo(-u * 0.42, 0);
+      ctx.lineTo(u * 0.42, 0);
+      ctx.stroke();
+      break;
+    }
+  }
+
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Formation & On-Chain Binary Encoding / Decoding (`288` Bytes v2.1)
+// ---------------------------------------------------------------------------
 
 function formationOffsetJs(formation, slot, sep) {
   const s = clamp(sep, 2, 15);
@@ -248,7 +525,7 @@ function packConfigBlob() {
   const tBytes = new Uint8Array(targets.length * 7);
   targets.forEach((t, i) => {
     const off = i * 7;
-    tBytes[off] = clamp(t.type, 1, 4);
+    tBytes[off] = clamp(t.type, 1, 8);
     tBytes[off + 1] = clamp(t.x, xMin + 2, xMax - 2);
     tBytes[off + 2] = clamp(t.y, yMin + 2, yMax - 2);
     tBytes[off + 3] = clamp(t.radius, 0, 28);
@@ -262,7 +539,7 @@ function packConfigBlob() {
 
 function decodeMissionViewHex(rawHex) {
   const b = hexToBytes(rawHex);
-  if (b.length < 256) return null;
+  if (b.length < 288) return null;
 
   const header = {
     phase: b[0],
@@ -298,7 +575,7 @@ function decodeMissionViewHex(rawHex) {
       capability: b[pos + 2],
       status: b[pos + 3],
       assignedTarget: b[pos + 4],
-      slotInGroup: b[pos + 5],
+      reconRank: b[pos + 5],
       x: b[pos + 6],
       y: b[pos + 7],
       prevX: b[pos + 8],
@@ -308,8 +585,9 @@ function decodeMissionViewHex(rawHex) {
       battery: b[pos + 12],
       searchPct: b[pos + 13],
       connected: b[pos + 14] === 1,
+      reconTeamSize: b[pos + 15],
     });
-    pos += 15;
+    pos += 16;
   }
 
   const targets = [];
@@ -327,8 +605,13 @@ function decodeMissionViewHex(rawHex) {
       sectorMask: readU16BE(b, pos + 8),
       identifiedX: b[pos + 10],
       identifiedY: b[pos + 11],
+      hitsApplied: b[pos + 12],
+      bdaGrade: b[pos + 13],
+      bdaDamagePct: b[pos + 14],
+      bdaConfidencePct: b[pos + 15],
+      bdaAssessorDrone: b[pos + 16],
     });
-    pos += 12;
+    pos += 17;
   }
 
   return {
@@ -349,7 +632,7 @@ function decodeReceiptLogs(rcpt) {
       const dc = Number(readU64BE(d, 8));
       const tc = Number(readU64BE(d, 16));
       pushEventItem(
-        `[Blk #${blk}] SwarmLaunched(#${mid}) — ${dc} drones launched toward ${tc} target zones`,
+        `[Blk #${blk}] SwarmLaunched(#${mid}) — ${dc} drones launched toward ${tc} priority target zones`,
         'normal'
       );
     } else if (t0 === TOPIC_SEARCH_PROGRESS && d.length >= 32) {
@@ -375,7 +658,7 @@ function decodeReceiptLogs(rcpt) {
       const acq = Number(readU64BE(d, 16));
       const miss = Number(readU64BE(d, 24));
       pushEventItem(
-        `⚡ [Blk #${blk}] SwarmCommandIssued(#${mid}) — All ${rdy} live assigned drones ready! (Acquired mask=0b${acq.toString(2)}, Absent mask=0b${miss.toString(2)})`,
+        `⚡ [Blk #${blk}] SwarmCommandIssued(#${mid}) — All ${rdy} live assigned drones ready! (Acquired=0b${acq.toString(2)}, Absent=0b${miss.toString(2)})`,
         'command-issued'
       );
       showCanvasBanner('📡 HFS EVENT: SwarmCommandIssued — Listening drones synchronized!');
@@ -383,10 +666,23 @@ function decodeReceiptLogs(rcpt) {
       const mid = Number(readU64BE(d, 0));
       const eng = Number(readU64BE(d, 8));
       pushEventItem(
-        `✅ [Blk #${blk}] SwarmActionExecuted(#${mid}) — Listening drones executed simultaneously on ${eng} identified target(s)!`,
+        `✅ [Blk #${blk}] SwarmActionExecuted(#${mid}) — Synchronized execution on ${eng} target(s); commencing Recon BDA sweep!`,
         'executed'
       );
-      showCanvasBanner(`✅ Synchronized Execution Complete (${eng} target${eng === 1 ? '' : 's'})!`);
+      showCanvasBanner(
+        `✅ Synchronized Action Complete (${eng} target${eng === 1 ? '' : 's'}) — Surviving Recon drones starting BDA pass!`
+      );
+    } else if (t0 === TOPIC_TARGET_BDA && d.length >= 40) {
+      const ti = Number(readU64BE(d, 8));
+      const di = Number(readU64BE(d, 16));
+      const grade = Number(readU64BE(d, 24));
+      const dmg = Number(readU64BE(d, 32));
+      const gradeText = BDA_GRADES[grade]?.label || `Grade ${grade}`;
+      const assessorStr = di < 12 ? `Recon D${di + 1}` : 'No Survivor';
+      pushEventItem(
+        `🔬 [Blk #${blk}] TargetBdaAssessed(T${ti + 1} by ${assessorStr}) — ${gradeText} (${dmg}% disruption)`,
+        'bda'
+      );
     }
   }
   return sawCommandIssued;
@@ -394,7 +690,7 @@ function decodeReceiptLogs(rcpt) {
 
 function pushEventItem(text, cls = 'normal') {
   eventFeed.unshift({ text, cls, ts: Date.now() });
-  if (eventFeed.length > 40) eventFeed.length = 40;
+  if (eventFeed.length > 50) eventFeed.length = 50;
 }
 
 let bannerTimer = null;
@@ -406,7 +702,7 @@ function showCanvasBanner(msg) {
   if (bannerTimer) clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => {
     el.style.display = 'none';
-  }, 5200);
+  }, 5400);
 }
 
 async function refreshOnChainState(triggerAnim = false) {
@@ -430,17 +726,17 @@ async function refreshOnChainState(triggerAnim = false) {
       renderAllUI();
     }
   } catch (err) {
-    console.warn('[SwarmMesh v2] refresh warning:', err);
+    console.warn('[SwarmMesh v2.1] refresh warning:', err);
   }
 }
 
-async function sendMissionTx(buildCalldataFn, titleText, subText) {
+async function sendMissionTx(buildCalldataFn, titleText, subText, showOverlay = true) {
   if (txBusy || !contractAddr) return null;
   txBusy = true;
   const overlay = document.getElementById('canvasTxOverlay');
   document.getElementById('lblTxTitle').textContent = titleText;
   document.getElementById('lblTxSub').textContent = subText;
-  if (overlay && !autoRunning) overlay.style.display = 'flex';
+  if (overlay && showOverlay) overlay.style.display = 'flex';
   renderAllUI();
 
   try {
@@ -477,7 +773,7 @@ async function sendMissionTx(buildCalldataFn, titleText, subText) {
     });
     const rcpt = await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, {
       timeoutMs: 42_000,
-      fallbackPollMs: 220,
+      fallbackPollMs: 200,
     });
     if (!rcpt || rcpt.status !== '0x1') {
       throw new Error('SwarmMesh HFS transaction reverted on Subnet 1');
@@ -490,7 +786,7 @@ async function sendMissionTx(buildCalldataFn, titleText, subText) {
           hfsAddr: contractAddr,
           typeName: 'SWARM_MESH',
           status: 2,
-          label: 'SwarmMesh Coordination Subnet v2',
+          label: 'SwarmMesh Coordination Subnet v2.1',
           rpcUrl,
         })
         .catch(() => {});
@@ -510,102 +806,130 @@ async function sendMissionTx(buildCalldataFn, titleText, subText) {
   }
 }
 
-async function launchSwarmMission() {
-  autoRunning = false;
-  syncInputsIntoCfg();
-  const blob = packConfigBlob();
-  eventFeed = [];
-  const res = await sendMissionTx(
-    (myId) =>
-      encodeAbi('launchMission(address,bytes)', [
-        ['address', myId],
-        ['bytes', blob],
-      ]),
-    `🚀 Launching ${cfgState.drones.length}-Drone Subnet Mission…`,
-    `AO [${cfgState.ao.xMin}..${cfgState.ao.xMax}, ${cfgState.ao.yMin}..${cfgState.ao.yMax}] · ${FORMATIONS[cfgState.formation]} · ${cfgState.targets.length} Intel Targets`
-  );
-  if (res) {
-    activateRightTab('tabSmProgress');
-  }
-}
-
 async function stepSwarmOnce() {
   return sendMissionTx(
     (myId) => encodeAbi('stepMission(address)', [['address', myId]]),
-    '⏭️ Stepping Formation Ingress & Error-Radius Search…',
-    'Updating % target search coverage & checking live drone barrier'
+    '⏭️ Advancing Autonomous Swarm Subnet…',
+    'Updating split sector coverage, sync barrier & Recon BDA pass',
+    false
   );
 }
 
 async function commenceOnEventLog() {
   return sendMissionTx(
     (myId) => encodeAbi('commenceOnCommandEvent(address)', [['address', myId]]),
-    '⚡ Executing Synchronized Action on SwarmCommandIssued Event…',
-    'All listening drones with acquired targets executing simultaneously'
+    '⚡ Executing Synchronized Action on SwarmCommandIssued…',
+    'All listening drones with acquired targets executing simultaneously',
+    false
   );
 }
 
-async function toggleAutoRun() {
-  if (autoRunning) {
-    autoRunning = false;
-    renderAllUI();
-    return;
-  }
-  if (!missionView || (missionView.header.phase !== 1 && missionView.header.phase !== 2)) {
-    return;
-  }
+/**
+ * Always auto-runs upon swarm launch through:
+ *   Phase 1 (Ingress & Split Search) -> Phase 2 (SwarmCommandIssued Event Execution)
+ *   -> Phase 3 (Surviving Recon BDA Overflight) -> Phase 4 (Graphical BDA Report).
+ */
+async function runAutonomousLoop() {
+  if (autoRunning) return;
+  const myToken = ++autoLoopToken;
   autoRunning = true;
   renderAllUI();
 
-  while (autoRunning) {
+  while (autoRunning && myToken === autoLoopToken) {
     const ph = missionView?.header?.phase || 0;
     if (ph === 1) {
       const res = await stepSwarmOnce();
-      if (!res) break;
-      // Drone event listener: the instant `SwarmCommandIssued` appears in receipt logs, trigger synchronized action!
+      if (!res || !autoRunning || myToken !== autoLoopToken) break;
       if (res.sawCommand || missionView?.header?.phase === 2) {
-        await new Promise((r) => setTimeout(r, 380));
-        if (!autoRunning) break;
-        await commenceOnEventLog();
-        break;
+        // Brief visual beat so the golden SwarmCommandIssued broadcast wave is clearly seen
+        await new Promise((r) => setTimeout(r, 360));
+        if (!autoRunning || myToken !== autoLoopToken) break;
+        const execRes = await commenceOnEventLog();
+        if (!execRes) break;
       }
     } else if (ph === 2) {
-      await commenceOnEventLog();
-      break;
+      const execRes = await commenceOnEventLog();
+      if (!execRes) break;
+    } else if (ph === 3) {
+      // Surviving Recon-capable drones fly BDA overflight passes across all engaged targets
+      const res = await stepSwarmOnce();
+      if (!res) break;
     } else {
       break;
     }
-    await new Promise((r) => setTimeout(r, 180));
+
+    if ((missionView?.header?.phase || 0) >= 4) {
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 170));
   }
-  autoRunning = false;
-  renderAllUI();
+
+  if (myToken === autoLoopToken) {
+    autoRunning = false;
+    if (missionView?.header?.phase === 4) {
+      showCanvasBanner('🔬 Recon BDA Overflight Complete — Displaying Graphical Assessment!');
+      activateRightTab('tabSmBda');
+    }
+    renderAllUI();
+  }
 }
 
-async function toggleDroneConnectionOnChain(droneIdx, nextConnected) {
+async function launchSwarmMission() {
+  // Cancel any prior loop before launching a fresh autonomous sortie
   autoRunning = false;
-  await sendMissionTx(
+  autoLoopToken++;
+  syncInputsIntoCfg();
+  const blob = packConfigBlob();
+  eventFeed = [];
+
+  const res = await sendMissionTx(
     (myId) =>
-      encodeAbi('setDroneConnection(address,uint64,uint64)', [
+      encodeAbi('launchMission(address,bytes)', [
         ['address', myId],
-        ['uint64', BigInt(droneIdx)],
-        ['uint64', nextConnected ? 1n : 0n],
+        ['bytes', blob],
       ]),
-    `${nextConnected ? '🔌 Reconnecting' : '✂️ Dropping'} Drone #${droneIdx + 1} Subnet Link…`,
-    'Re-evaluating BFT validator quorum & live synchronization barrier'
+    `🚀 Launching ${cfgState.drones.length}-Drone Autonomous Sortie…`,
+    `AO [${cfgState.ao.xMin}..${cfgState.ao.xMax}, ${cfgState.ao.yMin}..${cfgState.ao.yMax}] · ${FORMATIONS[cfgState.formation]} · ${cfgState.targets.length} Priority Targets`,
+    true
   );
+
+  if (res) {
+    activateRightTab('tabSmProgress');
+    // Always auto-run immediately upon launch!
+    runAutonomousLoop();
+  }
+}
+
+function togglePauseResumeAuto() {
+  const ph = missionView?.header?.phase || 0;
+  if (autoRunning) {
+    autoRunning = false;
+    autoLoopToken++;
+    renderAllUI();
+  } else if (ph === 1 || ph === 2 || ph === 3) {
+    runAutonomousLoop();
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Configurator & Right-Column Rendering
+// Configurator, Live Sweep & Graphical Recon BDA Rendering
 // ---------------------------------------------------------------------------
 
 function syncInputsIntoCfg() {
   const xMinEl = document.getElementById('inpAoXMin');
   if (!xMinEl) return;
   cfgState.ao.xMin = clamp(xMinEl.value, 0, 80);
-  cfgState.ao.xMax = clamp(document.getElementById('inpAoXMax').value, cfgState.ao.xMin + 15, 100);
+  cfgState.ao.xMax = clamp(
+    document.getElementById('inpAoXMax').value,
+    cfgState.ao.xMin + 15,
+    100
+  );
   cfgState.ao.yMin = clamp(document.getElementById('inpAoYMin').value, 0, 80);
-  cfgState.ao.yMax = clamp(document.getElementById('inpAoYMax').value, cfgState.ao.yMin + 15, 100);
+  cfgState.ao.yMax = clamp(
+    document.getElementById('inpAoYMax').value,
+    cfgState.ao.yMin + 15,
+    100
+  );
   cfgState.formation = clamp(document.getElementById('selFormation').value, 0, 3);
   cfgState.separation = clamp(document.getElementById('inpSeparation').value, 2, 15);
 }
@@ -626,13 +950,19 @@ function renderConfiguratorInputs() {
       (t, idx) => `
       <div class="sm-cfg-card ${idx === selectedCfgTargetIdx ? 'selected' : ''}" data-cfg-tcard="${idx}">
         <div class="sm-cfg-row">
-          <strong>T${idx + 1} Intel</strong>
-          <select data-t-field="type" data-t-idx="${idx}" style="max-width:130px;">
+          <span style="display:inline-flex;align-items:center;gap:6px;">
+            <span class="sm-ticon-badge">${renderTargetSvgIcon(t.type, '#fcd34d', 16)}</span>
+            <strong class="mono">T${idx + 1}</strong>
+          </span>
+          <select data-t-field="type" data-t-idx="${idx}" style="max-width:146px;">
             ${Object.entries(TARGET_TYPES)
-              .map(([k, v]) => `<option value="${k}" ${Number(k) === t.type ? 'selected' : ''}>${esc(v)}</option>`)
+              .map(
+                ([k, v]) =>
+                  `<option value="${k}" ${Number(k) === t.type ? 'selected' : ''}>${esc(v)}</option>`
+              )
               .join('')}
           </select>
-          <select data-t-field="hint" data-t-idx="${idx}" style="max-width:118px;" title="Simulated ground reality">
+          <select data-t-field="hint" data-t-idx="${idx}" style="max-width:108px;" title="Simulated ground reality">
             <option value="0" ${t.hint === 0 ? 'selected' : ''}>Auto Drift</option>
             <option value="1" ${t.hint === 1 ? 'selected' : ''}>Stationary</option>
             <option value="2" ${t.hint === 2 ? 'selected' : ''}>Shifted in R</option>
@@ -676,7 +1006,7 @@ function renderConfiguratorInputs() {
       <div class="sm-cfg-card">
         <div class="sm-cfg-row">
           <strong class="mono">D${idx + 1}</strong>
-          <select data-d-field="classCode" data-d-idx="${idx}" style="max-width:128px;">
+          <select data-d-field="classCode" data-d-idx="${idx}" style="max-width:132px;">
             <option value="1" ${d.classCode === 1 ? 'selected' : ''}>⬡ Validator</option>
             <option value="2" ${d.classCode === 2 ? 'selected' : ''}>📡 Repeater</option>
             <option value="3" ${d.classCode === 3 ? 'selected' : ''}>🎭 Decoy</option>
@@ -708,70 +1038,88 @@ function renderAllUI() {
 
   const phaseMeta = {
     0: ['Pre-Launch Swarm Briefing', 'STANDBY'],
-    1: ['Formation Ingress & Error-Radius Search', `STEP #${h?.stepNum || 0}`],
-    2: ['SwarmCommandIssued — Ready to Execute!', 'EVENT EMITTED'],
-    3: ['Synchronized Swarm Action Complete', 'COMPLETE'],
-    4: ['BFT Validator Quorum Lost (>1/3 Offline)', 'QUORUM HALT'],
+    1: ['Formation Ingress & Split Area Search', `STEP #${h?.stepNum || 0}`],
+    2: ['SwarmCommandIssued — Synchronizing Action!', 'EVENT EMITTED'],
+    3: ['Post-Action Recon BDA Overflight', `BDA STEP #${h?.stepNum || 0}`],
+    4: ['Sortie & Recon BDA Complete', 'BDA VERIFIED'],
+    5: ['BFT Validator Quorum Lost (>1/3 Offline)', 'QUORUM HALT'],
   };
   const [headline, badge] = phaseMeta[phase] || phaseMeta[0];
   document.getElementById('lblPhaseHeadline').textContent = headline;
   document.getElementById('lblPhaseBadge').textContent = badge;
 
-  // Compute validator / non-validator summary from live mission OR current draft config
   const cfgValCnt = cfgState.drones.filter((d) => d.classCode === 1).length;
   const cfgNonValCnt = cfgState.drones.length - cfgValCnt;
-  const vText = h && phase > 0 ? `${h.validatorsLive}/${h.validatorsTotal}` : `${cfgValCnt}/${cfgValCnt}`;
+  const vText =
+    h && phase > 0 ? `${h.validatorsLive}/${h.validatorsTotal}` : `${cfgValCnt}/${cfgValCnt}`;
   const nvText =
-    h && phase > 0 ? `${h.nonValidatorsLive}/${h.nonValidatorsTotal}` : `${cfgNonValCnt}/${cfgNonValCnt}`;
+    h && phase > 0
+      ? `${h.nonValidatorsLive}/${h.nonValidatorsTotal}`
+      : `${cfgNonValCnt}/${cfgNonValCnt}`;
   const barText = h && phase > 0 ? `${h.assignedReadyCount}/${h.assignedLiveCount}` : '0/0';
   const formName = FORMATIONS[h && phase > 0 ? h.formation : cfgState.formation] || 'V-Wedge';
 
   document.getElementById('kpiRowMount').innerHTML = `
     <div class="sm-kpi"><div class="sm-kpi-lbl">Validators</div><div class="sm-kpi-val" style="color:#6ee7b7;">⬡ ${vText}</div></div>
     <div class="sm-kpi"><div class="sm-kpi-lbl">Non-Val</div><div class="sm-kpi-val" style="color:#fcd34d;">🛸 ${nvText}</div></div>
-    <div class="sm-kpi"><div class="sm-kpi-lbl">Live Barrier</div><div class="sm-kpi-val" style="color:#7dd3fc;">📡 ${barText}</div></div>
+    <div class="sm-kpi"><div class="sm-kpi-lbl">Sync Barrier</div><div class="sm-kpi-val" style="color:#7dd3fc;">📡 ${barText}</div></div>
     <div class="sm-kpi"><div class="sm-kpi-lbl">Formation</div><div class="sm-kpi-val">${esc(formName)}</div></div>
   `;
 
   document.getElementById('canvasLegendHud').innerHTML =
     `<span class="sm-legend-chip">⬡ Validator (Recon / Action / Dual)</span>` +
     `<span class="sm-legend-chip">📡 Repeater · 🎭 Decoy · ⚡ Pod (Non-Val)</span>` +
-    `<span class="sm-legend-chip">◯ Error Radius (16-Sector % Sweep)</span>`;
+    `<span class="sm-legend-chip">◇ Tactical HVT · ◯ Split Sector Sweep</span>`;
 
-  // Execution bar buttons
+  // Streamlined Execution Bar: Launch Swarm (always auto-runs) + optional Pause/Resume while active
   const btnLaunch = document.getElementById('btnLaunchSwarm');
-  const btnStep = document.getElementById('btnStepSwarm');
-  const btnAuto = document.getElementById('btnAutoRun');
-  const btnCommence = document.getElementById('btnCommenceEvent');
+  const btnStopAuto = document.getElementById('btnStopAuto');
 
-  btnLaunch.disabled = txBusy;
-  btnStep.disabled = txBusy || autoRunning || phase !== 1;
-  btnAuto.disabled = txBusy || (phase !== 1 && phase !== 2 && !autoRunning);
-  btnAuto.textContent = autoRunning ? '⏹️ Stop Auto' : '▶️ Auto-Run Subnet';
-  btnCommence.style.display = phase === 2 ? '' : 'none';
-  btnCommence.disabled = txBusy || autoRunning;
+  btnLaunch.disabled = txBusy && !autoRunning;
+  btnLaunch.textContent =
+    phase === 1 || phase === 2 || phase === 3 ? '🚀 Relaunch Sortie' : '🚀 Launch Swarm';
+
+  if (phase === 1 || phase === 2 || phase === 3) {
+    btnStopAuto.style.display = '';
+    btnStopAuto.disabled = false;
+    btnStopAuto.textContent = autoRunning ? '⏹️ Pause Auto' : '▶️ Resume Auto';
+  } else {
+    btnStopAuto.style.display = 'none';
+  }
 
   const barrierEl = document.getElementById('barrierStatusMount');
   if (!h || phase === 0) {
     barrierEl.innerHTML =
       `<span class="sm-pill sm-pill-emerald">⬡ ${cfgValCnt} Validators</span>` +
       `<span class="sm-pill sm-pill-amber">🛸 ${cfgNonValCnt} Non-Validators</span>` +
-      `<span class="sm-muted">Configure AO, targets &amp; roster then click Launch</span>`;
+      `<span class="sm-muted">Configure AO, HVT intel &amp; roster — auto-runs on launch</span>`;
   } else {
-    const bCls = phase === 4 ? 'sm-pill-rose' : phase === 2 || phase === 3 ? 'sm-pill-amber' : 'sm-pill-cyan';
+    const bCls =
+      phase === 5
+        ? 'sm-pill-rose'
+        : phase === 4
+        ? 'sm-pill-emerald'
+        : phase === 2 || phase === 3
+        ? 'sm-pill-amber'
+        : 'sm-pill-cyan';
+    const statusNote =
+      phase === 1
+        ? 'Split-sector recon sweep & live barrier sync in progress…'
+        : phase === 2
+        ? 'SwarmCommandIssued emitted — executing synchronized action…'
+        : phase === 3
+        ? 'Surviving Recon drones conducting post-action BDA overflight…'
+        : phase === 4
+        ? 'Sortie & Recon BDA complete — inspect BDA Report tab!'
+        : 'BFT validator quorum lost';
     barrierEl.innerHTML =
       `<span class="sm-pill sm-pill-emerald">⬡ Validators ${h.validatorsLive}/${h.validatorsTotal}</span>` +
-      `<span class="sm-pill ${bCls}">📡 Live Barrier ${h.assignedReadyCount}/${h.assignedLiveCount} Ready</span>` +
-      `<span class="sm-muted">${
-        phase === 2
-          ? 'SwarmCommandIssued emitted — execute synchronized action!'
-          : phase === 3
-          ? 'Synchronized mission complete!'
-          : 'Waiting for all live drones to acquire or finish 100% area search'
-      }</span>`;
+      `<span class="sm-pill ${bCls}">📡 Barrier ${h.assignedReadyCount}/${h.assignedLiveCount}</span>` +
+      `<span class="sm-muted">${esc(statusNote)}</span>`;
   }
 
   renderLiveProgressPane();
+  renderBdaReportPane();
   renderEventsPane();
 }
 
@@ -781,12 +1129,14 @@ function renderLiveProgressPane() {
   if (!missionView || missionView.header.phase === 0) {
     document.getElementById('lblTargetsSummary').textContent = 'Not launched';
     document.getElementById('lblDronesSummary').textContent = 'Standby';
-    tMount.innerHTML = `<div class="sm-cfg-card" style="color:#94a3b8;">Launch the configured swarm to track live % error-radius search progress on Subnet 1.</div>`;
+    tMount.innerHTML = `<div class="sm-cfg-card" style="color:#94a3b8;">Click <strong>🚀 Launch Swarm</strong> to auto-run formation ingress, split error-radius search, synchronized execution, and Recon BDA on Subnet 1.</div>`;
     dMount.innerHTML = '';
     return;
   }
 
-  const acqCnt = missionView.targets.filter((t) => t.state === 3 || t.state === 5).length;
+  const acqCnt = missionView.targets.filter(
+    (t) => t.state === 3 || t.state === 5 || t.state === 6
+  ).length;
   document.getElementById('lblTargetsSummary').textContent =
     `${acqCnt}/${missionView.targets.length} identified`;
 
@@ -794,30 +1144,32 @@ function renderLiveProgressPane() {
     .map((t) => {
       const tName = TARGET_TYPES[t.targetType] || 'Target';
       const stName = TARGET_STATES[t.state] || 'Pending';
-      const locStr =
-        t.identifiedX < 101 && (t.state === 3 || t.state === 5)
-          ? `Actual (${t.identifiedX}, ${t.identifiedY})`
-          : `Last Known (${t.lkX}, ${t.lkY}) ± R${t.errorRadius}`;
+      const isFound = (t.state === 3 || t.state === 5 || t.state === 6) && t.identifiedX <= 100;
+      const locStr = isFound
+        ? `Locked (${t.identifiedX}, ${t.identifiedY})`
+        : `Last Known (${t.lkX}, ${t.lkY}) ± R${t.errorRadius}`;
+      const stColor = isFound ? '#34d399' : t.state === 4 ? '#fcd34d' : '#7dd3fc';
       return `
         <div class="sm-cfg-card">
           <div class="sm-cfg-row">
-            <strong>T${t.idx + 1}: ${esc(tName)}</strong>
-            <span class="mono" style="color:${
-              t.state === 3 || t.state === 5 ? '#34d399' : t.state === 4 ? '#fcd34d' : '#7dd3fc'
-            };">${esc(stName)}</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <span class="sm-ticon-badge">${renderTargetSvgIcon(t.targetType, stColor, 16)}</span>
+              <strong>T${t.idx + 1}: ${esc(tName)}</strong>
+            </span>
+            <span class="mono" style="color:${stColor};font-size:0.62rem;">${esc(stName)}</span>
           </div>
-          <div class="sm-cfg-row mono" style="font-size:0.62rem;color:#94a3b8;">
+          <div class="sm-cfg-row mono" style="font-size:0.61rem;color:#94a3b8;">
             <span>${esc(locStr)}</span>
-            <span>Area Searched: <strong style="color:#f8fafc;">${t.searchedPct}%</strong></span>
+            <span>Swept: <strong style="color:#f8fafc;">${t.searchedPct}%</strong></span>
           </div>
           <div class="sm-prog-track"><div class="sm-prog-fill" style="width:${t.searchedPct}%;"></div></div>
         </div>`;
     })
     .join('');
 
-  const liveCnt = missionView.drones.filter((d) => d.connected).length;
+  const intactCnt = missionView.drones.filter((d) => d.connected && d.status !== 7).length;
   document.getElementById('lblDronesSummary').textContent =
-    `${liveCnt}/${missionView.drones.length} connected`;
+    `${intactCnt}/${missionView.drones.length} intact`;
 
   dMount.innerHTML = missionView.drones
     .map((d) => {
@@ -826,14 +1178,17 @@ function renderLiveProgressPane() {
         ? `⬡ Val (${VALIDATOR_CAPS[d.capability] || 'Dual'})`
         : `Non-Val (${clsName})`;
       const tgtTag = d.assignedTarget < 4 ? `T${d.assignedTarget + 1}` : 'AO Mesh';
-      const stText = DRONE_STATUS_LABELS[d.status] || 'Active';
+      let stText = DRONE_STATUS_LABELS[d.status] || 'Active';
+      if (d.status === 2 && d.reconTeamSize >= 2) {
+        stText = `Split Sector Arc ${d.reconRank + 1}/${d.reconTeamSize}`;
+      }
+      const [pillText, pillCls] = DRONE_STATUS_PILLS[d.status] || ['ACTIVE', 'sm-pill-cyan'];
+      const dimmed = !d.connected || d.status === 7;
       return `
-        <div class="sm-cfg-card" style="${d.connected ? '' : 'opacity:0.55;'}">
+        <div class="sm-cfg-card" style="${dimmed ? 'opacity:0.62;' : ''}">
           <div class="sm-cfg-row">
             <span><strong class="mono">D${d.idx + 1}</strong> · ${esc(roleTag)} &rarr; <strong>${tgtTag}</strong></span>
-            <button type="button" class="sm-chip-btn" data-toggle-conn="${d.idx}" data-cur-conn="${d.connected ? '1' : '0'}">
-              ${d.connected ? '✂️ Drop Link' : '🔌 Reconnect'}
-            </button>
+            <span class="sm-pill ${pillCls} mono">${esc(pillText)}</span>
           </div>
           <div class="sm-cfg-row mono" style="font-size:0.61rem;color:#94a3b8;">
             <span>${esc(stText)}</span>
@@ -844,11 +1199,210 @@ function renderLiveProgressPane() {
     .join('');
 }
 
+/**
+ * Builds the 126x76 EO/SAR Recon Overflight Scope SVG thumbnail for a single assessed target.
+ */
+function buildReconScopeSvg(t) {
+  const grade = t.bdaGrade || 0;
+  const dmg = clamp(t.bdaDamagePct, 0, 100);
+  const meta = BDA_GRADES[grade] || BDA_GRADES[0];
+  const shortCode = TARGET_SHORT_CODES[t.targetType] || 'TARGET';
+  const assessorLabel =
+    t.bdaAssessorDrone < 12 ? `RECON D${t.bdaAssessorDrone + 1}` : 'NO RECON';
+
+  let overlayMarkup = '';
+  if (grade === 4) {
+    // Target absent after 100% area sweep
+    overlayMarkup = `
+      <circle cx="63" cy="36" r="19" fill="none" stroke="rgba(245,158,11,0.45)" stroke-width="1.2" stroke-dasharray="3 3"/>
+      <text x="63" y="38" text-anchor="middle" fill="#fcd34d" font-size="7.5" font-family="JetBrains Mono, monospace" font-weight="700">VACATED ZONE</text>`;
+  } else if (grade === 5) {
+    overlayMarkup = `
+      <text x="63" y="38" text-anchor="middle" fill="#fda4af" font-size="7.5" font-family="JetBrains Mono, monospace" font-weight="700">NO RECON FEED</text>`;
+  } else {
+    // Draw target silhouette centered in scope + graphical thermal/structural disruption signature
+    const iconStroke = grade === 3 ? '#6ee7b7' : grade === 2 ? '#fcd34d' : '#7dd3fc';
+    const ringR1 = Math.round(9 + (dmg / 100) * 12);
+    const ringR2 = Math.round(5 + (dmg / 100) * 7);
+    overlayMarkup = `
+      <g transform="translate(45, 18) scale(1.5)" opacity="${grade === 3 ? '0.68' : '0.92'}">
+        ${getTargetSvgPaths(t.targetType, iconStroke)}
+      </g>
+      ${
+        dmg > 0
+          ? `<circle cx="63" cy="36" r="${ringR1}" fill="rgba(16,185,129,0.08)" stroke="${meta.color}" stroke-width="1.3" stroke-dasharray="4 2"/>
+             <circle cx="63" cy="36" r="${ringR2}" fill="rgba(251,191,36,0.16)" stroke="${meta.color}" stroke-width="1.1"/>`
+          : ''
+      }
+      ${
+        grade === 3
+          ? `<path d="M47 22l32 28M79 22L47 50" stroke="#10b981" stroke-width="1.7" stroke-linecap="round" opacity="0.88"/>`
+          : grade === 2
+          ? `<path d="M51 25l24 22" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>`
+          : ''
+      }`;
+  }
+
+  return `
+    <svg width="126" height="76" viewBox="0 0 126 76" xmlns="http://www.w3.org/2000/svg" aria-label="Recon BDA Scope">
+      <rect width="126" height="76" fill="#020a13"/>
+      <!-- SAR/EO Grid & Reticle -->
+      <path d="M0 19h126M0 38h126M0 57h126M31 0v76M63 0v76M95 0v76" stroke="rgba(56,189,248,0.11)" stroke-width="0.8"/>
+      <path d="M8 15V8h7M118 15V8h-7M8 61v7h7M118 61v7h-7" fill="none" stroke="rgba(56,189,248,0.55)" stroke-width="1.2"/>
+      <path d="M57 36h-8M77 36h-8M63 30v-7M63 49v-7" stroke="rgba(148,163,184,0.38)" stroke-width="0.9"/>
+      <text x="10" y="13" fill="#7dd3fc" font-size="6.3" font-family="JetBrains Mono, monospace" font-weight="700">EO/SAR · ${esc(shortCode)}</text>
+      ${overlayMarkup}
+      <rect x="0" y="63" width="126" height="13" fill="rgba(3,12,24,0.86)"/>
+      <text x="6" y="72" fill="#cbd5e1" font-size="6.3" font-family="JetBrains Mono, monospace">${esc(assessorLabel)}</text>
+      <text x="120" y="72" text-anchor="end" fill="${meta.color}" font-size="6.4" font-family="JetBrains Mono, monospace" font-weight="700">${
+        grade === 4 ? 'ABSENT' : grade === 0 ? 'SCANNING' : `DMG ${dmg}%`
+      }</text>
+    </svg>`;
+}
+
+function renderBdaReportPane() {
+  const mount = document.getElementById('bdaReportMount');
+  const subEl = document.getElementById('lblBdaStatusSub');
+  if (!mount || !subEl) return;
+
+  if (!missionView || missionView.header.phase === 0) {
+    subEl.textContent = 'Awaiting sortie';
+    mount.innerHTML = `<div class="sm-cfg-card" style="color:#94a3b8;">Launch a swarm sortie to view graphical EO/SAR Battle Damage Assessments captured by surviving Recon-capable drones after synchronized execution.</div>`;
+    return;
+  }
+
+  const ph = missionView.header.phase;
+  const targets = missionView.targets;
+  const drones = missionView.drones;
+
+  const assessedCnt = targets.filter((t) => t.state === 6 || t.state === 4).length;
+  subEl.textContent =
+    ph === 4
+      ? `${assessedCnt}/${targets.length} verified`
+      : ph === 3
+      ? `Overflight ${assessedCnt}/${targets.length}…`
+      : 'Pre-BDA phase';
+
+  // Compute effectiveness & fleet survival breakdown
+  const presentTargets = targets.filter((t) => t.bdaGrade !== 4 && t.state !== 4);
+  const avgDamage =
+    presentTargets.length > 0
+      ? Math.round(
+          presentTargets.reduce((acc, t) => acc + (t.bdaDamagePct || 0), 0) /
+            presentTargets.length
+        )
+      : 100;
+  const neutralizedCnt = targets.filter((t) => t.bdaGrade === 3).length;
+  const criticalCnt = targets.filter((t) => t.bdaGrade === 2).length;
+  const absentCnt = targets.filter((t) => t.bdaGrade === 4 || t.state === 4).length;
+
+  const intactVals = drones.filter((d) => d.isValidator && d.connected && d.status !== 7).length;
+  const intactSupport = drones.filter(
+    (d) => !d.isValidator && d.connected && d.status !== 7
+  ).length;
+  const expendedPods = drones.filter((d) => d.status === 7 || !d.connected).length;
+  const survivingRecon = drones.filter(
+    (d) =>
+      d.connected &&
+      d.status !== 7 &&
+      d.isValidator &&
+      (d.capability === 1 || d.capability === 3)
+  ).length;
+
+  const totD = Math.max(1, drones.length);
+  const valPct = Math.round((intactVals / totD) * 100);
+  const supPct = Math.round((intactSupport / totD) * 100);
+  const expPct = Math.max(0, 100 - valPct - supPct);
+
+  // Circular radial SVG gauge (r = 31 -> circumference = 194.8)
+  const circ = 194.8;
+  const dashOff = (circ * (100 - clamp(avgDamage, 0, 100))) / 100;
+  const gaugeColor = avgDamage >= 80 ? '#10b981' : avgDamage >= 50 ? '#f59e0b' : '#38bdf8';
+
+  const heroHtml = `
+    <div class="sm-bda-hero">
+      <svg width="82" height="82" viewBox="0 0 82 82" style="flex-shrink:0;">
+        <circle cx="41" cy="41" r="31" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="7"/>
+        <circle cx="41" cy="41" r="31" fill="none" stroke="${gaugeColor}" stroke-width="7"
+          stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${dashOff.toFixed(1)}"
+          transform="rotate(-90 41 41)"/>
+        <text x="41" y="40" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="800" font-family="JetBrains Mono, monospace">${avgDamage}%</text>
+        <text x="41" y="52" text-anchor="middle" fill="#94a3b8" font-size="6.8" font-weight="700" font-family="JetBrains Mono, monospace">BDA EFFECT</text>
+      </svg>
+      <div class="sm-bda-hero-stats">
+        <div class="sm-cfg-row">
+          <strong style="font-size:0.74rem;color:#f8fafc;">Sortie Assessment Summary</strong>
+          <span class="mono" style="font-size:0.61rem;color:#6ee7b7;">${survivingRecon} Recon Assessor${survivingRecon === 1 ? '' : 's'}</span>
+        </div>
+        <div class="mono" style="font-size:0.62rem;color:#cbd5e1;">
+          <span style="color:#6ee7b7;">${neutralizedCnt} Neutralized</span> ·
+          <span style="color:#fcd34d;">${criticalCnt} Critical</span> ·
+          <span style="color:#94a3b8;">${absentCnt} Absent</span>
+        </div>
+        <div class="sm-fleet-stackbar" title="Post-Action Subnet Fleet Survival">
+          <div style="width:${valPct}%;background:#10b981;"></div>
+          <div style="width:${supPct}%;background:#38bdf8;"></div>
+          <div style="width:${expPct}%;background:#fb7185;"></div>
+        </div>
+        <div class="sm-cfg-row mono" style="font-size:0.58rem;color:#94a3b8;">
+          <span>⬡ ${intactVals} Val Intact</span>
+          <span>📡 ${intactSupport} Support</span>
+          <span>⚡ ${expendedPods} Pods Expended</span>
+        </div>
+      </div>
+    </div>`;
+
+  const cardsHtml = targets
+    .map((t) => {
+      const tName = TARGET_TYPES[t.targetType] || 'Target';
+      const grade = t.state === 4 && t.bdaGrade === 0 ? 4 : t.bdaGrade;
+      const meta = BDA_GRADES[grade] || BDA_GRADES[0];
+      const barWidth = grade === 4 ? 100 : clamp(t.bdaDamagePct, 0, 100);
+      const barBg =
+        grade === 3
+          ? 'linear-gradient(90deg, #059669, #34d399)'
+          : grade === 2
+          ? 'linear-gradient(90deg, #d97706, #fbbf24)'
+          : grade === 4
+          ? 'rgba(148,163,184,0.35)'
+          : 'linear-gradient(90deg, #0284c7, #38bdf8)';
+      const fixStr =
+        t.identifiedX <= 100 ? `Fix (${t.identifiedX},${t.identifiedY})` : `Area (${t.lkX},${t.lkY})`;
+      const confStr =
+        grade === 0 ? 'In flight…' : `Conf ${t.bdaConfidencePct}%`;
+
+      return `
+        <div class="sm-bda-card ${meta.cardCls}">
+          <div class="sm-bda-scope">${buildReconScopeSvg({ ...t, bdaGrade: grade })}</div>
+          <div style="display:flex;flex-direction:column;gap:4px;min-width:0;">
+            <div class="sm-cfg-row">
+              <strong style="font-size:0.71rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">T${t.idx + 1}: ${esc(tName)}</strong>
+              <span class="sm-pill ${meta.badgeCls} mono">${esc(meta.label)}</span>
+            </div>
+            <div class="sm-cfg-row mono" style="font-size:0.61rem;color:#cbd5e1;">
+              <span>Disruption: <strong style="color:${meta.color};">${grade === 4 ? 'N/A (Absent)' : `${t.bdaDamagePct}%`}</strong></span>
+              <span>${esc(confStr)}</span>
+            </div>
+            <div class="sm-prog-track">
+              <div class="sm-prog-fill" style="width:${barWidth}%;background:${barBg};"></div>
+            </div>
+            <div class="sm-cfg-row mono" style="font-size:0.59rem;color:#94a3b8;">
+              <span>Action Units: ${t.hitsApplied}</span>
+              <span>${esc(fixStr)}</span>
+            </div>
+          </div>
+        </div>`;
+    })
+    .join('');
+
+  mount.innerHTML = heroHtml + cardsHtml;
+}
+
 function renderEventsPane() {
   document.getElementById('lblEventCount').textContent = `${eventFeed.length} logs`;
   const mount = document.getElementById('eventsLogMount');
   if (!eventFeed.length) {
-    mount.innerHTML = `<div class="sm-event-item" style="color:#94a3b8;">No HFS events emitted in this session yet — launch &amp; step your swarm to watch real-time <code>TargetSearchProgress</code>, <code>DroneReadyConfirmed</code>, and <code>SwarmCommandIssued</code> logs.</div>`;
+    mount.innerHTML = `<div class="sm-event-item" style="color:#94a3b8;">No HFS events emitted yet — click <strong>🚀 Launch Swarm</strong> to watch real-time <code>TargetSearchProgress</code>, <code>DroneReadyConfirmed</code>, <code>SwarmCommandIssued</code>, and <code>TargetBdaAssessed</code> logs.</div>`;
     return;
   }
   mount.innerHTML = eventFeed
@@ -860,6 +1414,7 @@ function activateRightTab(tabBtnId) {
   const tabs = [
     { btn: 'tabSmConfig', pane: 'smConfigPane' },
     { btn: 'tabSmProgress', pane: 'smProgressPane' },
+    { btn: 'tabSmBda', pane: 'smBdaPane' },
     { btn: 'tabSmEvents', pane: 'smEventsPane' },
   ];
   tabs.forEach((t) => {
@@ -870,7 +1425,7 @@ function activateRightTab(tabBtnId) {
 }
 
 // ---------------------------------------------------------------------------
-// 60-FPS 100x100 Tactical AO, Formation & 16-Sector Error-Radius Canvas
+// 60-FPS 100x100 Tactical AO, HVT Icons, Split Search & BDA Scan Canvas
 // ---------------------------------------------------------------------------
 
 function getArenaTransform(canvas) {
@@ -951,7 +1506,7 @@ function renderCanvasLoop(nowMs) {
     ctx.textAlign = 'left';
     ctx.fillText(`AO BOUNDARY [${ao.xMin}..${ao.xMax}, ${ao.yMin}..${ao.yMax}]`, ax0 + 6, ay0 + 13);
 
-    // 2. Draw Targets, Error-Radius Circles & 16-Sector Sweep Progress
+    // 2. Draw Targets, Error-Radius Circles, 16-Sector Sweep Dots & Tactical HVT Silhouettes
     const drawTargets = liveActive
       ? missionView.targets
       : cfgState.targets.map((ct, idx) => ({
@@ -965,88 +1520,127 @@ function renderCanvasLoop(nowMs) {
           sectorMask: 0,
           identifiedX: 0xff,
           identifiedY: 0xff,
+          bdaGrade: 0,
+          bdaDamagePct: 0,
         }));
 
     for (const tg of drawTargets) {
       const [cx, cy] = tf.toPx(tg.lkX, tg.lkY);
-      const rPx = Math.max(6, tg.errorRadius * tf.scale);
+      const rPx = Math.max(8, tg.errorRadius * tf.scale);
+      const isIdentified =
+        (tg.state === 3 || tg.state === 5 || tg.state === 6) && tg.identifiedX <= 100;
 
-      // Draw 16 polar sub-sector dots/wedges inside error radius when R > 0
+      // Error-radius search disk & 16 polar sector points
       if (tg.errorRadius > 0) {
         ctx.save();
         ctx.beginPath();
         ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
-        ctx.fillStyle =
-          tg.state === 3 || tg.state === 5
-            ? 'rgba(16, 185, 129, 0.10)'
-            : tg.state === 4
-            ? 'rgba(148, 163, 184, 0.08)'
-            : 'rgba(245, 158, 11, 0.09)';
+        ctx.fillStyle = isIdentified
+          ? 'rgba(16, 185, 129, 0.09)'
+          : tg.state === 4
+          ? 'rgba(148, 163, 184, 0.07)'
+          : 'rgba(245, 158, 11, 0.08)';
         ctx.fill();
-        ctx.strokeStyle =
-          tg.state === 3 || tg.state === 5
-            ? 'rgba(16, 185, 129, 0.65)'
-            : !liveActive && tg.idx === selectedCfgTargetIdx
-            ? '#38bdf8'
-            : 'rgba(245, 158, 11, 0.55)';
+        ctx.strokeStyle = isIdentified
+          ? 'rgba(16, 185, 129, 0.62)'
+          : !liveActive && tg.idx === selectedCfgTargetIdx
+          ? '#38bdf8'
+          : 'rgba(245, 158, 11, 0.52)';
         ctx.setLineDash([4, 4]);
         ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.restore();
 
-        // 16 polar sector checkpoints inside the error disk
         for (let s = 0; s < 16; s++) {
           const [sox, soy] = SECTOR_OFFSETS_16[s];
           const sx = clamp(tg.lkX + (sox * tg.errorRadius) / 100, ao.xMin, ao.xMax);
           const sy = clamp(tg.lkY + (soy * tg.errorRadius) / 100, ao.yMin, ao.yMax);
           const [spx, spy] = tf.toPx(sx, sy);
           const swept = (tg.sectorMask & (1 << s)) !== 0;
-          ctx.fillStyle = swept ? 'rgba(56, 189, 248, 0.72)' : 'rgba(245, 158, 11, 0.25)';
+          ctx.fillStyle = swept ? 'rgba(56, 189, 248, 0.78)' : 'rgba(245, 158, 11, 0.25)';
           ctx.beginPath();
           ctx.arc(spx, spy, swept ? 3 : 2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // Last-known intel crosshair
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(cx - 6, cy);
-      ctx.lineTo(cx + 6, cy);
-      ctx.moveTo(cx, cy - 6);
-      ctx.lineTo(cx, cy + 6);
-      ctx.stroke();
-
-      // Actual identified target position once locked!
-      if ((tg.state === 3 || tg.state === 5) && tg.identifiedX <= 100) {
+      if (isIdentified) {
         const [ix, iy] = tf.toPx(tg.identifiedX, tg.identifiedY);
-        ctx.fillStyle = tg.state === 5 ? '#10b981' : '#ef4444';
-        ctx.beginPath();
-        ctx.arc(ix, iy, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
+        // If target drifted from Last Known Intel position, show dashed displacement vector
+        if (Math.hypot(ix - cx, iy - cy) > 4) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(ix, iy);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const iconColor =
+          tg.state === 6
+            ? BDA_GRADES[tg.bdaGrade]?.color || '#10b981'
+            : tg.state === 5
+            ? '#38bdf8'
+            : '#fb7185';
+        const iconBg =
+          tg.state === 6
+            ? 'rgba(6, 78, 59, 0.85)'
+            : tg.state === 5
+            ? 'rgba(14, 32, 54, 0.9)'
+            : 'rgba(127, 29, 29, 0.85)';
+        drawTargetTacticalIcon(ctx, tg.targetType, ix, iy, 11.5, iconColor, iconBg, true);
+
+        // Post-Action BDA damage tag directly under assessed target
+        if (tg.state === 6 && tg.bdaGrade > 0) {
+          const bdaLbl =
+            tg.bdaGrade === 3
+              ? `NEUTRALIZED ${tg.bdaDamagePct}%`
+              : tg.bdaGrade === 2
+              ? `CRITICAL ${tg.bdaDamagePct}%`
+              : `DMG ${tg.bdaDamagePct}%`;
+          ctx.fillStyle = iconColor;
+          ctx.font = '700 9px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(bdaLbl, ix, iy + 22);
+        }
+      } else {
+        // Pre-launch OR unlocated Last-Known Intel tactical marker
+        const ghostColor = tg.state === 4 ? '#94a3b8' : '#fcd34d';
+        const ghostBg =
+          !liveActive && tg.idx === selectedCfgTargetIdx
+            ? 'rgba(14, 116, 144, 0.65)'
+            : 'rgba(30, 27, 18, 0.78)';
+        drawTargetTacticalIcon(ctx, tg.targetType, cx, cy, 10.5, ghostColor, ghostBg, false);
       }
 
-      const tTitle = TARGET_TYPES[tg.targetType] || 'Target';
+      const tTitle = TARGET_SHORT_CODES[tg.targetType] || 'HVT';
       const statusSuffix = !liveActive
         ? `R=${tg.errorRadius}`
         : tg.state === 3
         ? 'LOCKED'
         : tg.state === 5
-        ? 'EXECUTED ✓'
+        ? 'BDA QUEUED'
+        : tg.state === 6
+        ? `BDA ${tg.bdaDamagePct}%`
         : tg.state === 4
-        ? '100% (ABSENT)'
+        ? '100% ABSENT'
         : `${tg.searchedPct}%`;
       ctx.fillStyle = '#f8fafc';
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`T${tg.idx + 1} ${tTitle} [${statusSuffix}]`, cx, cy - rPx - 6);
+      ctx.fillText(
+        `T${tg.idx + 1} ${tTitle} [${statusSuffix}]`,
+        cx,
+        cy - Math.max(rPx, 15) - 6
+      );
     }
 
-    // 3. Build Drone Coordinates (Live On-Chain OR Pre-Launch Formation Preview at Staging Base!)
+    // 3. Build Drone Coordinates (Live On-Chain OR Pre-Launch Formation Preview)
     let drawDrones = [];
     if (liveActive) {
       drawDrones = missionView.drones.map((d) => {
@@ -1071,6 +1665,7 @@ function renderCanvasLoop(nowMs) {
           capability: cd.capability,
           status: 1,
           connected: true,
+          reconTeamSize: 1,
           px,
           py,
           gx: px,
@@ -1079,8 +1674,8 @@ function renderCanvasLoop(nowMs) {
       });
     }
 
-    // 4. Draw BFT Validator Consensus Mesh + Repeater RF Bridge Aura
-    const liveVals = drawDrones.filter((d) => d.isValidator && d.connected);
+    // 4. Draw BFT Validator Consensus Mesh among surviving connected Validators
+    const liveVals = drawDrones.filter((d) => d.isValidator && d.connected && d.status !== 7);
     if (liveVals.length >= 2) {
       ctx.save();
       ctx.strokeStyle = 'rgba(52, 211, 153, 0.28)';
@@ -1108,8 +1703,23 @@ function renderCanvasLoop(nowMs) {
       ctx.restore();
     }
 
-    // 5. Draw Each Drone
+    // 5. Draw Each Drone (+ Active Recon Sensor Ring & Post-Action BDA Scan Beam)
     for (const d of drawDrones) {
+      // Expended Single-Use Pod marker
+      if (d.status === 7) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(d.px - 4, d.py - 4);
+        ctx.lineTo(d.px + 4, d.py + 4);
+        ctx.moveTo(d.px + 4, d.py - 4);
+        ctx.lineTo(d.px - 4, d.py + 4);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
       if (!d.connected) {
         ctx.strokeStyle = 'rgba(251, 113, 133, 0.6)';
         ctx.lineWidth = 2;
@@ -1119,11 +1729,38 @@ function renderCanvasLoop(nowMs) {
         continue;
       }
 
-      // Goal vector line
-      if (Math.hypot(d.gx - d.px, d.gy - d.py) > 6) {
+      // Active Recon sensor sweep ring when conducting Split Area Search (`status === 2`)
+      if (liveActive && d.status === 2) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(d.px, d.py, 8 * tf.scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Optical / SAR BDA Overflight Scan Cone (`status === 8`)
+      if (liveActive && d.status === 8) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(d.px, d.py);
+        ctx.lineTo(d.gx - 10, d.gy);
+        ctx.lineTo(d.gx + 10, d.gy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (Math.hypot(d.gx - d.px, d.gy - d.py) > 6) {
+        // Goal vector line
         ctx.save();
         ctx.strokeStyle =
-          d.status === 3 ? 'rgba(52, 211, 153, 0.55)' : 'rgba(56, 189, 248, 0.25)';
+          d.status === 4 ? 'rgba(52, 211, 153, 0.55)' : 'rgba(56, 189, 248, 0.28)';
         ctx.setLineDash([2, 3]);
         ctx.beginPath();
         ctx.moveTo(d.px, d.py);
@@ -1164,7 +1801,6 @@ function renderCanvasLoop(nowMs) {
         }
         ctx.closePath();
       } else if (d.classCode === 4) {
-        // Delta triangle for Single-Use Pod
         ctx.moveTo(d.px, d.py - 8.5);
         ctx.lineTo(d.px + 7.5, d.py + 6.5);
         ctx.lineTo(d.px - 7.5, d.py + 6.5);
@@ -1174,8 +1810,9 @@ function renderCanvasLoop(nowMs) {
       }
       ctx.fill();
 
-      ctx.strokeStyle = d.status === 3 || d.status === 4 ? '#fde047' : '#0f172a';
-      ctx.lineWidth = d.status === 3 || d.status === 4 ? 2.2 : 1.3;
+      const isReadyOrBda = d.status === 4 || d.status === 5 || d.status === 8 || d.status === 9;
+      ctx.strokeStyle = isReadyOrBda ? '#fde047' : '#0f172a';
+      ctx.lineWidth = isReadyOrBda ? 2.2 : 1.3;
       ctx.stroke();
 
       ctx.fillStyle = '#f8fafc';
@@ -1193,11 +1830,9 @@ function renderCanvasLoop(nowMs) {
 
 function bindEvents() {
   document.getElementById('btnLaunchSwarm')?.addEventListener('click', () => launchSwarmMission());
-  document.getElementById('btnStepSwarm')?.addEventListener('click', () => stepSwarmOnce());
-  document.getElementById('btnAutoRun')?.addEventListener('click', () => toggleAutoRun());
-  document.getElementById('btnCommenceEvent')?.addEventListener('click', () => commenceOnEventLog());
+  document.getElementById('btnStopAuto')?.addEventListener('click', () => togglePauseResumeAuto());
 
-  ['tabSmConfig', 'tabSmProgress', 'tabSmEvents'].forEach((id) => {
+  ['tabSmConfig', 'tabSmProgress', 'tabSmBda', 'tabSmEvents'].forEach((id) => {
     document.getElementById(id)?.addEventListener('click', () => activateRightTab(id));
   });
 
@@ -1206,6 +1841,8 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       const key = btn.getAttribute('data-preset');
       if (PRESETS[key]) {
+        autoRunning = false;
+        autoLoopToken++;
         cfgState = JSON.parse(JSON.stringify(PRESETS[key]));
         selectedCfgTargetIdx = 0;
         if (missionView) missionView.header.phase = 0;
@@ -1226,15 +1863,23 @@ function bindEvents() {
     }
   );
 
-  // Add target (max 4)
+  // Add target (max 4, cycling through all 8 target classes)
   document.getElementById('btnAddTarget')?.addEventListener('click', () => {
     if (cfgState.targets.length >= 4) return;
+    const usedTypes = new Set(cfgState.targets.map((t) => t.type));
+    let nextType = 1;
+    for (let k = 1; k <= 8; k++) {
+      if (!usedTypes.has(k)) {
+        nextType = k;
+        break;
+      }
+    }
     cfgState.targets.push({
-      type: (cfgState.targets.length % 4) + 1,
-      x: 35 + cfgState.targets.length * 12,
-      y: 42,
-      radius: 12,
-      reconQuota: 1,
+      type: nextType,
+      x: 32 + cfgState.targets.length * 14,
+      y: 44,
+      radius: 14,
+      reconQuota: 2,
       engageQuota: 1,
       hint: 0,
     });
@@ -1268,7 +1913,10 @@ function bindEvents() {
     if (card) {
       selectedCfgTargetIdx = Number(card.getAttribute('data-cfg-tcard'));
       document.querySelectorAll('[data-cfg-tcard]').forEach((el) => {
-        el.classList.toggle('selected', Number(el.getAttribute('data-cfg-tcard')) === selectedCfgTargetIdx);
+        el.classList.toggle(
+          'selected',
+          Number(el.getAttribute('data-cfg-tcard')) === selectedCfgTargetIdx
+        );
       });
     }
   });
@@ -1311,20 +1959,12 @@ function bindEvents() {
     renderAllUI();
   });
 
-  // Live drone drop / reconnect toggle
-  document.getElementById('liveDronesMount')?.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('[data-toggle-conn]');
-    if (!btn || txBusy) return;
-    const idx = Number(btn.getAttribute('data-toggle-conn'));
-    const cur = btn.getAttribute('data-cur-conn') === '1';
-    toggleDroneConnectionOnChain(idx, !cur);
-  });
-
-  // Click canvas while configuring to reposition selected Intel Target's Last Known (X, Y)!
+  // Click canvas while configuring (or after sortie completion) to reposition selected Intel Target's Last Known (X, Y)
   const canvas = document.getElementById('swarmCanvas');
   canvas?.addEventListener('click', (ev) => {
-    const liveActive = missionView && missionView.header.phase > 0 && missionView.header.phase < 3;
-    if (liveActive) return;
+    const liveInFlight =
+      missionView && missionView.header.phase >= 1 && missionView.header.phase <= 3;
+    if (liveInFlight) return;
     const rect = canvas.getBoundingClientRect();
     const px = ((ev.clientX - rect.left) * canvas.width) / rect.width;
     const py = ((ev.clientY - rect.top) * canvas.height) / rect.height;
@@ -1363,7 +2003,7 @@ async function boot() {
     wallet,
     activeAppId: 'swarm-mesh',
     title: 'SwarmMesh',
-    subtitle: '1–12 Drone Subnet Formation, Error-Radius Search & Event Sync HFS',
+    subtitle: 'Autonomous Swarm Subnet, Split Area Search & Recon BDA HFS',
     rpcUrlFn: () => rpcUrl,
     getContractAddr: () => contractAddr || '',
     getContractLabel: () => 'SwarmMesh',
@@ -1383,7 +2023,7 @@ async function boot() {
   const fallbackAddr =
     (mountedDefault && mountedDefault !== ZERO_ADDR ? mountedDefault : '') ||
     manifest?.swarmMesh?.contractAddr ||
-    '0xce682ccbced6b8788059cc634f9c84ed2641d292';
+    '0x87e50c952f5645f906a660920d3d376e580f5394';
 
   if (fallbackAddr) {
     await selectSwarmInstance(fallbackAddr);
