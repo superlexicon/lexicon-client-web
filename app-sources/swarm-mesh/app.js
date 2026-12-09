@@ -358,6 +358,8 @@ let txBusy = false;
 let autoRunning = false;
 let autoLoopToken = 0;
 let hasRecordedAssoc = false;
+let dismissedMissionId = 0;
+let lastResolvedMyId = ZERO_ADDR;
 let animStartMs = 0;
 let pulseCommandMs = 0;
 const ANIM_DUR_MS = 480;
@@ -1223,17 +1225,81 @@ function showCanvasBanner(msg) {
   }, 5400);
 }
 
+function getDismissStorageKey(myId) {
+  return `slx_sm_dismissed_${(contractAddr || '').toLowerCase()}_${(myId || ZERO_ADDR).toLowerCase()}`;
+}
+
+function getDismissedMissionId(myId) {
+  if (dismissedMissionId > 0) return dismissedMissionId;
+  try {
+    const raw = sessionStorage.getItem(getDismissStorageKey(myId));
+    return raw ? Number(raw) || 0 : 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
+function setDismissedMissionId(missionId, myId = lastResolvedMyId) {
+  const idNum = Number(missionId) || 0;
+  dismissedMissionId = idNum;
+  try {
+    const key = getDismissStorageKey(myId);
+    if (idNum > 0) sessionStorage.setItem(key, String(idNum));
+    else sessionStorage.removeItem(key);
+  } catch (_) {
+    // Ignore sessionStorage restrictions
+  }
+}
+
+function dismissActiveMissionView() {
+  if (missionView?.header?.missionId > 0) {
+    setDismissedMissionId(missionView.header.missionId, lastResolvedMyId);
+  }
+  missionView = null;
+}
+
+function resetMissionToPlan() {
+  autoRunning = false;
+  autoLoopToken++;
+  dismissActiveMissionView();
+  eventFeed = [];
+  resetDroneTrails();
+  if (bannerTimer) {
+    clearTimeout(bannerTimer);
+    bannerTimer = null;
+  }
+  const bannerEl = document.getElementById('canvasEventBanner');
+  if (bannerEl) bannerEl.style.display = 'none';
+  activeStageView = 'plan';
+  renderConfiguratorInputs();
+  renderAllUI();
+}
+
 async function refreshOnChainState(triggerAnim = false) {
   if (!contractAddr) return;
   try {
     const idRec = await wallet.resolveVerifiedIdentity(rpcUrl).catch(() => null);
-    const myId = idRec?.identityAddr || ZERO_ADDR;
+    const myId = (idRec?.identityAddr || ZERO_ADDR).toLowerCase();
+    lastResolvedMyId = myId;
     const rawHex = await slxNodeRpc(rpcUrl, 'eth_call', [
       { to: contractAddr, data: encodeAbi('getMissionView(address)', [['address', myId]]) },
       'latest',
     ]);
     const parsed = decodeMissionViewHex(rawHex);
     if (parsed) {
+      const dismissedId = getDismissedMissionId(myId);
+      if (parsed.header.missionId > 0 && parsed.header.missionId === dismissedId) {
+        if (missionView !== null) {
+          missionView = null;
+          resetDroneTrails();
+          renderAllUI();
+        }
+        return;
+      }
+      if (dismissedId > 0 && parsed.header.missionId > 0 && parsed.header.missionId !== dismissedId) {
+        setDismissedMissionId(0, myId);
+      }
+
       const prevPhase = missionView?.header?.phase ?? 0;
       const nextPhase = parsed.header.phase;
       const stepChanged =
@@ -1462,6 +1528,7 @@ async function runAutonomousLoop() {
 async function launchSwarmMission() {
   autoRunning = false;
   autoLoopToken++;
+  setDismissedMissionId(0, lastResolvedMyId);
   syncInputsIntoCfg();
   const blob = packConfigBlob();
   eventFeed = [];
@@ -1799,10 +1866,28 @@ function renderAllUI() {
 
   const btnLaunch = document.getElementById('btnLaunchSwarm');
   const btnStopAuto = document.getElementById('btnStopAuto');
+  const btnReset = document.getElementById('btnResetMission');
+  const btnHeaderReset = document.getElementById('btnHeaderReset');
 
   btnLaunch.disabled = txBusy && !autoRunning;
   btnLaunch.textContent =
-    phase === 1 || phase === 2 || phase === 3 ? '🚀 Relaunch Sortie' : '🚀 Launch Swarm';
+    phase >= 1 ? '🚀 Relaunch Sortie' : '🚀 Launch Swarm';
+
+  if (btnReset) {
+    if (phase >= 1) {
+      btnReset.style.display = '';
+      btnReset.disabled = txBusy && !autoRunning;
+      btnReset.className =
+        phase >= 4 ? 'sm-btn sm-btn-reset' : 'sm-btn sm-btn-ghost';
+      btnReset.textContent = phase >= 4 ? '↺ Reset Mission' : '↺ Reset';
+    } else {
+      btnReset.style.display = 'none';
+    }
+  }
+
+  if (btnHeaderReset) {
+    btnHeaderReset.style.display = phase >= 1 ? '' : 'none';
+  }
 
   if (phase === 1 || phase === 2 || phase === 3) {
     btnStopAuto.style.display = '';
@@ -2117,6 +2202,13 @@ function renderBdaReportSection() {
           <span>📡 ${intactSupport} Support</span>
           <span>⚡ ${expendedPods} Pods Expended</span>
         </div>
+        ${
+          ph === 4 || ph === 5
+            ? `<button type="button" class="sm-btn sm-btn-reset" data-reset-mission="1" style="width:100%;margin-top:3px;padding:0.32rem 0.7rem;font-size:0.68rem;">
+                 ↺ Reset &amp; Configure New Mission
+               </button>`
+            : ''
+        }
       </div>
     </div>`;
 
@@ -3006,6 +3098,13 @@ function renderCanvasLoop(nowMs) {
 function bindEvents() {
   document.getElementById('btnLaunchSwarm')?.addEventListener('click', () => launchSwarmMission());
   document.getElementById('btnStopAuto')?.addEventListener('click', () => togglePauseResumeAuto());
+  document.getElementById('btnResetMission')?.addEventListener('click', () => resetMissionToPlan());
+  document.getElementById('btnHeaderReset')?.addEventListener('click', () => resetMissionToPlan());
+  document.getElementById('bdaReportMount')?.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-reset-mission]')) {
+      resetMissionToPlan();
+    }
+  });
 
   document.querySelectorAll('[data-stage]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3030,10 +3129,11 @@ function bindEvents() {
       if (PRESETS[key]) {
         autoRunning = false;
         autoLoopToken++;
+        dismissActiveMissionView();
+        eventFeed = [];
         resetDroneTrails();
         cfgState = JSON.parse(JSON.stringify(PRESETS[key]));
         selectedCfgTargetIdx = 0;
-        if (missionView) missionView.header.phase = 0;
         activeStageView = 'plan';
         renderConfiguratorInputs();
         renderAllUI();
@@ -3074,7 +3174,7 @@ function bindEvents() {
       hint: 0,
     });
     selectedCfgTargetIdx = cfgState.targets.length - 1;
-    if (missionView) missionView.header.phase = 0;
+    dismissActiveMissionView();
     renderConfiguratorInputs();
     renderAllUI();
   });
@@ -3093,7 +3193,7 @@ function bindEvents() {
       if (cfgState.targets.length > 1) {
         cfgState.targets.splice(idx, 1);
         selectedCfgTargetIdx = Math.min(selectedCfgTargetIdx, cfgState.targets.length - 1);
-        if (missionView) missionView.header.phase = 0;
+        dismissActiveMissionView();
         renderConfiguratorInputs();
         renderAllUI();
       }
@@ -3120,7 +3220,7 @@ function bindEvents() {
       const raw = Number(inp.value);
       cfgState.targets[idx][field] =
         field === 'radius' ? clamp(raw, 18, 220) : raw;
-      if (missionView) missionView.header.phase = 0;
+      dismissActiveMissionView();
       renderConfiguratorInputs();
       renderAllUI();
     }
@@ -3165,7 +3265,7 @@ function bindEvents() {
     if (tgt) {
       tgt.x = clamp(cx, cfgState.ao.xMin + 28, cfgState.ao.xMax - 28);
       tgt.y = clamp(cy, cfgState.ao.yMin + 28, cfgState.ao.yMax - 28);
-      if (missionView) missionView.header.phase = 0;
+      dismissActiveMissionView();
       activeStageView = 'plan';
       renderConfiguratorInputs();
       renderAllUI();
@@ -3187,6 +3287,7 @@ async function selectSwarmInstance(addr) {
     stopWatcher = null;
   }
   hasRecordedAssoc = false;
+  dismissedMissionId = 0;
   contractAddr = (addr || '').toLowerCase();
   await refreshOnChainState(true);
   if (contractAddr) {
@@ -3208,7 +3309,10 @@ async function boot() {
     rpcUrlFn: () => rpcUrl,
     getContractAddr: () => contractAddr || '',
     getContractLabel: () => 'SwarmMesh',
-    onWalletSwitch: () => refreshOnChainState(true),
+    onWalletSwitch: () => {
+      dismissedMissionId = 0;
+      refreshOnChainState(true);
+    },
   });
 
   syncCanvasBitmapSize();

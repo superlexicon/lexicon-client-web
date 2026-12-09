@@ -425,7 +425,7 @@ CORE_APPS = [
         "title": "SwarmMesh — Fog-of-War Multi-Square Swarm Subnet & BDA",
         "icon": "🛸",
         "category": 7,
-        "version": "3.1.0",
+        "version": "3.1.1",
         "summary": "High-res 1000×640 widescreen 1–16 drone autonomous subnet simulation with strict Fog-of-War multi-square compound targets, deconflicted multi-unit sub-part coordination, subarea Recon ETA estimator & graphical Recon BDA.",
         "wasmKey": "swarm_mesh",
         "wasmFile": "swarm_mesh.wasm",

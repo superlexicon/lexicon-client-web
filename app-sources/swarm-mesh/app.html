@@ -46,6 +46,9 @@
               <button type="button" id="btnStopAuto" class="sm-btn sm-btn-ghost" style="display:none;">
                 ⏹️ Pause Auto
               </button>
+              <button type="button" id="btnResetMission" class="sm-btn sm-btn-reset" style="display:none;">
+                ↺ Reset Mission
+              </button>
               <button type="button" id="btnLaunchSwarm" class="sm-btn sm-btn-primary">
                 🚀 Launch Swarm
               </button>
@@ -59,10 +62,15 @@
         <div class="sm-card sm-summary-card">
           <div class="sm-summary-top">
             <div>
-              <span class="sm-eyebrow mono">HIGH-RES 1000×640 SWARM SUBNET HFS v3.0</span>
+              <span class="sm-eyebrow mono">HIGH-RES 1000×640 SWARM SUBNET HFS v3.1</span>
               <h2 class="sm-side-title" id="lblPhaseHeadline">Stage 1 · Mission Planning</h2>
             </div>
-            <span class="sm-phase-badge mono" id="lblPhaseBadge">PLAN</span>
+            <div class="sm-summary-actions">
+              <button type="button" id="btnHeaderReset" class="sm-chip-btn sm-chip-reset" style="display:none;" title="Reset completed sortie and return to Stage 1 (Plan)">
+                ↺ Reset
+              </button>
+              <span class="sm-phase-badge mono" id="lblPhaseBadge">PLAN</span>
+            </div>
           </div>
 
           <!-- 3-Stage Battle Progress Bar: Plan -> Recon -> Attack -->
