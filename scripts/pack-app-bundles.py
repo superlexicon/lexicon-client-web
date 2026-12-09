@@ -283,7 +283,7 @@ CORE_APPS = [
         "title": "Phantom Fleet Naval Arena",
         "icon": "⚓",
         "category": 5,
-        "version": "2.3.0",
+        "version": "2.4.0",
         "summary": "Real-time 100-player naval warfare on deterministic Haltproof WASM subroutines with live fleet comms.",
         "wasmKey": "battleship",
         "wasmFile": "battleship.wasm",

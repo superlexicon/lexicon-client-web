@@ -255,46 +255,17 @@ export async function revalidateMountedAppInBackground(slug, mountedUiHash, stor
       return;
     }
 
-    const pill = document.getElementById('slxBundleVerifiedPill');
-    if (pill && !pill.querySelector('[data-slx-reload-update]')) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.setAttribute('data-slx-reload-update', '1');
-      btn.style.cssText =
-        'padding:2px 8px;border-radius:999px;border:1px solid rgba(251,191,36,0.85);background:rgba(245,158,11,0.26);color:#fef3c7;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer;';
-      const scopeParts = [
-        pendingInstUpd?.hasNewUi ?? cleanLatest !== cleanMounted ? 'UI' : '',
-        pendingInstUpd?.hasNewWasm ? 'WASM' : '',
-        pendingInstUpd?.hasNewHfsInstance ? 'HFS' : '',
-      ].filter(Boolean);
-      const scopeTag = scopeParts.length ? ` (${scopeParts.join('+')})` : '';
-      btn.textContent = `🔄 Update to v${latest.version || 'New'}${scopeTag}`;
-      btn.title = 'Click to verify, cache, and apply this update';
-      btn.onclick = async () => {
-        btn.disabled = true;
-        btn.textContent = '⏳ Verifying Update…';
-        try {
-          if (sdk.SlxPersonalAppContainer.isInstalled(slug)) {
-            await sdk.SlxPersonalAppContainer.updateApp(slug, {
-              storeClient,
-              latestMeta: latest,
-            });
-          } else if (storeClient) {
-            await storeClient.fetchVerifiedBundleHtml({
-              uiHash: latest.uiHash,
-              fallbackBundleUrl: latest.bundleUrl || '',
-              slug: latest.slug,
-              title: latest.title,
-            });
-          }
-          window.location.reload();
-        } catch (err) {
-          btn.disabled = false;
-          btn.textContent = `⚠ Retry Update`;
-          btn.title = String(err.message || err);
-        }
-      };
-      pill.appendChild(btn);
+    // Pre-warm the verified UI bundle in IndexedDB/cache when an uninstalled app advances on-chain;
+    // installed apps surface their 1-click update directly in the Unified Header hamburger menu.
+    if (!sdk.SlxPersonalAppContainer.isInstalled(slug) && storeClient) {
+      storeClient
+        .fetchVerifiedBundleHtml({
+          uiHash: latest.uiHash,
+          fallbackBundleUrl: latest.bundleUrl || '',
+          slug: latest.slug,
+          title: latest.title,
+        })
+        .catch(() => {});
     }
   } catch (_) {}
 }
@@ -566,7 +537,7 @@ export async function mountVerifiedHostAppBundle({ appMeta, verifiedBundle, stor
     legalConsent.mountRegulatedActivityDisclaimer?.(appMeta?.slug || '');
   } catch (_) {}
 
-  mountVerifiedBundleBadge({ appMeta, verifiedBundle, assetHydration });
+  document.getElementById('slxBundleVerifiedPill')?.remove();
 
   for (const s of scripts) {
     if (!s.code.trim()) continue;
@@ -588,70 +559,4 @@ export async function mountVerifiedHostAppBundle({ appMeta, verifiedBundle, stor
       document.body.appendChild(el);
     }
   }
-}
-
-function mountVerifiedBundleBadge({ appMeta, verifiedBundle, assetHydration }) {
-  if (document.getElementById('slxBundleVerifiedPill')) return;
-  const gzKb = ((verifiedBundle.compressedLen || appMeta.compressedLen || 0) / 1024).toFixed(1);
-  const srcTag = verifiedBundle.cacheHit
-    ? '⚡ Local Cache'
-    : verifiedBundle.loadedFrom === 'onchain-ui-bundle-store'
-    ? '⛓️ On-Chain UI Store'
-    : 'Verified CAS';
-  const shortUi = sdk.shortHex(verifiedBundle.uiHash || appMeta.uiHash || '', 8, 6);
-  const mediaBadge =
-    assetHydration?.total > 0
-      ? `<span style="color:#64748b;">•</span><span style="color:#f0abfc;" title="${assetHydration.total} content-addressed media blobs verified from 0x0101 / IndexedDB">🎨 ${assetHydration.total} Media</span>`
-      : '';
-
-  const wrap = document.createElement('div');
-  wrap.id = 'slxBundleVerifiedPill';
-  wrap.style.cssText =
-    'position:fixed;left:12px;bottom:12px;z-index:9940;display:inline-flex;align-items:center;gap:7px;' +
-    'padding:5px 10px;border-radius:999px;background:rgba(5,12,26,0.92);' +
-    'border:1px solid rgba(56,189,248,0.42);backdrop-filter:blur(8px);' +
-    'font-family:"JetBrains Mono",monospace;font-size:10.5px;color:#cbd5e1;box-shadow:0 8px 24px rgba(0,0,0,0.5);';
-
-  const paintInstallBtn = (btn) => {
-    const inst = sdk.SlxPersonalAppContainer.isInstalled(appMeta.slug);
-    btn.textContent = inst ? '✓ Installed' : '⬇ Install';
-    btn.title = inst
-      ? 'Pinned in your Personal App Container & cached locally (click to uninstall)'
-      : 'Install into your Personal App Container & pin HTML in local cache';
-    btn.style.cssText = inst
-      ? 'padding:1px 7px;border-radius:999px;border:1px solid rgba(52,211,153,0.65);background:rgba(16,185,129,0.22);color:#6ee7b7;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer;'
-      : 'padding:1px 7px;border-radius:999px;border:1px solid rgba(56,189,248,0.55);background:rgba(14,165,233,0.18);color:#e0f2fe;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer;';
-  };
-
-  wrap.innerHTML =
-    `<span style="color:#6ee7b7;font-weight:800;" title="keccak256(gzipBundle) verified before DOM execution">🧩 UI ${shortUi}</span>` +
-    `<span style="color:#64748b;">•</span>` +
-    `<span style="color:#93c5fd;">${gzKb}KB gz (${srcTag})</span>` +
-    mediaBadge +
-    `<button type="button" data-slx-pill-install="1"></button>` +
-    `<a href="/apps.html?edit=${encodeURIComponent(appMeta.slug || '')}" style="color:#fde68a;text-decoration:none;font-weight:700;margin-left:2px;" title="Inspect, fork, or hot-publish a new UI version in the HFS App Store without redeploying the web client">✏ Studio</a>` +
-    `<a href="/apps.html" style="color:#38bdf8;text-decoration:none;font-weight:700;" title="Open SuperLexicon HFS App Store Directory">🏪 Directory</a>`;
-
-  const instBtn = wrap.querySelector('[data-slx-pill-install]');
-  if (instBtn && appMeta.slug) {
-    paintInstallBtn(instBtn);
-    instBtn.addEventListener('click', async () => {
-      if (sdk.SlxPersonalAppContainer.isInstalled(appMeta.slug)) {
-        await sdk.SlxPersonalAppContainer.uninstallApp(appMeta.slug);
-      } else {
-        await sdk.SlxPersonalAppContainer.installApp(
-          {
-            ...appMeta,
-            uiHash: verifiedBundle.uiHash || appMeta.uiHash,
-            compressedLen: verifiedBundle.compressedLen || appMeta.compressedLen,
-            uncompressedLen: verifiedBundle.uncompressedLen || appMeta.uncompressedLen,
-          },
-          { cacheHtml: false }
-        );
-      }
-      paintInstallBtn(instBtn);
-    });
-    sdk.SlxPersonalAppContainer.onChange(() => paintInstallBtn(instBtn));
-  }
-  document.body.appendChild(wrap);
 }

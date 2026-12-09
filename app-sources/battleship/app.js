@@ -847,11 +847,11 @@ const el = hasDom
       btnNavalHowToPlay: document.getElementById('btnNavalHowToPlay'),
       nvWelcomeMount: document.getElementById('nvWelcomeMount'),
       nvCoachMount: document.getElementById('nvCoachMount'),
+      nvMainLayout: document.getElementById('nvMainLayout'),
       selectedShipHint: document.getElementById('selectedShipHint'),
       roundQueueBar: document.getElementById('roundQueueBar'),
       canvasWrap: document.getElementById('canvasWrap'),
       oceanCanvas: document.getElementById('oceanCanvas'),
-      minimapCanvas: document.getElementById('minimapCanvas'),
       hoverTooltip: document.getElementById('hoverTooltip'),
 
       btnFitSquare: document.getElementById('btnFitSquare'),
@@ -901,7 +901,6 @@ const el = hasDom
   : {};
 
 const ctx = hasDom ? el.oceanCanvas.getContext('2d') : null;
-const miniCtx = hasDom ? el.minimapCanvas.getContext('2d') : null;
 
 // ---------------------------------------------------------------------------
 // Visual FX & Combat Log Helpers
@@ -947,53 +946,38 @@ function computeAsymptoticProgress(startedAt, now, tauMs = 2400, cap = 0.88) {
 
 let navalGuide = null;
 
+function setCoachVisible(show) {
+  if (hasDom && el.nvCoachMount) {
+    el.nvCoachMount.style.display = show ? '' : 'none';
+  }
+}
+
 function updateNavalCoach(viewOverride = null) {
   if (!navalGuide) return;
   const v = viewOverride || getActiveView();
   if (!v) {
+    setCoachVisible(true);
     navalGuide.updateCoach({
-      pill: '🧭 CONNECTING',
+      pill: 'SYNCING',
       tone: 'info',
-      html: 'Syncing live ocean grid &amp; 100-player battle state from Subnet 1…',
+      html: 'Connecting to live Subnet 1 arena…',
     });
     return;
   }
-  if (!v.me.joined) {
-    navalGuide.updateCoach({
-      pill: 'STEP 1 OF 3 • DEPLOY',
-      tone: 'urgent',
-      html: '<strong>You are spectating!</strong> Spend your free <code>1,000 CR</code> to pick Red or Blue and commission up to 3 starter ships in 1 block.',
-      actionLabel: '⚓ Deploy My Squadron',
-      onAction: () => {
-        app.joinModalOpen = true;
-        el.joinModal.classList.add('open');
-        renderJoinModal();
-      },
-    });
-    return;
-  }
-  if (v.me.isGameOver) {
-    navalGuide.updateCoach({
-      pill: '💀 SQUADRON LOST',
-      tone: 'urgent',
-      html: `All 3 ships sunk &amp; warchest under <code>200 CR</code>. Your Peak High Score (<code>${v.me.bestScore.toLocaleString()} pts</code>) is saved — re-deploy with a fresh <code>1,000 CR</code> fleet!`,
-      actionLabel: '🔄 Start Anew (1,000 CR)',
-      onAction: () => {
-        app.joinModalOpen = true;
-        el.joinModal.classList.add('open');
-        renderJoinModal();
-      },
-    });
+  if (!v.me.joined || v.me.isGameOver) {
+    // Spectating CTA and Game Over card already render directly in the Fleet pane below.
+    setCoachVisible(false);
     return;
   }
   const dockedShips = v.myShips.filter((s) => s && s.docked);
   const atSeaShips = v.myShips.filter((s) => s && s.alive);
   if (dockedShips.length > 0 && atSeaShips.length === 0) {
+    setCoachVisible(true);
     navalGuide.updateCoach({
-      pill: '⚓ SAFE IN HARBOR',
+      pill: '⚓ HARBOR',
       tone: 'action',
-      html: `<strong>All ${dockedShips.length} ship(s) are safely drydocked in your Naval Base!</strong> They cannot be attacked while you take a break. Ready to return to battle?`,
-      actionLabel: `🚀 Sortie All (${dockedShips.length})`,
+      html: `All ${dockedShips.length} ship(s) are safe in drydock.`,
+      actionLabel: `🚀 Sortie (${dockedShips.length})`,
       onAction: () => playerSortieFleetFromBase(),
     });
     return;
@@ -1002,22 +986,24 @@ function updateNavalCoach(viewOverride = null) {
   const sel = getEffectiveShipForRound(v.myShips[app.selectedSlot]);
   if (sel && sel.docked) {
     const hullMeta = HULL_CLASSES[sel.classId] || HULL_CLASSES[0];
+    setCoachVisible(true);
     navalGuide.updateCoach({
-      pill: '⚓ SHIP DOCKED',
+      pill: '⚓ DOCKED',
       tone: 'action',
-      html: `<strong>${hullMeta.short} [${app.selectedSlot + 1}] is drydocked in Naval Base</strong> (100% immune; repairs &amp; upgrades remain open). Launch it back onto the coast anytime!`,
-      actionLabel: `🚀 Sortie Ship [${app.selectedSlot + 1}]`,
+      html: `${hullMeta.short} [${app.selectedSlot + 1}] is safe in drydock.`,
+      actionLabel: `🚀 Sortie [${app.selectedSlot + 1}]`,
       onAction: () => playerSortieShipFromBase(app.selectedSlot),
     });
     return;
   }
   if (sel && sel.recalling) {
     const hullMeta = HULL_CLASSES[sel.classId] || HULL_CLASSES[0];
+    setCoachVisible(true);
     navalGuide.updateCoach({
-      pill: `📡 TOWING (${sel.recallBlocksLeft} BLK)`,
+      pill: `📡 TOW ${sel.recallBlocksLeft}B`,
       tone: 'urgent',
-      html: `<strong>${hullMeta.short} [${app.selectedSlot + 1}] is towing to Naval Base (${sel.recallBlocksLeft} block${sel.recallBlocksLeft === 1 ? '' : 's'} left)!</strong> Avoid enemy hits until drydock completes.`,
-      actionLabel: '✕ Cancel Tow',
+      html: `${hullMeta.short} [${app.selectedSlot + 1}] docks in ${sel.recallBlocksLeft} blk if unhit.`,
+      actionLabel: '✕ Cancel',
       onAction: () => playerCancelRecall(app.selectedSlot),
     });
     return;
@@ -1025,11 +1011,12 @@ function updateNavalCoach(viewOverride = null) {
   if (!sel || !sel.alive) {
     const aliveIdx = v.myShips.findIndex((s) => s && s.alive);
     if (aliveIdx >= 0) {
+      setCoachVisible(true);
       navalGuide.updateCoach({
-        pill: '⚓ SELECT ACTIVE SHIP',
+        pill: 'SELECT SHIP',
         tone: 'urgent',
-        html: `Slot <code>[${app.selectedSlot + 1}]</code> is empty/sunk! Switch to surviving Ship <code>[${aliveIdx + 1}]</code> or commission a new hull in your Fleet sidebar.`,
-        actionLabel: `Switch to Ship [${aliveIdx + 1}]`,
+        html: `Slot [${app.selectedSlot + 1}] is empty.`,
+        actionLabel: `Ship [${aliveIdx + 1}]`,
         onAction: () => {
           app.selectedSlot = aliveIdx;
           app.moveDirOverride = null;
@@ -1038,59 +1025,30 @@ function updateNavalCoach(viewOverride = null) {
         },
       });
     } else {
-      navalGuide.updateCoach({
-        pill: '⚓ COMMISSION NEW HULL',
-        tone: 'urgent',
-        html: `All berths empty, but you have <code>${v.me.credits.toLocaleString()} CR</code>! Commission a replacement vessel in the right-hand <strong>⚓ Fleet</strong> deck.`,
-      });
+      setCoachVisible(false);
     }
     return;
   }
 
-  const hullMeta = HULL_CLASSES[sel.classId] || HULL_CLASSES[0];
-  const gunMeta = WEAPONS[sel.gunId] || WEAPONS[0];
-  const targeting = isTargetingMode();
-  if (targeting) {
-    navalGuide.updateCoach({
-      pill: '🎯 TARGETING ACTIVE',
-      tone: 'target',
-      html: `<strong>Aiming ${hullMeta.short} [${app.selectedSlot + 1}] (${gunMeta.name}, Range ${gunMeta.range} sq):</strong> Click any enemy ship inside the <strong>Red Ring</strong> to destroy hull squares (<code>+120 CR</code>/hit)!`,
-      actionLabel: '🟢 Back to Move Mode',
-      onAction: () => {
-        app.pinnedTargetingMode = false;
-        app.keyTargetingHeld = false;
-        syncModePillUi();
-      },
-    });
-  } else {
-    navalGuide.updateCoach({
-      pill: '🟢 SAIL OR AIM',
-      tone: 'action',
-      html: `<strong>Commanding ${hullMeta.short} [${app.selectedSlot + 1}]:</strong> Click water inside the <strong>Green Circle</strong> (${effectiveMaxSpeed(sel)} sq) to sail — or switch to <strong>🎯 Fire Mode</strong> to shoot enemies!`,
-      actionLabel: '🎯 Switch to Fire Mode',
-      onAction: () => {
-        app.pinnedTargetingMode = true;
-        syncModePillUi();
-      },
-    });
-  }
+  // Normal active combat: tactical Move / Fire / Rotate bar right below handles controls cleanly without extra banner noise.
+  setCoachVisible(false);
 }
 
 function syncModePillUi() {
   if (!hasDom || !el.cursorModePill) return;
   const targeting = isTargetingMode();
   el.cursorModePill.className = `nv-mode-pill ${targeting ? '' : 'move'} mono`;
-  el.cursorModePill.style.opacity = targeting ? '0.68' : '1';
-  el.cursorModePill.textContent = '🟢 Move Mode';
+  el.cursorModePill.style.opacity = targeting ? '0.72' : '1';
+  el.cursorModePill.textContent = '🟢 Move';
   if (el.btnTargetModePill) {
     el.btnTargetModePill.style.background = targeting
-      ? 'rgba(244, 63, 94, 0.28)'
-      : 'rgba(15, 23, 42, 0.75)';
+      ? 'rgba(244, 63, 94, 0.26)'
+      : 'rgba(15, 23, 42, 0.78)';
     el.btnTargetModePill.style.borderColor = targeting
       ? '#fb7185'
-      : 'rgba(251, 113, 133, 0.45)';
+      : 'rgba(251, 113, 133, 0.42)';
     el.btnTargetModePill.style.color = targeting ? '#ffe4e6' : '#fda4af';
-    el.btnTargetModePill.textContent = targeting ? '🎯 Fire Mode (ACTIVE)' : '🎯 Fire Mode';
+    el.btnTargetModePill.textContent = targeting ? '🎯 Fire • ON' : '🎯 Fire';
   }
   el.oceanCanvas.style.cursor = targeting ? 'crosshair' : 'pointer';
   renderRoundActionDeck();
@@ -3089,6 +3047,32 @@ function renderJoinModal() {
 
 function resizeCanvasIfNeeded() {
   if (!hasDom) return;
+  if (el.nvMainLayout && el.canvasWrap) {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isPhoneLandscape = vw <= 1080 && vw > vh && vh <= 580;
+    if (vw > 1080 || isPhoneLandscape) {
+      const mRect = el.nvMainLayout.getBoundingClientRect();
+      const cs = window.getComputedStyle(el.nvMainLayout);
+      const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      const gap = parseFloat(cs.columnGap || cs.gap) || 12;
+      const sideMinW = isPhoneLandscape ? 268 : 356;
+      const availW = Math.max(260, mRect.width - padX - sideMinW - gap);
+      const availH = Math.max(180, mRect.height - padY);
+      const v = getActiveView();
+      const aspect = v ? v.gridW / Math.max(1, v.gridH) : 1.6;
+      const targetW = Math.max(260, Math.floor(Math.min(availW, availH * aspect)));
+      const targetH = Math.max(162, Math.floor(targetW / aspect));
+      const wCss = `${targetW}px`;
+      const hCss = `${targetH}px`;
+      if (el.canvasWrap.style.width !== wCss) el.canvasWrap.style.width = wCss;
+      if (el.canvasWrap.style.height !== hCss) el.canvasWrap.style.height = hCss;
+    } else if (el.canvasWrap.style.width || el.canvasWrap.style.height) {
+      el.canvasWrap.style.width = '';
+      el.canvasWrap.style.height = '';
+    }
+  }
   const rect = el.canvasWrap.getBoundingClientRect();
   const w = Math.max(240, Math.floor(rect.width));
   const h = Math.max(150, Math.floor(rect.height));
@@ -3100,14 +3084,14 @@ function resizeCanvasIfNeeded() {
 
 function getMinFitTilePx(gridW, gridH) {
   resizeCanvasIfNeeded();
-  const availW = Math.max(180, el.oceanCanvas.width - 4);
-  const availH = Math.max(120, el.oceanCanvas.height - 4);
+  const availW = Math.max(180, el.oceanCanvas.width);
+  const availH = Math.max(120, el.oceanCanvas.height);
   return Math.min(availW / Math.max(1, gridW), availH / Math.max(1, gridH));
 }
 
 function clampCamera(W, H, gridW, gridH) {
-  const availW = Math.max(180, W - 4);
-  const availH = Math.max(120, H - 4);
+  const availW = Math.max(180, W);
+  const availH = Math.max(120, H);
   const minFit = Math.min(availW / Math.max(1, gridW), availH / Math.max(1, gridH));
   if (app.cam.autoFit || app.cam.tilePx <= minFit * 1.01) {
     app.cam.autoFit = true;
@@ -3117,10 +3101,11 @@ function clampCamera(W, H, gridW, gridH) {
   const visW = W / app.cam.tilePx;
   const visH = H / app.cam.tilePx;
 
+  // Left-top anchor when full ocean fits inside viewport; smooth bounded pan when zoomed in.
   app.cam.cx =
-    visW >= gridW ? gridW / 2 : Math.max(visW / 2, Math.min(gridW - visW / 2, app.cam.cx));
+    visW >= gridW ? visW / 2 : Math.max(visW / 2, Math.min(gridW - visW / 2, app.cam.cx));
   app.cam.cy =
-    visH >= gridH ? gridH / 2 : Math.max(visH / 2, Math.min(gridH - visH / 2, app.cam.cy));
+    visH >= gridH ? visH / 2 : Math.max(visH / 2, Math.min(gridH - visH / 2, app.cam.cy));
 }
 
 function fitBoardToWidget() {
@@ -3159,9 +3144,9 @@ function renderSidebarAndHud() {
   const v = getActiveView();
   if (!v) return;
 
-  el.scoreRedBadge.textContent = `🔴 RED: ${v.redKills} Sinks (${v.redCount}p)`;
-  el.scoreBlueBadge.textContent = `🔵 BLUE: ${v.blueKills} Sinks (${v.blueCount}p)`;
-  el.gridSizeBadge.textContent = `🌊 ${v.gridW}×${v.gridH} (${v.playerCount}/100p)`;
+  el.scoreRedBadge.textContent = `🔴 ${v.redKills} (${v.redCount}p)`;
+  el.scoreBlueBadge.textContent = `🔵 ${v.blueKills} (${v.blueCount}p)`;
+  el.gridSizeBadge.textContent = `${v.gridW}×${v.gridH}`;
   if (el.blockTickBadge) el.blockTickBadge.textContent = `Blk #${v.blockNumber}`;
   app.chainBar?.refresh?.();
 
@@ -3171,23 +3156,23 @@ function renderSidebarAndHud() {
     ? `${myIdRec.nickname} · ${truncAddr4(myWallet.addr)}`
     : v.me.joined
       ? formatCaptainVesselLabel(v.me.pid)
-      : `Wallet · ${truncAddr4(myWallet.addr)}`;
+      : truncAddr4(myWallet.addr);
   el.myTeamBadge.className = `nv-badge ${isRed ? 'nv-badge-red' : 'nv-badge-blue'} mono`;
-  el.myTeamBadge.textContent = isRed ? '🔴 RED ARMADA' : '🔵 BLUE COALITION';
-  el.myPidLabel.textContent = v.me.joined ? myBadgeName : `${myBadgeName} (Spectating)`;
+  el.myTeamBadge.textContent = isRed ? '🔴 RED' : '🔵 BLUE';
+  el.myPidLabel.textContent = v.me.joined ? myBadgeName : `${myBadgeName} · Spectating`;
   el.myCreditsText.textContent = v.me.credits.toLocaleString();
   if (el.myBestScoreText) {
-    el.myBestScoreText.textContent = `🏆 HIGH: ${v.me.bestScore.toLocaleString()} pts${v.me.restarts > 0 ? ` (↻${v.me.restarts})` : ''}`;
+    el.myBestScoreText.textContent = `Best ${v.me.bestScore.toLocaleString()}${v.me.restarts > 0 ? ` (↻${v.me.restarts})` : ''}`;
   }
   el.myScoreText.textContent = `${v.me.score.toLocaleString()} pts`;
-  el.myKillsText.textContent = `${v.me.kills} Ship${v.me.kills === 1 ? '' : 's'} Sunk`;
+  el.myKillsText.textContent = `${v.me.kills} Sunk`;
   el.shotsCountBadge.textContent = `${v.totalShotsFired} salvos`;
   if (el.btnOpenJoinModal) {
     el.btnOpenJoinModal.textContent = v.me.isGameOver
-      ? '🔄 Game Over — Start Anew'
+      ? '🔄 Start Anew'
       : v.me.joined
-        ? '⚓ Fleet Roster'
-        : '⚓ Squadron / Join Battle';
+        ? '⚓ Roster'
+        : '⚓ Deploy';
   }
 
   renderRoundQueueBar();
@@ -3239,16 +3224,16 @@ function renderSidebarAndHud() {
   const selShip = getEffectiveShipForRound(v.myShips[app.selectedSlot]);
   el.selectedShipHint.textContent =
     selShip && selShip.docked
-      ? `Selected: [${app.selectedSlot + 1}] ${HULL_CLASSES[selShip.classId].short} • ⚓ Docked in Naval Base (100% Safe — Click 🚀 Sortie to Resume)`
+      ? `[${app.selectedSlot + 1}] ${HULL_CLASSES[selShip.classId].short} • ⚓ Docked`
       : selShip && selShip.recalling
-        ? `Selected: [${app.selectedSlot + 1}] ${HULL_CLASSES[selShip.classId].short} • 📡 Towing to Naval Base (${selShip.recallBlocksLeft} blk left — Stay Unhit!)`
+        ? `[${app.selectedSlot + 1}] ${HULL_CLASSES[selShip.classId].short} • 📡 Tow (${selShip.recallBlocksLeft}b)`
         : selShip && selShip.alive
-          ? `Selected: [${app.selectedSlot + 1}] ${HULL_CLASSES[selShip.classId].short} (Range ${effectiveMaxSpeed(selShip)} sq • Gun Rng ${WEAPONS[selShip.gunId].range})`
+          ? `[${app.selectedSlot + 1}] ${HULL_CLASSES[selShip.classId].short} • ⚡${effectiveMaxSpeed(selShip)} • 🔫R${WEAPONS[selShip.gunId].range}`
           : v.me.isGameOver
-            ? '💀 GAME OVER — Click "Start Anew" to re-deploy with 1,000 CR (-50% Current Score)!'
+            ? '💀 Game Over'
             : v.me.joined
-              ? `Selected: Slot [${app.selectedSlot + 1}] (Empty — Commission Below!)`
-              : 'Deploy Squadron to Command Ships!';
+              ? `Slot [${app.selectedSlot + 1}] Empty`
+              : 'Spectating';
 
   // Compact 3-Slot Squadron Selector Strip (All 3 slots visible side-by-side without scrolling!)
   const pendHeal = app.pendingActions.get('heal');
@@ -3337,15 +3322,12 @@ function renderRoundActionDeck(viewArg = null) {
   const v = viewArg || getActiveView();
   if (!v || !v.me.joined) {
     el.roundActionDeck.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
-        <strong class="mono" style="font-size:0.74rem;color:#7dd3fc;">👁️ SPECTATING LIVE BATTLE</strong>
-        <span class="mono" style="font-size:0.62rem;color:#6ee7b7;">0 Identity Required to Watch</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.45rem;">
+        <strong class="mono" style="font-size:0.72rem;color:#7dd3fc;">👁️ Spectating Arena</strong>
+        <span class="mono" style="font-size:0.62rem;color:#6ee7b7;">1,000 CR starter</span>
       </div>
-      <div style="font-size:0.69rem;color:#cbd5e1;line-height:1.42;">
-        Watching live on-chain salvos in real time. Ready to command your own 3-vessel squadron?
-      </div>
-      <button type="button" data-deck-open-join="1" class="nv-btn nv-btn-emerald mono" style="width:100%;justify-content:center;padding:0.46rem 0.65rem;font-weight:800;font-size:0.74rem;margin-top:0.2rem;">
-        🚀 Join Battle &amp; Deploy Squadron →
+      <button type="button" data-deck-open-join="1" class="nv-btn nv-btn-emerald mono" style="width:100%;justify-content:center;padding:0.44rem 0.65rem;font-weight:800;font-size:0.73rem;">
+        ⚓ Join &amp; Deploy Squadron →
       </button>
     `;
     el.roundActionDeck.querySelector('[data-deck-open-join]')?.addEventListener('click', () => {
@@ -3356,7 +3338,6 @@ function renderRoundActionDeck(viewArg = null) {
     return;
   }
 
-  const targeting = isTargetingMode();
   const movePend = app.pendingActions.get('move');
   const firePend = app.pendingActions.get('fire');
   const healPend = app.pendingActions.get('heal');
@@ -3364,15 +3345,6 @@ function renderRoundActionDeck(viewArg = null) {
   const gunPend = app.pendingActions.get('upgradeGun');
   const buyPend = app.pendingActions.get('purchase');
   const basePend = app.pendingActions.get('baseOps');
-  const inFlightCount = [
-    'move',
-    'fire',
-    'heal',
-    'upgradeEngine',
-    'upgradeGun',
-    'purchase',
-    'baseOps',
-  ].filter((k) => app.pendingActions.has(k)).length;
 
   const selSlot = app.selectedSlot;
   const rawSel = v.myShips[selSlot];
@@ -3387,7 +3359,7 @@ function renderRoundActionDeck(viewArg = null) {
   const dockedShips = v.myShips.filter((s) => s && s.docked);
   const selInHarbor = selAlive && shipInFriendlyBase(rawSel, v.gridW, v.gridH);
 
-  // Smart Repair Target: prefer selected ship if damaged; otherwise auto-offer any damaged wingman (including drydocked!)
+  // Smart Repair Target: prefer selected ship if damaged; otherwise auto-offer any damaged wingman
   let healTargetSlot = selSlot;
   let healDestroyed = 0;
   for (const candSlot of [selSlot, 0, 1, 2]) {
@@ -3406,14 +3378,13 @@ function renderRoundActionDeck(viewArg = null) {
   const repairCost = repairableSq * REPAIR_COST_PER_CELL;
   const canHeal = !healPend && repairCost > 0;
 
-  // Turbine Upgrade for Selected Ship (works at sea OR drydocked!)
+  // Engine Upgrade for Selected Ship
   const nextEngCost = selExists && rawSel.armorTier < 2 ? ENGINE_UPGRADE_COST[rawSel.armorTier] : null;
   const canEng = selExists && !engPend && nextEngCost !== null && v.me.credits >= nextEngCost;
 
-  // Ordnance Refit for Selected Ship (works at sea OR drydocked!)
+  // Ordnance Refit for Selected Ship
   let draftGunId = selExists ? app.selectedGunDraft.get(selSlot) : undefined;
   if (selExists && (draftGunId === undefined || WEAPONS[draftGunId]?.minClass > rawSel.classId)) {
-    // Default dropdown to the next affordable/unowned upgrade if available, else current gun
     const nextW = WEAPONS.find((w) => w.id > effSel.gunId && rawSel.classId >= w.minClass);
     draftGunId = nextW ? nextW.id : effSel.gunId;
   }
@@ -3426,195 +3397,87 @@ function renderRoundActionDeck(viewArg = null) {
     rawSel.classId >= chosenGun.minClass &&
     v.me.credits >= chosenGun.cost;
 
-  // Empty Berth for Shipyard Commission (prefer selectedSlot if empty, else first empty slot)
+  // Empty Berth for Shipyard Commission
   const emptySlots = [0, 1, 2].filter((s) => !v.myShips[s] || !v.myShips[s].exists);
   const buyTargetSlot = emptySlots.includes(selSlot) ? selSlot : emptySlots[0] ?? -1;
 
   const pmInfo = movePend ? app.pendingMoves.get(movePend.slotIdx) : null;
   const pfInfo = firePend ? app.pendingFires[0] : null;
 
+  const inFlightPills = [
+    movePend ? `🧭 Sailing → (${pmInfo?.previewX ?? '?'},${pmInfo?.previewY ?? '?'})` : '',
+    firePend ? `🎯 Salvo → (${pfInfo?.tx ?? '?'},${pfInfo?.ty ?? '?'})` : '',
+  ].filter(Boolean);
+
   el.roundActionDeck.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
-      <div>
-        <strong class="mono" style="font-size:0.74rem;color:#fde047;">⚡ ROUND ACTION DECK</strong>
-        <span class="mono" style="font-size:0.61rem;color:#94a3b8;margin-left:4px;">(Ship [${selSlot + 1}])</span>
-      </div>
-      <span class="nv-badge ${inFlightCount > 0 ? 'nv-badge-amber' : 'nv-badge-emerald'} mono" style="font-size:0.61rem;">
-        ${inFlightCount > 0 ? `⏳ ${inFlightCount}/7 In Flight` : '✓ 7/7 Ready'}
-      </span>
-    </div>
-    <div style="font-size:0.62rem;color:#94a3b8;margin-top:-2px;">
-      Combine <strong>1 action of each type</strong> in the same round without waiting for the block!
-    </div>
+    ${
+      inFlightPills.length
+        ? `<div class="nv-action-row pending mono" style="flex-direction:column;align-items:stretch;">
+            <div style="font-size:0.62rem;color:#fde68a;font-weight:700;">⏳ ${inFlightPills.join(' • ')}</div>
+            <div class="nv-inflight-bar"><span></span></div>
+          </div>`
+        : ''
+    }
 
-    <!-- 1 & 2: Map-Spatial Actions (Maneuver & Fire Salvo) -->
-    <div class="nv-action-map-grid mono">
-      <button type="button" class="nv-action-map-tile ${movePend ? 'pending' : !targeting ? 'active-move' : ''}" data-deck-mode="move">
-        <div style="display:flex;justify-content:space-between;width:100%;font-size:0.68rem;font-weight:800;">
-          <span style="color:${movePend ? '#fde68a' : '#6ee7b7'};">🧭 1. Maneuver</span>
-          <span style="font-size:0.59rem;color:#cbd5e1;">${movePend ? 'SAILING' : selDocked ? 'DOCKED' : !targeting ? 'ACTIVE' : 'READY'}</span>
-        </div>
-        <div style="font-size:0.6rem;color:#cbd5e1;">
-          ${
-            movePend
-              ? `Ship [${movePend.slotIdx + 1}] &rarr; (${pmInfo?.previewX ?? '?'},${pmInfo?.previewY ?? '?'})`
-              : selDocked
-                ? 'Sortie from Base to sail'
-                : selAlive
-                  ? `Click Green Circle (${effectiveMaxSpeed(effSel)} sq)`
-                  : 'Select alive ship'
-          }
-        </div>
-        ${movePend ? '<div class="nv-inflight-bar"><span></span></div>' : ''}
-      </button>
-
-      <button type="button" class="nv-action-map-tile ${firePend ? 'pending' : targeting ? 'active-fire' : ''}" data-deck-mode="fire">
-        <div style="display:flex;justify-content:space-between;width:100%;font-size:0.68rem;font-weight:800;">
-          <span style="color:${firePend ? '#fde68a' : '#fda4af'};">🎯 2. Fire Salvo</span>
-          <span style="font-size:0.59rem;color:#cbd5e1;">${firePend ? 'IN FLIGHT' : selDocked ? 'DOCKED' : selRecalling ? 'TOWING' : targeting ? 'AIMING' : 'READY'}</span>
-        </div>
-        <div style="font-size:0.6rem;color:#cbd5e1;">
-          ${
-            firePend
-              ? `Shell &rarr; (${pfInfo?.tx ?? '?'},${pfInfo?.ty ?? '?'})`
-              : selDocked
-                ? 'Sortie from Base to fire'
-                : selRecalling
-                  ? `Offline during ${rawSel.recallBlocksLeft}b tow`
-                  : selAlive
-                    ? `${targeting ? 'Click Red Reticle!' : 'Click here or Hold Shift'} (R${WEAPONS[effSel.gunId].range})`
-                    : 'Select alive ship'
-          }
-        </div>
-        ${firePend ? '<div class="nv-inflight-bar"><span></span></div>' : ''}
-      </button>
-    </div>
-
-    <!-- Naval Base Safe Break / Sortie Bar -->
-    <div class="nv-action-row ${basePend ? 'pending' : ''} mono" style="flex-direction:column;align-items:stretch;border-color:${dockedShips.length > 0 ? 'rgba(56,189,248,0.55)' : 'rgba(51,65,85,0.85)'};background:${dockedShips.length > 0 ? 'rgba(8,47,73,0.38)' : ''};">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.35rem;">
-        <span style="font-size:0.67rem;font-weight:800;color:#67e8f9;">⚓ Naval Base (Take a Break)</span>
-        <span style="font-size:0.58rem;color:#94a3b8;">
-          ${
-            basePend
-              ? `⏳ ${basePend.label}…`
-              : dockedShips.length > 0
-                ? `${dockedShips.length} Safe in Harbor • ${atSeaShips.length + recallingShips.length} At Sea`
-                : recallingShips.length > 0
-                  ? `📡 ${recallingShips.length} Towing Home (Auto-Docks Unhit)`
-                  : v.me.team === TEAM_RED
-                    ? 'NW Harbor (0..3, 0..4) • 3-Blk Sea Tow'
-                    : `SE Harbor (${v.gridW - 4}..${v.gridW - 1}, ${v.gridH - 5}..${v.gridH - 1})`
-          }
-        </span>
-      </div>
-      <div style="font-size:0.59rem;color:#cbd5e1;line-height:1.35;">
-        ${
-          dockedShips.length > 0 && atSeaShips.length === 0 && recallingShips.length === 0
-            ? 'All ships are <strong>100% invulnerable</strong> in Drydock! Close tab safely or click <strong>Sortie All</strong> to resume.'
-            : selRecalling
-              ? `Ship [${selSlot + 1}] docks automatically in <strong>${rawSel.recallBlocksLeft} blk</strong> if unhit (enemy hits cancel tow).`
-              : selInHarbor
-                ? `Ship [${selSlot + 1}] is inside Friendly Harbor — <strong>Instant 1-Block Safe Dock</strong> ready!`
-                : 'Instant dock inside Harbor, or <strong>3-block (~13s) Out-of-Combat Tow</strong> from open sea (no hits/shots for 3 blks).'
-        }
-      </div>
-      ${
-        basePend
-          ? '<div class="nv-inflight-bar"><span></span></div>'
-          : `<div style="display:flex;flex-wrap:wrap;gap:0.3rem;margin-top:2px;">
-              ${
-                atSeaShips.length > 0
-                  ? `<button type="button" class="nv-btn nv-btn-primary" data-base-op="return-fleet" style="flex:1;justify-content:center;font-size:0.62rem;padding:0.26rem 0.42rem;">
-                      ⚓ Return All (${atSeaShips.length})
-                    </button>`
-                  : ''
-              }
-              ${
-                dockedShips.length > 0
-                  ? `<button type="button" class="nv-btn nv-btn-emerald" data-base-op="sortie-fleet" style="flex:1;justify-content:center;font-size:0.62rem;padding:0.26rem 0.42rem;">
-                      🚀 Sortie All (${dockedShips.length})
-                    </button>`
-                  : ''
-              }
-              ${
-                selDocked
-                  ? `<button type="button" class="nv-btn nv-btn-amber" data-base-op="sortie-slot:${selSlot}" style="font-size:0.61rem;padding:0.26rem 0.44rem;white-space:nowrap;">
-                      🚀 Sortie [${selSlot + 1}]
-                    </button>`
-                  : selRecalling
-                    ? `<button type="button" class="nv-btn" data-base-op="cancel-slot:${selSlot}" style="font-size:0.61rem;padding:0.26rem 0.44rem;white-space:nowrap;border-color:#fda4af;color:#fecdd3;">
-                        ✕ Cancel Tow [${selSlot + 1}]
-                      </button>`
-                    : selAlive
-                      ? `<button type="button" class="nv-btn" data-base-op="return-slot:${selSlot}" style="font-size:0.61rem;padding:0.26rem 0.44rem;white-space:nowrap;">
-                          ⚓ ${selInHarbor ? `Dock [${selSlot + 1}]` : `Tow [${selSlot + 1}]`}
-                        </button>`
-                      : ''
-              }
-            </div>`
-      }
-    </div>
-
-    <!-- 3: Hull Repair -->
+    <!-- Hull Repair -->
     <div class="nv-action-row ${healPend ? 'pending' : ''} mono">
       <div style="min-width:0;flex:1;">
-        <div style="font-size:0.67rem;font-weight:800;color:#6ee7b7;">🔧 3. Hull Repair</div>
-        <div style="font-size:0.6rem;color:#94a3b8;">
+        <div style="font-size:0.66rem;font-weight:700;color:#6ee7b7;">🔧 Repair</div>
+        <div style="font-size:0.59rem;color:#94a3b8;">
           ${
             healPend
-              ? `Welding Ship [${healPend.slotIdx + 1}] hull plates…`
+              ? `Ship [${healPend.slotIdx + 1}]…`
               : healDestroyed > 0
-                ? `Ship [${healTargetSlot + 1}]: ${healDestroyed} sq hit (${REPAIR_COST_PER_CELL} CR/sq)`
-                : 'All squadron hulls 100% intact ✓'
+                ? `Ship [${healTargetSlot + 1}] • ${healDestroyed} hit`
+                : 'Hulls intact'
           }
         </div>
         ${healPend ? '<div class="nv-inflight-bar"><span></span></div>' : ''}
       </div>
-      <button type="button" class="nv-btn ${canHeal ? 'nv-btn-emerald' : ''}" data-repair-slot="${healTargetSlot}" ${canHeal ? '' : 'disabled'} style="font-size:0.65rem;padding:0.28rem 0.52rem;white-space:nowrap;">
+      <button type="button" class="nv-btn ${canHeal ? 'nv-btn-emerald' : ''}" data-repair-slot="${healTargetSlot}" ${canHeal ? '' : 'disabled'} style="font-size:0.64rem;padding:0.24rem 0.48rem;white-space:nowrap;">
         ${
           healPend
-            ? '⏳ Welding…'
+            ? '⏳'
             : healDestroyed > 0
-              ? `Repair ${repairableSq || 1} sq (${(repairableSq || 1) * REPAIR_COST_PER_CELL} CR)`
-              : '✓ Intact'
+              ? `Fix ${repairableSq || 1} (${(repairableSq || 1) * REPAIR_COST_PER_CELL} CR)`
+              : 'Intact'
         }
       </button>
     </div>
 
-    <!-- 4: Turbine Range Upgrade -->
+    <!-- Engine Range Upgrade -->
     <div class="nv-action-row ${engPend ? 'pending' : ''} mono">
       <div style="min-width:0;flex:1;">
-        <div style="font-size:0.67rem;font-weight:800;color:#fcd34d;">⚡ 4. Turbines</div>
-        <div style="font-size:0.6rem;color:#94a3b8;">
+        <div style="font-size:0.66rem;font-weight:700;color:#fcd34d;">⚡ Engine</div>
+        <div style="font-size:0.59rem;color:#94a3b8;">
           ${
             engPend
-              ? `Tuning Ship [${engPend.slotIdx + 1}] turbines (+2 sq)…`
+              ? `Ship [${engPend.slotIdx + 1}]…`
               : !selExists
-                ? 'Select a vessel [1–3]'
+                ? 'Select ship'
                 : nextEngCost !== null
-                  ? `Ship [${selSlot + 1}] Tier ${rawSel.armorTier}/2 • ${effectiveMaxSpeed(effSel)} &rarr; ${effectiveMaxSpeed(effSel) + 2} sq`
-                  : `Ship [${selSlot + 1}] Max Tier 2/2 (${effectiveMaxSpeed(effSel)} sq) ✓`
+                  ? `[${selSlot + 1}] ${effectiveMaxSpeed(effSel)} → ${effectiveMaxSpeed(effSel) + 2} sq`
+                  : `[${selSlot + 1}] Max (${effectiveMaxSpeed(effSel)} sq)`
           }
         </div>
         ${engPend ? '<div class="nv-inflight-bar"><span></span></div>' : ''}
       </div>
-      <button type="button" class="nv-btn ${canEng ? 'nv-btn-amber' : ''}" data-engine-slot="${selSlot}" ${canEng ? '' : 'disabled'} style="font-size:0.65rem;padding:0.28rem 0.52rem;white-space:nowrap;">
-        ${engPend ? '⏳ Tuning…' : nextEngCost !== null ? `+2 sq (${nextEngCost} CR)` : '✓ Maxed'}
+      <button type="button" class="nv-btn ${canEng ? 'nv-btn-amber' : ''}" data-engine-slot="${selSlot}" ${canEng ? '' : 'disabled'} style="font-size:0.64rem;padding:0.24rem 0.48rem;white-space:nowrap;">
+        ${engPend ? '⏳' : nextEngCost !== null ? `+2 sq (${nextEngCost} CR)` : 'Max'}
       </button>
     </div>
 
-    <!-- 5: Ordnance / Turret Upgrade -->
-    <div class="nv-action-row ${gunPend ? 'pending' : ''} mono" style="flex-wrap:wrap;">
+    <!-- Weapon Upgrade -->
+    <div class="nv-action-row ${gunPend ? 'pending' : ''} mono" style="flex-direction:column;align-items:stretch;">
       <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
-        <span style="font-size:0.67rem;font-weight:800;color:#7dd3fc;">🔫 5. Ordnance</span>
+        <span style="font-size:0.66rem;font-weight:700;color:#7dd3fc;">🔫 Weapon</span>
         <span style="font-size:0.59rem;color:#94a3b8;">
           ${
             gunPend
-              ? `⏳ Refitting Ship [${gunPend.slotIdx + 1}]…`
+              ? `Refitting [${gunPend.slotIdx + 1}]…`
               : selExists
-                ? `Equipped: ${WEAPONS[effSel.gunId].name} (${WEAPONS[effSel.gunId].spreadDesc})`
-                : 'Select vessel [1–3]'
+                ? WEAPONS[effSel.gunId].name
+                : 'Select ship'
           }
         </span>
       </div>
@@ -3622,8 +3485,8 @@ function renderRoundActionDeck(viewArg = null) {
         gunPend
           ? '<div class="nv-inflight-bar" style="width:100%;"><span></span></div>'
           : selExists
-            ? `<div style="display:flex;gap:0.32rem;width:100%;margin-top:2px;">
-                <select class="nv-select mono" id="deckGunSelect" data-deck-gun-slot="${selSlot}" style="flex:1;min-width:0;font-size:0.64rem;padding:0.24rem 0.35rem;">
+            ? `<div style="display:flex;gap:0.28rem;width:100%;">
+                <select class="nv-select mono" id="deckGunSelect" data-deck-gun-slot="${selSlot}" style="flex:1;min-width:0;font-size:0.63rem;padding:0.22rem 0.34rem;">
                   ${WEAPONS.map((w) => {
                     const fits = rawSel.classId >= w.minClass;
                     const owned = effSel.gunId === w.id;
@@ -3633,7 +3496,7 @@ function renderRoundActionDeck(viewArg = null) {
                     </option>`;
                   }).join('')}
                 </select>
-                <button type="button" class="nv-btn ${canEquipGun ? 'nv-btn-primary' : ''}" data-equip-gun="${selSlot}" ${canEquipGun ? '' : 'disabled'} style="font-size:0.65rem;padding:0.26rem 0.5rem;white-space:nowrap;">
+                <button type="button" class="nv-btn ${canEquipGun ? 'nv-btn-primary' : ''}" data-equip-gun="${selSlot}" ${canEquipGun ? '' : 'disabled'} style="font-size:0.64rem;padding:0.22rem 0.46rem;white-space:nowrap;">
                   ${chosenGun && chosenGun.id === effSel.gunId ? 'Equipped' : `Equip${chosenGun ? ` (${chosenGun.cost})` : ''}`}
                 </button>
               </div>`
@@ -3641,36 +3504,84 @@ function renderRoundActionDeck(viewArg = null) {
       }
     </div>
 
-    <!-- 6: Shipyard Berth Commission -->
-    <div class="nv-action-row ${buyPend ? 'pending' : ''} mono" style="flex-direction:column;align-items:stretch;">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-size:0.67rem;font-weight:800;color:#c4b5fd;">⚓ 6. Shipyard</span>
-        <span style="font-size:0.59rem;color:#94a3b8;">
+    <!-- Harbor Safe Dock / Sortie -->
+    <div class="nv-action-row ${basePend ? 'pending' : ''} mono" style="flex-wrap:wrap;border-color:${dockedShips.length > 0 ? 'rgba(56,189,248,0.45)' : ''};">
+      <div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:0.35rem;">
+        <span style="font-size:0.66rem;font-weight:700;color:#67e8f9;">⚓ Harbor</span>
+        <span style="font-size:0.58rem;color:#94a3b8;">
           ${
-            buyPend
-              ? `⏳ Building in Slot [${buyPend.slotIdx + 1}]…`
-              : buyTargetSlot >= 0
-                ? `Empty Berth: Slot [${buyTargetSlot + 1}]`
-                : '✓ All 3/3 Berths Deployed'
+            basePend
+              ? `⏳ ${basePend.label}…`
+              : dockedShips.length > 0
+                ? `${dockedShips.length} Docked • ${atSeaShips.length + recallingShips.length} Sea`
+                : recallingShips.length > 0
+                  ? `${recallingShips.length} Towing (3 blk)`
+                  : 'Safe break drydock'
           }
         </span>
       </div>
       ${
-        buyPend
-          ? '<div class="nv-inflight-bar"><span></span></div>'
-          : buyTargetSlot >= 0
-            ? `<div class="nv-buy-grid" style="margin-top:3px;">
-                ${HULL_CLASSES.map((h) => {
-                  const canBuy = !buyPend && v.me.credits >= h.cost;
-                  return `<button type="button" class="nv-btn ${canBuy ? 'nv-btn-primary' : ''}" data-buy-ship="${buyTargetSlot}:${h.id}" ${canBuy ? '' : 'disabled'} style="justify-content:space-between;font-size:0.62rem;padding:0.25rem 0.4rem;">
-                    <span>${h.icon} ${h.short}</span>
-                    <span>${h.cost} CR</span>
-                  </button>`;
-                }).join('')}
-              </div>`
-            : ''
+        basePend
+          ? '<div class="nv-inflight-bar" style="width:100%;"><span></span></div>'
+          : `<div style="display:flex;flex-wrap:wrap;gap:0.28rem;width:100%;">
+              ${
+                atSeaShips.length > 0
+                  ? `<button type="button" class="nv-btn" data-base-op="return-fleet" style="flex:1;justify-content:center;font-size:0.61rem;padding:0.22rem 0.38rem;">
+                      ⚓ Dock All (${atSeaShips.length})
+                    </button>`
+                  : ''
+              }
+              ${
+                dockedShips.length > 0
+                  ? `<button type="button" class="nv-btn nv-btn-emerald" data-base-op="sortie-fleet" style="flex:1;justify-content:center;font-size:0.61rem;padding:0.22rem 0.38rem;">
+                      🚀 Sortie All (${dockedShips.length})
+                    </button>`
+                  : ''
+              }
+              ${
+                selDocked
+                  ? `<button type="button" class="nv-btn nv-btn-amber" data-base-op="sortie-slot:${selSlot}" style="font-size:0.61rem;padding:0.22rem 0.4rem;white-space:nowrap;">
+                      🚀 Sortie [${selSlot + 1}]
+                    </button>`
+                  : selRecalling
+                    ? `<button type="button" class="nv-btn" data-base-op="cancel-slot:${selSlot}" style="font-size:0.61rem;padding:0.22rem 0.4rem;white-space:nowrap;border-color:#fda4af;color:#fecdd3;">
+                        ✕ Cancel [${selSlot + 1}]
+                      </button>`
+                    : selAlive
+                      ? `<button type="button" class="nv-btn" data-base-op="return-slot:${selSlot}" style="font-size:0.61rem;padding:0.22rem 0.4rem;white-space:nowrap;">
+                          ⚓ ${selInHarbor ? `Dock [${selSlot + 1}]` : `Tow [${selSlot + 1}]`}
+                        </button>`
+                      : ''
+              }
+            </div>`
       }
     </div>
+
+    ${
+      buyPend || buyTargetSlot >= 0
+        ? `<div class="nv-action-row ${buyPend ? 'pending' : ''} mono" style="flex-direction:column;align-items:stretch;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:0.66rem;font-weight:700;color:#c4b5fd;">⚓ Shipyard</span>
+              <span style="font-size:0.59rem;color:#94a3b8;">
+                ${buyPend ? `Building Slot [${buyPend.slotIdx + 1}]…` : `Commission into Slot [${buyTargetSlot + 1}]`}
+              </span>
+            </div>
+            ${
+              buyPend
+                ? '<div class="nv-inflight-bar"><span></span></div>'
+                : `<div class="nv-buy-grid">
+                    ${HULL_CLASSES.map((h) => {
+                      const canBuy = !buyPend && v.me.credits >= h.cost;
+                      return `<button type="button" class="nv-btn ${canBuy ? 'nv-btn-primary' : ''}" data-buy-ship="${buyTargetSlot}:${h.id}" ${canBuy ? '' : 'disabled'} style="justify-content:space-between;font-size:0.61rem;padding:0.23rem 0.38rem;">
+                        <span>${h.icon} ${h.short}</span>
+                        <span>${h.cost} CR</span>
+                      </button>`;
+                    }).join('')}
+                  </div>`
+            }
+          </div>`
+        : ''
+    }
   `;
 }
 
@@ -4335,59 +4246,6 @@ function renderOcean(now) {
     ctx.fillText(f.text, p.sx, p.sy);
     ctx.globalAlpha = 1;
   }
-
-  renderMinimap(v, W, H);
-}
-
-function renderMinimap(v, viewW, viewH) {
-  const mw = el.minimapCanvas.width;
-  const mh = el.minimapCanvas.height;
-  miniCtx.fillStyle = '#050e1d';
-  miniCtx.fillRect(0, 0, mw, mh);
-
-  const gw = v.gridW;
-  const gh = v.gridH;
-  const scaleX = mw / Math.max(1, gw);
-  const scaleY = mh / Math.max(1, gh);
-
-  for (const baseTeam of [TEAM_RED, TEAM_BLUE]) {
-    const br = navalBaseRect(baseTeam, gw, gh);
-    const bw = (br.x1 - br.x0 + 1) * scaleX;
-    const bh = (br.y1 - br.y0 + 1) * scaleY;
-    miniCtx.fillStyle =
-      baseTeam === TEAM_RED ? 'rgba(239, 68, 68, 0.28)' : 'rgba(59, 130, 246, 0.28)';
-    miniCtx.fillRect(br.x0 * scaleX, br.y0 * scaleY, bw, bh);
-    miniCtx.strokeStyle = baseTeam === TEAM_RED ? '#fca5a5' : '#93c5fd';
-    miniCtx.lineWidth = 1;
-    miniCtx.strokeRect(br.x0 * scaleX, br.y0 * scaleY, bw, bh);
-  }
-
-  for (const sh of v.ships) {
-    if (!sh.alive) continue;
-    const [w, h] = shipDims(sh.classId, sh.dir);
-    miniCtx.fillStyle =
-      v.me.joined && sh.ownerPid === v.me.pid
-        ? '#fde047'
-        : sh.team === TEAM_RED
-          ? '#ef4444'
-          : '#3b82f6';
-    miniCtx.fillRect(
-      sh.x * scaleX,
-      sh.y * scaleY,
-      Math.max(2.5, w * scaleX),
-      Math.max(2.5, h * scaleY)
-    );
-  }
-
-  const tilesVisW = viewW / app.cam.tilePx;
-  const tilesVisH = viewH / app.cam.tilePx;
-  const vx = Math.max(1, (app.cam.cx - tilesVisW / 2) * scaleX);
-  const vy = Math.max(1, (app.cam.cy - tilesVisH / 2) * scaleY);
-  const vw = Math.min(mw - 2 - vx, tilesVisW * scaleX);
-  const vh = Math.min(mh - 2 - vy, tilesVisH * scaleY);
-  miniCtx.strokeStyle = '#38bdf8';
-  miniCtx.lineWidth = 1.2;
-  miniCtx.strokeRect(vx, vy, Math.max(4, vw), Math.max(4, vh));
 }
 
 function mainLoop(now) {
@@ -4443,7 +4301,7 @@ if (hasDom) {
 
     const v = getActiveView();
     if (!v || tx < 0 || ty < 0 || tx >= v.gridW || ty >= v.gridH) {
-      el.hoverTooltip.textContent = 'Outside active ocean bounds';
+      el.hoverTooltip.textContent = 'Out of bounds';
       return;
     }
 
@@ -4457,7 +4315,7 @@ if (hasDom) {
         const gun = WEAPONS[sh.gunId];
         const hit = (sh.cellDmg[cIdx] || 0) >= 100;
         const capTag = formatCaptainVesselLabel(sh.ownerPid);
-        el.hoverTooltip.textContent = `${sh.team === TEAM_RED ? '🔴 RED' : '🔵 BLUE'} ${capTag} • ${meta.name} | Square #${cIdx + 1}: ${hit ? 'DESTROYED (100%)' : 'INTACT'} | ${gun.name} | Range ${effectiveMaxSpeed(sh)} sq`;
+        el.hoverTooltip.textContent = `${sh.team === TEAM_RED ? '🔴' : '🔵'} ${capTag} • ${meta.short} • ${hit ? 'Hit' : 'Intact'} • ${gun.name}`;
         return;
       }
     }
@@ -4466,34 +4324,34 @@ if (hasDom) {
       const { cx, cy } = shipCenter(sel);
       const gun = WEAPONS[sel.gunId];
       const inRng = (tx - cx) ** 2 + (ty - cy) ** 2 <= gun.range ** 2;
-      el.hoverTooltip.textContent = `🔴 TARGETING (${tx}, ${ty}) • ${gun.name} (${gun.spreadDesc}) — ${inRng ? 'Click to Fire (100% Square Hit)!' : `Out of Range (Max ${gun.range} sq)`}`;
+      el.hoverTooltip.textContent = `🎯 (${tx},${ty}) • ${gun.name} • ${inRng ? 'Click to Fire' : `Max R${gun.range}`}`;
       return;
     }
 
     if (sel && sel.alive) {
       const prev = computeDirectMovePreview(sel, tx, ty, app.moveDirOverride, v);
       if (prev.inEnemyHarbor) {
-        el.hoverTooltip.textContent = `⛔ ENEMY NAVAL BASE (${tx}, ${ty}) — Protected opposing harbor; ships cannot enter`;
+        el.hoverTooltip.textContent = `⛔ Enemy Harbor (${tx},${ty})`;
         return;
       }
       el.hoverTooltip.textContent = prev.inRange
-        ? `🟢 MOVE TO (${prev.destX}, ${prev.destY}) • ${prev.distTiles} sq (Max ${prev.maxRange} sq) — Click to Move | R Rotate | Hold Shift/Space to Fire`
-        : `⚪ (${prev.destX}, ${prev.destY}) — Outside ${prev.maxRange}-sq Range Circle | Hold Shift/Space to Aim Guns`;
+        ? `🟢 Move (${prev.destX},${prev.destY}) • ${prev.distTiles}/${prev.maxRange} sq`
+        : `(${prev.destX},${prev.destY}) • Max ${prev.maxRange} sq`;
       return;
     }
 
     const redB = navalBaseRect(TEAM_RED, v.gridW, v.gridH);
     const blueB = navalBaseRect(TEAM_BLUE, v.gridW, v.gridH);
     if (tx >= redB.x0 && tx <= redB.x1 && ty >= redB.y0 && ty <= redB.y1) {
-      el.hoverTooltip.textContent = `⚓ RED NAVAL BASE (${tx}, ${ty}) — Safe Break Drydock (Sortie All to resume)`;
+      el.hoverTooltip.textContent = `⚓ Red Harbor (${tx},${ty})`;
       return;
     }
     if (tx >= blueB.x0 && tx <= blueB.x1 && ty >= blueB.y0 && ty <= blueB.y1) {
-      el.hoverTooltip.textContent = `⚓ BLUE NAVAL BASE (${tx}, ${ty}) — Safe Break Drydock (Sortie All to resume)`;
+      el.hoverTooltip.textContent = `⚓ Blue Harbor (${tx},${ty})`;
       return;
     }
 
-    el.hoverTooltip.textContent = `Ocean Tile (${tx}, ${ty}) • Grid ${v.gridW}×${v.gridH}`;
+    el.hoverTooltip.textContent = `Tile (${tx},${ty})`;
   });
 
   el.oceanCanvas.addEventListener('pointerdown', (e) => {
@@ -4564,15 +4422,9 @@ if (hasDom) {
     { passive: false }
   );
 
-  el.minimapCanvas.addEventListener('pointerdown', (e) => {
-    const v = getActiveView();
-    if (!v) return;
-    const rect = el.minimapCanvas.getBoundingClientRect();
-    const rx = (e.clientX - rect.left) / rect.width;
-    const ry = (e.clientY - rect.top) / rect.height;
-    app.cam.cx = rx * v.gridW;
-    app.cam.cy = ry * v.gridH;
-    clampCamera(el.oceanCanvas.width, el.oceanCanvas.height, v.gridW, v.gridH);
+  window.addEventListener('resize', () => {
+    resizeCanvasIfNeeded();
+    if (app.cam.autoFit) fitBoardToWidget();
   });
 
   el.btnFitSquare.addEventListener('click', () => {
