@@ -28,6 +28,7 @@ import {
   buildSandboxedIframeSrcdoc,
   attachSandboxedAppBridge,
   isConfusableSuperlexiconName,
+  isRetiredApp,
 } from '@superlexicon/sdk';
 import {
   mountSlxUnifiedHeader,
@@ -57,7 +58,6 @@ const ICON_GRADIENTS_BY_SLUG = {
   dex: 'linear-gradient(145deg, #a78bfa 0%, #7c3aed 56%, #4c1d95 100%)',
   commerce: 'linear-gradient(145deg, #fbbf24 0%, #d97706 58%, #9a3412 100%)',
   crowdfunding: 'linear-gradient(145deg, #fb7185 0%, #e11d48 58%, #9f1239 100%)',
-  rewards: 'linear-gradient(145deg, #facc15 0%, #ca8a04 58%, #854d0e 100%)',
   ballot: 'linear-gradient(145deg, #2dd4bf 0%, #0d9488 58%, #115e59 100%)',
   social: 'linear-gradient(145deg, #22d3ee 0%, #0284c7 58%, #075985 100%)',
   battleship: 'linear-gradient(145deg, #38bdf8 0%, #0369a1 54%, #0f172a 100%)',
@@ -76,7 +76,6 @@ const WASM_LABELS_BY_SLUG = {
   dex: 'dex_clob.wasm + asset_ledger.wasm',
   commerce: 'product_ledger.wasm + accounting_ledger.wasm',
   crowdfunding: 'crowdfunding.wasm + accounting_ledger.wasm',
-  rewards: 'reward_voucher.wasm',
   ballot: 'secret_ballot.wasm',
   social: 'social_charter.wasm + messaging.wasm',
   telephony: 'webrtc_signal.wasm + identity.wasm',
@@ -207,7 +206,7 @@ async function refreshMergedCatalog() {
     }
   }
 
-  state.apps = Array.from(bySlug.values());
+  state.apps = Array.from(bySlug.values()).filter((a) => !isRetiredApp(a));
   cacheCatalogManifestLocal({ apps: state.apps });
   SlxPersonalAppContainer.syncCatalogMetadata(state.apps);
 
@@ -1621,7 +1620,19 @@ if (params.get('create') === '1') {
 } else if (params.get('edit')) {
   await loadAppIntoStudio(params.get('edit'));
 } else if (params.get('run')) {
-  await launchInSandboxRunner(params.get('run'));
+  const runSlug = String(params.get('run') || '').trim().toLowerCase();
+  const RETIRED_RUN_REDIRECTS = {
+    social: '/telephony.html',
+    'mesh-repeater-wall': '/telephony.html',
+    rewards: '/crowdfunding.html',
+    'rf-micro-poll': '/ballot.html',
+    'hfs-bounty-splits': '/charter.html',
+  };
+  if (RETIRED_RUN_REDIRECTS[runSlug]) {
+    window.location.replace(RETIRED_RUN_REDIRECTS[runSlug]);
+  } else {
+    await launchInSandboxRunner(params.get('run'));
+  }
 } else if (params.get('guide') === '1') {
   document.getElementById('zeroInfraGuideDrawer').classList.add('open');
 }

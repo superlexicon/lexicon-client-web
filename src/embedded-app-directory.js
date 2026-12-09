@@ -21,6 +21,7 @@ import {
   loadLocalPublishedApps,
   cacheCatalogManifestLocal,
   getCachedCatalogManifestLocal,
+  isRetiredApp,
 } from '@superlexicon/sdk';
 import { openSlxUseCaseDescription, USECASE_DESCRIPTIONS } from '@superlexicon/sdk/ui';
 
@@ -31,7 +32,6 @@ const ICON_GRADIENTS = {
   dex: 'linear-gradient(145deg, #a78bfa 0%, #7c3aed 56%, #4c1d95 100%)',
   commerce: 'linear-gradient(145deg, #fbbf24 0%, #d97706 58%, #9a3412 100%)',
   crowdfunding: 'linear-gradient(145deg, #fb7185 0%, #e11d48 58%, #9f1239 100%)',
-  rewards: 'linear-gradient(145deg, #facc15 0%, #ca8a04 58%, #854d0e 100%)',
   ballot: 'linear-gradient(145deg, #2dd4bf 0%, #0d9488 58%, #115e59 100%)',
   social: 'linear-gradient(145deg, #22d3ee 0%, #0284c7 58%, #075985 100%)',
   battleship: 'linear-gradient(145deg, #38bdf8 0%, #0369a1 54%, #0f172a 100%)',
@@ -48,9 +48,6 @@ const ICON_GRADIENTS = {
   'super-oracle': 'linear-gradient(145deg, #38bdf8 0%, #2563eb 50%, #4338ca 100%)',
   'lexi-world-cup': 'linear-gradient(145deg, #10b981 0%, #059669 48%, #f59e0b 100%)',
   vault: 'linear-gradient(145deg, #a855f7 0%, #6366f1 52%, #0f172a 100%)',
-  'rf-micro-poll': 'linear-gradient(145deg, #2dd4bf 0%, #0284c7 100%)',
-  'mesh-repeater-wall': 'linear-gradient(145deg, #60a5fa 0%, #4338ca 100%)',
-  'hfs-bounty-splits': 'linear-gradient(145deg, #34d399 0%, #047857 100%)',
 };
 
 const STORE_CSS = `
@@ -717,7 +714,7 @@ export function mountEmbeddedAppDirectory(
   const storeClient = new AppStoreClient({ rpcUrl: rpcUrlFn() });
 
   const state = {
-    apps: (getCachedCatalogManifestLocal()?.apps || []).filter((a) => a.slug !== 'social'),
+    apps: (getCachedCatalogManifestLocal()?.apps || []).filter((a) => !isRetiredApp(a)),
     selectedCat: 0, // 0 = Discover, -1 = Installed, -2 = Updates, 1..6 = APP_CATEGORIES
     query: '',
     installingSlugs: new Set(),
@@ -1167,9 +1164,7 @@ export function mountEmbeddedAppDirectory(
           }
         }
       }
-      state.apps = Array.from(bySlug.values()).filter(
-        (a) => a.slug !== 'social' && !String(a.title || '').includes('CommonsRF')
-      );
+      state.apps = Array.from(bySlug.values()).filter((a) => !isRetiredApp(a));
       cacheCatalogManifestLocal({ apps: state.apps });
       SlxPersonalAppContainer.syncCatalogMetadata(state.apps);
       renderAll();

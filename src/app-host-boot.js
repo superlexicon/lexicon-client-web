@@ -61,9 +61,18 @@ async function bootHostStub() {
     window.location.replace('/apps.html');
     return;
   }
-  // Standalone `CommonsRF` (`social`) has been unified into `LexiComm` (`telephony`)
-  if (slug === 'social') {
-    window.location.replace(`/telephony.html${window.location.search || ''}${window.location.hash || ''}`);
+  // Redirect retired / consolidated standalone UIs cleanly to their flagship HFS counterparts
+  const RETIRED_REDIRECTS = {
+    social: '/telephony.html',
+    'mesh-repeater-wall': '/telephony.html',
+    rewards: '/crowdfunding.html',
+    'rf-micro-poll': '/ballot.html',
+    'hfs-bounty-splits': '/charter.html',
+  };
+  if (RETIRED_REDIRECTS[slug]) {
+    window.location.replace(
+      `${RETIRED_REDIRECTS[slug]}${window.location.search || ''}${window.location.hash || ''}`
+    );
     return;
   }
 
