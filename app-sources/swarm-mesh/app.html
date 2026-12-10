@@ -20,10 +20,12 @@
             <canvas id="swarmCanvas" width="1600" height="960"></canvas>
             <div class="sm-pattern-hud mono" id="patternToggleHud" aria-label="Map Overlays">
               <span class="sm-pattern-lbl">VIEW:</span>
-              <button type="button" class="sm-pat-btn active" data-pat-toggle="wedges" title="Show search zones">🕸️ Search Zones</button>
+              <button type="button" class="sm-pat-btn active" data-pat-toggle="droneHud" title="Show battery, range &amp; ammo tags directly on each drone">🏷️ Drone HUD</button>
+              <button type="button" class="sm-pat-btn active" data-pat-toggle="wedges" title="Show target search zones &amp; progress bars">🕸️ Search Zones</button>
               <button type="button" class="sm-pat-btn active" data-pat-toggle="paths" title="Show planned flight &amp; search paths">🌀 Paths</button>
               <button type="button" class="sm-pat-btn active" data-pat-toggle="trails" title="Show flown drone trails">〰️ Trails</button>
             </div>
+            <div class="sm-cmd-sitrep mono" id="canvasSitrepHud"></div>
             <div class="sm-canvas-hud mono" id="canvasLegendHud"></div>
             <div class="sm-event-banner mono" id="canvasEventBanner" style="display:none;"></div>
             <div class="sm-tx-overlay" id="canvasTxOverlay" style="display:none;">

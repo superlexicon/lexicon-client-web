@@ -124,6 +124,48 @@ body {
   z-index: 4;
 }
 
+/* On-Map Top-Left Commander SITREP HUD */
+.sm-cmd-sitrep {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  max-width: calc(100% - 340px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  background: rgba(4, 12, 24, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 10px;
+  padding: 4px 9px;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.sm-sitrep-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.61rem;
+  color: #cbd5e1;
+  padding-right: 6px;
+  border-right: 1px solid rgba(148, 163, 184, 0.22);
+  white-space: nowrap;
+}
+
+.sm-sitrep-item:last-child {
+  padding-right: 0;
+  border-right: none;
+}
+
+@media (max-width: 900px) {
+  .sm-cmd-sitrep {
+    max-width: calc(100% - 20px);
+    top: 40px;
+  }
+}
+
 .sm-pattern-lbl {
   font-size: 0.58rem;
   font-weight: 700;
