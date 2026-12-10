@@ -48,30 +48,344 @@ mountSlxUnifiedHeader({
   activeAppId: 'apps',
   wallet,
   client,
-  title: 'HFS App Store & Directory',
-  subtitle: 'Zero Backend • Zero Database • Zero EC2 • On-Chain WASM + Gzipped HTML Bundles',
+  title: 'On-Chain App Directory',
+  subtitle: 'Retrieve, Verify & Cache UI Archives Directly from Validator Nodes (0x0101)',
 });
 
-const ICON_GRADIENTS_BY_SLUG = {
-  telephony: 'linear-gradient(145deg, #38bdf8 0%, #2563eb 55%, #4f46e5 100%)',
-  persona: 'linear-gradient(145deg, #38bdf8 0%, #0ea5e9 50%, #0f766e 100%)',
-  accounting: 'linear-gradient(145deg, #34d399 0%, #059669 55%, #0f766e 100%)',
-  charter: 'linear-gradient(145deg, #818cf8 0%, #4f46e5 58%, #312e81 100%)',
-  dex: 'linear-gradient(145deg, #a78bfa 0%, #7c3aed 56%, #4c1d95 100%)',
-  commerce: 'linear-gradient(145deg, #fbbf24 0%, #d97706 58%, #9a3412 100%)',
-  crowdfunding: 'linear-gradient(145deg, #fb7185 0%, #e11d48 58%, #9f1239 100%)',
-  ballot: 'linear-gradient(145deg, #2dd4bf 0%, #0d9488 58%, #115e59 100%)',
-  social: 'linear-gradient(145deg, #22d3ee 0%, #0284c7 58%, #075985 100%)',
-  battleship: 'linear-gradient(145deg, #38bdf8 0%, #0369a1 54%, #0f172a 100%)',
-  'cipher-noir': 'linear-gradient(145deg, #c084fc 0%, #7e22ce 55%, #1e1b4b 100%)',
-  hegemony: 'linear-gradient(145deg, #f43f5e 0%, #be123c 55%, #4c0519 100%)',
-  lottery: 'linear-gradient(145deg, #fbbf24 0%, #f97316 58%, #c2410c 100%)',
-  'volatile-voles': 'linear-gradient(145deg, #fb923c 0%, #e11d48 55%, #881337 100%)',
-  jones: 'linear-gradient(145deg, #fde047 0%, #f59e0b 52%, #0284c7 100%)',
-  'haltfree-ecosystem': 'linear-gradient(145deg, #34d399 0%, #10b981 52%, #0369a1 100%)',
-  'hfs-ide': 'linear-gradient(145deg, #38bdf8 0%, #0284c7 52%, #4f46e5 100%)',
-  'code-auditor': 'linear-gradient(145deg, #10b981 0%, #0d9488 52%, #1e3a8a 100%)',
+// Slide 5 Dotted-Line Category Box Configuration (Exact 1 -> 7 Sequence & Symmetrical Bento Spans)
+const S5_CATEGORY_BOXES = [
+  {
+    id: 1,
+    title: 'Personal',
+    spanXl: 12,
+    colsXl: 4,
+    spanMd: 12,
+    colsMd: 2,
+    dot: '#38bdf8',
+    border: 'rgba(56, 189, 248, 0.74)',
+    bg: 'rgba(14, 165, 233, 0.055)',
+    halo: 'rgba(56, 189, 248, 0.11)',
+    pillBg: '#071a2e',
+    text: '#e0f2fe',
+  },
+  {
+    id: 2,
+    title: 'Corporate',
+    spanXl: 6,
+    colsXl: 2,
+    spanMd: 6,
+    colsMd: 1,
+    dot: '#34d399',
+    border: 'rgba(52, 211, 153, 0.72)',
+    bg: 'rgba(16, 185, 129, 0.055)',
+    halo: 'rgba(52, 211, 153, 0.11)',
+    pillBg: '#05231c',
+    text: '#d1fae5',
+  },
+  {
+    id: 3,
+    title: 'E-commerce',
+    spanXl: 6,
+    colsXl: 2,
+    spanMd: 6,
+    colsMd: 1,
+    dot: '#fbbf24',
+    border: 'rgba(251, 191, 36, 0.72)',
+    bg: 'rgba(245, 158, 11, 0.055)',
+    halo: 'rgba(251, 191, 36, 0.11)',
+    pillBg: '#231705',
+    text: '#fef3c7',
+  },
+  {
+    id: 4,
+    title: 'Secondary Markets',
+    spanXl: 9,
+    colsXl: 3,
+    spanMd: 12,
+    colsMd: 3,
+    dot: '#a78bfa',
+    border: 'rgba(167, 139, 250, 0.74)',
+    bg: 'rgba(139, 92, 246, 0.055)',
+    halo: 'rgba(167, 139, 250, 0.11)',
+    pillBg: '#171030',
+    text: '#ede9fe',
+  },
+  {
+    id: 5,
+    title: 'External Systems',
+    spanXl: 3,
+    colsXl: 1,
+    spanMd: 6,
+    colsMd: 1,
+    dot: '#60a5fa',
+    border: 'rgba(96, 165, 250, 0.74)',
+    bg: 'rgba(37, 99, 235, 0.06)',
+    halo: 'rgba(96, 165, 250, 0.12)',
+    pillBg: '#0a1834',
+    text: '#dbeafe',
+  },
+  {
+    id: 6,
+    title: 'Software Engineer',
+    spanXl: 12,
+    colsXl: 2,
+    spanMd: 6,
+    colsMd: 1,
+    dot: '#2dd4bf',
+    border: 'rgba(45, 212, 191, 0.72)',
+    bg: 'rgba(20, 184, 166, 0.055)',
+    halo: 'rgba(45, 212, 191, 0.11)',
+    pillBg: '#062325',
+    text: '#ccfbf1',
+  },
+  {
+    id: 7,
+    title: 'Games',
+    spanXl: 12,
+    colsXl: 3,
+    spanMd: 12,
+    colsMd: 2,
+    dot: '#fb7185',
+    border: 'rgba(251, 113, 133, 0.72)',
+    bg: 'rgba(244, 63, 94, 0.055)',
+    halo: 'rgba(251, 113, 133, 0.11)',
+    pillBg: '#260b17',
+    text: '#ffe4e6',
+  },
+];
+
+// Slide 5 Canonical App Display Metadata & Ordering
+const S5_APP_PRESETS = [
+  { slug: 'persona',            short: 'Persona',        cat: 1, glow: 'rgba(56,189,248,0.55)',  grad: 'linear-gradient(145deg, #38bdf8 0%, #0ea5e9 50%, #0f766e 100%)', pitch: 'Keypairs & devices, master key recovery, HFS contract whitelisting & live HFS associations.' },
+  { slug: 'telephony',          short: 'LexiComm',       cat: 1, glow: 'rgba(56,189,248,0.55)',  grad: 'linear-gradient(145deg, #38bdf8 0%, #2563eb 55%, #4f46e5 100%)', pitch: 'Social network graph, communications groups, direct messages, audio/video calls & live broadcast.' },
+  { slug: 'vault',              short: 'Dataroom',       cat: 1, glow: 'rgba(168,85,247,0.55)',  grad: 'linear-gradient(145deg, #a855f7 0%, #6366f1 52%, #1e1b4b 100%)', pitch: 'Post-quantum encrypted files, ZIP archives & charter-gated diligence data rooms.' },
+  { slug: 'ballot',             short: 'SecretVote',     cat: 1, glow: 'rgba(45,212,191,0.55)',  grad: 'linear-gradient(145deg, #2dd4bf 0%, #0d9488 58%, #115e59 100%)', pitch: 'Private verifiable elections tallied homomorphically without opening individual votes.' },
+  { slug: 'charter',            short: 'Charter',        cat: 2, glow: 'rgba(129,140,248,0.55)', grad: 'linear-gradient(145deg, #818cf8 0%, #4f46e5 58%, #312e81 100%)', pitch: 'Digital company constitution, board quorums, share classes & multi-signature approvals.' },
+  { slug: 'accounting',         short: 'IFRS Books',     cat: 2, glow: 'rgba(52,211,153,0.55)',  grad: 'linear-gradient(145deg, #34d399 0%, #059669 55%, #0f766e 100%)', pitch: 'Automated double-entry IAS/IFRS financial statements & zero-knowledge payroll.' },
+  { slug: 'commerce',           short: 'Storefront',     cat: 3, glow: 'rgba(251,191,36,0.55)',  grad: 'linear-gradient(145deg, #fbbf24 0%, #d97706 58%, #9a3412 100%)', pitch: 'Retail & B2B product catalog with live stock counts and instant atomic checkout.' },
+  { slug: 'crowdfunding',       short: 'Launchpad',      cat: 3, glow: 'rgba(251,113,133,0.55)', grad: 'linear-gradient(145deg, #fb7185 0%, #e11d48 58%, #9f1239 100%)', pitch: 'Milestone-gated hardware & project pre-order vault governed by company charters.' },
+  { slug: 'dex',                short: 'dCLOB DEX',      cat: 4, glow: 'rgba(167,139,250,0.55)', grad: 'linear-gradient(145deg, #a78bfa 0%, #7c3aed 56%, #4c1d95 100%)', pitch: 'Zero-MEV Central Limit Order Book with uniform clearing & circuit breakers.' },
+  { slug: 'weather-insurance',  short: 'WeatherShield',  cat: 4, glow: 'rgba(14,165,233,0.55)',  grad: 'linear-gradient(145deg, #0ea5e9 0%, #0284c7 48%, #0f766e 100%)', pitch: 'Parametric storm, rain & catastrophe protection with on-device TinyML payouts.' },
+  { slug: 'rides',              short: 'TransitDEX',     cat: 4, glow: 'rgba(251,191,36,0.52)',  grad: 'linear-gradient(145deg, #fbbf24 0%, #059669 55%, #064e3b 100%)', pitch: 'Zero-commission peer-to-peer ride matching & zone mobility futures.' },
+  { slug: 'super-oracle',       short: 'SuperOracle',    cat: 5, glow: 'rgba(56,189,248,0.55)',  grad: 'linear-gradient(145deg, #38bdf8 0%, #2563eb 50%, #3730a3 100%)', pitch: '21-domain BFT market, weather, aviation, shipping & banking truth explorer.' },
+  { slug: 'hfs-ide',            short: 'HFS Studio',     cat: 6, glow: 'rgba(56,189,248,0.55)',  grad: 'linear-gradient(145deg, #38bdf8 0%, #0284c7 52%, #4f46e5 100%)', pitch: 'Browser-based #![no_std] Rust HFS IDE, UI bundler & AI copilot.' },
+  { slug: 'code-auditor',       short: 'Code Auditor',   cat: 6, glow: 'rgba(52,211,153,0.55)',  grad: 'linear-gradient(145deg, #10b981 0%, #0d9488 52%, #1e3a8a 100%)', pitch: 'Verify HFS bytecode hashes, custody permissions & game fairness before engaging.' },
+  { slug: 'lexi-world-cup',     short: 'World Cup',      cat: 7, glow: 'rgba(16,185,129,0.55)',  grad: 'linear-gradient(145deg, #10b981 0%, #059669 48%, #d97706 100%)', pitch: 'Live 31-match World Cup pitch simulator & P2P tournament prediction pool.' },
+  { slug: 'battleship',         short: 'Phantom Fleet',  cat: 7, glow: 'rgba(56,189,248,0.55)',  grad: 'linear-gradient(145deg, #38bdf8 0%, #0369a1 54%, #0f172a 100%)', pitch: 'Real-time 100-player deterministic naval tactics & radar fog-of-war arena.' },
+  { slug: 'cipher-noir',        short: 'Cipher Noir',    cat: 7, glow: 'rgba(192,132,252,0.55)', grad: 'linear-gradient(145deg, #c084fc 0%, #7e22ce 55%, #1e1b4b 100%)', pitch: 'Arbiter-free mental poker & zero-knowledge espionage deduction mystery.' },
+  { slug: 'hegemony',           short: 'Hegemony',       cat: 7, glow: 'rgba(244,63,94,0.55)',   grad: 'linear-gradient(145deg, #f43f5e 0%, #be123c 55%, #4c0519 100%)', pitch: 'Simultaneous commit-reveal grand strategy & cross-confederation diplomacy.' },
+  { slug: 'lottery',            short: 'Quantum 4D',     cat: 7, glow: 'rgba(251,146,60,0.55)',  grad: 'linear-gradient(145deg, #fbbf24 0%, #f97316 58%, #c2410c 100%)', pitch: 'Provably fair 4D jackpot sweeps powered by unriggable Threshold-VRF randomness.' },
+  { slug: 'volatile-voles',     short: 'Volatile Voles', cat: 7, glow: 'rgba(251,146,60,0.55)',  grad: 'linear-gradient(145deg, #fb923c 0%, #e11d48 55%, #881337 100%)', pitch: '2–5 player chaotic creature-collection & out-of-turn sabotage card game.' },
+  { slug: 'jones',              short: 'Jones Life',     cat: 7, glow: 'rgba(250,204,21,0.52)',  grad: 'linear-gradient(145deg, #fde047 0%, #f59e0b 52%, #0284c7 100%)', pitch: '1–4 player cyberpunk career, university & 12-venue town economy life simulator.' },
+  { slug: 'haltfree-ecosystem', short: 'EcoSim',         cat: 7, glow: 'rgba(52,211,153,0.55)',  grad: 'linear-gradient(145deg, #34d399 0%, #10b981 52%, #0369a1 100%)', pitch: 'Turn-based permaculture & nature balance simulator running 100% on-chain.' },
+  { slug: 'swarm-mesh',         short: 'SwarmMesh',      cat: 7, glow: 'rgba(56,189,248,0.55)',  grad: 'linear-gradient(145deg, #38bdf8 0%, #0284c7 48%, #7c3aed 100%)', pitch: 'Autonomous drone swarm area search, BFT relay quorum & multi-angle decoy filtering.' },
+];
+
+const S5_PRESET_BY_SLUG = Object.fromEntries(S5_APP_PRESETS.map((p, idx) => [p.slug, { ...p, order: idx }]));
+
+// Slide 5 Bespoke Animated SVG Artworks (viewBox="0 0 64 64")
+const S5_ANIM_ICONS = {
+  'code-auditor':
+    '<path d="M32 10 L49 17 V31 C49 43, 41 51, 32 55 C23 51, 15 43, 15 31 V17 Z" fill="rgba(255,255,255,0.18)" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>' +
+    '<circle cx="31" cy="30" r="9.5" fill="none" stroke="rgba(110,231,183,0.7)" stroke-width="2" class="s5-a-ring"/>' +
+    '<path d="M26 30.5 L30.2 34.8 L38.5 25.5" fill="none" stroke="#fde047" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" class="s5-a-breath"/>' +
+    '<line x1="39" y1="38" x2="46" y2="45" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>',
+  persona:
+    '<rect x="11" y="15" width="42" height="34" rx="7" fill="rgba(255,255,255,0.18)" stroke="#ffffff" stroke-width="2.5"/>' +
+    '<circle cx="24" cy="28" r="9.5" fill="none" stroke="rgba(125,211,252,0.55)" stroke-width="1.8" class="s5-a-ring"/>' +
+    '<circle cx="24" cy="26.5" r="4.8" fill="#ffffff" class="s5-a-breath"/>' +
+    '<path d="M16.5 40.5 C 17.5 35, 30.5 35, 31.5 40.5" fill="rgba(255,255,255,0.28)" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round"/>' +
+    '<line x1="37" y1="24" x2="47" y2="24" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>' +
+    '<line x1="37" y1="31" x2="45" y2="31" stroke="rgba(255,255,255,0.75)" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<circle cx="43.5" cy="39.5" r="4.5" fill="#fde047" stroke="#ffffff" stroke-width="1.8" class="s5-a-flash"/>',
+  telephony:
+    '<circle cx="32" cy="32" r="20" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="2" class="s5-a-ring"/>' +
+    '<circle cx="32" cy="32" r="20" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="2" class="s5-a-ring2"/>' +
+    '<path d="M18 22 H46 a4 4 0 0 1 4 4 V38 a4 4 0 0 1 -4 4 H28 L20 48 V42 H18 a4 4 0 0 1 -4 -4 V26 a4 4 0 0 1 4 -4 Z" fill="rgba(255,255,255,0.22)" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" class="s5-a-bob"/>' +
+    '<circle cx="25" cy="32" r="2.2" fill="#ffffff"/><circle cx="32" cy="32" r="2.2" fill="#7dd3fc"/><circle cx="39" cy="32" r="2.2" fill="#ffffff"/>',
+  accounting:
+    '<rect x="13" y="14" width="38" height="36" rx="6" fill="rgba(255,255,255,0.16)" stroke="#ffffff" stroke-width="2.5"/>' +
+    '<line x1="32" y1="15" x2="32" y2="49" stroke="rgba(255,255,255,0.45)" stroke-width="2"/>' +
+    '<rect x="19" y="26" width="7" height="17" rx="2" fill="#a7f3d0" class="s5-a-bar1"/>' +
+    '<rect x="38" y="22" width="7" height="21" rx="2" fill="#fde68a" class="s5-a-bar2"/>' +
+    '<circle cx="32" cy="18" r="5.5" fill="#10b981" stroke="#ffffff" stroke-width="2" class="s5-a-breath"/>',
+  charter:
+    '<polygon points="32,12 13,23 51,23" fill="rgba(255,255,255,0.24)" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>' +
+    '<line x1="20" y1="24" x2="20" y2="44" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>' +
+    '<line x1="32" y1="24" x2="32" y2="44" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>' +
+    '<line x1="44" y1="24" x2="44" y2="44" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>' +
+    '<line x1="14" y1="47" x2="50" y2="47" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>' +
+    '<circle cx="32" cy="18.5" r="3" fill="#fde047" class="s5-a-flash"/>',
+  vault:
+    '<rect x="13" y="13" width="38" height="38" rx="9" fill="rgba(255,255,255,0.14)" stroke="#ffffff" stroke-width="2.5"/>' +
+    '<g class="s5-a-spin">' +
+      '<circle cx="32" cy="32" r="11" fill="none" stroke="#e9d5ff" stroke-width="2.6"/>' +
+      '<line x1="32" y1="18" x2="32" y2="46" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<line x1="18" y1="32" x2="46" y2="32" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<circle cx="32" cy="32" r="4" fill="#0f172a" stroke="#ffffff" stroke-width="2.2"/>' +
+    '</g>',
+  ballot:
+    '<g class="s5-a-drop">' +
+      '<rect x="23" y="12" width="18" height="15" rx="2.5" fill="#ffffff" stroke="#ccfbf1" stroke-width="1.5"/>' +
+      '<path d="M27.5 19.5 l3 3 l6 -6" fill="none" stroke="#0f766e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</g>' +
+    '<rect x="14" y="29" width="36" height="21" rx="5" fill="rgba(15,23,42,0.45)" stroke="#ffffff" stroke-width="2.5"/>' +
+    '<line x1="20" y1="29" x2="44" y2="29" stroke="#99f6e4" stroke-width="3.6" stroke-linecap="round"/>',
+  dex:
+    '<line x1="12" y1="33" x2="52" y2="33" stroke="rgba(255,255,255,0.35)" stroke-width="1.6" stroke-dasharray="3,3"/>' +
+    '<g class="s5-a-bar1">' +
+      '<line x1="20" y1="16" x2="20" y2="46" stroke="#6ee7b7" stroke-width="2.2"/>' +
+      '<rect x="16" y="22" width="8" height="16" rx="2" fill="#34d399" stroke="#ffffff" stroke-width="1.5"/>' +
+    '</g>' +
+    '<g class="s5-a-bar2">' +
+      '<line x1="32" y1="18" x2="32" y2="48" stroke="#fda4af" stroke-width="2.2"/>' +
+      '<rect x="28" y="26" width="8" height="14" rx="2" fill="#fb7185" stroke="#ffffff" stroke-width="1.5"/>' +
+    '</g>' +
+    '<g class="s5-a-bar1">' +
+      '<line x1="44" y1="13" x2="44" y2="43" stroke="#6ee7b7" stroke-width="2.2"/>' +
+      '<rect x="40" y="18" width="8" height="18" rx="2" fill="#34d399" stroke="#ffffff" stroke-width="1.5"/>' +
+    '</g>',
+  rides:
+    '<path d="M14 44 C 22 44, 24 20, 34 20 C 44 20, 44 38, 50 38" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="3" stroke-dasharray="4,4" stroke-linecap="round"/>' +
+    '<circle cx="14" cy="44" r="4" fill="#fde047" stroke="#ffffff" stroke-width="1.8"/>' +
+    '<circle cx="50" cy="38" r="4" fill="#6ee7b7" stroke="#ffffff" stroke-width="1.8"/>' +
+    '<g class="s5-a-glide">' +
+      '<rect x="23" y="24" width="18" height="11" rx="4" fill="#ffffff"/>' +
+      '<circle cx="27.5" cy="36" r="2.6" fill="#0f172a" stroke="#fde047" stroke-width="1.5"/>' +
+      '<circle cx="36.5" cy="36" r="2.6" fill="#0f172a" stroke="#fde047" stroke-width="1.5"/>' +
+    '</g>',
+  'weather-insurance':
+    '<path d="M14 31 a18 18 0 0 1 36 0 Z" fill="rgba(255,255,255,0.26)" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" class="s5-a-bob"/>' +
+    '<path d="M32 31 v13 a4.5 4.5 0 0 1 -9 0" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>' +
+    '<polygon points="36,34 30,44 36,44 33,53 42,41 36,41" fill="#fde047" class="s5-a-flash"/>',
+  'super-oracle':
+    '<circle cx="32" cy="32" r="10" fill="rgba(255,255,255,0.25)" stroke="#ffffff" stroke-width="2.4"/>' +
+    '<ellipse cx="32" cy="32" rx="10" ry="4.5" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="1.5"/>' +
+    '<circle cx="32" cy="32" r="19" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.8" stroke-dasharray="4,4"/>' +
+    '<g class="s5-a-spin">' +
+      '<circle cx="32" cy="13" r="4" fill="#fde047" stroke="#ffffff" stroke-width="1.8"/>' +
+      '<circle cx="32" cy="51" r="3" fill="#7dd3fc" stroke="#ffffff" stroke-width="1.5"/>' +
+    '</g>',
+  commerce:
+    '<g class="s5-a-bob">' +
+      '<rect x="16" y="23" width="32" height="26" rx="5" fill="rgba(255,255,255,0.24)" stroke="#ffffff" stroke-width="2.6"/>' +
+      '<path d="M24 23 V18 a8 8 0 0 1 16 0 V23" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>' +
+      '<path d="M27 35 l3.5 3.5 l7 -7" fill="none" stroke="#fef08a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</g>',
+  crowdfunding:
+    '<g class="s5-a-bob">' +
+      '<path d="M32 12 C 40 20, 41 32, 38 40 H26 C 23 32, 24 20, 32 12 Z" fill="#ffffff"/>' +
+      '<path d="M26 33 L19 40 L26 40 Z M38 33 L45 40 L38 40 Z" fill="#fecdd3"/>' +
+      '<circle cx="32" cy="26" r="3.5" fill="#e11d48"/>' +
+      '<polygon points="28,41 32,52 36,41" fill="#fde047" class="s5-a-flash"/>' +
+    '</g>',
+  'lexi-world-cup':
+    '<rect x="12" y="16" width="40" height="32" rx="5" fill="rgba(255,255,255,0.15)" stroke="#ffffff" stroke-width="2.4"/>' +
+    '<line x1="32" y1="16" x2="32" y2="48" stroke="rgba(255,255,255,0.65)" stroke-width="2"/>' +
+    '<circle cx="32" cy="32" r="7" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2"/>' +
+    '<circle cx="32" cy="32" r="4.2" fill="#fde047" stroke="#ffffff" stroke-width="1.8" class="s5-a-glide"/>',
+  battleship:
+    '<circle cx="32" cy="32" r="19" fill="rgba(4,12,28,0.45)" stroke="#ffffff" stroke-width="2.4"/>' +
+    '<line x1="13" y1="32" x2="51" y2="32" stroke="rgba(255,255,255,0.28)" stroke-width="1.4"/>' +
+    '<line x1="32" y1="13" x2="32" y2="51" stroke="rgba(255,255,255,0.28)" stroke-width="1.4"/>' +
+    '<g class="s5-a-spin">' +
+      '<path d="M32 32 L32 14 A18 18 0 0 1 48 24 Z" fill="rgba(125,211,252,0.48)"/>' +
+      '<line x1="32" y1="32" x2="32" y2="14" stroke="#7dd3fc" stroke-width="2.4"/>' +
+    '</g>' +
+    '<circle cx="40" cy="24" r="2.6" fill="#fde047" class="s5-a-flash"/>',
+  'cipher-noir':
+    '<rect x="16" y="13" width="24" height="34" rx="4" fill="rgba(255,255,255,0.18)" stroke="#ffffff" stroke-width="2.3"/>' +
+    '<polygon points="28,23 33,30 28,37 23,30" fill="#fde047" class="s5-a-flash"/>' +
+    '<g class="s5-a-glide">' +
+      '<circle cx="38" cy="36" r="9.5" fill="rgba(15,23,42,0.65)" stroke="#f3e8ff" stroke-width="2.6"/>' +
+      '<line x1="45" y1="43" x2="51" y2="49" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>' +
+    '</g>',
+  hegemony:
+    '<polygon points="32,12 41,17 41,27 32,32 23,27 23,17" fill="rgba(255,255,255,0.28)" stroke="#ffffff" stroke-width="2.2" class="s5-a-breath"/>' +
+    '<polygon points="22,29 31,34 31,44 22,49 13,44 13,34" fill="rgba(254,205,211,0.22)" stroke="#ffffff" stroke-width="2.2"/>' +
+    '<polygon points="42,29 51,34 51,44 42,49 33,44 33,34" fill="rgba(253,224,71,0.28)" stroke="#fde047" stroke-width="2.2" class="s5-a-flash"/>',
+  lottery:
+    '<rect x="11" y="20" width="42" height="24" rx="6" fill="rgba(15,23,42,0.38)" stroke="#ffffff" stroke-width="2.4"/>' +
+    '<circle cx="20" cy="32" r="4" fill="#fef08a" class="s5-a-flash"/>' +
+    '<circle cx="32" cy="32" r="4" fill="#ffffff" class="s5-a-breath"/>' +
+    '<circle cx="44" cy="32" r="4" fill="#fef08a" class="s5-a-flash"/>' +
+    '<path d="M27 14 L32 10 L37 14" fill="none" stroke="#fef08a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  'volatile-voles':
+    '<g class="s5-a-bob">' +
+      '<circle cx="21" cy="21" r="6" fill="rgba(255,255,255,0.28)" stroke="#ffffff" stroke-width="2.2"/>' +
+      '<circle cx="43" cy="21" r="6" fill="rgba(255,255,255,0.28)" stroke="#ffffff" stroke-width="2.2"/>' +
+      '<circle cx="32" cy="34" r="14" fill="rgba(255,255,255,0.24)" stroke="#ffffff" stroke-width="2.5"/>' +
+      '<circle cx="27" cy="31" r="2.2" fill="#ffffff"/><circle cx="37" cy="31" r="2.2" fill="#ffffff"/>' +
+      '<polygon points="30,36 34,36 32,39" fill="#fde047"/>' +
+    '</g>',
+  jones:
+    '<rect x="14" y="26" width="11" height="24" rx="2" fill="rgba(255,255,255,0.22)" stroke="#ffffff" stroke-width="2"/>' +
+    '<rect x="27" y="15" width="12" height="35" rx="2" fill="rgba(15,23,42,0.42)" stroke="#ffffff" stroke-width="2.2"/>' +
+    '<rect x="41" y="22" width="10" height="28" rx="2" fill="rgba(255,255,255,0.22)" stroke="#ffffff" stroke-width="2"/>' +
+    '<polygon points="34,19 29,29 34,29 31,39 38,27 33,27" fill="#fde047" class="s5-a-flash"/>',
+  'haltfree-ecosystem':
+    '<circle cx="32" cy="32" r="19" fill="none" stroke="rgba(255,255,255,0.38)" stroke-width="2" stroke-dasharray="6,4" class="s5-a-spin"/>' +
+    '<g class="s5-a-swing">' +
+      '<path d="M32 45 V24" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>' +
+      '<path d="M32 33 C 20 32, 18 20, 29 19 C 33 19, 34 27, 32 33 Z" fill="#bbf7d0" stroke="#ffffff" stroke-width="1.8"/>' +
+      '<path d="M32 37 C 44 36, 46 24, 35 23 C 31 23, 30 31, 32 37 Z" fill="#fde68a" stroke="#ffffff" stroke-width="1.8"/>' +
+    '</g>',
+  'swarm-mesh':
+    '<circle cx="32" cy="32" r="20" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.8" stroke-dasharray="4,4" class="s5-a-spin"/>' +
+    '<polygon points="32,14 48,42 16,42" fill="none" stroke="rgba(167,243,208,0.65)" stroke-width="1.8"/>' +
+    '<circle cx="32" cy="14" r="4.2" fill="#6ee7b7" stroke="#ffffff" stroke-width="1.6"/>' +
+    '<circle cx="48" cy="42" r="4.2" fill="#7dd3fc" stroke="#ffffff" stroke-width="1.6"/>' +
+    '<circle cx="16" cy="42" r="4.2" fill="#7dd3fc" stroke="#ffffff" stroke-width="1.6"/>' +
+    '<circle cx="32" cy="33" r="5" fill="#fde047" stroke="#ffffff" stroke-width="1.8" class="s5-a-flash"/>',
+  'hfs-ide':
+    '<g class="s5-a-breath">' +
+      '<polyline points="23,21 13,32 23,43" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<polyline points="41,21 51,32 41,43" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</g>' +
+    '<line x1="35" y1="19" x2="29" y2="45" stroke="#fde047" stroke-width="2.8" stroke-linecap="round" class="s5-a-flash"/>',
+  default:
+    '<circle cx="32" cy="32" r="17" fill="rgba(255,255,255,0.18)" stroke="#ffffff" stroke-width="2.4" class="s5-a-breath"/>' +
+    '<polygon points="32,19 36,28 45,32 36,36 32,45 28,36 19,32 28,28" fill="#fde047" class="s5-a-spin"/>',
 };
+
+function escHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getAppDisplayMeta(app) {
+  const preset = S5_PRESET_BY_SLUG[app.slug] || null;
+  const rawTitle = String(app.title || app.slug || 'App').split(/[—\-]/)[0].trim();
+  return {
+    shortTitle: preset?.short || rawTitle || app.slug,
+    description: preset?.pitch || app.summary || rawTitle,
+    grad: preset?.grad || 'linear-gradient(145deg, #38bdf8 0%, #2563eb 55%, #4f46e5 100%)',
+    glow: preset?.glow || 'rgba(56, 189, 248, 0.45)',
+    iconSvg: S5_ANIM_ICONS[app.slug] || S5_ANIM_ICONS.default,
+    order: preset ? preset.order : 1000 + Number(app.appId || 0),
+    categoryId: preset?.cat || Number(app.category) || 6,
+  };
+}
+
+function renderSquircleIconHtml(app, { isInstalled = false, pendingUpd = null, delaySec = 0 } = {}) {
+  const dm = getAppDisplayMeta(app);
+  const badgeHtml = pendingUpd
+    ? `<span class="s5-cache-badge is-update" title="Node update available (v${escHtml(pendingUpd.version || 'new')})">&#8593;</span>`
+    : isInstalled
+    ? `<span class="s5-cache-badge is-cached" title="Installed &amp; cached locally in browser">&#10003;</span>`
+    : '';
+  return `
+    <div class="s5-icon-wrap" style="--d:${delaySec.toFixed(2)}s;">
+      <div class="s5-icon-sq" style="background:${dm.grad};">
+        <svg class="s5-icon-svg" viewBox="0 0 64 64" aria-hidden="true">${dm.iconSvg}</svg>
+      </div>
+      ${badgeHtml}
+    </div>
+  `;
+}
 
 const WASM_LABELS_BY_SLUG = {
   persona: 'identity.wasm + identity_registry.wasm',
@@ -133,6 +447,10 @@ function showToast(msg, tone = 'info') {
 
 function setView(viewName) {
   state.activeView = viewName;
+  const tabRunner = document.getElementById('tabRunner');
+  if (tabRunner && viewName === 'runner') tabRunner.style.display = 'inline-flex';
+  const tabStudio = document.getElementById('tabStudio');
+  if (tabStudio && viewName === 'studio') tabStudio.style.display = 'inline-flex';
   document.querySelectorAll('.as-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === viewName);
   });
@@ -314,45 +632,45 @@ function renderPersonalContainerDock() {
   const dock = document.getElementById('personalContainerDock');
   if (!dock) return;
   const installed = SlxPersonalAppContainer.listInstalled();
-  const cacheStats = SlxUiBundleCache.getCacheStats();
   if (!installed.length) {
-    dock.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div style="font-size:0.78rem;color:#cbd5e1;line-height:1.45;">
-          <strong class="mono" style="color:#6ee7b7;">📦 Personal App Container (0 Installed):</strong>
-          Click <strong>⬇ Install</strong> on any use case below to pin it to your Personal Container &amp; header <code>My Apps ▾</code> launcher, and store its verified HTML in local browser cache for instant future loads.
-        </div>
-        <span class="mono" style="font-size:0.68rem;color:#7dd3fc;">⚡ ${cacheStats.count} HTML bundle(s) cached locally</span>
-      </div>
-    `;
+    dock.classList.remove('has-apps');
+    dock.innerHTML = '';
     return;
   }
 
+  dock.classList.add('has-apps');
   dock.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-      <div class="mono" style="font-size:0.74rem;font-weight:800;color:#6ee7b7;">
-        📦 My Personal App Container (${installed.length} Installed • Instant Local-Cache Launch)
+      <div class="mono" style="font-size:0.72rem;font-weight:800;color:#6ee7b7;">
+        📦 Pinned in Browser Cache (${installed.length})
       </div>
-      <button type="button" id="btnDockManageApps" class="as-btn" style="padding:4px 10px;font-size:0.67rem;">
-        ⚙️ Manage Order &amp; Local Cache →
+      <button type="button" id="btnDockManageApps" class="as-btn as-btn-ghost" style="padding:3px 9px;font-size:0.65rem;">
+        Manage Cache &amp; Order →
       </button>
     </div>
     <div class="as-dock-strip">
       ${installed
         .map((app) => {
+          const dm = getAppDisplayMeta(app);
           const isHostCore = app.execMode === APP_EXEC_MODE.VERIFIED_HOST || app.isSystemCore;
           const cached = SlxUiBundleCache.isCachedSync(app.uiHash);
-          if (isHostCore && app.route) {
-            return `<a href="${app.route}" class="as-dock-chip">
-              <span>${app.icon || '🧩'}</span>
-              <span>${String(app.title).replace(/</g, '&lt;')}</span>
-              <span class="mono" style="font-size:0.61rem;color:${cached ? '#6ee7b7' : '#94a3b8'};">${cached ? '⚡' : '↗'}</span>
+          const upd = app.availableUpdate || null;
+          const route = normalizeDynamicAppRoute(app.route || '', app.slug, isHostCore);
+          const miniIcon = `<span style="width:20px;height:20px;border-radius:6px;background:${dm.grad};display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;"><svg viewBox="0 0 64 64" width="15" height="15">${dm.iconSvg}</svg></span>`;
+          const statusGlyph = upd
+            ? `<span class="mono" style="font-size:0.61rem;color:#fde68a;">🔄 v${escHtml(upd.version)}</span>`
+            : `<span class="mono" style="font-size:0.61rem;color:${cached ? '#6ee7b7' : '#94a3b8'};">${cached ? '⚡' : '↗'}</span>`;
+          if (isHostCore) {
+            return `<a href="${escHtml(route)}" class="as-dock-chip">
+              ${miniIcon}
+              <span>${escHtml(dm.shortTitle)}</span>
+              ${statusGlyph}
             </a>`;
           }
-          return `<button type="button" class="as-dock-chip" data-dock-sandbox="${app.slug}" style="cursor:pointer;font-family:inherit;">
-            <span>${app.icon || '🧩'}</span>
-            <span>${String(app.title).replace(/</g, '&lt;')}</span>
-            <span class="mono" style="font-size:0.61rem;color:${cached ? '#6ee7b7' : '#94a3b8'};">${cached ? '⚡' : '▶'}</span>
+          return `<button type="button" class="as-dock-chip" data-dock-sandbox="${escHtml(app.slug)}" style="cursor:pointer;font-family:inherit;">
+            ${miniIcon}
+            <span>${escHtml(dm.shortTitle)}</span>
+            ${statusGlyph}
           </button>`;
         })
         .join('')}
@@ -367,16 +685,18 @@ function renderPersonalContainerDock() {
 
 function renderCategories() {
   const bar = document.getElementById('catBar');
+  if (!bar) return;
   const counts = {};
   for (const a of state.apps) {
-    const cid = Number(a.category || 6);
+    const cid = getAppDisplayMeta(a).categoryId;
     counts[cid] = (counts[cid] || 0) + 1;
   }
   const pills = [
-    { id: 0, label: `All Categories (${state.apps.length})` },
-    ...Object.values(APP_CATEGORIES).map((c) => ({
-      id: c.id,
-      label: `${c.icon} ${c.label} (${counts[c.id] || 0})`,
+    { id: 0, label: `All (${state.apps.length})`, dot: '' },
+    ...S5_CATEGORY_BOXES.map((b) => ({
+      id: b.id,
+      label: `${b.title} (${counts[b.id] || 0})`,
+      dot: b.dot,
     })),
   ];
   bar.innerHTML = pills
@@ -384,7 +704,11 @@ function renderCategories() {
       (p) =>
         `<button type="button" class="as-cat-pill ${
           state.selectedCategory === p.id ? 'active' : ''
-        }" data-cat="${p.id}">${p.label}</button>`
+        }" data-cat="${p.id}">${
+          p.dot
+            ? `<span style="width:6px;height:6px;border-radius:999px;background:${p.dot};box-shadow:0 0 6px ${p.dot};"></span>`
+            : ''
+        }<span>${escHtml(p.label)}</span></button>`
     )
     .join('');
 }
@@ -398,82 +722,81 @@ function formatUpdateScopeTag(upd) {
   return parts.length ? parts.join('+') : 'Update';
 }
 
-function renderSingleAppCardHtml(a) {
-  const catMeta = APP_CATEGORIES[a.category] || APP_CATEGORIES[6];
-  const gzKb = a.compressedLen ? (a.compressedLen / 1024).toFixed(1) + ' KiB gz' : 'Verified CAS';
+function renderSingleAppCardHtml(a, animIdx = 0) {
+  const dm = getAppDisplayMeta(a);
+  const gzKb = a.compressedLen
+    ? `${Math.max(1, Math.round(a.compressedLen / 1024))} KB`
+    : 'On-Chain';
   const isHostCore = a.execMode === APP_EXEC_MODE.VERIFIED_HOST || a.isSystemCore;
-  const wasmName =
-    WASM_LABELS_BY_SLUG[a.slug] ||
-    (a.wasmCodeHash && a.wasmCodeHash !== ZERO_BYTES32
-      ? `HFS ${shortHex(a.wasmCodeHash, 8, 6)}`
-      : 'window.slx Host State');
   const hasArchDoc = Boolean(USECASE_DESCRIPTIONS[a.slug]);
   const installedRec = SlxPersonalAppContainer.getInstalled(a.slug);
   const isInstalled = Boolean(installedRec);
   const pendingUpd = installedRec?.availableUpdate || null;
-  const isCached = SlxUiBundleCache.isCachedSync(installedRec?.uiHash || a.uiHash);
+  const isCached = isInstalled && SlxUiBundleCache.isCachedSync(installedRec?.uiHash || a.uiHash);
   const isInstalling = state.installingSlugs.has(a.slug);
-
   const appRoute = normalizeDynamicAppRoute(a.route || '', a.slug, isHostCore);
-  let primaryRunBtn;
-  let installBtn;
+  const delaySec = (animIdx % 9) * -0.34;
+
+  const statusBadgeHtml = pendingUpd
+    ? `<span class="as-badge as-badge-amber mono">🔄 v${escHtml(pendingUpd.version)}</span>`
+    : isInstalled
+    ? `<span class="as-badge as-badge-emerald mono">${isCached ? '⚡ Cached' : '✓ Installed'}</span>`
+    : `<span class="as-badge as-badge-slate mono">${escHtml(gzKb)}</span>`;
+
+  let actionsHtml;
   if (!isInstalled) {
-    primaryRunBtn = isInstalling
-      ? `<button type="button" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;" disabled>⏳ Retrieving from Node…</button>`
-      : `<button type="button" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;" data-install-slug="${a.slug}" title="Retrieve compressed UI archive from validator node (0x0101) &amp; store in browser IndexedDB cache">⬇ Install from Node (${gzKb})</button>`;
-    installBtn = '';
+    actionsHtml = isInstalling
+      ? `<button type="button" class="as-btn as-btn-sky-solid" style="flex:1;" disabled>⏳ Caching from Node…</button>`
+      : `<button type="button" class="as-btn as-btn-sky-solid" style="flex:1;" data-install-slug="${escHtml(a.slug)}" title="Retrieve compressed UI archive from validator node (0x0101) &amp; store in local browser cache">⬇ Install (${escHtml(gzKb)})</button>`;
+  } else if (pendingUpd) {
+    const updBtn = isInstalling
+      ? `<button type="button" class="as-btn as-btn-amber" style="flex:1;" disabled>⏳ Updating…</button>`
+      : `<button type="button" class="as-btn as-btn-amber" style="flex:1;" data-update-slug="${escHtml(a.slug)}" title="Verify &amp; update browser cache from v${escHtml(installedRec.version)} to v${escHtml(pendingUpd.version)} (${formatUpdateScopeTag(pendingUpd)})">🔄 Update → v${escHtml(pendingUpd.version)}</button>`;
+    const openBtn = isHostCore
+      ? `<a href="${escHtml(appRoute)}" class="as-btn as-btn-emerald">▶ Open</a>`
+      : `<button type="button" class="as-btn as-btn-emerald" data-sandbox-slug="${escHtml(a.slug)}">▶ Open</button>`;
+    actionsHtml = `${updBtn}${openBtn}<button type="button" class="as-btn as-btn-ghost" style="padding:7px 9px;" data-uninstall-slug="${escHtml(a.slug)}" title="Remove from browser cache &amp; My App Container">✕</button>`;
   } else {
-    primaryRunBtn = isHostCore
-      ? `<a href="${appRoute}" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;">▶ Open${isCached ? ' ⚡' : ''}</a>`
-      : `<button type="button" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;" data-sandbox-slug="${a.slug}">▶ Open${isCached ? ' ⚡' : ''}</button>`;
-    installBtn = isInstalling
-      ? `<button type="button" class="as-btn" disabled>⏳ Updating…</button>`
-      : pendingUpd
-      ? `<button type="button" class="as-btn as-btn-amber" data-update-slug="${a.slug}" title="Installed v${installedRec.version} → Update to v${pendingUpd.version} (${formatUpdateScopeTag(pendingUpd)})">🔄 Update → v${pendingUpd.version}</button>`
-      : `<button type="button" class="as-btn" style="border-color:rgba(52,211,153,0.7);background:rgba(16,185,129,0.16);color:#6ee7b7;" data-uninstall-slug="${a.slug}" title="Installed v${installedRec.version} in My Apps &amp; cached locally (click to uninstall)">✓ Installed v${installedRec.version}</button>`;
+    const openBtn = isHostCore
+      ? `<a href="${escHtml(appRoute)}" class="as-btn as-btn-emerald" style="flex:1;">▶ Open${isCached ? ' ⚡' : ''}</a>`
+      : `<button type="button" class="as-btn as-btn-emerald" style="flex:1;" data-sandbox-slug="${escHtml(a.slug)}">▶ Open${isCached ? ' ⚡' : ''}</button>`;
+    actionsHtml = `${openBtn}<button type="button" class="as-btn as-btn-ghost" style="padding:7px 9px;" data-uninstall-slug="${escHtml(a.slug)}" title="Installed v${escHtml(installedRec.version || '1.0.0')} — click to remove from My App Container">✕</button>`;
   }
 
+  const guideBtnHtml = hasArchDoc
+    ? `<button type="button" class="as-btn as-btn-ghost" style="padding:7px 9px;" data-doc-slug="${escHtml(a.slug)}" title="View Use-Case Architecture &amp; Guide">?</button>`
+    : '';
+
+  const titleLinkStart = isHostCore
+    ? `<a href="${escHtml(appRoute)}" style="text-decoration:none;color:inherit;display:flex;align-items:center;gap:12px;min-width:0;flex:1;">`
+    : `<div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">`;
+  const titleLinkEnd = isHostCore ? '</a>' : '</div>';
+
   return `
-    <article class="as-card" style="${pendingUpd ? 'border-color:rgba(251,191,36,0.72);' : isInstalled ? 'border-color:rgba(52,211,153,0.52);' : ''}">
-      <div style="display:flex;flex-direction:column;gap:10px;">
+    <article class="as-app-tile ${pendingUpd ? 'has-update' : isInstalled ? 'is-installed' : ''}" style="--s5-glow:${dm.glow};">
+      <div style="display:flex;flex-direction:column;gap:9px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-          <div style="display:flex;align-items:center;gap:11px;min-width:0;">
-            <div class="as-app-icon" style="${ICON_GRADIENTS_BY_SLUG[a.slug] ? `background:${ICON_GRADIENTS_BY_SLUG[a.slug]};` : ''}">${a.icon || '🧩'}</div>
-            <div style="min-width:0;">
-              <div style="font-size:0.95rem;font-weight:800;color:#f8fafc;line-height:1.25;">${String(a.title).replace(/</g, '&lt;')}</div>
-              <div class="mono" style="font-size:0.66rem;color:#94a3b8;margin-top:2px;">
-                ${catMeta.icon} ${catMeta.label} • v${a.version || '1.0.0'}
+          ${titleLinkStart}
+            ${renderSquircleIconHtml(a, { isInstalled, pendingUpd, delaySec })}
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:0.96rem;font-weight:800;color:#f8fafc;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ${escHtml(dm.shortTitle)}
+              </div>
+              <div class="mono" style="font-size:0.64rem;color:#94a3b8;margin-top:3px;">
+                v${escHtml(installedRec?.version || a.version || '1.0.0')} • ${escHtml(gzKb)}
               </div>
             </div>
-          </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
-            <span class="as-badge ${isCached ? 'as-badge-emerald' : 'as-badge-sky'} mono">
-              ${isCached ? '⚡ Cached' : a.source === 'onchain' ? `⛓️ #${a.appId}` : '☁ Zero-EC2'}
-            </span>
-          </div>
+          ${titleLinkEnd}
+          ${statusBadgeHtml}
         </div>
-
-        <div style="font-size:0.75rem;color:#cbd5e1;line-height:1.48;">
-          ${String(a.summary || '').replace(/</g, '&lt;')}
-        </div>
-
-        <div class="as-stack-row mono">
-          <span title="Replaces EC2 / API Backend">⚙️ <strong style="color:#7dd3fc;">${wasmName}</strong></span>
-          <span>•</span>
-          <span title="Gzipped Single-File HTML UI Bundle">📦 <strong style="color:#6ee7b7;">${gzKb}</strong></span>
-          <span>•</span>
-          <span title="keccak256 UI Bundle Digest">🔒 ${shortHex(a.uiHash || '', 6, 4)}</span>
+        <div class="as-app-desc" title="${escHtml(dm.description)}">
+          ${escHtml(dm.description)}
         </div>
       </div>
 
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        ${primaryRunBtn}
-        ${installBtn}
-        ${
-          hasArchDoc
-            ? `<button type="button" class="as-btn as-btn-violet" data-doc-slug="${a.slug}" title="View Zero-Server HFS Architecture & Cryptographic Spec">🏛️ Spec</button>`
-            : ''
-        }
+      <div style="display:flex;gap:6px;align-items:center;">
+        ${actionsHtml}
+        ${guideBtnHtml}
       </div>
     </article>
   `;
@@ -481,12 +804,23 @@ function renderSingleAppCardHtml(a) {
 
 function renderAppsGrid() {
   const grid = document.getElementById('appsGrid');
+  if (!grid) return;
   const q = state.searchQuery.trim().toLowerCase();
-  const filtered = state.apps.filter((a) => {
-    if (state.selectedCategory && Number(a.category) !== state.selectedCategory) return false;
+  const isFiltering = Boolean(state.selectedCategory || q.length > 0);
+  grid.classList.toggle('is-filtering', isFiltering);
+
+  const sortedApps = state.apps
+    .slice()
+    .sort((a, b) => getAppDisplayMeta(a).order - getAppDisplayMeta(b).order);
+
+  const filtered = sortedApps.filter((a) => {
+    const dm = getAppDisplayMeta(a);
+    if (state.selectedCategory && dm.categoryId !== state.selectedCategory) return false;
     if (!q) return true;
-    const catLabel = APP_CATEGORIES[a.category]?.label || '';
+    const catLabel = APP_CATEGORIES[dm.categoryId]?.label || '';
     return (
+      dm.shortTitle.toLowerCase().includes(q) ||
+      dm.description.toLowerCase().includes(q) ||
       String(a.title || '').toLowerCase().includes(q) ||
       String(a.slug || '').toLowerCase().includes(q) ||
       String(a.summary || '').toLowerCase().includes(q) ||
@@ -496,60 +830,42 @@ function renderAppsGrid() {
     );
   });
 
-  const createCardHtml = `
-    <article class="as-card as-card-create">
-      <div style="display:flex;flex-direction:column;gap:9px;">
-        <div class="as-app-icon" style="border-color:rgba(52,211,153,0.55);background:rgba(16,185,129,0.2);">➕</div>
-        <div style="font-size:0.98rem;font-weight:800;color:#6ee7b7;">Build &amp; Submit a New Categorized App</div>
-        <div style="font-size:0.76rem;color:#cbd5e1;line-height:1.5;">
-          Package any DAO governance workflow, marketplace, RF utility, or multiplayer game directly into this categorized Directory—<strong>no backend server, no database, and no EC2 instance required</strong>.
-        </div>
-      </div>
-      <div style="display:flex;gap:8px;width:100%;flex-wrap:wrap;">
-        <button type="button" id="btnCardCreateNew" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;">➕ Create / Publish App →</button>
-        <button type="button" id="btnCardReadGuide" class="as-btn" style="justify-content:center;">📖 Read Guide</button>
-      </div>
-    </article>
-  `;
-
-  if (!state.selectedCategory && !q) {
-    // Grouped by Category so dozens of user-submitted use cases remain cleanly organized!
-    const catSectionsHtml = Object.values(APP_CATEGORIES)
-      .map((cat) => {
-        const items = filtered.filter((a) => Number(a.category || 6) === cat.id);
-        if (!items.length) return '';
-        return `
-          <div class="as-cat-section" data-cat-section="${cat.key}">
-            <div class="as-cat-sec-hdr">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span style="font-size:1.05rem;">${cat.icon}</span>
-                <strong style="font-size:0.92rem;color:#f8fafc;">${cat.label}</strong>
-                <span class="as-badge as-badge-sky mono">${items.length} app${items.length === 1 ? '' : 's'}</span>
-              </div>
-              <span style="font-size:0.73rem;color:#94a3b8;">${cat.description || ''}</span>
-            </div>
-            <div class="as-grid">
-              ${items.map(renderSingleAppCardHtml).join('')}
-            </div>
-          </div>
-        `;
-      })
-      .filter(Boolean)
-      .join('');
-
-    grid.innerHTML =
-      catSectionsHtml +
-      `<div class="as-grid">${createCardHtml}</div>`;
-  } else {
-    grid.innerHTML = `<div class="as-grid">${filtered.map(renderSingleAppCardHtml).join('')}${createCardHtml}</div>`;
+  if (!filtered.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1;padding:40px 16px;text-align:center;font-size:0.88rem;color:#94a3b8;">No on-chain apps match &ldquo;${escHtml(state.searchQuery)}&rdquo;.</div>`;
+    return;
   }
 
-  document.getElementById('btnCardCreateNew')?.addEventListener('click', openCreateNewAppStudio);
-  document.getElementById('btnCardReadGuide')?.addEventListener('click', () => {
-    const drawer = document.getElementById('zeroInfraGuideDrawer');
-    drawer?.classList.add('open');
-    drawer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+  let animIdx = 0;
+  grid.innerHTML = S5_CATEGORY_BOXES.map((box) => {
+    const catApps = filtered.filter((a) => getAppDisplayMeta(a).categoryId === box.id);
+    if (!catApps.length) return '';
+
+    const boxStyle =
+      `--span-xl:${box.spanXl};` +
+      `--cols-xl:${box.colsXl};` +
+      `--span-md:${box.spanMd};` +
+      `--cols-md:${box.colsMd};` +
+      `--cat-dot:${box.dot};` +
+      `--cat-border:${box.border};` +
+      `--cat-bg:${box.bg};` +
+      `--cat-halo:${box.halo};` +
+      `--cat-pill-bg:${box.pillBg};` +
+      `--cat-text:${box.text};`;
+
+    return `
+      <div class="as-cat-box" data-cat-section="${box.id}" style="${boxStyle}">
+        <div class="as-cat-crown">
+          <span class="as-cat-dot"></span>
+          <span>${escHtml(box.title)}</span>
+        </div>
+        <div class="as-box-apps">
+          ${catApps.map((app) => renderSingleAppCardHtml(app, animIdx++)).join('')}
+        </div>
+      </div>
+    `;
+  })
+    .filter(Boolean)
+    .join('');
 }
 
 function renderInstalledView() {
@@ -653,14 +969,16 @@ function renderInstalledView() {
 
   if (!installed.length) {
     grid.innerHTML = `
-      <article class="as-card as-card-create" style="grid-column:1/-1;">
+      <article class="as-app-tile" style="grid-column:1/-1;padding:20px;">
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <div style="font-size:1rem;font-weight:800;color:#7dd3fc;">📦 Your Personal App Container is Currently Empty</div>
+          <div style="font-size:1rem;font-weight:800;color:#7dd3fc;">📦 Your Browser App Cache is Currently Empty</div>
           <div style="font-size:0.78rem;color:#cbd5e1;line-height:1.52;max-width:74ch;">
-            Browse the categorized App Directory and click <strong>⬇ Install</strong> on the apps you use. Installed apps appear in your personal header <code>My Apps ▾</code> launcher and have their verified HTML stored in persistent local browser cache (<code>IndexedDB</code> + <code>CacheStorage</code>) so future loads are instantaneous.
+            Click <strong>⬇ Install</strong> on any app in the Directory to retrieve and verify its compressed UI archive from the validator node (<code>0x0101</code>) and store it locally in your browser cache (<code>IndexedDB</code>).
           </div>
         </div>
-        <button type="button" id="btnEmptyBrowseCatalog" class="as-btn as-btn-emerald">🏪 Browse Categorized App Directory →</button>
+        <div>
+          <button type="button" id="btnEmptyBrowseCatalog" class="as-btn as-btn-emerald">← Browse App Directory</button>
+        </div>
       </article>
     `;
     document.getElementById('btnEmptyBrowseCatalog')?.addEventListener('click', () => setView('catalog'));
@@ -669,58 +987,57 @@ function renderInstalledView() {
 
   grid.innerHTML = installed
     .map((app, idx) => {
-      const catMeta = APP_CATEGORIES[app.category] || APP_CATEGORIES[6];
+      const dm = getAppDisplayMeta(app);
+      const catMeta = APP_CATEGORIES[dm.categoryId] || APP_CATEGORIES[6];
       const isHostCore = app.execMode === APP_EXEC_MODE.VERIFIED_HOST || app.isSystemCore;
       const isCached = SlxUiBundleCache.isCachedSync(app.uiHash);
       const upd = app.availableUpdate || null;
       const isUpdating = state.installingSlugs.has(app.slug);
-      const gzKb = app.compressedLen ? (app.compressedLen / 1024).toFixed(1) + ' KiB gz' : 'CAS';
+      const gzKb = app.compressedLen ? `${Math.max(1, Math.round(app.compressedLen / 1024))} KB` : 'CAS';
       const openBtn = isHostCore
-        ? `<a href="${normalizeDynamicAppRoute(app.route || '', app.slug, true)}" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;">▶ Open Instant ⚡</a>`
-        : `<button type="button" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;" data-inst-sandbox="${app.slug}">▶ Open Instant ⚡</button>`;
+        ? `<a href="${escHtml(normalizeDynamicAppRoute(app.route || '', app.slug, true))}" class="as-btn as-btn-emerald" style="flex:1;">▶ Open ⚡</a>`
+        : `<button type="button" class="as-btn as-btn-emerald" style="flex:1;" data-inst-sandbox="${escHtml(app.slug)}">▶ Open ⚡</button>`;
 
       const updBannerHtml = upd
         ? `<div class="mono" style="padding:8px 10px;border-radius:9px;border:1px solid rgba(251,191,36,0.65);background:rgba(245,158,11,0.14);font-size:0.68rem;color:#fef3c7;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span>🔄 <strong>v${String(upd.version).replace(/</g, '&lt;')}</strong> available (${formatUpdateScopeTag(upd)} • uiHash <code>${shortHex(upd.uiHash, 6, 4)}</code>)</span>
-            <button type="button" class="as-btn as-btn-amber" style="padding:4px 10px;font-size:0.67rem;" data-inst-update="${app.slug}" ${isUpdating ? 'disabled' : ''}>
-              ${isUpdating ? '⏳ Updating…' : `Update → v${String(upd.version).replace(/</g, '&lt;')}`}
+            <span>🔄 <strong>v${escHtml(upd.version)}</strong> on node (${formatUpdateScopeTag(upd)} • <code>${shortHex(upd.uiHash, 6, 4)}</code>)</span>
+            <button type="button" class="as-btn as-btn-amber" style="padding:4px 10px;font-size:0.67rem;" data-inst-update="${escHtml(app.slug)}" ${isUpdating ? 'disabled' : ''}>
+              ${isUpdating ? '⏳ Updating…' : `Update → v${escHtml(upd.version)}`}
             </button>
           </div>`
         : '';
 
       return `
-        <article class="as-card" style="border-color:${upd ? 'rgba(251,191,36,0.72)' : 'rgba(52,211,153,0.52)'};">
+        <article class="as-app-tile ${upd ? 'has-update' : 'is-installed'}" style="--s5-glow:${dm.glow};">
           <div style="display:flex;flex-direction:column;gap:10px;">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-                <div class="as-app-icon">${app.icon || '🧩'}</div>
+              <div style="display:flex;align-items:center;gap:11px;min-width:0;">
+                ${renderSquircleIconHtml(app, { isInstalled: true, pendingUpd: upd, delaySec: idx * -0.31 })}
                 <div style="min-width:0;">
-                  <div style="font-size:0.94rem;font-weight:800;color:#f8fafc;">#${idx + 1} • ${String(app.title).replace(/</g, '&lt;')}</div>
-                  <div class="mono" style="font-size:0.66rem;color:#94a3b8;margin-top:2px;">
-                    ${catMeta.icon} ${catMeta.label} • Installed v${app.version || '1.0.0'}
+                  <div style="font-size:0.95rem;font-weight:800;color:#f8fafc;">#${idx + 1} • ${escHtml(dm.shortTitle)}</div>
+                  <div class="mono" style="font-size:0.65rem;color:#94a3b8;margin-top:2px;">
+                    ${escHtml(catMeta.label)} • v${escHtml(app.version || '1.0.0')} • ${escHtml(gzKb)}
                   </div>
                 </div>
               </div>
               <span class="as-badge ${upd ? 'as-badge-amber' : isCached ? 'as-badge-emerald' : 'as-badge-sky'} mono">
-                ${upd ? `🔄 Update v${String(upd.version).replace(/</g, '&lt;')}` : isCached ? '⚡ HTML Cached' : '☁ Uncached'}
+                ${upd ? `🔄 v${escHtml(upd.version)}` : isCached ? '⚡ Cached' : 'Uncached'}
               </span>
             </div>
-            <div style="font-size:0.75rem;color:#cbd5e1;line-height:1.46;">
-              ${String(app.summary || '').replace(/</g, '&lt;')}
+            <div class="as-app-desc">
+              ${escHtml(dm.description)}
             </div>
             ${updBannerHtml}
-            <div class="as-stack-row mono">
-              <span>📦 <strong style="color:#6ee7b7;">${gzKb}</strong></span>
-              <span>•</span>
-              <span>🔒 <code>${shortHex(app.uiHash || '', 8, 6)}</code></span>
+            <div class="mono" style="font-size:0.64rem;color:#94a3b8;">
+              uiHash: <code>${shortHex(app.uiHash || '', 10, 6)}</code>
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             ${openBtn}
-            <button type="button" class="as-btn" data-inst-move="${app.slug}" data-delta="-1" ${idx === 0 ? 'disabled' : ''} title="Move earlier in My Apps">↑</button>
-            <button type="button" class="as-btn" data-inst-move="${app.slug}" data-delta="1" ${idx === installed.length - 1 ? 'disabled' : ''} title="Move later in My Apps">↓</button>
-            <button type="button" class="as-btn" data-inst-recache="${app.slug}" title="Re-verify &amp; refresh pinned HTML cache">↻</button>
-            <button type="button" class="as-btn as-btn-rose" data-inst-remove="${app.slug}" title="Uninstall from My Apps">🗑 Uninstall</button>
+            <button type="button" class="as-btn as-btn-ghost" data-inst-move="${escHtml(app.slug)}" data-delta="-1" ${idx === 0 ? 'disabled' : ''} title="Move earlier in My Apps">↑</button>
+            <button type="button" class="as-btn as-btn-ghost" data-inst-move="${escHtml(app.slug)}" data-delta="1" ${idx === installed.length - 1 ? 'disabled' : ''} title="Move later in My Apps">↓</button>
+            <button type="button" class="as-btn as-btn-ghost" data-inst-recache="${escHtml(app.slug)}" title="Re-verify &amp; refresh HTML cache from node">↻</button>
+            <button type="button" class="as-btn as-btn-rose" data-inst-remove="${escHtml(app.slug)}" title="Uninstall from My Apps">✕ Uninstall</button>
           </div>
         </article>
       `;
@@ -1022,9 +1339,9 @@ document.querySelectorAll('.as-tab').forEach((btn) => {
   btn.addEventListener('click', () => setView(btn.dataset.view));
 });
 document.getElementById('btnCacheStatusJump')?.addEventListener('click', () => setView('installed'));
-document.getElementById('btnHeroCreateApp').addEventListener('click', openCreateNewAppStudio);
-document.getElementById('btnToolbarCreateApp').addEventListener('click', openCreateNewAppStudio);
-document.getElementById('btnGuideStartBuilding').addEventListener('click', openCreateNewAppStudio);
+document.getElementById('btnHeroCreateApp')?.addEventListener('click', openCreateNewAppStudio);
+document.getElementById('btnToolbarCreateApp')?.addEventListener('click', openCreateNewAppStudio);
+document.getElementById('btnGuideStartBuilding')?.addEventListener('click', openCreateNewAppStudio);
 
 SlxPersonalAppContainer.onChange(() => {
   renderHeaderStatus();
@@ -1033,21 +1350,22 @@ SlxPersonalAppContainer.onChange(() => {
   renderInstalledView();
 });
 
-document.getElementById('btnToggleZeroGuide').addEventListener('click', () => {
+document.getElementById('btnToggleZeroGuide')?.addEventListener('click', () => {
   const drawer = document.getElementById('zeroInfraGuideDrawer');
+  if (!drawer) return;
   drawer.classList.toggle('open');
   if (drawer.classList.contains('open')) {
     drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 });
-document.getElementById('btnCloseZeroGuide').addEventListener('click', () => {
-  document.getElementById('zeroInfraGuideDrawer').classList.remove('open');
+document.getElementById('btnCloseZeroGuide')?.addEventListener('click', () => {
+  document.getElementById('zeroInfraGuideDrawer')?.classList.remove('open');
 });
-document.getElementById('btnOpenArchSpec').addEventListener('click', () => {
+document.getElementById('btnOpenArchSpec')?.addEventListener('click', () => {
   openSlxUseCaseDescription('apps', 'codification', { currentPageAppId: 'apps' });
 });
 
-document.getElementById('btnRunnerBack').addEventListener('click', () => setView('catalog'));
+document.getElementById('btnRunnerBack')?.addEventListener('click', () => setView('catalog'));
 
 document.getElementById('catBar').addEventListener('click', (ev) => {
   const pill = ev.target.closest('[data-cat]');
@@ -1645,5 +1963,5 @@ if (params.get('create') === '1') {
     await launchInSandboxRunner(params.get('run'));
   }
 } else if (params.get('guide') === '1') {
-  document.getElementById('zeroInfraGuideDrawer').classList.add('open');
+  document.getElementById('zeroInfraGuideDrawer')?.classList.add('open');
 }

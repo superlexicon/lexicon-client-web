@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧩 SuperLexicon App Store &amp; Directory — Zero Backend, Zero Database, Zero EC2</title>
+  <title>SuperLexicon — On-Chain App Directory</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -11,413 +11,534 @@
   <link rel="stylesheet" href="/src/slx-wallet.css" />
   <style>
     :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
       background:
-        radial-gradient(circle at 12% 0%, rgba(16, 185, 129, 0.13) 0%, transparent 42%),
-        radial-gradient(circle at 88% 4%, rgba(14, 165, 233, 0.16) 0%, transparent 45%),
+        radial-gradient(120% 95% at 15% 0%, rgba(14, 165, 233, 0.14) 0%, transparent 50%),
+        radial-gradient(100% 90% at 88% 12%, rgba(16, 185, 129, 0.11) 0%, transparent 52%),
         #040812;
       color: #f8fafc;
-      font-family: Inter, system-ui, -apple-system, sans-serif;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
     }
     .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+
     .as-wrap {
-      max-width: 1400px;
+      max-width: 1460px;
       margin: 0 auto;
-      padding: 20px 20px 68px;
+      padding: 18px 18px 60px;
       display: flex;
-      flex-direction: column;
-      gap: 18px;
-    }
-
-    /* Hero Banner */
-    .as-hero {
-      border-radius: 20px;
-      border: 1px solid rgba(52, 211, 153, 0.42);
-      background: linear-gradient(135deg, rgba(7, 25, 38, 0.96) 0%, rgba(7, 15, 30, 0.97) 58%, rgba(14, 22, 45, 0.96) 100%);
-      padding: 24px 28px;
-      display: grid;
-      grid-template-columns: 1.45fr 1fr;
-      gap: 22px;
-      align-items: center;
-      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.48);
-    }
-    @media (max-width: 1024px) {
-      .as-hero { grid-template-columns: 1fr; padding: 20px; }
-    }
-    .as-eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 4px 12px;
-      border-radius: 999px;
-      font-size: 0.69rem;
-      font-weight: 800;
-      background: rgba(16, 185, 129, 0.16);
-      border: 1px solid rgba(52, 211, 153, 0.48);
-      color: #6ee7b7;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .as-hero h1 {
-      margin: 10px 0 8px;
-      font-size: clamp(1.55rem, 2.6vw, 2.15rem);
-      font-weight: 900;
-      letter-spacing: -0.025em;
-      line-height: 1.15;
-      color: #f8fafc;
-    }
-    .as-hero-grad {
-      background: linear-gradient(90deg, #6ee7b7 0%, #38bdf8 55%, #c4b5fd 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .as-hero p {
-      margin: 0;
-      font-size: 0.87rem;
-      color: #cbd5e1;
-      line-height: 1.58;
-      max-width: 720px;
-    }
-    .as-cta-primary {
-      padding: 13px 22px;
-      border-radius: 12px;
-      border: 1px solid rgba(110, 231, 183, 0.85);
-      background: linear-gradient(135deg, #10b981 0%, #059669 55%, #0284c7 100%);
-      color: #ffffff;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.84rem;
-      font-weight: 800;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 9px;
-      box-shadow: 0 10px 28px rgba(16, 185, 129, 0.34);
-      transition: transform 0.15s ease, filter 0.15s ease;
-      text-decoration: none;
-    }
-    .as-cta-primary:hover {
-      transform: translateY(-1px);
-      filter: brightness(1.08);
-    }
-    .as-hero-cta-box {
-      border-radius: 15px;
-      border: 1px solid rgba(56, 189, 248, 0.32);
-      background: rgba(3, 8, 18, 0.72);
-      padding: 18px 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
-    }
-
-    /* Buttons */
-    .as-btn {
-      padding: 8px 13px;
-      border-radius: 9px;
-      border: 1px solid rgba(56, 189, 248, 0.52);
-      background: rgba(14, 165, 233, 0.16);
-      color: #e0f2fe;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.73rem;
-      font-weight: 700;
-      cursor: pointer;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: all 0.15s ease;
-    }
-    .as-btn:hover:not(:disabled) { background: rgba(14, 165, 233, 0.3); }
-    .as-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .as-btn-emerald { border-color: rgba(52, 211, 153, 0.68); background: rgba(16, 185, 129, 0.22); color: #d1fae5; }
-    .as-btn-emerald:hover:not(:disabled) { background: rgba(16, 185, 129, 0.36); }
-    .as-btn-amber { border-color: rgba(251, 191, 36, 0.62); background: rgba(245, 158, 11, 0.18); color: #fef3c7; }
-    .as-btn-violet { border-color: rgba(167, 139, 250, 0.6); background: rgba(139, 92, 246, 0.18); color: #ede9fe; }
-    .as-btn-rose { border-color: rgba(244, 63, 94, 0.65); background: rgba(225, 29, 72, 0.2); color: #ffe4e6; }
-
-    /* Zero-Infra 4-Pillar Architecture Strip */
-    .as-zero-strip {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 12px;
-    }
-    @media (max-width: 1080px) {
-      .as-zero-strip { grid-template-columns: repeat(2, 1fr); }
-    }
-    @media (max-width: 620px) {
-      .as-zero-strip { grid-template-columns: 1fr; }
-    }
-    .as-zero-card {
-      border-radius: 14px;
-      border: 1px solid rgba(51, 65, 85, 0.85);
-      background: rgba(7, 14, 28, 0.92);
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .as-zero-strike {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.67rem;
-      color: #fda4af;
-      text-decoration: line-through;
-      opacity: 0.88;
-    }
-    .as-zero-title {
-      font-size: 0.86rem;
-      font-weight: 800;
-      color: #f8fafc;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .as-zero-replace {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.69rem;
-      font-weight: 700;
-      color: #6ee7b7;
-    }
-    .as-zero-desc {
-      font-size: 0.73rem;
-      color: #94a3b8;
-      line-height: 1.46;
-    }
-
-    /* Interactive How-It-Works / Instructions Drawer */
-    .as-guide-box {
-      border-radius: 16px;
-      border: 1px solid rgba(56, 189, 248, 0.42);
-      background: rgba(6, 14, 29, 0.95);
-      padding: 18px 20px;
-      display: none;
       flex-direction: column;
       gap: 14px;
     }
-    .as-guide-box.open { display: flex; }
-    .as-guide-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-    }
-    @media (max-width: 960px) {
-      .as-guide-grid { grid-template-columns: 1fr; }
-    }
-    .as-step-card {
-      border-radius: 12px;
-      border: 1px solid rgba(71, 85, 105, 0.72);
-      background: #040915;
-      padding: 13px 15px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .as-code-snippet {
-      margin: 4px 0 0;
-      padding: 9px 11px;
-      border-radius: 8px;
-      background: #02050d;
-      border: 1px solid rgba(51, 65, 85, 0.85);
-      color: #bae6fd;
-      font-size: 0.68rem;
-      line-height: 1.45;
-      overflow-x: auto;
+
+    /* Slide 5 Spatial Glass Stage */
+    .as-stage {
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      background:
+        radial-gradient(120% 95% at 15% 0%, rgba(14, 165, 233, 0.14) 0%, transparent 52%),
+        radial-gradient(100% 90% at 88% 15%, rgba(168, 85, 247, 0.12) 0%, transparent 52%),
+        radial-gradient(90% 80% at 50% 100%, rgba(16, 185, 129, 0.11) 0%, transparent 56%),
+        linear-gradient(180deg, #060d1c 0%, #030712 100%);
+      border: 1.5px solid rgba(56, 189, 248, 0.34);
+      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
 
-    /* Mode Switcher Bar */
-    .as-tabs {
+    .as-topbar {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
       flex-wrap: wrap;
-      border-bottom: 1px solid rgba(51, 65, 85, 0.85);
-      padding-bottom: 11px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 18px;
+      background: rgba(8, 17, 34, 0.84);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      backdrop-filter: blur(14px);
     }
-    .as-tab-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .as-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(52, 211, 153, 0.48);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 800;
+      color: #6ee7b7;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .as-live-dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 999px;
+      background: #34d399;
+      box-shadow: 0 0 8px #34d399;
+    }
+
+    /* Mode Tabs */
+    .as-tab-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
     .as-tab {
-      padding: 9px 16px;
-      border-radius: 10px;
+      padding: 6px 13px;
+      border-radius: 999px;
       border: 1px solid rgba(71, 85, 105, 0.75);
-      background: rgba(8, 15, 30, 0.9);
+      background: rgba(10, 18, 36, 0.88);
       color: #cbd5e1;
       font-family: 'JetBrains Mono', monospace;
-      font-size: 0.76rem;
+      font-size: 0.72rem;
       font-weight: 800;
       cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .as-tab:hover {
+      border-color: rgba(56, 189, 248, 0.6);
+      color: #f8fafc;
     }
     .as-tab.active {
       border-color: #38bdf8;
       background: rgba(14, 165, 233, 0.24);
-      color: #f8fafc;
-      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3);
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.22);
     }
 
-    /* Directory Toolbar & Cards */
-    .as-toolbar {
+    .as-search-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .as-search {
+      background: rgba(4, 9, 20, 0.88);
+      border: 1px solid rgba(100, 116, 139, 0.48);
+      border-radius: 999px;
+      padding: 6px 13px 6px 29px;
+      font-size: 12px;
+      color: #f8fafc;
+      width: 215px;
+      outline: none;
+      transition: border-color 0.16s ease, width 0.2s ease;
+    }
+    .as-search:focus {
+      border-color: #38bdf8;
+      width: 255px;
+    }
+
+    /* Filter Strip */
+    .as-filter-strip {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 10px;
+      padding: 10px 18px;
+      background: rgba(5, 12, 24, 0.68);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
     }
-    .as-cat-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+    .as-cat-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
     .as-cat-pill {
-      padding: 6px 12px;
+      padding: 5px 11px;
       border-radius: 999px;
-      border: 1px solid rgba(71, 85, 105, 0.75);
-      background: #071020;
+      border: 1px solid rgba(71, 85, 105, 0.7);
+      background: rgba(7, 15, 30, 0.9);
       color: #94a3b8;
-      font-size: 0.72rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.69rem;
       font-weight: 700;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       transition: all 0.14s ease;
     }
-    .as-cat-pill:hover { color: #e2e8f0; border-color: rgba(56, 189, 248, 0.5); }
+    .as-cat-pill:hover {
+      color: #f1f5f9;
+      border-color: rgba(56, 189, 248, 0.55);
+    }
     .as-cat-pill.active {
-      border-color: rgba(52, 211, 153, 0.75);
-      background: rgba(16, 185, 129, 0.2);
-      color: #d1fae5;
+      border-color: rgba(56, 189, 248, 0.85);
+      background: rgba(14, 165, 233, 0.22);
+      color: #e0f2fe;
     }
 
-    .as-in {
-      padding: 8px 11px;
+    /* Buttons & Badges */
+    .as-btn {
+      padding: 7px 12px;
       border-radius: 9px;
-      border: 1px solid rgba(71, 85, 105, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: rgba(14, 165, 233, 0.16);
+      color: #e0f2fe;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.71rem;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .as-btn:hover:not(:disabled) { background: rgba(14, 165, 233, 0.3); transform: translateY(-1px); }
+    .as-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .as-btn-emerald {
+      border-color: rgba(52, 211, 153, 0.72);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(5, 150, 105, 0.22));
+      color: #ecfdf5;
+    }
+    .as-btn-emerald:hover:not(:disabled) {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.44), rgba(5, 150, 105, 0.34));
+    }
+    .as-btn-sky-solid {
+      border-color: rgba(125, 211, 252, 0.75);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(37, 99, 235, 0.28));
+      color: #f0f9ff;
+    }
+    .as-btn-sky-solid:hover:not(:disabled) {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.48), rgba(37, 99, 235, 0.4));
+    }
+    .as-btn-amber {
+      border-color: rgba(251, 191, 36, 0.75);
+      background: rgba(245, 158, 11, 0.24);
+      color: #fef3c7;
+    }
+    .as-btn-amber:hover:not(:disabled) { background: rgba(245, 158, 11, 0.38); }
+    .as-btn-violet {
+      border-color: rgba(167, 139, 250, 0.55);
+      background: rgba(139, 92, 246, 0.16);
+      color: #ede9fe;
+    }
+    .as-btn-rose {
+      border-color: rgba(244, 63, 94, 0.5);
+      background: rgba(225, 29, 72, 0.16);
+      color: #fecdd3;
+    }
+    .as-btn-rose:hover:not(:disabled) { background: rgba(225, 29, 72, 0.3); }
+    .as-btn-ghost {
+      border-color: rgba(100, 116, 139, 0.45);
+      background: rgba(15, 23, 42, 0.72);
+      color: #94a3b8;
+    }
+    .as-btn-ghost:hover:not(:disabled) { color: #f8fafc; border-color: rgba(148, 163, 184, 0.7); }
+
+    .as-in {
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(71, 85, 105, 0.8);
       background: #030813;
       color: #f8fafc;
       font-family: 'JetBrains Mono', monospace;
-      font-size: 0.75rem;
+      font-size: 0.72rem;
       outline: none;
     }
     .as-in:focus { border-color: #38bdf8; }
 
-    .as-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-      gap: 14px;
-    }
-    .as-card {
-      border-radius: 18px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      background: rgba(18, 27, 46, 0.78);
-      backdrop-filter: blur(16px);
-      padding: 17px 18px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 13px;
-      transition: border-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
-    }
-    .as-card:hover {
-      border-color: rgba(10, 132, 255, 0.52);
-      transform: translateY(-2px);
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
-    }
-    .as-card-create {
-      border: 1px dashed rgba(52, 211, 153, 0.6);
-      background: linear-gradient(135deg, rgba(6, 36, 30, 0.55), rgba(7, 15, 29, 0.92));
-      align-items: flex-start;
-    }
-    .as-app-icon {
-      width: 50px;
-      height: 50px;
-      border-radius: 13px;
-      background: linear-gradient(145deg, #38bdf8 0%, #2563eb 60%, #4f46e5 100%);
-      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.42), inset 0 -1.5px 2px rgba(0, 0, 0, 0.22), 0 6px 14px rgba(2, 6, 23, 0.3);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.45rem;
-      flex-shrink: 0;
-    }
     .as-badge {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       padding: 2px 8px;
       border-radius: 999px;
-      font-size: 0.63rem;
+      font-size: 0.62rem;
       font-weight: 800;
+      white-space: nowrap;
     }
     .as-badge-emerald { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.48); }
-    .as-badge-sky { background: rgba(14, 165, 233, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.48); }
-    .as-badge-amber { background: rgba(245, 158, 11, 0.18); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.48); }
+    .as-badge-sky { background: rgba(14, 165, 233, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+    .as-badge-amber { background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.58); }
+    .as-badge-slate { background: rgba(15, 23, 42, 0.85); color: #94a3b8; border: 1px solid rgba(71, 85, 105, 0.65); }
 
-    .as-stack-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 8px 10px;
-      border-radius: 9px;
-      background: #030711;
-      border: 1px solid rgba(51, 65, 85, 0.68);
-      font-size: 0.65rem;
-      color: #94a3b8;
-    }
-
+    /* Pinned Quick-Launch Strip */
     .as-dock {
-      border-radius: 15px;
-      border: 1px solid rgba(52, 211, 153, 0.44);
-      background: linear-gradient(135deg, rgba(6, 33, 30, 0.68), rgba(7, 15, 30, 0.94));
-      padding: 13px 16px;
-      display: flex;
+      margin: 14px 18px 0;
+      border-radius: 14px;
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      background: linear-gradient(135deg, rgba(6, 33, 30, 0.58), rgba(7, 15, 30, 0.88));
+      padding: 10px 14px;
+      display: none;
       flex-direction: column;
-      gap: 10px;
-    }
-    .as-dock-strip {
-      display: flex;
-      flex-wrap: wrap;
       gap: 8px;
     }
+    .as-dock.has-apps { display: flex; }
+    .as-dock-strip { display: flex; flex-wrap: wrap; gap: 7px; }
     .as-dock-chip {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      padding: 6px 11px;
-      border-radius: 10px;
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      background: rgba(5, 12, 25, 0.9);
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      background: rgba(4, 10, 22, 0.9);
       color: #f8fafc;
       text-decoration: none;
-      font-size: 0.75rem;
+      font-size: 0.73rem;
       font-weight: 700;
       transition: border-color 0.14s ease, transform 0.12s ease;
     }
     .as-dock-chip:hover {
-      border-color: #6ee7b7;
+      border-color: #34d399;
       transform: translateY(-1px);
     }
-    .as-cat-section {
+
+    /* Slide 5 12-Column Spatial Bento Grid of Dotted-Line Category Boxes */
+    .as-bento-grid {
+      padding: 26px 18px 20px;
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 26px 16px;
+    }
+    .as-cat-box {
+      position: relative;
+      grid-column: span var(--span-xl, 12);
+      border: 2px dashed var(--cat-border, rgba(56, 189, 248, 0.74));
+      border-radius: 18px;
+      background: var(--cat-bg, rgba(14, 165, 233, 0.055));
+      padding: 26px 14px 15px;
+      box-shadow:
+        0 0 0 3px var(--cat-halo, rgba(56, 189, 248, 0.08)),
+        inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .as-cat-box:hover {
+      border-color: var(--cat-dot, #38bdf8);
+      box-shadow:
+        0 0 0 4px var(--cat-halo, rgba(56, 189, 248, 0.15)),
+        0 12px 28px rgba(2, 6, 23, 0.42);
+    }
+    .as-cat-crown {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translate(-50%, -52%);
+      display: inline-flex;
+      align-items: center;
+      gap: 6.5px;
+      padding: 3.5px 13px;
+      border-radius: 999px;
+      background: var(--cat-pill-bg, #071a2e);
+      border: 1.6px solid var(--cat-border, rgba(56, 189, 248, 0.78));
+      box-shadow: 0 4px 12px rgba(2, 6, 23, 0.85);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.045em;
+      text-transform: uppercase;
+      color: var(--cat-text, #e0f2fe);
+      white-space: nowrap;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .as-cat-dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 999px;
+      background: var(--cat-dot, #38bdf8);
+      box-shadow: 0 0 8px var(--cat-dot, #38bdf8);
+      flex-shrink: 0;
+    }
+    .as-box-apps {
+      display: grid;
+      grid-template-columns: repeat(var(--cols-xl, 3), minmax(0, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+    .as-bento-grid.is-filtering .as-cat-box {
+      grid-column: span 12;
+    }
+    .as-bento-grid.is-filtering .as-box-apps {
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    }
+
+    @media (max-width: 1320px) {
+      .as-cat-box { grid-column: span var(--span-md, 12); }
+      .as-box-apps { grid-template-columns: repeat(var(--cols-md, 2), minmax(0, 1fr)); }
+    }
+    @media (max-width: 780px) {
+      .as-bento-grid { padding: 24px 12px 16px; gap: 24px 12px; }
+      .as-cat-box { grid-column: span 12; padding: 24px 11px 12px; }
+      .as-box-apps { grid-template-columns: 1fr; }
+    }
+
+    /* Individual App Card Inside Dotted Category Box */
+    .as-app-tile {
+      border-radius: 15px;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(8, 15, 30, 0.78);
+      backdrop-filter: blur(10px);
+      padding: 13px 14px;
       display: flex;
       flex-direction: column;
-      gap: 11px;
-    }
-    .as-cat-sec-hdr {
-      display: flex;
       justify-content: space-between;
-      align-items: baseline;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding: 8px 13px;
-      border-radius: 11px;
-      background: rgba(8, 17, 34, 0.88);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      border-left: 4px solid #38bdf8;
+      gap: 11px;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.2s ease;
+    }
+    .as-app-tile:hover {
+      transform: translateY(-3px);
+      border-color: rgba(125, 211, 252, 0.48);
+      box-shadow: 0 14px 30px rgba(2, 6, 23, 0.55);
+    }
+    .as-app-tile.is-installed {
+      border-color: rgba(52, 211, 153, 0.42);
+    }
+    .as-app-tile.has-update {
+      border-color: rgba(251, 191, 36, 0.68);
+      background: linear-gradient(180deg, rgba(45, 27, 6, 0.34) 0%, rgba(8, 15, 30, 0.85) 100%);
+    }
+
+    /* Slide 5 Squircle Animated Icon + Cache Corner Badge */
+    .s5-icon-wrap {
+      position: relative;
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+    .s5-icon-sq {
+      position: relative;
+      width: 60px;
+      height: 60px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      box-shadow:
+        inset 0 1.6px 1.4px rgba(255, 255, 255, 0.48),
+        inset 0 -2px 3.5px rgba(0, 0, 0, 0.32),
+        0 8px 18px rgba(2, 6, 23, 0.5);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+    }
+    .s5-icon-sq::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.04) 42%, transparent 60%);
+      pointer-events: none;
+    }
+    .as-app-tile:hover .s5-icon-sq {
+      transform: scale(1.06);
+      box-shadow:
+        inset 0 2px 2px rgba(255, 255, 255, 0.6),
+        inset 0 -2px 3.5px rgba(0, 0, 0, 0.32),
+        0 12px 24px rgba(2, 6, 23, 0.65),
+        0 0 18px var(--s5-glow, rgba(56, 189, 248, 0.42));
+    }
+    .s5-icon-svg {
+      width: 42px;
+      height: 42px;
+      display: block;
+      position: relative;
+      z-index: 1;
+      filter: drop-shadow(0 2px 4px rgba(2, 6, 23, 0.35));
+    }
+    .s5-cache-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      z-index: 4;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 900;
+      line-height: 1;
+      border: 2px solid #040914;
+      box-shadow: 0 4px 10px rgba(2, 6, 23, 0.75);
+    }
+    .s5-cache-badge.is-cached {
+      background: linear-gradient(145deg, #34d399, #059669);
+      color: #022c22;
+    }
+    .s5-cache-badge.is-update {
+      background: linear-gradient(145deg, #fde047, #f59e0b);
+      color: #1c1917;
+    }
+
+    .as-app-desc {
+      font-size: 0.76rem;
+      color: #cbd5e1;
+      line-height: 1.44;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 2.18em;
+    }
+
+    /* Slide 5 GPU-Composited SVG Icon Micro-Animations */
+    @keyframes s5Spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes s5Bob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-3.4px); } }
+    @keyframes s5PulseRing { 0% { transform: scale(0.72); opacity: 0.95; } 100% { transform: scale(1.34); opacity: 0; } }
+    @keyframes s5Breath { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.13); opacity: 1; } }
+    @keyframes s5BarUp { 0%, 100% { transform: scaleY(0.68); } 50% { transform: scaleY(1.14); } }
+    @keyframes s5Swing { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+    @keyframes s5GlideX { 0%, 100% { transform: translateX(-5px); } 50% { transform: translateX(5px); } }
+    @keyframes s5DropIn { 0%, 100% { transform: translateY(-4px); } 55% { transform: translateY(2.5px); } }
+    @keyframes s5Flash { 0%, 70%, 100% { opacity: 0.35; transform: scale(0.95); } 35% { opacity: 1; transform: scale(1.1); } }
+
+    .s5-a-spin  { transform-box: fill-box; transform-origin: center; animation: s5Spin 8.5s linear infinite; animation-delay: var(--d, 0s); }
+    .s5-a-bob   { transform-box: fill-box; transform-origin: center; animation: s5Bob 2.8s ease-in-out infinite; animation-delay: var(--d, 0s); }
+    .s5-a-ring  { transform-box: fill-box; transform-origin: center; animation: s5PulseRing 2.6s ease-out infinite; animation-delay: var(--d, 0s); }
+    .s5-a-ring2 { transform-box: fill-box; transform-origin: center; animation: s5PulseRing 2.6s ease-out infinite; animation-delay: calc(var(--d, 0s) - 1.3s); }
+    .s5-a-breath{ transform-box: fill-box; transform-origin: center; animation: s5Breath 2.5s ease-in-out infinite; animation-delay: var(--d, 0s); }
+    .s5-a-bar1  { transform-box: fill-box; transform-origin: bottom; animation: s5BarUp 2.1s ease-in-out infinite; animation-delay: var(--d, 0s); }
+    .s5-a-bar2  { transform-box: fill-box; transform-origin: bottom; animation: s5BarUp 2.1s ease-in-out infinite; animation-delay: calc(var(--d, 0s) - 0.9s); }
+    .s5-a-swing { transform-box: fill-box; transform-origin: center; animation: s5Swing 3s ease-in-out infinite; animation-delay: var(--d, 0s); }
+    .s5-a-glide { transform-box: fill-box; transform-origin: center; animation: s5GlideX 2.9s ease-in-out infinite; animation-delay: var(--d, 0s); }
+    .s5-a-drop  { transform-box: fill-box; transform-origin: center; animation: s5DropIn 2.7s ease-in-out infinite; animation-delay: var(--d, 0s); }
+    .s5-a-flash { transform-box: fill-box; transform-origin: center; animation: s5Flash 2.4s ease-in-out infinite; animation-delay: var(--d, 0s); }
+
+    /* Installed Container View */
+    .as-installed-wrap {
+      padding: 18px;
+      display: none;
+      flex-direction: column;
+      gap: 14px;
     }
     .as-cache-bar {
       border-radius: 14px;
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      background: linear-gradient(135deg, rgba(8, 22, 44, 0.95), rgba(6, 28, 28, 0.88));
-      padding: 15px 18px;
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      background: linear-gradient(135deg, rgba(8, 22, 44, 0.92), rgba(6, 28, 28, 0.84));
+      padding: 14px 18px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
     }
+    .as-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 14px;
+    }
 
     /* Sandboxed Runner */
+    .as-runner-wrap {
+      padding: 16px 18px 20px;
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
     .as-runner-shell {
       border-radius: 16px;
       border: 1px solid rgba(56, 189, 248, 0.5);
@@ -445,19 +566,10 @@
       background: #050a14;
     }
 
-    /* Studio / Publisher */
-    .as-studio-banner {
-      border-radius: 14px;
-      border: 1px solid rgba(52, 211, 153, 0.42);
-      background: linear-gradient(135deg, rgba(6, 36, 31, 0.72), rgba(7, 15, 30, 0.95));
-      padding: 14px 18px;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    @media (max-width: 920px) {
-      .as-studio-banner { grid-template-columns: 1fr; }
+    /* Studio / Release Uploader (Deep-linkable via ?create=1 or ?edit=<slug>) */
+    .as-studio-wrap {
+      padding: 18px;
+      display: none;
     }
     .as-studio-grid {
       display: grid;
@@ -487,18 +599,12 @@
       flex-direction: column;
       align-items: center;
       gap: 10px;
-      transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
     }
     .as-dropzone.dragover {
       border-color: #34d399;
       background: rgba(16, 185, 129, 0.12);
-      transform: translateY(-1px);
     }
-    .as-artifact-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
+    .as-artifact-row { display: flex; flex-wrap: wrap; gap: 8px; }
     .as-artifact-pill {
       padding: 6px 11px;
       border-radius: 9px;
@@ -509,6 +615,17 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
+    }
+    .as-code-snippet {
+      margin: 4px 0 0;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: #02050d;
+      border: 1px solid rgba(51, 65, 85, 0.85);
+      color: #bae6fd;
+      font-size: 0.68rem;
+      line-height: 1.45;
+      overflow-x: auto;
     }
     .as-source-pre {
       margin: 8px 0 0;
@@ -524,15 +641,31 @@
       white-space: pre-wrap;
       word-break: break-word;
     }
+
     .as-toast {
       display: none;
-      padding: 10px 14px;
+      margin: 12px 18px 0;
+      padding: 9px 14px;
       border-radius: 10px;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       border: 1px solid rgba(56, 189, 248, 0.5);
       background: rgba(14, 165, 233, 0.16);
       color: #e0f2fe;
     }
+
+    .as-dock-footer {
+      padding: 10px 18px;
+      background: rgba(6, 14, 28, 0.92);
+      border-top: 1px solid rgba(52, 211, 153, 0.22);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.72rem;
+      color: #94a3b8;
+    }
+
     .as-modal-backdrop {
       position: fixed;
       inset: 0;
@@ -563,427 +696,231 @@
   <div id="slxUnifiedHeaderMount"></div>
 
   <main class="as-wrap">
-    <!-- Hero: App Store & Directory + Create/Publish CTA + Zero-EC2 Value Proposition -->
-    <section class="as-hero">
-      <div>
-        <div class="as-eyebrow mono">🧩 SuperLexicon App Store &amp; Directory • $0.00 Gas • $0/mo Cloud</div>
-        <h1>
-          Ship Full-Stack Apps With <span class="as-hero-grad">No Backend, No Database &amp; No EC2 Instance.</span>
-        </h1>
-        <p>
-          Every application in this directory consists solely of a deterministic <strong>Halt-Free Subroutine (<code>.wasm</code>)</strong> and a <strong><code>gzip</code>-compressed, <code>keccak256</code>-verified HTML UI bundle</strong> stored on-chain in <code>app_store.wasm</code>. Anyone can publish a new app—or push a live update—in <strong>1 block</strong> without provisioning servers, managing SQL databases, or redeploying the web client.
-        </p>
-      </div>
+    <div class="as-stage">
+      <!-- Slide 5 Spatial Glass Top Bar -->
+      <div class="as-topbar">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+          <span class="as-live-pill">
+            <span class="as-live-dot"></span>
+            ON-CHAIN APP DIRECTORY (0x0101)
+          </span>
+          <div class="as-tab-group">
+            <button type="button" class="as-tab active" data-view="catalog">
+              Apps (<span id="lblAppCount">23</span>)
+            </button>
+            <button type="button" class="as-tab" data-view="installed">
+              📦 My App Container (<span id="lblInstalledCount">0</span>)<span id="lblPendingUpdatesPill" style="display:none;margin-left:4px;padding:1px 7px;border-radius:999px;background:rgba(245,158,11,0.28);border:1px solid rgba(251,191,36,0.8);color:#fde68a;font-size:0.64rem;font-weight:800;">🔄 0</span>
+            </button>
+            <button type="button" id="tabRunner" class="as-tab" data-view="runner" style="display:none;">
+              ▶️ Sandbox Runner
+            </button>
+            <button type="button" id="tabStudio" class="as-tab" data-view="studio" style="display:none;">
+              📦 Release Uploader
+            </button>
+          </div>
+        </div>
 
-      <div class="as-hero-cta-box">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <a href="/hfs-ide.html" class="as-cta-primary" style="padding:11px 14px;font-size:0.79rem;">
-            <span>🛠️</span>
-            <span>Open HFS Studio IDE</span>
-          </a>
-          <button type="button" id="btnHeroCreateApp" class="as-btn as-btn-emerald" style="justify-content:center;padding:11px 14px;font-size:0.78rem;">
-            <span>➕</span>
-            <span>Upload Release</span>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          <button type="button" id="btnToolbarUpdateAll" class="as-btn as-btn-amber" style="display:none;">
+            🔄 Update All (<span id="lblToolbarUpdateCount">0</span>)
           </button>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button type="button" id="btnToggleZeroGuide" class="as-btn" style="justify-content:center;">
-            📖 How It Works &amp; Guide
+          <button type="button" id="btnCacheStatusJump" class="as-btn as-btn-ghost mono" title="Inspect locally cached App Store HTML bundles &amp; My App Container">
+            ⚡ <span id="lblCachedBadge">0 Cached</span>
           </button>
-          <button type="button" id="btnOpenArchSpec" class="as-btn as-btn-violet" style="justify-content:center;">
-            🏛️ Architecture Spec
-          </button>
-        </div>
-        <div class="mono" style="display:flex;justify-content:space-between;font-size:0.67rem;color:#94a3b8;padding-top:2px;">
-          <span>0 AWS / EC2 Servers</span>
-          <span>•</span>
-          <span>0 SQL / RDS DBs</span>
-          <span>•</span>
-          <span>0 Client Redeploys</span>
-        </div>
-        <div id="heroDevGateBadge" class="mono" style="padding:7px 10px;border-radius:9px;background:rgba(15,23,42,0.88);border:1px solid rgba(56,189,248,0.35);font-size:0.66rem;line-height:1.45;color:#cbd5e1;">
-          🔒 <strong>Web RPC Publish Gate:</strong> Requires <code>Superlexicon · Developers</code> group membership (or direct <code>LR2021</code> RF hardware).
-        </div>
-        <div class="mono" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:0.65rem;color:#94a3b8;padding-top:1px;">
-          <span style="color:#6ee7b7;font-weight:800;">GitHub:</span>
-          <a href="https://github.com/superlexicon/haltproof-subroutines" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:none;">haltproof-subroutines ↗</a>
-          <span>•</span>
-          <a href="https://github.com/superlexicon/lexicon-js-sdk" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:none;">lexicon-js-sdk ↗</a>
-          <span>•</span>
-          <a href="https://github.com/superlexicon/lexicon-bin" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:none;">lexicon-bin ↗</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4-Pillar "What You Eliminate Forever" Comparison Cards -->
-    <section class="as-zero-strip" aria-label="Zero-Infrastructure Architecture Overview">
-      <div class="as-zero-card">
-        <span class="as-zero-strike">AWS EC2 • Docker • Kubernetes • Express/Go APIs</span>
-        <div class="as-zero-title">🚫 No Backend Server</div>
-        <div class="as-zero-replace">✓ Halt-Free Subroutine (.wasm)</div>
-        <div class="as-zero-desc">
-          Business logic executes deterministically across physical <code>LR2021</code> RF validators at <strong>$0.00 gas</strong> (<code>108–169 TPS</code>). Compile-time bounded loops guarantee your app never hangs or goes offline.
-        </div>
-      </div>
-
-      <div class="as-zero-card">
-        <span class="as-zero-strike">RDS • Postgres • MongoDB • Supabase • Redis</span>
-        <div class="as-zero-title">🚫 No Cloud Database</div>
-        <div class="as-zero-replace">✓ Rooted HFS WorldState KV</div>
-        <div class="as-zero-desc">
-          Every subroutine reads &amp; writes persistent, atomic state (<code>host_state_get</code> / <code>host_state_set</code>) replicated across validators—zero DB bills, migrations, or connection-pool crashes.
-        </div>
-      </div>
-
-      <div class="as-zero-card">
-        <span class="as-zero-strike">Vercel • S3 • CloudFront • Nginx • DNS &amp; TLS</span>
-        <div class="as-zero-title">🚫 No Hosting or Redeploys</div>
-        <div class="as-zero-replace">✓ On-Chain Gzip HTML Bundle</div>
-        <div class="as-zero-desc">
-          Your single-file HTML/CSS/JS UI compresses to <code>2–40 KiB</code>, seals into <code>app_store.wasm</code> by <code>keccak256</code>, caches in <code>IndexedDB</code>, and syncs even off-grid over Radio 2 (~65 ms).
-        </div>
-      </div>
-
-      <div class="as-zero-card">
-        <span class="as-zero-strike">Auth0 • Clerk • OAuth • Passwords • JWT Cookies</span>
-        <div class="as-zero-title">🚫 No Auth Silos</div>
-        <div class="as-zero-replace">✓ Shared Identity HFS + window.slx</div>
-        <div class="as-zero-desc">
-          Apps receive instant <code>&lt;Nickname&gt; · &lt;4-char&gt;</code> login, ECIES messaging, and <code>Identity</code>-guarded signing inside a zero-trust <code>&lt;iframe sandbox="allow-scripts"&gt;</code>.
-        </div>
-      </div>
-    </section>
-
-    <!-- Collapsible Step-by-Step Developer Instructions & Code Blueprint -->
-    <section id="zeroInfraGuideDrawer" class="as-guide-box">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <strong style="font-size:0.95rem;color:#6ee7b7;">📖 Developer Blueprint: How to Build &amp; Publish With Zero Backend, Zero Database &amp; Zero EC2</strong>
-          <div style="font-size:0.75rem;color:#94a3b8;margin-top:2px;">
-            Three steps replace an entire AWS/Vercel/Postgres stack—and cost <strong>$0.00/month</strong> forever.
+          <div class="as-search-wrap">
+            <span style="position:absolute;left:10px;font-size:11px;opacity:0.65;pointer-events:none;">&#128269;</span>
+            <input type="search" id="inSearchApps" class="as-search" placeholder="Filter apps&hellip;" aria-label="Filter on-chain apps" />
           </div>
         </div>
-        <div style="display:flex;gap:8px;">
-          <button type="button" id="btnGuideStartBuilding" class="as-btn as-btn-emerald">➕ Open Publisher Studio →</button>
-          <button type="button" id="btnCloseZeroGuide" class="as-btn">✕ Hide</button>
-        </div>
       </div>
 
-      <div class="as-guide-grid">
-        <div class="as-step-card">
-          <div class="mono" style="font-size:0.7rem;color:#7dd3fc;font-weight:800;">STEP 1 • YOUR DATABASE &amp; BACKEND</div>
-          <strong style="font-size:0.84rem;">Write a Rust HFS (<code>.wasm</code>) — <a href="https://github.com/superlexicon/haltproof-subroutines" target="_blank" rel="noopener" style="color:#38bdf8;">haltproof-subroutines ↗</a></strong>
-          <div style="font-size:0.73rem;color:#cbd5e1;line-height:1.45;">
-            Instead of spinning up an EC2 server and a Postgres database, write `#![no_std]` Rust handlers using `hps_sdk::storage`:
+      <div id="asToast" class="as-toast mono"></div>
+
+      <!-- VIEW 1: SLIDE 5 DOTTED-CATEGORY APP DIRECTORY -->
+      <section id="viewCatalog" style="display:flex;flex-direction:column;">
+        <!-- Category Pills + Optional Direct HFS Address Resolver -->
+        <div class="as-filter-strip">
+          <div id="catBar" class="as-cat-bar"></div>
+          <div style="display:flex;gap:5px;align-items:center;">
+            <input id="inResolveHfsAddr" class="as-in" placeholder="0x… Open by HFS Address" style="width:195px;" />
+            <button type="button" id="btnResolveHfsAddr" class="as-btn as-btn-ghost">Open ↗</button>
           </div>
-          <pre class="as-code-snippet mono">// Replaces Express API + SQL Table:
-hps_entry! {
-  "postNote(string)" =&gt; handle_post,
-  "getNotes()"       =&gt; handle_list,
-}
-fn handle_post(r: &amp;CalldataReader) -&gt; Result&lt;(), i32&gt; {
-  let msg = r.dynamic_bytes(0).ok_or(-10)?;
-  storage::set(b"latest_note", msg); // Atomic L1 DB!
-  ret::write_bool(true);
-  Ok(())
-}</pre>
         </div>
 
-        <div class="as-step-card">
-          <div class="mono" style="font-size:0.7rem;color:#6ee7b7;font-weight:800;">STEP 2 • YOUR FRONTEND UI</div>
-          <strong style="font-size:0.84rem;">HTML/JS Calling <code>window.slx</code> — <a href="https://github.com/superlexicon/lexicon-js-sdk" target="_blank" rel="noopener" style="color:#6ee7b7;">lexicon-js-sdk ↗</a></strong>
-          <div style="font-size:0.73rem;color:#cbd5e1;line-height:1.45;">
-            No npm build servers, Auth0 SDKs, or RPC keys needed. Every sandboxed app automatically receives <code>window.slx</code>:
+        <!-- Pinned Apps Quick-Launch Dock (Auto-shown once 1+ apps are installed) -->
+        <div id="personalContainerDock" class="as-dock"></div>
+
+        <!-- 7 Dotted-Line Category Boxes With Animated SVG Icons, Descriptions & Node Install/Update Controls -->
+        <div id="appsGrid" class="as-bento-grid"></div>
+      </section>
+
+      <!-- VIEW 2: MY APP CONTAINER & LOCAL BROWSER CACHE MANAGER -->
+      <section id="viewInstalled" class="as-installed-wrap">
+        <div id="installedCacheBar" class="as-cache-bar"></div>
+        <div id="installedAppsGrid" class="as-grid"></div>
+      </section>
+
+      <!-- VIEW 3: ZERO-TRUST SANDBOXED IFRAME RUNNER -->
+      <section id="viewRunner" class="as-runner-wrap">
+        <div class="as-runner-shell">
+          <div class="as-runner-bar mono">
+            <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;">
+              <button type="button" id="btnRunnerBack" class="as-btn" style="padding:5px 10px;font-size:0.68rem;">← Directory</button>
+              <strong id="runnerTitle" style="font-size:0.86rem;color:#f8fafc;">Select an App</strong>
+              <span id="runnerVerifyBadge" class="as-badge as-badge-emerald">✓ keccak256 Verified</span>
+              <span class="as-badge as-badge-sky" title="Opaque-origin iframe sandbox: zero access to parent localStorage or private keys">🛡️ Zero-Trust Sandbox</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              <button type="button" id="btnRunnerUpdateApp" class="as-btn as-btn-amber" style="padding:5px 9px;font-size:0.67rem;display:none;">🔄 Update Available</button>
+              <button type="button" id="btnRunnerWhitelist" class="as-btn as-btn-emerald" style="padding:5px 9px;font-size:0.67rem;">✓ Whitelist HFS</button>
+              <button type="button" id="btnRunnerFork" class="as-btn as-btn-amber" style="padding:5px 9px;font-size:0.67rem;">📦 Inspect Release</button>
+              <a id="lnkRunnerStandalone" href="#" class="as-btn" style="padding:5px 9px;font-size:0.67rem;display:none;">↗ Open Full Page</a>
+            </div>
           </div>
-          <pre class="as-code-snippet mono">// Instant Identity + $0-Gas Reads &amp; Writes:
-const ctx = await window.slx.getContext();
-console.log(ctx.user.nickname); // Instant Auth!
+          <iframe
+            id="sandboxedAppIframe"
+            class="as-runner-iframe"
+            sandbox="allow-scripts allow-forms"
+            referrerpolicy="no-referrer"
+            title="SuperLexicon Zero-Trust Sandboxed HFS App"
+          ></iframe>
+        </div>
+      </section>
 
-// Read from HFS WorldState (replaces GET / SQL):
-const hex = await window.slx.callContract("getNotes()", []);
-
-// Write via Identity HFS (replaces POST / EC2):
-await window.slx.sendTransaction({
-  fnSig: "postNote(string)",
-  args: [["string", "Hello Mesh!"]]
-});</pre>
+      <!-- VIEW 4: RELEASE UPLOADER (Accessible via HFS Studio or ?create=1 / ?edit=<slug>) -->
+      <section id="viewStudio" class="as-studio-wrap">
+        <div id="studioDevGateBanner" style="margin-bottom:14px;padding:12px 16px;border-radius:12px;border:1px solid rgba(251,191,36,0.45);background:linear-gradient(135deg,rgba(69,26,3,0.36),rgba(15,23,42,0.92));display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:0.76rem;line-height:1.5;">
+          <div style="color:#e2e8f0;max-width:74ch;">
+            <span class="mono" style="font-weight:800;color:#fcd34d;">🏛️ WEB RPC PUBLISHER AUTHORIZATION:</span>
+            Public website publishing and non-<code>Identity</code> HFS deployments require your <code>Identity</code> HFS to be an active member of the <strong><code>Superlexicon · Developers</code></strong> social subgroup governed by the <strong>Superlexicon Pte. Ltd.</strong> <code>CorporateCharter</code>. Everyone can test uploaded <code>.html.gz</code> archives locally via <strong>👁️ Sandbox Preview</strong>.
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="/app/charter" class="as-btn" style="text-decoration:none;font-size:0.7rem;">🏛️ Superlexicon Charter →</a>
+            <a href="/app/telephony?social=groups" class="as-btn" style="text-decoration:none;font-size:0.7rem;">🌐 LexiComm Groups →</a>
+          </div>
         </div>
 
-        <div class="as-step-card">
-          <div class="mono" style="font-size:0.7rem;color:#fde68a;font-weight:800;">STEP 3 • BUILD .HTML.GZ &amp; UPLOAD</div>
-          <strong style="font-size:0.84rem;">Bundle via <code>cargo-hps</code> &amp; Test on <a href="https://github.com/superlexicon/lexicon-bin" target="_blank" rel="noopener" style="color:#fde68a;">lexicon-bin ↗</a></strong>
-          <div style="font-size:0.73rem;color:#cbd5e1;line-height:1.45;">
-            Package a deterministic <code>.html.gz</code> archive locally in <a href="https://github.com/superlexicon/haltproof-subroutines" target="_blank" rel="noopener" style="color:#7dd3fc;">haltproof-subroutines</a>, then drag-and-drop your <code>dist/</code> release into <strong>➕ Submit App Release</strong>:
+        <div class="as-studio-grid">
+          <div class="as-panel">
+            <strong class="mono" style="font-size:0.84rem;color:#7dd3fc;">1. App Store Listing &amp; HFS Binding</strong>
+            <label class="as-lbl mono">
+              <span>Submission Target (New App or Update Existing Release)</span>
+              <select id="selStudioTemplate" class="as-in"></select>
+            </label>
+            <div style="display:grid;grid-template-columns:1.3fr 0.7fr;gap:8px;">
+              <label class="as-lbl mono">
+                <span>App Slug (Unique ID) *</span>
+                <input id="inStudioSlug" class="as-in" placeholder="e.g. my-hfs-app" maxlength="40" />
+              </label>
+              <label class="as-lbl mono">
+                <span>Version *</span>
+                <input id="inStudioVersion" class="as-in" value="1.0.0" maxlength="20" />
+              </label>
+            </div>
+            <div style="display:grid;grid-template-columns:0.55fr 1.45fr;gap:8px;">
+              <label class="as-lbl mono">
+                <span>Icon</span>
+                <input id="inStudioIcon" class="as-in" value="⚡" maxlength="8" />
+              </label>
+              <label class="as-lbl mono">
+                <span>App Title *</span>
+                <input id="inStudioTitle" class="as-in" placeholder="e.g. My HFS App" maxlength="64" />
+              </label>
+            </div>
+            <label class="as-lbl mono">
+              <span>Directory Category *</span>
+              <select id="selStudioCategory" class="as-in">
+                <option value="1">🪪 1. Personal</option>
+                <option value="2">🏛️ 2. Corporate</option>
+                <option value="3">🛒 3. E-commerce</option>
+                <option value="4">📈 4. Secondary Markets</option>
+                <option value="5">🛰️ 5. External Systems</option>
+                <option value="6" selected>🛠️ 6. Software Engineer</option>
+                <option value="7">🎮 7. Games</option>
+              </select>
+            </label>
+            <label class="as-lbl mono">
+              <span>Plain-English Description (max 240 chars)</span>
+              <input id="inStudioSummary" class="as-in" placeholder="Concise summary of what your HFS app does…" maxlength="240" />
+            </label>
+            <label class="as-lbl mono">
+              <span>HFS Backend Deployment / Upgrade Mode</span>
+              <select id="selStudioHfsMode" class="as-in">
+                <option value="keep" selected>🔗 Keep Current HFS Contract / Shared Host State (UI Update)</option>
+                <option value="deploy_new">🚀 Deploy Fresh HFS Contract From Uploaded .wasm / codeHash</option>
+                <option value="bind_custom">📌 Bind Pre-Deployed Custom HFS Instance Address (0x…)</option>
+              </select>
+            </label>
+            <label class="as-lbl mono">
+              <span>HFS WASM <code>codeHash</code> (bytes32, optional)</span>
+              <input id="inStudioWasmHash" class="as-in" placeholder="0x… (auto-filled from .wasm or .manifest.json)" />
+            </label>
+            <label class="as-lbl mono">
+              <span>Default HFS Instance Address (0x… optional)</span>
+              <input id="inStudioDefaultHfs" class="as-in" placeholder="0x0000… (auto-deployed when Deploy Fresh HFS selected)" />
+            </label>
+            <input id="chkStudioDeployInst" type="checkbox" style="display:none;" />
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+              <button type="button" id="btnStudioPreview" class="as-btn" style="flex:1;justify-content:center;" disabled>👁️ Sandbox Preview</button>
+              <button type="button" id="btnStudioPublish" class="as-btn as-btn-emerald" style="flex:1.35;justify-content:center;" disabled>🚀 Publish Release</button>
+            </div>
           </div>
-          <pre class="as-code-snippet mono">$ cargo hps new my-app --with-ui
-$ ./scripts/build-app-bundle.sh ./my-app
-# -&gt; dist/my-app.html.gz (mtime=0, RF-audited)
-# -&gt; dist/my_app.wasm + my-app.manifest.json
-✓ Upload &amp; seal keccak256 in 1 block!</pre>
+
+          <div class="as-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <strong class="mono" style="font-size:0.84rem;color:#6ee7b7;">2. Upload Built Release Archive (<code>.html.gz</code> + Optional <code>.wasm</code>)</strong>
+              <button type="button" id="btnCopyCliCmd" class="as-btn mono" style="padding:4px 9px;font-size:0.66rem;">📋 Copy Build Command</button>
+            </div>
+            <div id="studioDropzone" class="as-dropzone">
+              <div style="font-size:1.75rem;line-height:1;">📦</div>
+              <div style="font-size:0.88rem;font-weight:800;color:#f8fafc;">
+                Drag &amp; Drop <code>&lt;slug&gt;.html.gz</code>, <code>&lt;name&gt;.wasm</code> &amp; <code>&lt;slug&gt;.manifest.json</code> Here
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:2px;">
+                <label class="as-btn as-btn-emerald mono" style="cursor:pointer;">
+                  📦 Select <code>.html.gz</code> UI Archive *
+                  <input id="inStudioGzFile" type="file" accept=".gz,application/gzip,application/x-gzip,.html,text/html" style="display:none;" />
+                </label>
+                <label class="as-btn mono" style="cursor:pointer;">
+                  🦀 Select <code>.wasm</code> HFS
+                  <input id="inStudioWasmFile" type="file" accept=".wasm,application/wasm" style="display:none;" />
+                </label>
+                <label class="as-btn as-btn-violet mono" style="cursor:pointer;">
+                  📋 Load <code>.manifest.json</code>
+                  <input id="inStudioManifestFile" type="file" accept=".json,application/json" style="display:none;" />
+                </label>
+              </div>
+            </div>
+            <div id="studioArtifactPills" class="as-artifact-row mono"></div>
+            <div id="studioBundleMeter" class="mono" style="padding:12px 14px;border-radius:10px;background:#030711;border:1px solid rgba(52,211,153,0.4);font-size:0.7rem;line-height:1.6;color:#bae6fd;"></div>
+            <details id="studioSourceAuditDetails" style="border-radius:10px;border:1px solid rgba(51,65,85,0.8);background:rgba(3,8,18,0.85);padding:9px 12px;display:none;">
+              <summary class="mono" style="cursor:pointer;font-size:0.7rem;color:#94a3b8;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span>🔍 Inspect Unpacked HTML Source Inside <code>.html.gz</code></span>
+                <button type="button" id="btnExportLoadedGz" class="as-btn mono" style="padding:3px 8px;font-size:0.64rem;">⬇ Download .html.gz</button>
+              </summary>
+              <pre id="preStudioUnpackedHtml" class="as-source-pre mono"></pre>
+            </details>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <div id="asToast" class="as-toast mono"></div>
-
-    <!-- Mode Switcher Bar -->
-    <div class="as-tabs">
-      <div class="as-tab-group">
-        <button type="button" class="as-tab active" data-view="catalog">🏪 Categorized Directory (<span id="lblAppCount">15</span>)</button>
-        <button type="button" class="as-tab" data-view="installed">
-          📦 My App Container (<span id="lblInstalledCount">0</span>)<span id="lblPendingUpdatesPill" style="display:none;margin-left:6px;padding:1px 7px;border-radius:999px;background:rgba(245,158,11,0.28);border:1px solid rgba(251,191,36,0.8);color:#fde68a;font-size:0.66rem;font-weight:800;">🔄 0 Updates</span>
-        </button>
-        <button type="button" class="as-tab" data-view="runner">▶️ Live Sandbox Runner</button>
-        <button type="button" class="as-tab" data-view="studio">➕ Submit / Update Release</button>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <button type="button" id="btnToolbarUpdateAll" class="as-btn as-btn-amber" style="display:none;">
-          🔄 Update All (<span id="lblToolbarUpdateCount">0</span>)
-        </button>
-        <button type="button" id="btnCacheStatusJump" class="as-btn mono" title="Inspect locally cached App Store HTML bundles &amp; Personal App Container">
-          ⚡ <span id="lblCachedBadge">0 HTMLs cached</span>
-        </button>
-        <button type="button" id="btnToolbarCreateApp" class="as-btn as-btn-emerald">
-          ➕ Submit / Update Release
-        </button>
+      <!-- Bottom Status Dock & Subtle On-Chain Store Contract Inspector -->
+      <div class="as-dock-footer">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          <span class="as-badge as-badge-emerald mono">0x0101 UI_BUNDLE_STORE</span>
+          <span>UI archives are retrieved directly from validator nodes, <code>keccak256</code>-verified, and stored in local browser <code>IndexedDB</code> cache.</span>
+        </div>
+        <details class="mono" style="font-size:0.68rem;">
+          <summary style="cursor:pointer;color:#94a3b8;font-weight:700;">
+            ⚙️ AppStore HFS (<span id="lblStoreAddr" style="color:#6ee7b7;">Probing…</span>)
+          </summary>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;justify-content:flex-end;">
+            <button type="button" id="btnDeployStoreHfs" class="as-btn as-btn-amber" style="padding:4px 9px;font-size:0.65rem;">⛓️ Deploy AppStore HFS</button>
+            <button type="button" id="btnSyncAllCatalogOnChain" class="as-btn" style="padding:4px 9px;font-size:0.65rem;">📤 Sync All Bundles On-Chain</button>
+          </div>
+        </details>
       </div>
     </div>
-
-    <!-- VIEW 1: CATEGORIZED APP DIRECTORY -->
-    <section id="viewCatalog" style="display:flex;flex-direction:column;gap:14px;">
-      <!-- Personal App Container Quick-Launch Dock -->
-      <div id="personalContainerDock" class="as-dock"></div>
-
-      <div class="as-toolbar">
-        <div id="catBar" class="as-cat-bar"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input id="inSearchApps" class="as-in" placeholder="🔍 Filter directory by name, category, .wasm…" style="min-width:255px;" />
-          <div style="display:flex;gap:5px;">
-            <input id="inResolveHfsAddr" class="as-in" placeholder="0x… Launch by HFS Address" style="width:205px;" />
-            <button type="button" id="btnResolveHfsAddr" class="as-btn">▶ Run</button>
-          </div>
-        </div>
-      </div>
-
-      <div id="appsGrid" style="display:flex;flex-direction:column;gap:20px;"></div>
-
-      <!-- Subtle Collapsible Subnet 1 On-Chain Store Contract Admin Strip -->
-      <details style="margin-top:8px;border-radius:12px;border:1px solid rgba(51,65,85,0.7);background:rgba(6,12,24,0.8);padding:11px 15px;">
-        <summary class="mono" style="cursor:pointer;font-size:0.72rem;color:#94a3b8;font-weight:700;">
-          ⚙️ On-Chain <code>app_store.wasm</code> Subnet 1 Sync &amp; Contract Inspector (<span id="lblStoreAddr" style="color:#6ee7b7;">Probing…</span>)
-        </summary>
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:0.74rem;color:#cbd5e1;">
-          <span>Deploy a fresh <code>app_store.wasm</code> (<code>27.1 KiB</code>) registry on a new subnet or batch-seal all directory bundles on-chain:</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" id="btnDeployStoreHfs" class="as-btn as-btn-amber">⛓️ Deploy AppStore HFS</button>
-            <button type="button" id="btnSyncAllCatalogOnChain" class="as-btn">📤 Sync All Bundles On-Chain</button>
-          </div>
-        </div>
-      </details>
-    </section>
-
-    <!-- VIEW 1B: PERSONAL APP CONTAINER & LOCAL HTML CACHE MANAGER -->
-    <section id="viewInstalled" style="display:none;flex-direction:column;gap:14px;">
-      <div id="installedCacheBar" class="as-cache-bar"></div>
-      <div id="installedAppsGrid" class="as-grid"></div>
-    </section>
-
-    <!-- VIEW 2: ZERO-TRUST SANDBOXED IFRAME RUNNER -->
-    <section id="viewRunner" style="display:none;flex-direction:column;gap:12px;">
-      <div class="as-runner-shell">
-        <div class="as-runner-bar mono">
-          <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;">
-            <button type="button" id="btnRunnerBack" class="as-btn" style="padding:5px 10px;font-size:0.68rem;">← Directory</button>
-            <strong id="runnerTitle" style="font-size:0.86rem;color:#f8fafc;">Select an App</strong>
-            <span id="runnerVerifyBadge" class="as-badge as-badge-emerald">✓ keccak256 Verified</span>
-            <span class="as-badge as-badge-sky" title="Opaque-origin iframe sandbox: zero access to parent localStorage or private keys">🛡️ Zero-Trust Sandbox • 0 Backend</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
-            <button type="button" id="btnRunnerUpdateApp" class="as-btn as-btn-amber" style="padding:5px 9px;font-size:0.67rem;display:none;">🔄 Update Available</button>
-            <button type="button" id="btnRunnerWhitelist" class="as-btn as-btn-emerald" style="padding:5px 9px;font-size:0.67rem;">✓ Whitelist HFS</button>
-            <button type="button" id="btnRunnerFork" class="as-btn as-btn-amber" style="padding:5px 9px;font-size:0.67rem;">📦 Inspect / Update Release</button>
-            <a id="lnkRunnerStandalone" href="#" class="as-btn" style="padding:5px 9px;font-size:0.67rem;display:none;">↗ Open Full Page</a>
-          </div>
-        </div>
-        <iframe
-          id="sandboxedAppIframe"
-          class="as-runner-iframe"
-          sandbox="allow-scripts allow-forms"
-          referrerpolicy="no-referrer"
-          title="SuperLexicon Zero-Trust Sandboxed HFS App"
-        ></iframe>
-      </div>
-    </section>
-
-    <!-- VIEW 3: SUBMIT / PUBLISH APP RELEASE (.HTML.GZ + .WASM UPLOADER) -->
-    <section id="viewStudio" style="display:none;">
-      <div class="as-studio-banner">
-        <div>
-          <div class="mono" style="font-size:0.68rem;font-weight:800;color:#6ee7b7;">① BUILD LOCALLY WITH CARGO-HPS</div>
-          <div style="font-size:0.76rem;color:#e2e8f0;margin-top:3px;">Run <code>cargo hps bundle</code> (or <code>scripts/build-app-bundle.sh</code>) to compile <code>.wasm</code> and inline your UI into a reproducible <code>.html.gz</code>.</div>
-        </div>
-        <div>
-          <div class="mono" style="font-size:0.68rem;font-weight:800;color:#7dd3fc;">② UPLOAD .HTML.GZ + OPTIONAL .WASM</div>
-          <div style="font-size:0.76rem;color:#e2e8f0;margin-top:3px;">Exact CLI <code>gzip</code> bytes (<code>mtime=0</code>) and <code>keccak256</code> <code>uiHash</code> are preserved verbatim without browser re-compression.</div>
-        </div>
-        <div>
-          <div class="mono" style="font-size:0.68rem;font-weight:800;color:#fde68a;">③ SANDBOX VERIFY &amp; SEAL ON-CHAIN</div>
-          <div style="font-size:0.76rem;color:#e2e8f0;margin-top:3px;">Test inside the zero-trust <code>window.slx</code> sandbox, then publish to <code>app_store.wasm</code> in 1 block at <code>$0.00</code> gas.</div>
-        </div>
-      </div>
-
-      <!-- Superlexicon · Developers Social Group Standing & Web RPC vs RF Policy Banner -->
-      <div id="studioDevGateBanner" style="margin-bottom:14px;padding:12px 16px;border-radius:12px;border:1px solid rgba(251,191,36,0.45);background:linear-gradient(135deg,rgba(69,26,3,0.36),rgba(15,23,42,0.92));display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:0.76rem;line-height:1.5;">
-        <div style="color:#e2e8f0;max-width:74ch;">
-          <span class="mono" style="font-weight:800;color:#fcd34d;">🏛️ WEB RPC PUBLISHER AUTHORIZATION:</span>
-          Unlike connecting directly to a radio subnet via an <code>LR2021</code> RF device, public website publishing and non-<code>Identity</code> HFS deployments require your <code>Identity</code> HFS to be an active member of the <strong><code>Superlexicon · Developers</code></strong> social subgroup governed by the cast-in-stone <strong>Superlexicon Pte. Ltd.</strong> (Singapore) <code>CorporateCharter</code>. Everyone can test uploaded <code>.html.gz</code> archives locally via <strong>👁️ Sandbox Preview</strong>!
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <a href="/charter.html" class="as-btn" style="text-decoration:none;font-size:0.7rem;">🏛️ Superlexicon Charter &amp; Dev Group →</a>
-          <a href="/telephony.html?social=groups" class="as-btn" style="text-decoration:none;font-size:0.7rem;">🌐 LexiComm Groups →</a>
-        </div>
-      </div>
-
-      <div class="as-studio-grid">
-        <!-- Left Metadata & HFS Binding -->
-        <div class="as-panel">
-          <strong class="mono" style="font-size:0.84rem;color:#7dd3fc;">1. App Store Listing &amp; HFS Binding</strong>
-
-          <label class="as-lbl mono">
-            <span>Submission Target (New App or Update Existing Release)</span>
-            <select id="selStudioTemplate" class="as-in"></select>
-          </label>
-
-          <div style="display:grid;grid-template-columns:1.3fr 0.7fr;gap:8px;">
-            <label class="as-lbl mono">
-              <span>App Slug (Unique ID) *</span>
-              <input id="inStudioSlug" class="as-in" placeholder="e.g. my-hfs-app" maxlength="40" />
-            </label>
-            <label class="as-lbl mono">
-              <span>Version *</span>
-              <input id="inStudioVersion" class="as-in" value="1.0.0" maxlength="20" />
-            </label>
-          </div>
-
-          <div style="display:grid;grid-template-columns:0.55fr 1.45fr;gap:8px;">
-            <label class="as-lbl mono">
-              <span>Icon</span>
-              <input id="inStudioIcon" class="as-in" value="⚡" maxlength="8" />
-            </label>
-            <label class="as-lbl mono">
-              <span>App Title *</span>
-              <input id="inStudioTitle" class="as-in" placeholder="e.g. My Zero-Server HFS App" maxlength="64" />
-            </label>
-          </div>
-
-          <label class="as-lbl mono">
-            <span>Directory Category *</span>
-            <select id="selStudioCategory" class="as-in">
-              <option value="1">🪪 1. Personal</option>
-              <option value="2">🏛️ 2. Corporate</option>
-              <option value="3">🛒 3. E-commerce</option>
-              <option value="4">📈 4. Secondary Markets</option>
-              <option value="5">🛰️ 5. External Systems</option>
-              <option value="6" selected>🛠️ 6. Software Engineer</option>
-              <option value="7">🎮 7. Games</option>
-            </select>
-          </label>
-
-          <label class="as-lbl mono">
-            <span>Plain-English Description (max 240 chars)</span>
-            <input id="inStudioSummary" class="as-in" placeholder="Concise summary of what your zero-server HFS app does…" maxlength="240" />
-          </label>
-
-          <label class="as-lbl mono">
-            <span>HFS Backend Deployment / Upgrade Mode</span>
-            <select id="selStudioHfsMode" class="as-in">
-              <option value="keep" selected>🔗 Keep Current HFS Contract / Shared Host State (UI Update)</option>
-              <option value="deploy_new">🚀 Deploy Fresh HFS Contract From Uploaded .wasm / codeHash</option>
-              <option value="bind_custom">📌 Bind Pre-Deployed Custom HFS Instance Address (0x…)</option>
-            </select>
-          </label>
-
-          <label class="as-lbl mono">
-            <span>HFS WASM <code>codeHash</code> (bytes32, optional)</span>
-            <input id="inStudioWasmHash" class="as-in" placeholder="0x… (auto-filled from .wasm or .manifest.json)" />
-          </label>
-
-          <label class="as-lbl mono">
-            <span>Default HFS Instance Address (0x… optional)</span>
-            <input id="inStudioDefaultHfs" class="as-in" placeholder="0x0000… (auto-deployed when Deploy Fresh HFS selected)" />
-          </label>
-
-          <input id="chkStudioDeployInst" type="checkbox" style="display:none;" />
-
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
-            <button type="button" id="btnStudioPreview" class="as-btn" style="flex:1;justify-content:center;" disabled>👁️ Sandbox Preview</button>
-            <button type="button" id="btnStudioPublish" class="as-btn as-btn-emerald" style="flex:1.35;justify-content:center;" disabled>🚀 Publish Release</button>
-          </div>
-        </div>
-
-        <!-- Right Release Artifact Uploader (.html.gz + .wasm + .manifest.json) -->
-        <div class="as-panel">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <strong class="mono" style="font-size:0.84rem;color:#6ee7b7;">2. Upload Built Release Archive (<code>.html.gz</code> + Optional <code>.wasm</code>)</strong>
-            <button type="button" id="btnCopyCliCmd" class="as-btn mono" style="padding:4px 9px;font-size:0.66rem;">📋 Copy Build Command</button>
-          </div>
-
-          <div style="padding:11px 13px;border-radius:10px;background:#030711;border:1px solid rgba(51,65,85,0.85);display:flex;flex-direction:column;gap:5px;">
-            <div class="mono" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:0.68rem;color:#7dd3fc;font-weight:800;">
-              <span>BUILD WITH <a href="https://github.com/superlexicon/haltproof-subroutines" target="_blank" rel="noopener" style="color:#6ee7b7;text-decoration:underline;">github.com/superlexicon/haltproof-subroutines ↗</a></span>
-              <span style="display:inline-flex;gap:8px;font-weight:700;">
-                <a href="https://github.com/superlexicon/lexicon-js-sdk" target="_blank" rel="noopener" style="color:#bae6fd;text-decoration:none;">JS SDK ↗</a>
-                <a href="https://github.com/superlexicon/lexicon-client-web" target="_blank" rel="noopener" style="color:#bae6fd;text-decoration:none;">Reference UIs ↗</a>
-              </span>
-            </div>
-            <pre id="preStudioCliRecipe" class="as-code-snippet mono" style="margin:0;">git clone https://github.com/superlexicon/haltproof-subroutines.git &amp;&amp; cd haltproof-subroutines
-cargo run -p cargo-hps -- new my-app --with-ui
-./scripts/build-app-bundle.sh ./my-app
-# Outputs in ./my-app/dist/: my-app.html.gz + my_app.wasm + my-app.manifest.json</pre>
-          </div>
-
-          <!-- Unified Drag & Drop Release Dropzone -->
-          <div id="studioDropzone" class="as-dropzone">
-            <div style="font-size:1.75rem;line-height:1;">📦</div>
-            <div style="font-size:0.88rem;font-weight:800;color:#f8fafc;">
-              Drag &amp; Drop <code>&lt;slug&gt;.html.gz</code>, <code>&lt;name&gt;.wasm</code> &amp; <code>&lt;slug&gt;.manifest.json</code> Here
-            </div>
-            <div style="font-size:0.73rem;color:#94a3b8;max-width:56ch;line-height:1.45;">
-              Drop all files from your <code>dist/</code> folder at once to auto-fill metadata and verify <code>keccak256</code> digests—or choose individual artifacts below:
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:2px;">
-              <label class="as-btn as-btn-emerald mono" style="cursor:pointer;">
-                📦 Select <code>.html.gz</code> UI Archive *
-                <input id="inStudioGzFile" type="file" accept=".gz,application/gzip,application/x-gzip,.html,text/html" style="display:none;" />
-              </label>
-              <label class="as-btn mono" style="cursor:pointer;">
-                🦀 Select <code>.wasm</code> HFS
-                <input id="inStudioWasmFile" type="file" accept=".wasm,application/wasm" style="display:none;" />
-              </label>
-              <label class="as-btn as-btn-violet mono" style="cursor:pointer;">
-                📋 Load <code>.manifest.json</code>
-                <input id="inStudioManifestFile" type="file" accept=".json,application/json" style="display:none;" />
-              </label>
-            </div>
-          </div>
-
-          <!-- Attached Artifact Pills -->
-          <div id="studioArtifactPills" class="as-artifact-row mono"></div>
-
-          <!-- Cryptographic & RF-Offline Verification Readout -->
-          <div id="studioBundleMeter" class="mono" style="padding:12px 14px;border-radius:10px;background:#030711;border:1px solid rgba(52,211,153,0.4);font-size:0.7rem;line-height:1.6;color:#bae6fd;"></div>
-
-          <!-- Read-Only Unpacked Source Audit Drawer (Zero Code Editor) -->
-          <details id="studioSourceAuditDetails" style="border-radius:10px;border:1px solid rgba(51,65,85,0.8);background:rgba(3,8,18,0.85);padding:9px 12px;display:none;">
-            <summary class="mono" style="cursor:pointer;font-size:0.7rem;color:#94a3b8;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <span>🔍 Inspect Unpacked HTML Source Inside <code>.html.gz</code> (Read-Only Security Audit)</span>
-              <button type="button" id="btnExportLoadedGz" class="as-btn mono" style="padding:3px 8px;font-size:0.64rem;">⬇ Download .html.gz</button>
-            </summary>
-            <pre id="preStudioUnpackedHtml" class="as-source-pre mono"></pre>
-          </details>
-        </div>
-      </div>
-    </section>
   </main>
 
   <!-- Host Wallet Transaction Confirmation Sheet for Sandboxed Iframe Apps -->
@@ -991,7 +928,7 @@ cargo run -p cargo-hps -- new my-app --with-ui
     <div class="as-modal-card" onclick="event.stopPropagation()">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <strong class="mono" style="color:#6ee7b7;font-size:0.9rem;">🛡️ Host Wallet Transaction Approval</strong>
-        <span class="as-badge as-badge-sky mono">$0.00 GAS</span>
+        <span class="as-badge as-badge-sky mono">IDENTITY HFS</span>
       </div>
       <div style="font-size:0.75rem;color:#cbd5e1;line-height:1.5;">
         Sandboxed app <strong id="txModalAppName" style="color:#f8fafc;">App</strong> is requesting an on-chain action via your <code>Identity</code> HFS:
