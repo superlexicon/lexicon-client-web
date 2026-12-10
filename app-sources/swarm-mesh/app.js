@@ -355,6 +355,8 @@ let activeStageView = 'plan';
 let missionView = null;
 let eventFeed = [];
 let txBusy = false;
+let launchingMission = false;
+let missionTxFailed = false;
 let autoRunning = false;
 let autoLoopToken = 0;
 let hasRecordedAssoc = false;
@@ -1683,7 +1685,17 @@ function dismissActiveMissionView() {
   resetRtbState();
 }
 
+function isMissionUnderway() {
+  const phase = missionView?.header?.phase || 0;
+  const isRtbInFlight = phase === 4 && (rtbState.active || !rtbState.completed);
+  if (launchingMission || autoRunning || isRtbInFlight) return true;
+  if (!missionTxFailed && phase >= 1 && phase <= 3) return true;
+  return false;
+}
+
 function resetMissionToPlan() {
+  if (isMissionUnderway()) return;
+  missionTxFailed = false;
   autoRunning = false;
   autoLoopToken++;
   dismissActiveMissionView();
@@ -1747,6 +1759,15 @@ async function refreshOnChainState(triggerAnim = false) {
       // animate the Return-to-Base flight back across the map!
       if (nextPhase === 4 && rtbState.missionId !== parsed.header.missionId) {
         startReturnToBaseSimulation({ instantComplete: !hadPrevMission && !autoRunning });
+      } else if (
+        !hadPrevMission &&
+        nextPhase >= 1 &&
+        nextPhase <= 3 &&
+        !autoRunning &&
+        !launchingMission &&
+        !missionTxFailed
+      ) {
+        queueMicrotask(() => runAutonomousLoop());
       }
 
       if (triggerAnim || stepChanged) {
@@ -1878,6 +1899,7 @@ async function sendMissionTx(buildCalldataFn, titleText, subText, showOverlay = 
       await refreshOnChainState(true);
       return { rcpt, sawCommand };
     } catch (err) {
+      missionTxFailed = true;
       autoRunning = false;
       alert(`SwarmMesh transaction error: ${err?.message || err}`);
       return null;
@@ -1913,6 +1935,7 @@ async function commenceOnEventLog() {
 
 async function runAutonomousLoop() {
   if (autoRunning) return;
+  missionTxFailed = false;
   const myToken = ++autoLoopToken;
   autoRunning = true;
   renderAllUI();
@@ -1959,6 +1982,9 @@ async function runAutonomousLoop() {
 }
 
 async function launchSwarmMission() {
+  if (isMissionUnderway() || txBusy) return;
+  launchingMission = true;
+  missionTxFailed = false;
   autoRunning = false;
   autoLoopToken++;
   resetRtbState();
@@ -1967,32 +1993,27 @@ async function launchSwarmMission() {
   const blob = packConfigBlob();
   eventFeed = [];
   resetDroneTrails();
+  renderStatusBarsOnly();
 
-  const res = await sendMissionTx(
-    (myId) =>
-      encodeAbi('launchMission(address,bytes)', [
-        ['address', myId],
-        ['bytes', blob],
-      ]),
-    `🚀 Launching ${cfgState.drones.length}-Drone Swarm…`,
-    `${cfgState.targets.length} Targets · ${FORMATIONS[cfgState.formation] || 'V-Wedge'} Formation`,
-    true
-  );
+  try {
+    const res = await sendMissionTx(
+      (myId) =>
+        encodeAbi('launchMission(address,bytes)', [
+          ['address', myId],
+          ['bytes', blob],
+        ]),
+      `🚀 Launching ${cfgState.drones.length}-Drone Swarm…`,
+      `${cfgState.targets.length} Targets · ${FORMATIONS[cfgState.formation] || 'V-Wedge'} Formation`,
+      true
+    );
 
-  if (res) {
-    setBattleStageView('recon');
-    runAutonomousLoop();
-  }
-}
-
-function togglePauseResumeAuto() {
-  const ph = missionView?.header?.phase || 0;
-  if (autoRunning) {
-    autoRunning = false;
-    autoLoopToken++;
-    renderAllUI();
-  } else if (ph === 1 || ph === 2 || ph === 3) {
-    runAutonomousLoop();
+    if (res) {
+      setBattleStageView('recon');
+      runAutonomousLoop();
+    }
+  } finally {
+    launchingMission = false;
+    renderStatusBarsOnly();
   }
 }
 
@@ -2077,29 +2098,22 @@ function renderStatusBarsOnly() {
   const isLanded = phase === 4 && rtbState.completed;
 
   let headline = '1. Plan Mission';
-  let badge = 'PLAN';
   if (phase === 1) {
     headline = '2. Recon Search in Progress';
-    badge = `RECON · STEP ${h.stepNum}`;
   } else if (phase === 2) {
     headline = '3. Targets Locked — Attacking';
-    badge = 'ATTACK';
   } else if (phase === 3) {
     headline = '3. Battle Damage Check (BDA)';
-    badge = 'BDA SCAN';
   } else if (isRtb) {
     headline = '3. Returning to Home Base…';
-    badge = 'RTB ↩';
   } else if (isLanded || phase === 4) {
     headline = '3. Mission Complete · Landed at Base';
-    badge = 'AT BASE ✓';
   } else if (phase === 5) {
     headline = 'Validator Quorum Lost';
-    badge = 'HALTED';
   }
 
-  document.getElementById('lblPhaseHeadline').textContent = headline;
-  document.getElementById('lblPhaseBadge').textContent = badge;
+  const headlineEl = document.getElementById('lblPhaseHeadline');
+  if (headlineEl) headlineEl.textContent = headline;
 
   let fillPct = 16;
   let planState = 'active';
@@ -2166,27 +2180,19 @@ function renderStatusBarsOnly() {
     'attack'
   );
 
-  // Bottom bar buttons & status summary
+  // Bottom bar buttons & status summary (non-haltable while a mission is underway)
   const btnLaunch = document.getElementById('btnLaunchSwarm');
-  const btnStopAuto = document.getElementById('btnStopAuto');
   const btnReset = document.getElementById('btnResetMission');
-  const btnHeaderReset = document.getElementById('btnHeaderReset');
+  const underway = isMissionUnderway();
+  const showPostLaunchControls = launchingMission || phase >= 1;
 
-  btnLaunch.disabled = (txBusy && !autoRunning) || isRtb;
-  btnLaunch.textContent = phase >= 1 ? '🚀 Relaunch' : '🚀 Launch Swarm';
-
+  if (btnLaunch) {
+    btnLaunch.disabled = underway;
+    btnLaunch.textContent = showPostLaunchControls ? '🚀 Relaunch' : '🚀 Launch Swarm';
+  }
   if (btnReset) {
-    btnReset.style.display = phase >= 1 ? '' : 'none';
-    btnReset.disabled = txBusy && !autoRunning;
-  }
-  if (btnHeaderReset) {
-    btnHeaderReset.style.display = phase >= 1 ? '' : 'none';
-  }
-  if (phase === 1 || phase === 2 || phase === 3) {
-    btnStopAuto.style.display = '';
-    btnStopAuto.textContent = autoRunning ? '⏹️ Pause' : '▶️ Resume';
-  } else {
-    btnStopAuto.style.display = 'none';
+    btnReset.style.display = showPostLaunchControls ? '' : 'none';
+    btnReset.disabled = underway;
   }
 
   const barrierEl = document.getElementById('barrierStatusMount');
@@ -2373,7 +2379,7 @@ function renderTargetsSection() {
         </div>
         ${
           phase >= 4
-            ? `<button type="button" class="sm-chip-btn sm-chip-reset" data-reset-mission="1">↺ New</button>`
+            ? `<span class="mono" style="font-size:0.74rem;color:#6ee7b7;">✓ Verified</span>`
             : `<span class="mono" style="font-size:0.74rem;color:#7dd3fc;">🔬 Scan…</span>`
         }
       `;
@@ -3868,14 +3874,7 @@ function renderCanvasLoop(nowMs) {
 
 function bindEvents() {
   document.getElementById('btnLaunchSwarm')?.addEventListener('click', () => launchSwarmMission());
-  document.getElementById('btnStopAuto')?.addEventListener('click', () => togglePauseResumeAuto());
   document.getElementById('btnResetMission')?.addEventListener('click', () => resetMissionToPlan());
-  document.getElementById('btnHeaderReset')?.addEventListener('click', () => resetMissionToPlan());
-  document.getElementById('attackOutcomeBanner')?.addEventListener('click', (ev) => {
-    if (ev.target.closest('[data-reset-mission]')) {
-      resetMissionToPlan();
-    }
-  });
 
   document.querySelectorAll('[data-stage]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3896,8 +3895,10 @@ function bindEvents() {
 
   document.querySelectorAll('[data-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (isMissionUnderway()) return;
       const key = btn.getAttribute('data-preset');
       if (PRESETS[key]) {
+        missionTxFailed = false;
         autoRunning = false;
         autoLoopToken++;
         dismissActiveMissionView();
@@ -3915,6 +3916,7 @@ function bindEvents() {
   ['inpAoXMin', 'inpAoXMax', 'inpAoYMin', 'inpAoYMax', 'selFormation', 'inpSeparation'].forEach(
     (id) => {
       document.getElementById(id)?.addEventListener('change', () => {
+        if (isMissionUnderway()) return;
         syncInputsIntoCfg();
         syncFormFieldsFromCfg();
         renderAllUI();
@@ -3923,7 +3925,7 @@ function bindEvents() {
   );
 
   document.getElementById('btnAddTarget')?.addEventListener('click', () => {
-    if (cfgState.targets.length >= MAX_TARGETS) return;
+    if (isMissionUnderway() || cfgState.targets.length >= MAX_TARGETS) return;
     const usedTypes = new Set(cfgState.targets.map((t) => t.type));
     let nextType = 1;
     for (let k = 1; k <= 8; k++) {
@@ -3953,7 +3955,7 @@ function bindEvents() {
   });
 
   document.getElementById('btnAddDrone')?.addEventListener('click', () => {
-    if (cfgState.drones.length >= MAX_DRONES) return;
+    if (isMissionUnderway() || cfgState.drones.length >= MAX_DRONES) return;
     dismissActiveMissionView();
     activeStageView = 'plan';
     const defaultSubnet = clamp(selectedCfgTargetIdx + 1, 1, cfgState.targets.length);
@@ -3964,6 +3966,7 @@ function bindEvents() {
   });
 
   document.getElementById('unifiedTargetsMount')?.addEventListener('click', (ev) => {
+    if (isMissionUnderway()) return;
     // 1. Up / Down Arrow Stepper buttons (`Recon #`, `Attack #`, `Search Zone`)
     const stepBtn = ev.target.closest('[data-step-target]');
     if (stepBtn) {
@@ -4040,6 +4043,7 @@ function bindEvents() {
   });
 
   document.getElementById('unifiedTargetsMount')?.addEventListener('change', (ev) => {
+    if (isMissionUnderway()) return;
     const inp = ev.target.closest('[data-t-field]');
     if (!inp) return;
     const idx = Number(inp.getAttribute('data-t-idx'));
@@ -4053,6 +4057,7 @@ function bindEvents() {
   });
 
   document.getElementById('unifiedDronesMount')?.addEventListener('click', (ev) => {
+    if (isMissionUnderway()) return;
     const delBtn = ev.target.closest('[data-del-drone]');
     if (delBtn && cfgState.drones.length > 1) {
       const idx = Number(delBtn.getAttribute('data-del-drone'));
@@ -4066,6 +4071,7 @@ function bindEvents() {
   });
 
   document.getElementById('unifiedDronesMount')?.addEventListener('change', (ev) => {
+    if (isMissionUnderway()) return;
     const inp = ev.target.closest('[data-d-field]');
     if (!inp) return;
     const idx = Number(inp.getAttribute('data-d-idx'));
@@ -4086,10 +4092,7 @@ function bindEvents() {
 
   const canvas = document.getElementById('swarmCanvas');
   canvas?.addEventListener('click', (ev) => {
-    const liveInFlight =
-      missionView &&
-      ((missionView.header.phase >= 1 && missionView.header.phase <= 3) || rtbState.active);
-    if (liveInFlight) return;
+    if (isMissionUnderway()) return;
     const rect = canvas.getBoundingClientRect();
     const px = ((ev.clientX - rect.left) * canvas.width) / rect.width;
     const py = ((ev.clientY - rect.top) * canvas.height) / rect.height;
