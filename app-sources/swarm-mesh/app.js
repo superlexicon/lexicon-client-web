@@ -36,14 +36,14 @@ import { mountHfsRegistryDropdown } from '@superlexicon/sdk/hfs-deployers';
 
 const COORD_X_MAX = 2400;
 const COORD_Y_MAX = 1440;
-const SENSOR_RADIUS = 88;
-const RECON_SENSOR_RADIUS = 120;
-const RECON_SEARCH_SPEED = 260;
+const SENSOR_RADIUS = 44;
+const RECON_SENSOR_RADIUS = 56;
+const RECON_SEARCH_SPEED = 118;
 const TARGET_CELL_SIZE = 36;
 const STEP_WALL_SEC = 1.6;
 const MAX_TARGETS = 8;
 const MAX_DRONES = 16;
-const VIEW_BYTES = 660;
+const VIEW_BYTES = 860;
 
 // Direct Home Base Radio Range (world units, reduced 40% from 680 -> 408) & Full-Charge Range (km)
 const BASE_COMMS_RANGE = 408;
@@ -263,9 +263,9 @@ const PRESETS = {
     formation: 2,
     separation: 88,
     targets: [
-      { type: 1, x: 1580, y: 300, radius: 200, reconQuota: 4, engageQuota: 4, hint: 2 },
-      { type: 3, x: 2060, y: 720, radius: 200, reconQuota: 4, engageQuota: 4, hint: 0 },
-      { type: 6, x: 1580, y: 1140, radius: 200, reconQuota: 4, engageQuota: 4, hint: 1 },
+      { type: 1, x: 1580, y: 300, radius: 230, reconQuota: 4, engageQuota: 4, hint: 2 },
+      { type: 3, x: 2060, y: 720, radius: 230, reconQuota: 4, engageQuota: 4, hint: 0 },
+      { type: 6, x: 1580, y: 1140, radius: 230, reconQuota: 4, engageQuota: 4, hint: 1 },
     ],
     drones: [
       { classCode: 1, capability: 3, subnet: 1 },
@@ -516,6 +516,25 @@ function rotateCellOffsetJs(dx, dy, rotation) {
 }
 
 function getDiscoveredTargetSubcells(tg, ao) {
+  if (Array.isArray(tg.units) && tg.units.length > 0) {
+    const out = [];
+    for (let idx = 0; idx < tg.units.length; idx++) {
+      const u = tg.units[idx];
+      if (u && u.wx <= COORD_X_MAX && u.wy <= COORD_Y_MAX) {
+        out.push({
+          idx,
+          displayNum: out.length + 1,
+          wx: clamp(u.wx, ao.xMin, ao.xMax),
+          wy: clamp(u.wy, ao.yMin, ao.yMax),
+          hit: (tg.engagedCellMask & (1 << idx)) !== 0,
+        });
+      }
+    }
+    if (out.length > 0) return out;
+  }
+  if (tg.identifiedX > COORD_X_MAX || tg.identifiedY > COORD_Y_MAX) {
+    return [];
+  }
   const poly = TARGET_POLYOMINOES[tg.targetType] || TARGET_POLYOMINOES[1];
   const unitCnt = clamp(tg.cellCount || 1, 1, poly.cells.length);
   return poly.cells.slice(0, unitCnt).map(([dx, dy], idx) => {
@@ -524,6 +543,7 @@ function getDiscoveredTargetSubcells(tg, ao) {
     const wy = clamp(tg.identifiedY + ry * TARGET_CELL_SIZE, ao.yMin, ao.yMax);
     return {
       idx,
+      displayNum: idx + 1,
       wx,
       wy,
       hit: (tg.engagedCellMask & (1 << idx)) !== 0,
@@ -634,9 +654,10 @@ function estimateSubareaAcquisitionTime(radius, reconCount) {
     const dy = ((seq[j + 1][1] - seq[j][1]) * r) / 100;
     arcLen += Math.hypot(dx, dy);
   }
-  const effTravel = Math.max(85, arcLen - RECON_SENSOR_RADIUS * 0.65);
-  const maxSteps = Math.max(1, Math.ceil(effTravel / RECON_SEARCH_SPEED));
-  const avgSteps = Math.max(1, Math.round(maxSteps * 0.55));
+  const effTravel = Math.max(85, arcLen - RECON_SENSOR_RADIUS * 0.45);
+  const sectorSteps = Math.ceil(16 / k);
+  const maxSteps = Math.max(sectorSteps, Math.ceil(effTravel / RECON_SEARCH_SPEED));
+  const avgSteps = Math.max(sectorSteps, Math.round(maxSteps * 0.92));
   return {
     avgSteps,
     maxSteps,
@@ -938,12 +959,16 @@ function getTargetSearchRightHtml(t, poly, nowMs = performance.now()) {
     return `∅ Empty${durHtml}`;
   }
 
+  const spottedSoFar = countBitsU8(t.discoveredUnitMask || 0) || Number(t.cellCount || 0);
+  const spottedTag =
+    spottedSoFar > 0 ? ` <span style="color:#fda4af;">· ${spottedSoFar}u</span>` : '';
+
   if (rec && rec.enteredAtMs > 0) {
     const liveMs = Math.max(100, nowMs - rec.enteredAtMs);
-    return `${t.searchedPct}% <span style="color:#fde047;">· ⏱ ${esc(formatSearchDurationSec(liveMs))}</span>`;
+    return `${t.searchedPct}%${spottedTag} <span style="color:#fde047;">· ⏱ ${esc(formatSearchDurationSec(liveMs))}</span>`;
   }
 
-  return `${t.searchedPct}%`;
+  return `${t.searchedPct}%${spottedTag}`;
 }
 
 function tickLiveTargetSearchTimers(nowMs) {
@@ -1704,13 +1729,15 @@ function drawTargetTacticalIcon(ctx, type, cx, cy, r, strokeColor, bgFill, isUnk
 function drawDiscoveredMultiSquareTarget(ctx, tg, ao, tf, assignedActionDrones) {
   const dpr = canvasDpr;
   const subcells = getDiscoveredTargetSubcells(tg, ao);
+  if (!subcells.length) return;
   const cellW = Math.max(9.5 * dpr, (TARGET_CELL_SIZE - 3) * tf.scaleX);
   const cellH = Math.max(9.5 * dpr, (TARGET_CELL_SIZE - 3) * tf.scaleY);
+  const isLockedOrLater = tg.state === 3 || tg.state === 5 || tg.state === 6;
   const postStrike = tg.state === 5 || tg.state === 6;
 
   const dronesBySubcell = new Map();
   for (const ad of assignedActionDrones) {
-    if (ad.assignedSubcell < subcells.length) {
+    if (ad.assignedSubcell < 8) {
       const arr = dronesBySubcell.get(ad.assignedSubcell) || [];
       arr.push(ad);
       dronesBySubcell.set(ad.assignedSubcell, arr);
@@ -1734,14 +1761,14 @@ function drawDiscoveredMultiSquareTarget(ctx, tg, ao, tf, assignedActionDrones) 
         ctx.strokeStyle = 'rgba(245, 158, 11, 0.62)';
       }
     } else if (assignedHere.length > 0) {
-      ctx.fillStyle = 'rgba(127, 29, 29, 0.56)';
+      ctx.fillStyle = 'rgba(127, 29, 29, 0.58)';
       ctx.strokeStyle = subColor;
     } else {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-      ctx.strokeStyle = 'rgba(248, 113, 113, 0.65)';
+      ctx.fillStyle = 'rgba(127, 29, 29, 0.52)';
+      ctx.strokeStyle = '#fb7185';
     }
 
-    ctx.lineWidth = (sc.hit || assignedHere.length > 0 ? 1.9 : 1.3) * dpr;
+    ctx.lineWidth = (sc.hit || assignedHere.length > 0 ? 1.9 : 1.6) * dpr;
     ctx.beginPath();
     ctx.roundRect(x0, y0, cellW, cellH, 3 * dpr);
     ctx.fill();
@@ -1758,13 +1785,14 @@ function drawDiscoveredMultiSquareTarget(ctx, tg, ao, tf, assignedActionDrones) 
       ctx.stroke();
     }
 
+    const lblNum = isLockedOrLater ? sc.idx + 1 : sc.displayNum || sc.idx + 1;
     ctx.font = `800 ${Math.round(9.8 * dpr)}px "Inter", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#020617';
     ctx.lineWidth = 2.6 * dpr;
-    ctx.strokeText(`${sc.idx + 1}`, px, py + 3.4 * dpr);
+    ctx.strokeText(`${lblNum}`, px, py + 3.4 * dpr);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`${sc.idx + 1}`, px, py + 3.4 * dpr);
+    ctx.fillText(`${lblNum}`, px, py + 3.4 * dpr);
     ctx.restore();
   }
 }
@@ -1893,6 +1921,14 @@ function decodeMissionViewHex(rawHex) {
 
   const targets = [];
   for (let t = 0; t < MAX_TARGETS; t++) {
+    const units = [];
+    for (let u = 0; u < 6; u++) {
+      const uOff = pos + 29 + u * 4;
+      units.push({
+        wx: readU16BE(b, uOff),
+        wy: readU16BE(b, uOff + 2),
+      });
+    }
     targets.push({
       idx: t,
       targetType: b[pos],
@@ -1917,8 +1953,10 @@ function decodeMissionViewHex(rawHex) {
       helpRequested: b[pos + 25],
       helpReceived: b[pos + 26],
       donatedCount: b[pos + 27],
+      discoveredUnitMask: b[pos + 28],
+      units,
     });
-    pos += 28;
+    pos += 53;
   }
 
   return {
@@ -4092,29 +4130,18 @@ function renderCanvasLoop(nowMs) {
         }
       }
 
-      if (isIdentified) {
-        const [ix, iy] = tf.toPx(tg.identifiedX, tg.identifiedY);
-        if (Math.hypot(ix - cx, iy - cy) > 4 * dpr) {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(245, 158, 11, 0.42)';
-          ctx.lineWidth = 1.2 * dpr;
-          ctx.setLineDash([3 * dpr, 3 * dpr]);
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.lineTo(ix, iy);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        const assignedActionDrones = drawDrones.filter(
-          (d) => d.assignedTarget === tg.idx && d.connected && d.assignedSubcell < 8
-        );
+      const revealedUnits = liveActive ? getDiscoveredTargetSubcells(tg, ao) : [];
+      if (revealedUnits.length > 0) {
+        const assignedActionDrones = isIdentified
+          ? drawDrones.filter(
+              (d) => d.assignedTarget === tg.idx && d.connected && d.assignedSubcell < 8
+            )
+          : [];
         drawDiscoveredMultiSquareTarget(ctx, tg, ao, tf, assignedActionDrones);
 
-        if (tg.state === 3 && !isRtbPhase) {
-          const subcells = getDiscoveredTargetSubcells(tg, ao);
+        if (isIdentified && tg.state === 3 && !isRtbPhase) {
           for (const ad of assignedActionDrones) {
-            const sc = subcells[ad.assignedSubcell];
+            const sc = revealedUnits.find((s) => s.idx === ad.assignedSubcell);
             if (!sc) continue;
             const [spx, spy] = tf.toPx(sc.wx, sc.wy);
             const subColor = SUBCELL_COLORS[sc.idx % SUBCELL_COLORS.length];
@@ -4130,8 +4157,9 @@ function renderCanvasLoop(nowMs) {
             ctx.restore();
           }
         }
+      }
 
-      } else {
+      if (!isIdentified) {
         const ghostColor = tg.state === 4 ? '#cbd5e1' : '#fde047';
         const ghostBg =
           !liveActive && tg.idx === selectedCfgTargetIdx
@@ -4719,7 +4747,7 @@ async function boot() {
   const fallbackAddr =
     (mountedDefault && mountedDefault !== ZERO_ADDR ? mountedDefault : '') ||
     manifest?.swarmMesh?.contractAddr ||
-    '0xc976c932092eccd8f328ffd85066c0c05ed54044';
+    '0x5322471a7e37ac2b8902cfcba84d266b37d811a0';
 
   if (fallbackAddr) {
     await selectSwarmInstance(fallbackAddr);
