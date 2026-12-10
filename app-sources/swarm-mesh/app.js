@@ -636,16 +636,22 @@ function recordMissionDroneTrail(parsed) {
   if (h.missionId !== droneTrails.missionId || h.stepNum < droneTrails.lastStep) {
     droneTrails = { missionId: h.missionId, lastStep: h.stepNum, byDrone: {} };
   }
+  const ao = { xMin: h.aoXMin, yMin: h.aoYMin, xMax: h.aoXMax, yMax: h.aoYMax };
   droneTrails.lastStep = h.stepNum;
   for (const d of parsed.drones) {
+    const [bayX, bayY] = getBaseLandingCoords(ao, d.idx, h.droneCount || parsed.drones.length);
+    const effPrevX = h.phase === 1 && h.stepNum <= 1 ? bayX : d.prevX;
+    const effPrevY = h.phase === 1 && h.stepNum <= 1 ? bayY : d.prevY;
+    const effX = h.phase === 1 && h.stepNum === 0 ? bayX : d.x;
+    const effY = h.phase === 1 && h.stepNum === 0 ? bayY : d.y;
     let list = droneTrails.byDrone[d.idx];
     if (!list) {
-      list = [{ x: d.prevX, y: d.prevY }];
+      list = [{ x: effPrevX, y: effPrevY }];
       droneTrails.byDrone[d.idx] = list;
     }
     const last = list[list.length - 1];
-    if (!last || last.x !== d.x || last.y !== d.y) {
-      list.push({ x: d.x, y: d.y });
+    if (!last || last.x !== effX || last.y !== effY) {
+      list.push({ x: effX, y: effY });
       if (list.length > 64) list.shift();
     }
   }
@@ -2529,7 +2535,7 @@ function renderDronesSection() {
   const noticeEl = document.getElementById('commsRangeNotice');
 
   if (isPlanEditable) {
-    subEl.textContent = '🏠 Base · 📶✓';
+    subEl.textContent = '🏠 Base';
     if (noticeEl) noticeEl.style.display = 'none';
     const prePlan = computePreLaunchSearchPlan();
 
@@ -2607,7 +2613,7 @@ function renderDronesSection() {
               <div class="sm-dmetric-box">
                 <div class="sm-dmetric-top">
                   <span>🚀 Payload</span>
-                  <span style="color:#6ee7b7;">📶✓</span>
+                  <span style="color:#6ee7b7;">Ready</span>
                 </div>
                 <div class="sm-dmetric-val">${esc(formatAmmoPipsText(maxAmmo, maxAmmo, d.classCode))}</div>
               </div>
@@ -2642,32 +2648,32 @@ function renderDronesSection() {
     subEl.textContent = '🏠 Base';
     if (noticeEl) noticeEl.style.display = 'none';
   } else if (rtbState.completed) {
-    subEl.textContent = `🏠 ${landedCnt}/${survivingCnt} · 📶✓`;
+    subEl.textContent = `🏠 ${landedCnt}/${survivingCnt} · REAL ✓`;
     if (noticeEl) {
       noticeEl.style.display = 'block';
       noticeEl.className = 'sm-comms-notice synced';
       noticeEl.innerHTML =
-        '🏠 <strong>At Base (📶✓ Real):</strong> Direct radio link restored — battery, range &amp; remaining ammo verified.';
+        '🏠 <strong>At Base (Real ✓):</strong> Direct radio link restored — battery, range &amp; remaining ammo verified.';
     }
   } else if (rtbState.active) {
     const inRangeSurv = models.filter((x) => x.d.connected && x.d.status !== 7 && x.m.isReal).length;
-    subEl.textContent = `↩ ${inRangeSurv}/${survivingCnt} 📶✓`;
+    subEl.textContent = `↩ ${inRangeSurv}/${survivingCnt} REAL ✓`;
     if (noticeEl) {
       noticeEl.style.display = 'block';
       noticeEl.className = 'sm-comms-notice';
       noticeEl.innerHTML =
-        '↩ <strong>Returning to Base:</strong> Crossing inside Base Radio switches <strong>~📡 EST</strong> → <strong>📶✓ REAL</strong>.';
+        '↩ <strong>Returning to Base:</strong> Crossing inside Base Radio switches <strong>EST</strong> → <strong>REAL ✓</strong>.';
     }
   } else if (outOfRangeCnt > 0) {
-    subEl.textContent = `~📡 ${outOfRangeCnt} EST`;
+    subEl.textContent = `${outOfRangeCnt} Out of Range · EST`;
     if (noticeEl) {
       noticeEl.style.display = 'block';
       noticeEl.className = 'sm-comms-notice';
       noticeEl.innerHTML =
-        '~📡 <strong>Beyond Base Radio:</strong> Coordinating on forward subnet — showing <strong>Expected (~)</strong> battery &amp; ammo.';
+        '<strong>Beyond Base Radio:</strong> Coordinating on forward subnet — showing <strong>Expected (~)</strong> battery &amp; ammo.';
     }
   } else {
-    subEl.textContent = '📶✓ Direct';
+    subEl.textContent = 'Direct Link';
     if (noticeEl) noticeEl.style.display = 'none';
   }
 
@@ -2703,8 +2709,8 @@ function renderDronesSection() {
       }
 
       const linkBadgeHtml = !m.isReal
-        ? '<span class="sm-pill sm-pill-solid-amber" title="Out of Base Radio Range — Expected Estimate">~📡 EST</span>'
-        : '<span class="sm-pill sm-pill-solid-emerald" title="Direct Base Radio Link — Real Verified Telemetry">📶✓ REAL</span>';
+        ? '<span class="sm-pill sm-pill-solid-amber" title="Out of Base Radio Range — Expected Estimate">~EST</span>'
+        : '<span class="sm-pill sm-pill-solid-emerald" title="Direct Base Radio Link — Real Verified Telemetry">REAL ✓</span>';
 
       const cardCls =
         d.status === 7 || !d.connected
@@ -2808,9 +2814,7 @@ function renderAllUI() {
   if (hud) {
     hud.innerHTML =
       `<span class="sm-legend-chip">◌ Dotted = Target Subnet</span>` +
-      `<span class="sm-legend-chip emerald">⬡ Border = Battery</span>` +
-      `<span class="sm-legend-chip">📶 Bars = In Range</span>` +
-      `<span class="sm-legend-chip rose">🔴 Red Dot = Out of Range</span>`;
+      `<span class="sm-legend-chip emerald">⬡ Border = Battery</span>`;
   }
 }
 
@@ -2962,7 +2966,7 @@ function drawLeftHomeBaseAndCommsRange(ctx, ao, tf, nowMs, drawDrones, liveActiv
   const limX = bx + rangeRx;
   const limY = by - 12 * dpr;
   ctx.font = `800 ${Math.round(10.0 * dpr)}px "Inter", system-ui, sans-serif`;
-  const limText = '📶 RADIO LIMIT';
+  const limText = 'RADIO LIMIT';
   const limW = ctx.measureText(limText).width + 14 * dpr;
   drawCanvasHudPlate(ctx, limX - limW * 0.5, limY - 9.5 * dpr, limW, 19 * dpr, 6 * dpr, '#34d399', false, 1.4);
   ctx.fillStyle = '#a7f3d0';
@@ -2996,7 +3000,9 @@ function drawLeftHomeBaseAndCommsRange(ctx, ao, tf, nowMs, drawDrones, liveActiv
     const bx0 = bcx - bw * 0.5;
     const by0 = bcy - bh * 0.5;
 
-    const isParkedHere = !liveActive || Boolean(d?.rtb?.landed);
+    const isAtInitialLaunchStep =
+      liveActive && missionView.header.phase === 1 && missionView.header.stepNum === 0;
+    const isParkedHere = !liveActive || isAtInitialLaunchStep || Boolean(d?.rtb?.landed);
     const isExpendedPod = liveActive && (d?.status === 7 || !d?.connected);
     const isRecentEdit =
       !liveActive && i === lastRosterHighlightIdx && nowMs - lastRosterChangeMs < 1500;
@@ -3175,7 +3181,10 @@ function drawTargetSubnetCircles(ctx, drawDrones, targetCount, liveActive, nowMs
     groups.set(d.assignedTarget, arr);
   }
 
-  const allAtBase = !liveActive || rtbState.completed;
+  const allAtBase =
+    !liveActive ||
+    (missionView.header.phase === 1 && missionView.header.stepNum === 0) ||
+    rtbState.completed;
   const maxHomeClusterLinkPx = 105 * dpr;
 
   for (const [tIdx, members] of groups.entries()) {
@@ -3264,17 +3273,15 @@ function drawTargetSubnetCircles(ctx, drawDrones, targetCount, liveActive, nowMs
 /**
  * Renders each drone as a clean, unobstructed pointy-top hexagon containing ONLY:
  *   1. A perimeter border that decreases clockwise along the 6 sides as battery drains (`100% -> 0%`)
- *   2. The Drone ID (`D1..D16`)
- *   3. The 3-bar Signal Strength icon (`3 -> 2 -> 1` lit green bars in range, `0` + amber slash out of range)
+ *   2. The centered Drone ID (`D1..D16`)
  */
 function drawDroneHexagon(ctx, d) {
   const dpr = canvasDpr;
   const cx = d.px;
   const cy = d.py;
-  const R = 16.4 * dpr;
+  const R = 15.6 * dpr;
   const m = d.telemetry;
   const batPct = clamp(m?.batPct ?? 100, 0, 100);
-  const signalBars = m?.signalBars ?? 3;
 
   // Compute 6 pointy-top hexagon vertices starting at 12 o'clock (-PI/2) going clockwise
   const verts = [];
@@ -3334,48 +3341,12 @@ function drawDroneHexagon(ctx, d) {
     ctx.stroke();
   }
 
-  // 4. Drone ID (`D1..D16`) in upper half
+  // 4. Centered Drone ID (`D1..D16`)
   ctx.fillStyle = '#ffffff';
-  ctx.font = `900 ${Math.round(9.8 * dpr)}px "Inter", system-ui, sans-serif`;
+  ctx.font = `900 ${Math.round(10.4 * dpr)}px "Inter", system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`D${d.idx + 1}`, cx, cy - 3.6 * dpr);
-
-  // 5. Signal Strength Icon in lower half (3 ascending bars in range -> crisp red dot out of range)
-  if (signalBars > 0) {
-    const barW = 2.5 * dpr;
-    const barGap = 1.6 * dpr;
-    const totalBarsW = barW * 3 + barGap * 2;
-    const startX = cx - totalBarsW * 0.5;
-    const baseY = cy + 10.6 * dpr;
-    const heights = [3.2 * dpr, 5.3 * dpr, 7.5 * dpr];
-
-    for (let b = 0; b < 3; b++) {
-      const bx = startX + b * (barW + barGap);
-      const bh = heights[b];
-      const isLit = b < signalBars;
-      ctx.fillStyle = isLit
-        ? signalBars === 1
-          ? '#38bdf8'
-          : '#34d399'
-        : 'rgba(148, 163, 184, 0.28)';
-      ctx.beginPath();
-      ctx.roundRect(bx, baseY - bh, barW, bh, 0.8 * dpr);
-      ctx.fill();
-    }
-  } else {
-    // Crisp Red Dot when drone leaves the Home Base radio limit range
-    const dotY = cy + 6.8 * dpr;
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
-    ctx.beginPath();
-    ctx.arc(cx, dotY, 5.4 * dpr, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(cx, dotY, 3.6 * dpr, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.fillText(`D${d.idx + 1}`, cx, cy + 0.4 * dpr);
   ctx.restore();
 }
 
@@ -3448,10 +3419,16 @@ function renderCanvasLoop(nowMs) {
     // Build Drone Coordinates + Telemetry Models first so Home Base bays, SITREP & Drone HUD plates share exact state
     let drawDrones = [];
     if (liveActive) {
+      const h = missionView.header;
       drawDrones = missionView.drones.map((d) => {
         const rd = isRtbPhase ? rtbState.byDrone[d.idx] : null;
-        const ix = rd && rd.surviving ? rd.curX : d.prevX + (d.x - d.prevX) * ease;
-        const iy = rd && rd.surviving ? rd.curY : d.prevY + (d.y - d.prevY) * ease;
+        const [bayX, bayY] = getBaseLandingCoords(ao, d.idx, h.droneCount || missionView.drones.length);
+        const startPrevX = h.phase === 1 && h.stepNum <= 1 ? bayX : d.prevX;
+        const startPrevY = h.phase === 1 && h.stepNum <= 1 ? bayY : d.prevY;
+        const targetCurX = h.phase === 1 && h.stepNum === 0 ? bayX : d.x;
+        const targetCurY = h.phase === 1 && h.stepNum === 0 ? bayY : d.y;
+        const ix = rd && rd.surviving ? rd.curX : startPrevX + (targetCurX - startPrevX) * ease;
+        const iy = rd && rd.surviving ? rd.curY : startPrevY + (targetCurY - startPrevY) * ease;
         const goalX = rd && rd.surviving ? rd.toX : d.goalX;
         const goalY = rd && rd.surviving ? rd.toY : d.goalY;
         const [px, py] = tf.toPx(ix, iy);
@@ -4187,7 +4164,7 @@ async function boot() {
   const fallbackAddr =
     (mountedDefault && mountedDefault !== ZERO_ADDR ? mountedDefault : '') ||
     manifest?.swarmMesh?.contractAddr ||
-    '0xa62835d1a6bf5f521c4e2746e1f51c923b8f3483';
+    '0xad2935e147b61175d5dc3a9e7bda93b0975a43ba';
 
   if (fallbackAddr) {
     await selectSwarmInstance(fallbackAddr);
