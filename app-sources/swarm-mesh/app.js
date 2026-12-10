@@ -237,6 +237,30 @@ const SECTOR_OFFSETS_16 = [
 ];
 
 const PRESETS = {
+  default3x4: {
+    ao: { xMin: 40, yMin: 40, xMax: 2360, yMax: 1400 },
+    formation: 2,
+    separation: 88,
+    targets: [
+      { type: 1, x: 1580, y: 300, radius: 200, reconQuota: 4, engageQuota: 4, hint: 2 },
+      { type: 3, x: 2060, y: 720, radius: 200, reconQuota: 4, engageQuota: 4, hint: 0 },
+      { type: 6, x: 1580, y: 1140, radius: 200, reconQuota: 4, engageQuota: 4, hint: 1 },
+    ],
+    drones: [
+      { classCode: 1, capability: 3, subnet: 1 },
+      { classCode: 1, capability: 3, subnet: 1 },
+      { classCode: 1, capability: 3, subnet: 1 },
+      { classCode: 1, capability: 3, subnet: 1 },
+      { classCode: 1, capability: 3, subnet: 2 },
+      { classCode: 1, capability: 3, subnet: 2 },
+      { classCode: 1, capability: 3, subnet: 2 },
+      { classCode: 1, capability: 3, subnet: 2 },
+      { classCode: 1, capability: 3, subnet: 3 },
+      { classCode: 1, capability: 3, subnet: 3 },
+      { classCode: 1, capability: 3, subnet: 3 },
+      { classCode: 1, capability: 3, subnet: 3 },
+    ],
+  },
   exact: {
     ao: { xMin: 40, yMin: 40, xMax: 2360, yMax: 1400 },
     formation: 0,
@@ -324,7 +348,7 @@ let contractAddr = '';
 let stopWatcher = null;
 let unifiedHdr = null;
 
-let cfgState = JSON.parse(JSON.stringify(PRESETS.search));
+let cfgState = JSON.parse(JSON.stringify(PRESETS.default3x4));
 let selectedCfgTargetIdx = 0;
 let activeStageView = 'plan';
 
@@ -505,20 +529,23 @@ function getHomeBaseLayout(ao, totalDrones) {
   const cols = n <= 5 ? 1 : 2;
   const rows = Math.max(1, Math.ceil(n / cols));
   const availSpanY = Math.max(320, ao.yMax - ao.yMin - 160);
-  const rowStep = Math.min(96, Math.floor(availSpanY / Math.max(1, rows)));
-  const colStep = cols === 1 ? 0 : 108;
-  const bayW = 94;
-  const bayH = Math.min(84, Math.max(68, rowStep - 10));
+  const rowStep = Math.min(rows <= 6 ? 110 : 96, Math.floor(availSpanY / Math.max(1, rows)));
+  const colStep = cols === 1 ? 0 : 96;
+  const bayW = 86;
+  const bayH = Math.min(82, Math.max(66, rowStep - 12));
+  const quadGap = cols === 2 && rows === 6 ? 34 : 0;
+  const totalSpanY = (rows - 1) * rowStep + (quadGap ? 2 * quadGap : 0);
   const padW = cols === 1 ? bayW + 26 : colStep + bayW + 26;
-  const padH = (rows - 1) * rowStep + bayH + 30;
-  const yStart = baseY - Math.floor(((rows - 1) * rowStep) / 2);
+  const padH = totalSpanY + bayH + 30;
+  const yStart = baseY - Math.floor(totalSpanY / 2);
 
   const bays = [];
   for (let i = 0; i < n; i++) {
     const col = cols === 1 ? 0 : i % 2;
     const row = cols === 1 ? i : Math.floor(i / 2);
+    const extraQuadY = quadGap ? Math.floor(row / 2) * quadGap : 0;
     const cx = cols === 1 ? baseX : baseX - Math.floor(colStep / 2) + col * colStep;
-    const cy = clamp(yStart + row * rowStep, ao.yMin + 56, ao.yMax - 56);
+    const cy = clamp(yStart + row * rowStep + extraQuadY, ao.yMin + 56, ao.yMax - 56);
     bays.push({
       idx: i,
       col,
@@ -3187,7 +3214,7 @@ function drawTargetSubnetCircles(ctx, drawDrones, targetCount, liveActive, nowMs
       const cluster = subClusters[cIdx];
       const pts = cluster.map((d) => ({ x: d.px, y: d.py }));
       const mec = computeMinimumEnclosingCircle(pts);
-      const padR = (cluster.length === 1 ? 23.5 : 23.0) * dpr;
+      const padR = (allAtBase ? 19.5 : cluster.length === 1 ? 23.5 : 23.0) * dpr;
       const radius = mec.r + padR;
 
       ctx.save();
