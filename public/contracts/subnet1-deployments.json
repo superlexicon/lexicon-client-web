@@ -173,7 +173,7 @@
     "diligence_vault_v2": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea",
     "hfs_replica": "0x211d02a56bf34f747737a90ae7215d831e2de544ed0db5eedf44aa170dba3e97",
     "sandbox_faucet": "0x6c4fdc924cdc496ceb25ceb88e70f98885f6745a5396f35237d47f863740764f",
-    "swarm_mesh": "0x1eb2e16fa2cb44e68ee69fdf7812b5ed574590a67d2fdcda6ec5666a36bb3ccf"
+    "swarm_mesh": "0xbaf261f60a41989a251ed5f82d5e4bb451b2f0b19713808396987e4d5b49aedc"
   },
   "commonsRf": {
     "charter": "0x3863d3070685a2529598ffd52f73f853e739fe82",
@@ -658,7 +658,7 @@
   "hfsReplicaRegistry": "0xe9197384881f229bdebb8a0dee74b4511bfdcd52",
   "sandboxFaucet": "0xf59ef9bb7a1346f8956dcb6e3371264926510e29",
   "swarmMesh": {
-    "contractAddr": "0xad2935e147b61175d5dc3a9e7bda93b0975a43ba",
-    "label": "SwarmMesh Coordination Subnet v3.7.2 (2-Column Home Base Launch)"
+    "contractAddr": "0xc976c932092eccd8f328ffd85066c0c05ed54044",
+    "label": "SwarmMesh Coordination Subnet v3.8 (1-6 Units & Cross-Subnet Help)"
   }
 }

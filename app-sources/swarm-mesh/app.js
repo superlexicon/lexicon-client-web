@@ -43,7 +43,7 @@ const TARGET_CELL_SIZE = 36;
 const STEP_WALL_SEC = 1.6;
 const MAX_TARGETS = 8;
 const MAX_DRONES = 16;
-const VIEW_BYTES = 604;
+const VIEW_BYTES = 660;
 
 // Direct Home Base Radio Range (world units, reduced 40% from 680 -> 408) & Full-Charge Range (km)
 const BASE_COMMS_RANGE = 408;
@@ -69,6 +69,12 @@ const TOPIC_ACTION_EXECUTED = keccak256Hex(
 const TOPIC_TARGET_BDA = keccak256Hex(
   utf8ToBytes('TargetBdaAssessed(address,uint64,uint64,uint64,uint64,uint64)')
 ).toLowerCase();
+const TOPIC_SUBNET_HELP_REQUESTED = keccak256Hex(
+  utf8ToBytes('SubnetHelpRequested(address,uint64,uint64,uint64,uint64,uint64)')
+).toLowerCase();
+const TOPIC_SUBNET_REALLOCATED = keccak256Hex(
+  utf8ToBytes('SubnetDroneReallocated(address,uint64,uint64,uint64,uint64,uint64)')
+).toLowerCase();
 
 // Friendly Target Catalog (1..=8)
 const TARGET_TYPES = {
@@ -93,86 +99,100 @@ const TARGET_SHORT_CODES = {
   8: 'AIRPAD',
 };
 
-// Multi-square polyomino shapes matching `TARGET_POLYOMINOES` in `examples/swarm-mesh/src/main.rs`
+// Up to 6 distinct connected unit squares matching `TARGET_POLYOMINOES` in `examples/swarm-mesh/src/main.rs`
+// (each present target randomizes `1..=6` units at launch, hidden until Recon sensor contact!)
 const TARGET_POLYOMINOES = {
   1: {
-    shapeLabel: '4-part Radar',
+    shapeLabel: 'Radar Battery',
     cells: [
       [0, 0],
       [-1, 0],
       [1, 0],
       [0, -1],
+      [0, 1],
+      [2, 0],
     ],
   },
   2: {
-    shapeLabel: '4-part HQ',
+    shapeLabel: 'HQ Complex',
     cells: [
       [0, 0],
       [0, -1],
       [1, 0],
       [2, 0],
+      [0, 1],
+      [1, -1],
     ],
   },
   3: {
-    shapeLabel: '4-part Convoy',
+    shapeLabel: 'Launcher Convoy',
     cells: [
-      [-1, 0],
       [0, 0],
+      [-1, 0],
       [1, 0],
       [2, 0],
+      [-2, 0],
+      [0, 1],
     ],
   },
   4: {
-    shapeLabel: '5-part Array',
+    shapeLabel: 'Jammer Array',
     cells: [
       [0, 0],
       [0, -1],
       [1, 0],
       [0, 1],
       [-1, 0],
+      [1, -1],
     ],
   },
   5: {
-    shapeLabel: '4-part Depot',
+    shapeLabel: 'Fuel Depot',
     cells: [
       [0, 0],
       [1, 0],
       [0, 1],
       [1, 1],
+      [-1, 0],
+      [-1, 1],
     ],
   },
   6: {
-    shapeLabel: '4-part Column',
+    shapeLabel: 'Armor Column',
     cells: [
-      [-1, 0],
       [0, 0],
+      [-1, 0],
       [0, 1],
       [1, 1],
+      [-1, -1],
+      [1, 0],
     ],
   },
   7: {
-    shapeLabel: '5-part Bunker',
+    shapeLabel: 'Bunker Complex',
     cells: [
       [0, 0],
       [-1, 0],
       [1, 0],
       [-1, 1],
       [1, 1],
+      [0, -1],
     ],
   },
   8: {
-    shapeLabel: '5-part Airpad',
+    shapeLabel: 'Forward Airpad',
     cells: [
       [0, 0],
       [-1, 0],
       [1, 0],
       [-1, -1],
       [1, -1],
+      [0, 1],
     ],
   },
 };
 
-const SUBCELL_COLORS = ['#fb7185', '#fbbf24', '#38bdf8', '#c084fc', '#34d399'];
+const SUBCELL_COLORS = ['#fb7185', '#fbbf24', '#38bdf8', '#c084fc', '#34d399', '#fb923c'];
 
 const BDA_GRADES = {
   0: { label: 'Assessing…', badgeCls: 'sm-pill-cyan', cardCls: '', fillCls: '', color: '#38bdf8' },
@@ -208,6 +228,7 @@ const DRONE_STATUS_PILLS = {
   8: ['BDA Check', 'sm-pill-cyan'],
   9: ['BDA Done', 'sm-pill-emerald'],
   10: ['Offline', 'sm-pill-rose'],
+  11: ['⇄ Reinforcing', 'sm-pill-amber'],
 };
 
 const FORMATIONS = {
@@ -496,7 +517,8 @@ function rotateCellOffsetJs(dx, dy, rotation) {
 
 function getDiscoveredTargetSubcells(tg, ao) {
   const poly = TARGET_POLYOMINOES[tg.targetType] || TARGET_POLYOMINOES[1];
-  return poly.cells.map(([dx, dy], idx) => {
+  const unitCnt = clamp(tg.cellCount || 1, 1, poly.cells.length);
+  return poly.cells.slice(0, unitCnt).map(([dx, dy], idx) => {
     const [rx, ry] = rotateCellOffsetJs(dx, dy, tg.rotation);
     const wx = clamp(tg.identifiedX + rx * TARGET_CELL_SIZE, ao.xMin, ao.xMax);
     const wy = clamp(tg.identifiedY + ry * TARGET_CELL_SIZE, ao.yMin, ao.yMax);
@@ -869,10 +891,9 @@ function updateTargetSearchTiming(parsed, hadPrevMission) {
       rec.foundStep = h.stepNum;
       rec.foundElapsedMs = Math.max(400, Math.round(nowMs - baseEnter));
       if (!rec.announced) {
-        const poly = TARGET_POLYOMINOES[t.targetType] || TARGET_POLYOMINOES[1];
-        const partsCnt = t.cellCount || poly.cells.length;
+        const unitsCnt = clamp(t.cellCount || 1, 1, 6);
         pushEventItem(
-          `🎯 Target T${t.idx + 1} identified — all ${partsCnt} target parts found in ${formatSearchDurationSec(rec.foundElapsedMs)}`,
+          `🎯 Target T${t.idx + 1} identified — ${unitsCnt} enemy unit${unitsCnt === 1 ? '' : 's'} found in ${formatSearchDurationSec(rec.foundElapsedMs)}`,
           'normal'
         );
         rec.announced = true;
@@ -901,12 +922,12 @@ function getTargetSearchRightHtml(t, poly, nowMs = performance.now()) {
       : null;
 
   if (isFound) {
-    const partsCnt = t.cellCount || poly.cells.length;
+    const unitsCnt = clamp(t.cellCount || 1, 1, 6);
     const durHtml =
       rec && rec.foundElapsedMs != null
         ? ` <span style="color:#7dd3fc;">· ⏱ ${esc(formatSearchDurationSec(rec.foundElapsedMs))}</span>`
         : '';
-    return `✓ ${partsCnt} parts${durHtml}`;
+    return `✓ ${unitsCnt} unit${unitsCnt === 1 ? '' : 's'}${durHtml}`;
   }
 
   if (isEmpty) {
@@ -1010,10 +1031,15 @@ function computeDroneTelemetryModel(d, parsed = missionView, overrideX = null, o
   const curY = overrideY !== null ? overrideY : rtbD ? rtbD.curY : d.y;
   const distToBase = Math.hypot(curX - baseX, curY - baseY);
   const tg = d.assignedTarget < parsed.targets.length ? parsed.targets[d.assignedTarget] : null;
+  const origIdx =
+    typeof d.originTarget === 'number' && d.originTarget < parsed.targets.length
+      ? d.originTarget
+      : d.assignedTarget;
+  const expectedTg = origIdx < parsed.targets.length ? parsed.targets[origIdx] : tg;
 
-  // 1. EXPECTED Battery & Ammo (computed purely from Home Base's pre-launch estimate without direct link)
-  const plannedTargetDist = tg
-    ? Math.hypot(tg.lkX - baseX, tg.lkY - baseY)
+  // 1. EXPECTED Battery & Ammo (computed purely from Home Base's pre-launch estimate on original subnet without direct link)
+  const plannedTargetDist = expectedTg
+    ? Math.hypot(expectedTg.lkX - baseX, expectedTg.lkY - baseY)
     : (ao.xMax - ao.xMin) * 0.38;
   const nominalOutBurn = Math.round(plannedTargetDist / 115) + h.stepNum * 3;
   const rtbProg = rtbD ? rtbD.progress : 0;
@@ -1060,19 +1086,24 @@ function computeDroneTelemetryModel(d, parsed = missionView, overrideX = null, o
     if (d.status === 7) {
       realAmmoLeft = 0;
       realAmmoReason = 'Expended';
+    } else if (typeof d.ammo === 'number') {
+      realAmmoLeft = clamp(d.ammo, 0, maxAmmo);
+      if (h.phase >= 2 && tg && tg.state === 4 && realAmmoLeft === maxAmmo) {
+        realAmmoReason = 'Unfired (Empty)';
+      } else if (
+        typeof d.originTarget === 'number' &&
+        d.originTarget < MAX_TARGETS &&
+        d.originTarget !== d.assignedTarget
+      ) {
+        realAmmoReason = `Realloc S${d.originTarget + 1}→S${d.assignedTarget + 1}`;
+      }
     } else if (h.phase < 2) {
       realAmmoLeft = maxAmmo;
     } else if (tg && tg.state === 4) {
-      // Target zone was 100% swept and EMPTY — drone held fire and brings all munitions home!
       realAmmoLeft = maxAmmo;
       realAmmoReason = 'Unfired (Empty)';
     } else if (tg && tg.hitsApplied > 0) {
-      // Check if this lead Attack Validator fired a 2nd follow-up munition on a multi-part target
-      const extraFollowUp =
-        d.isValidator && maxAmmo >= 2 && (d.assignedSubcell === 0 || tg.bdaGrade === 3) && tg.engageQuota <= 2
-          ? 2
-          : 1;
-      realAmmoLeft = Math.max(0, maxAmmo - extraFollowUp);
+      realAmmoLeft = Math.max(0, maxAmmo - 1);
     }
   }
 
@@ -1854,8 +1885,10 @@ function decodeMissionViewHex(rawHex) {
       connected: b[pos + 20] === 1,
       reconTeamSize: b[pos + 21],
       assignedSubcell: b[pos + 22],
+      ammo: b[pos + 23],
+      originTarget: b[pos + 24],
     });
-    pos += 23;
+    pos += 25;
   }
 
   const targets = [];
@@ -1881,8 +1914,11 @@ function decodeMissionViewHex(rawHex) {
       rotation: b[pos + 22],
       cellCount: b[pos + 23],
       engagedCellMask: b[pos + 24],
+      helpRequested: b[pos + 25],
+      helpReceived: b[pos + 26],
+      donatedCount: b[pos + 27],
     });
-    pos += 25;
+    pos += 28;
   }
 
   return {
@@ -1920,6 +1956,30 @@ function decodeReceiptLogs(rcpt) {
       const ti = Number(readU64BE(d, 8));
       const pct = Number(readU64BE(d, 16));
       pushEventItem(`[Blk #${blk}] Target T${ti + 1} search progress: ${pct}%`, 'normal');
+    } else if (t0 === TOPIC_SUBNET_HELP_REQUESTED && d.length >= 40) {
+      const ti = Number(readU64BE(d, 8));
+      const units = Number(readU64BE(d, 16));
+      const atkDrones = Number(readU64BE(d, 24));
+      const deficit = Number(readU64BE(d, 32));
+      pushEventItem(
+        `📡 [Blk #${blk}] Subnet S${ti + 1} → Peer Subnets: ${units} units at T${ti + 1} (${atkDrones} attack drones) — requesting +${deficit} reinforcement(s)!`,
+        'command-issued'
+      );
+      showCanvasBanner(
+        `📡 Subnet S${ti + 1} detected ${units} units at T${ti + 1} — requesting +${deficit} reinforcement(s) from peer subnets!`
+      );
+    } else if (t0 === TOPIC_SUBNET_REALLOCATED && d.length >= 40) {
+      const di = Number(readU64BE(d, 8));
+      const fromT = Number(readU64BE(d, 16));
+      const toT = Number(readU64BE(d, 24));
+      const ammo = Number(readU64BE(d, 32));
+      pushEventItem(
+        `🔀 [Blk #${blk}] Auto-Reallocated Drone D${di + 1} (${ammo} ammo) from Subnet S${fromT + 1} → Subnet S${toT + 1} (T${toT + 1})!`,
+        'reallocated'
+      );
+      showCanvasBanner(
+        `🔀 Subnet S${fromT + 1} auto-reallocated surplus drone D${di + 1} → Subnet S${toT + 1} (T${toT + 1})!`
+      );
     } else if (t0 === TOPIC_DRONE_READY && d.length >= 24) {
       const di = Number(readU64BE(d, 8));
       const ti = Number(readU64BE(d, 16));
@@ -2676,7 +2736,7 @@ function renderTargetsSection() {
             </div>
 
             <div class="sm-tcard-meta mono">
-              <span>⏱ ~${est.avgSec}s · <span style="color:#7dd3fc;">👁 ${esc(reconStr)}</span> · <span style="color:#fda4af;">🚀 ${esc(atkStr)}</span></span>
+              <span>⏱ ~${est.avgSec}s · <span style="color:#fbbf24;">🎲 ${t.hint === 3 ? '0' : '1–6'}u</span> · <span style="color:#7dd3fc;">👁 ${esc(reconStr)}</span> · <span style="color:#fda4af;">🚀 ${esc(atkStr)}</span></span>
               ${
                 isSel
                   ? `<span style="color:#38bdf8;font-weight:800;">📍 Move on map</span>`
@@ -2788,7 +2848,7 @@ function renderTargetsSection() {
       let bdaBarHtml = '';
       if (showAttackBda) {
         const hitParts = countBitsU8(t.engagedCellMask);
-        const totParts = t.cellCount || poly.cells.length;
+        const totParts = clamp(t.cellCount || 1, 1, 6);
         const bdaWidth = isEmpty ? 100 : effGrade === 0 ? (phase >= 3 ? 28 : 10) : clamp(t.bdaDamagePct, 0, 100);
         const bdaRightText = isEmpty
           ? '—'
@@ -2796,7 +2856,7 @@ function renderTargetsSection() {
           ? '⏳'
           : effGrade === 0
           ? '🔬…'
-          : `${t.bdaDamagePct}% (${hitParts}/${totParts})`;
+          : `${t.bdaDamagePct}% (${hitParts}/${totParts} units)`;
 
         bdaBarHtml = `
           <div class="sm-tbar-block">
@@ -2810,6 +2870,42 @@ function renderTargetsSection() {
           </div>
         `;
       }
+
+      // Cross-Subnet Help Request / Surplus Reallocation Strip
+      const helpReq = Number(t.helpRequested || 0);
+      const helpRec = Number(t.helpReceived || 0);
+      const donated = Number(t.donatedCount || 0);
+      let xSubnetHtml = '';
+      if (helpReq > 0) {
+        if (helpRec >= helpReq) {
+          xSubnetHtml = `<div class="sm-xsubnet-strip fulfilled mono"><span>📡 Mesh Help Req (+${helpReq})</span><span>✓ +${helpRec} Reallocated</span></div>`;
+        } else if (helpRec > 0) {
+          xSubnetHtml = `<div class="sm-xsubnet-strip pending mono"><span>📡 Mesh Help Req (+${helpReq})</span><span>+${helpRec} Reallocated</span></div>`;
+        } else if (phase >= 2) {
+          xSubnetHtml = `<div class="sm-xsubnet-strip mono"><span>📡 Mesh Help Req (+${helpReq})</span><span>Multi-round salvo</span></div>`;
+        } else {
+          xSubnetHtml = `<div class="sm-xsubnet-strip pending mono"><span>📡 Requesting +${helpReq} drone${helpReq > 1 ? 's' : ''}</span><span>Awaiting peer surplus…</span></div>`;
+        }
+      } else if (donated > 0) {
+        xSubnetHtml = `<div class="sm-xsubnet-strip donor mono"><span>🤝 Surplus Shared</span><span>⇄ ${donated} Drone${donated > 1 ? 's' : ''} Reallocated</span></div>`;
+      }
+
+      const liveSubDrones =
+        phase > 0 && missionView
+          ? missionView.drones.filter((dr) => dr.connected && dr.assignedTarget === t.idx)
+          : [];
+      const liveRecCnt =
+        phase > 0
+          ? liveSubDrones.filter(
+              (dr) => (dr.isValidator && (dr.capability === 1 || dr.capability === 3)) || dr.classCode === 3
+            ).length
+          : t.reconQuota;
+      const liveAtkCnt =
+        phase > 0
+          ? liveSubDrones.filter(
+              (dr) => (dr.isValidator && (dr.capability === 2 || dr.capability === 3)) || dr.classCode === 4
+            ).length
+          : t.engageQuota;
 
       const cardStateCls =
         showAttackBda && effGrade > 0
@@ -2840,8 +2936,10 @@ function renderTargetsSection() {
 
           <div class="sm-tcard-meta mono">
             <span>🎯 ±${t.errorRadius}m</span>
-            <span><span style="color:#7dd3fc;">👁 ${t.reconQuota}</span> · <span style="color:#fda4af;">🚀 ${t.engageQuota}</span></span>
+            <span><span style="color:#7dd3fc;">👁 ${liveRecCnt}</span> · <span style="color:#fda4af;">🚀 ${liveAtkCnt}</span></span>
           </div>
+
+          ${xSubnetHtml}
 
           <div class="sm-tbar-block">
             <div class="sm-tbar-row mono">
@@ -3046,11 +3144,18 @@ function renderDronesSection() {
           ? '🎭'
           : '💥';
       const hasTgtSubnet = d.assignedTarget < MAX_TARGETS;
+      const wasReallocated =
+        hasTgtSubnet &&
+        typeof d.originTarget === 'number' &&
+        d.originTarget < MAX_TARGETS &&
+        d.originTarget !== d.assignedTarget;
       const subPal = hasTgtSubnet
         ? SUBNET_PALETTE[d.assignedTarget % SUBNET_PALETTE.length]
         : null;
       const tgtStr = hasTgtSubnet
-        ? `S${d.assignedTarget + 1} → T${d.assignedTarget + 1}`
+        ? wasReallocated && (m.isReal || phase >= 1)
+          ? `S${d.originTarget + 1}⇢S${d.assignedTarget + 1} → T${d.assignedTarget + 1}`
+          : `S${d.assignedTarget + 1} → T${d.assignedTarget + 1}`
         : '📡 Relay';
 
       let [stLabel, stPillCls] = DRONE_STATUS_PILLS[d.status] || ['Active', 'sm-pill-cyan'];
@@ -4144,6 +4249,104 @@ function renderCanvasLoop(nowMs) {
       }
     }
 
+    // Cross-Subnet Help Request Pulse & Subnet-to-Subnet Reallocation Comms Arcs
+    if (liveActive && !isRtbPhase) {
+      for (const tg of drawTargets) {
+        if ((tg.helpRequested || 0) > (tg.helpReceived || 0) && missionView.header.phase === 1) {
+          const [tcx, tcy] = tf.toPx(tg.lkX, tg.lkY);
+          const pulse = ((nowMs + tg.idx * 500) % 1800) / 1800;
+          const baseR = Math.max(24 * dpr, tg.errorRadius * Math.max(tf.scaleX, tf.scaleY));
+          ctx.save();
+          ctx.strokeStyle = `rgba(251, 191, 36, ${(1 - pulse) * 0.72})`;
+          ctx.lineWidth = 2.1 * dpr;
+          ctx.setLineDash([6 * dpr, 4 * dpr]);
+          ctx.beginPath();
+          ctx.arc(tcx, tcy, baseR + pulse * 44 * dpr, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      const pairCounts = new Map();
+      for (const d of drawDrones) {
+        if (
+          !d.connected ||
+          typeof d.originTarget !== 'number' ||
+          d.originTarget >= MAX_TARGETS ||
+          d.assignedTarget >= MAX_TARGETS ||
+          d.originTarget === d.assignedTarget
+        ) {
+          continue;
+        }
+        const key = `${d.originTarget}->${d.assignedTarget}`;
+        pairCounts.set(key, (pairCounts.get(key) || 0) + 1);
+
+        if (d.status === 11) {
+          const toPal = SUBNET_PALETTE[d.assignedTarget % SUBNET_PALETTE.length];
+          ctx.save();
+          ctx.strokeStyle = toPal.stroke;
+          ctx.lineWidth = 2.0 * dpr;
+          ctx.setLineDash([6 * dpr, 4 * dpr]);
+          ctx.lineDashOffset = -((nowMs * 0.04) % (10 * dpr));
+          ctx.beginPath();
+          ctx.moveTo(d.px, d.py);
+          ctx.lineTo(d.gx, d.gy);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      for (const [key, cnt] of pairCounts.entries()) {
+        const [fromIdx, toIdx] = key.split('->').map(Number);
+        const fromTg = drawTargets[fromIdx];
+        const toTg = drawTargets[toIdx];
+        if (!fromTg || !toTg) continue;
+        const [x1, y1] = tf.toPx(
+          fromTg.identifiedX <= COORD_X_MAX ? fromTg.identifiedX : fromTg.lkX,
+          fromTg.identifiedY <= COORD_Y_MAX ? fromTg.identifiedY : fromTg.lkY
+        );
+        const [x2, y2] = tf.toPx(
+          toTg.identifiedX <= COORD_X_MAX ? toTg.identifiedX : toTg.lkX,
+          toTg.identifiedY <= COORD_Y_MAX ? toTg.identifiedY : toTg.lkY
+        );
+        const mx = (x1 + x2) * 0.5;
+        const my = (y1 + y2) * 0.5;
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const bow = Math.min(54 * dpr, len * 0.2);
+        const cpx = mx - (dy / len) * bow;
+        const cpy = my + (dx / len) * bow;
+        const toPal = SUBNET_PALETTE[toIdx % SUBNET_PALETTE.length];
+
+        ctx.save();
+        ctx.strokeStyle = toPal.stroke;
+        ctx.globalAlpha = 0.78;
+        ctx.lineWidth = 1.9 * dpr;
+        ctx.setLineDash([7 * dpr, 5 * dpr]);
+        ctx.lineDashOffset = -((nowMs * 0.035) % (12 * dpr));
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.quadraticCurveTo(cpx, cpy, x2, y2);
+        ctx.stroke();
+        ctx.restore();
+
+        const ax = 0.25 * x1 + 0.5 * cpx + 0.25 * x2;
+        const ay = 0.25 * y1 + 0.5 * cpy + 0.25 * y2;
+        const tag = `📡 S${fromIdx + 1}⇢S${toIdx + 1} (+${cnt})`;
+        ctx.save();
+        ctx.font = `800 ${Math.round(9.8 * dpr)}px "Inter", system-ui, sans-serif`;
+        const tw = ctx.measureText(tag).width + 14 * dpr;
+        const th = 18 * dpr;
+        drawCanvasHudPlate(ctx, ax - tw * 0.5, ay - th * 0.5, tw, th, 9 * dpr, toPal.stroke, false, 1.5);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, ax, ay + 0.5 * dpr);
+        ctx.restore();
+      }
+    }
+
     // Draw Subnet Dotted Circles around each set of drones assigned to a specific target (`S1..SK -> T1..TK`)
     drawTargetSubnetCircles(ctx, drawDrones, drawTargets.length, liveActive, nowMs);
 
@@ -4516,7 +4719,7 @@ async function boot() {
   const fallbackAddr =
     (mountedDefault && mountedDefault !== ZERO_ADDR ? mountedDefault : '') ||
     manifest?.swarmMesh?.contractAddr ||
-    '0xad2935e147b61175d5dc3a9e7bda93b0975a43ba';
+    '0xc976c932092eccd8f328ffd85066c0c05ed54044';
 
   if (fallbackAddr) {
     await selectSwarmInstance(fallbackAddr);
