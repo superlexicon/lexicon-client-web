@@ -19,11 +19,10 @@
           <div class="sm-canvas-wrap" id="swarmCanvasWrap">
             <canvas id="swarmCanvas" width="1600" height="960"></canvas>
             <div class="sm-pattern-hud mono" id="patternToggleHud" aria-label="Map Overlays">
-              <span class="sm-pattern-lbl">VIEW:</span>
-              <button type="button" class="sm-pat-btn active" data-pat-toggle="droneHud" title="Show battery, range &amp; ammo tags directly on each drone">🏷️ Drone HUD</button>
-              <button type="button" class="sm-pat-btn active" data-pat-toggle="wedges" title="Show target search zones &amp; progress bars">🕸️ Search Zones</button>
-              <button type="button" class="sm-pat-btn active" data-pat-toggle="paths" title="Show planned flight &amp; search paths">🌀 Paths</button>
-              <button type="button" class="sm-pat-btn active" data-pat-toggle="trails" title="Show flown drone trails">〰️ Trails</button>
+              <button type="button" class="sm-pat-btn active" data-pat-toggle="droneHud" title="Toggle on-drone battery, range &amp; payload HUD tags">🏷️ HUD</button>
+              <button type="button" class="sm-pat-btn active" data-pat-toggle="wedges" title="Toggle target search zones &amp; progress bars">🕸️ Zones</button>
+              <button type="button" class="sm-pat-btn active" data-pat-toggle="paths" title="Toggle planned flight &amp; search paths">🌀 Paths</button>
+              <button type="button" class="sm-pat-btn active" data-pat-toggle="trails" title="Toggle flown drone trails">〰️ Trails</button>
             </div>
             <div class="sm-cmd-sitrep mono" id="canvasSitrepHud"></div>
             <div class="sm-canvas-hud mono" id="canvasLegendHud"></div>
@@ -109,9 +108,9 @@
               <span class="sm-sec-sub">1-click setup</span>
             </div>
             <div class="sm-preset-row">
-              <button type="button" class="sm-chip-btn" data-preset="exact">4 Targets · Fast</button>
-              <button type="button" class="sm-chip-btn" data-preset="search">5 Targets · Wide Search</button>
-              <button type="button" class="sm-chip-btn" data-preset="missing">6 Targets · Empty Zone</button>
+              <button type="button" class="sm-chip-btn" data-preset="exact" title="4 targets with small error radius">🎯 4 · Fast</button>
+              <button type="button" class="sm-chip-btn" data-preset="search" title="5 targets with wide search sectors">🔍 5 · Wide</button>
+              <button type="button" class="sm-chip-btn" data-preset="missing" title="6 targets including an empty vacated zone">∅ 6 · Empty</button>
             </div>
 
             <details class="sm-adv-details">
@@ -157,8 +156,8 @@
           <div class="sm-sec-hdr">
             <span class="sm-sec-title">🎯 Targets (<span id="lblTargetCnt">5</span>)</span>
             <div style="display:flex;align-items:center;gap:6px;">
-              <span class="sm-sec-sub mono" id="lblTargetsStatusSub">Click map to move selected</span>
-              <button type="button" id="btnAddTarget" class="sm-chip-btn">+ Add Target</button>
+              <span class="sm-sec-sub mono" id="lblTargetsStatusSub">📍 Click map</span>
+              <button type="button" id="btnAddTarget" class="sm-chip-btn">＋ Target</button>
             </div>
           </div>
           <div id="attackOutcomeBanner" class="sm-outcome-banner" style="display:none;"></div>
@@ -168,10 +167,10 @@
 
           <!-- SECTION 2: PERSISTENT DRONE ROSTER (Editable in Plan -> Expected Out-of-Range -> Real Values on Return to Base) -->
           <div class="sm-sec-hdr">
-            <span class="sm-sec-title">🛸 Drone Roster (<span id="lblDroneCnt">11</span>)</span>
+            <span class="sm-sec-title">🛸 Drones (<span id="lblDroneCnt">11</span>)</span>
             <div style="display:flex;align-items:center;gap:6px;">
-              <span class="sm-sec-sub mono" id="lblDronesStatusSub">At Home Base</span>
-              <button type="button" id="btnAddDrone" class="sm-chip-btn">+ Add Drone</button>
+              <span class="sm-sec-sub mono" id="lblDronesStatusSub">🏠 Base</span>
+              <button type="button" id="btnAddDrone" class="sm-chip-btn">＋ Drone</button>
             </div>
           </div>
           <div id="commsRangeNotice" class="sm-comms-notice" style="display:none;"></div>

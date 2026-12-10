@@ -46,7 +46,7 @@ const MAX_DRONES = 16;
 const VIEW_BYTES = 604;
 
 // Direct Home Base Radio Range (world units) & Full-Charge Flight Range (km)
-const BASE_COMMS_RANGE = 660;
+const BASE_COMMS_RANGE = 740;
 const FULL_BATTERY_RANGE_KM = 12.0;
 const RTB_DURATION_MS = 4400;
 
@@ -477,27 +477,31 @@ function outerSectorOwnerRankJs(sec, teamSize) {
   return Math.min(k - 1, Math.floor((rel * k) / 12));
 }
 
-function getHomeBaseCoords(ao) {
+function getHomeBaseCoords(ao, totalDrones = 8) {
+  const n = Math.max(1, Math.min(MAX_DRONES, Number(totalDrones) || 1));
+  const cols = n <= 5 ? 1 : 2;
   const baseX =
-    ao.xMax > ao.xMin + 420
-      ? ao.xMin + 178
-      : ao.xMin + Math.floor((ao.xMax - ao.xMin) / 6);
+    ao.xMax > ao.xMin + 560
+      ? cols === 1
+        ? ao.xMin + 158
+        : ao.xMin + 266
+      : ao.xMin + Math.floor((ao.xMax - ao.xMin) / 5);
   const baseY = Math.floor((ao.yMin + ao.yMax) / 2);
   return [baseX, baseY];
 }
 
 function getHomeBaseLayout(ao, totalDrones) {
-  const [baseX, baseY] = getHomeBaseCoords(ao);
   const n = Math.max(1, Math.min(MAX_DRONES, Number(totalDrones) || 1));
-  const cols = n <= 4 ? 1 : 2;
+  const [baseX, baseY] = getHomeBaseCoords(ao, n);
+  const cols = n <= 5 ? 1 : 2;
   const rows = Math.max(1, Math.ceil(n / cols));
-  const availSpanY = Math.max(320, ao.yMax - ao.yMin - 210);
-  const rowStep = Math.min(126, Math.floor(availSpanY / Math.max(1, rows)));
-  const colStep = cols === 1 ? 0 : 158;
-  const bayW = 144;
-  const bayH = Math.min(96, Math.max(58, rowStep - 14));
+  const availSpanY = Math.max(360, ao.yMax - ao.yMin - 156);
+  const rowStep = Math.min(156, Math.floor(availSpanY / Math.max(1, rows)));
+  const colStep = cols === 1 ? 0 : 228;
+  const bayW = 212;
+  const bayH = Math.min(124, Math.max(82, rowStep - 14));
   const padW = cols === 1 ? bayW + 34 : colStep + bayW + 34;
-  const padH = (rows - 1) * rowStep + bayH + 54;
+  const padH = (rows - 1) * rowStep + bayH + 46;
   const yStart = baseY - Math.floor(((rows - 1) * rowStep) / 2);
 
   const bays = [];
@@ -505,14 +509,14 @@ function getHomeBaseLayout(ao, totalDrones) {
     const col = cols === 1 ? 0 : i % 2;
     const row = cols === 1 ? i : Math.floor(i / 2);
     const cx = cols === 1 ? baseX : baseX - Math.floor(colStep / 2) + col * colStep;
-    const cy = clamp(yStart + row * rowStep, ao.yMin + 56, ao.yMax - 56);
+    const cy = clamp(yStart + row * rowStep, ao.yMin + 58, ao.yMax - 58);
     bays.push({
       idx: i,
       col,
       row,
       cx,
       cy,
-      droneX: cx - Math.floor(bayW * 0.31),
+      droneX: cx - Math.floor(bayW * 0.34),
       droneY: cy,
       bayW,
       bayH,
@@ -635,7 +639,7 @@ function computeDroneTelemetryModel(d, parsed = missionView) {
 
   const h = parsed.header;
   const ao = { xMin: h.aoXMin, yMin: h.aoYMin, xMax: h.aoXMax, yMax: h.aoYMax };
-  const [baseX, baseY] = getHomeBaseCoords(ao);
+  const [baseX, baseY] = getHomeBaseCoords(ao, h.droneCount || parsed.drones.length);
   const rtbD = rtbState.missionId === h.missionId ? rtbState.byDrone[d.idx] : null;
   const curX = rtbD ? rtbD.curX : d.x;
   const curY = rtbD ? rtbD.curY : d.y;
@@ -774,7 +778,7 @@ function startReturnToBaseSimulation({ instantComplete = false } = {}) {
   }
 
   const ao = { xMin: h.aoXMin, yMin: h.aoYMin, xMax: h.aoXMax, yMax: h.aoYMax };
-  const [baseX, baseY] = getHomeBaseCoords(ao);
+  const [baseX, baseY] = getHomeBaseCoords(ao, h.droneCount || missionView.drones.length);
   const byDrone = {};
 
   for (const d of missionView.drones) {
@@ -825,7 +829,7 @@ function advanceRtbSimulationFrame(nowMs) {
   }
   const h = missionView.header;
   const ao = { xMin: h.aoXMin, yMin: h.aoYMin, xMax: h.aoXMax, yMax: h.aoYMax };
-  const [baseX, baseY] = getHomeBaseCoords(ao);
+  const [baseX, baseY] = getHomeBaseCoords(ao, h.droneCount || missionView.drones.length);
 
   let allLanded = true;
   let stateMilestoneChanged = false;
@@ -895,7 +899,7 @@ function computePreLaunchSearchPlan() {
   const ao = cfgState.ao;
   const targets = cfgState.targets.slice(0, MAX_TARGETS);
   const drones = cfgState.drones.slice(0, MAX_DRONES);
-  const [baseX, baseY] = getHomeBaseCoords(ao);
+  const [baseX, baseY] = getHomeBaseCoords(ao, drones.length);
 
   const orderedTargets = targets.map((_, idx) => idx);
   orderedTargets.sort((a, b) => {
@@ -1299,10 +1303,13 @@ function drawDiscoveredMultiSquareTarget(ctx, tg, ao, tf, assignedActionDrones) 
       ctx.stroke();
     }
 
-    ctx.fillStyle = postStrike && sc.hit ? '#ecfdf5' : '#e2e8f0';
-    ctx.font = `700 ${Math.round(7.5 * dpr)}px "JetBrains Mono", monospace`;
+    ctx.font = `800 ${Math.round(9.8 * dpr)}px "Inter", system-ui, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText(`S${sc.idx + 1}`, px, py + 2.6 * dpr);
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = 2.6 * dpr;
+    ctx.strokeText(`${sc.idx + 1}`, px, py + 3.4 * dpr);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`${sc.idx + 1}`, px, py + 3.4 * dpr);
     ctx.restore();
   }
 }
@@ -2125,7 +2132,7 @@ function renderTargetsSection() {
   const outcomeBanner = document.getElementById('attackOutcomeBanner');
 
   if (isPlanEditable) {
-    subLbl.textContent = 'Click map to place';
+    subLbl.textContent = '📍 Click map';
     if (outcomeBanner) outcomeBanner.style.display = 'none';
     const prePlan = computePreLaunchSearchPlan();
 
@@ -2136,19 +2143,19 @@ function renderTargetsSection() {
         const est = estimateSubareaAcquisitionTime(t.radius, Math.max(1, assignedRecons.length));
         const isSel = idx === selectedCfgTargetIdx;
         const reconStr = assignedRecons.length
-          ? assignedRecons.map((i) => `D${i + 1}`).join(', ')
+          ? assignedRecons.map((i) => `D${i + 1}`).join(',')
           : 'Auto';
         const atkStr = assignedAttacks.length
-          ? assignedAttacks.map((i) => `D${i + 1}`).join(', ')
+          ? assignedAttacks.map((i) => `D${i + 1}`).join(',')
           : 'Auto';
 
         return `
           <div class="sm-tcard ${isSel ? 'selected' : ''}" data-cfg-tcard="${idx}">
             <div class="sm-tcard-head">
               <div class="sm-tcard-id">
-                <span class="sm-ticon-badge">${renderTargetSvgIcon(t.type, '#fcd34d', 17)}</span>
-                <strong class="mono" style="font-size:0.76rem;">T${idx + 1}</strong>
-                <select data-t-field="type" data-t-idx="${idx}" style="max-width:152px;">
+                <span class="sm-ticon-badge">${renderTargetSvgIcon(t.type, '#fde047', 18)}</span>
+                <strong class="mono" style="font-size:0.86rem;color:#ffffff;">T${idx + 1}</strong>
+                <select data-t-field="type" data-t-idx="${idx}" style="max-width:158px;">
                   ${Object.entries(TARGET_TYPES)
                     .map(
                       ([k, v]) =>
@@ -2157,11 +2164,11 @@ function renderTargetsSection() {
                     .join('')}
                 </select>
               </div>
-              <select data-t-field="hint" data-t-idx="${idx}" style="max-width:106px;" title="Simulated target movement inside the search zone">
-                <option value="0" ${t.hint === 0 ? 'selected' : ''}>In Zone</option>
-                <option value="1" ${t.hint === 1 ? 'selected' : ''}>Moved Slightly</option>
-                <option value="2" ${t.hint === 2 ? 'selected' : ''}>Near Edge</option>
-                <option value="3" ${t.hint === 3 ? 'selected' : ''}>Empty Zone</option>
+              <select data-t-field="hint" data-t-idx="${idx}" style="max-width:108px;" title="Simulated target movement inside the search zone">
+                <option value="0" ${t.hint === 0 ? 'selected' : ''}>🎯 Center</option>
+                <option value="1" ${t.hint === 1 ? 'selected' : ''}>↗ Moved</option>
+                <option value="2" ${t.hint === 2 ? 'selected' : ''}>⭕ Edge</option>
+                <option value="3" ${t.hint === 3 ? 'selected' : ''}>∅ Empty</option>
               </select>
               ${
                 cfgState.targets.length > 1
@@ -2172,7 +2179,7 @@ function renderTargetsSection() {
 
             <div class="sm-tcard-controls">
               <div class="sm-ctrl-box">
-                <span class="sm-mini-lbl">Search Zone</span>
+                <span class="sm-mini-lbl">🎯 Zone</span>
                 ${renderStepperHtml({
                   targetIdx: idx,
                   field: 'radius',
@@ -2183,7 +2190,7 @@ function renderTargetsSection() {
                 })}
               </div>
               <div class="sm-ctrl-box">
-                <span class="sm-mini-lbl">Recon #</span>
+                <span class="sm-mini-lbl">👁 Recon</span>
                 ${renderStepperHtml({
                   targetIdx: idx,
                   field: 'reconQuota',
@@ -2193,7 +2200,7 @@ function renderTargetsSection() {
                 })}
               </div>
               <div class="sm-ctrl-box">
-                <span class="sm-mini-lbl">Attack #</span>
+                <span class="sm-mini-lbl">🚀 Attack</span>
                 ${renderStepperHtml({
                   targetIdx: idx,
                   field: 'engageQuota',
@@ -2205,11 +2212,11 @@ function renderTargetsSection() {
             </div>
 
             <div class="sm-tcard-meta mono">
-              <span>⏱️ ~${est.avgSec}s search · Recon: ${esc(reconStr)} · Atk: ${esc(atkStr)}</span>
+              <span>⏱ ~${est.avgSec}s · <span style="color:#7dd3fc;">👁 ${esc(reconStr)}</span> · <span style="color:#fda4af;">🚀 ${esc(atkStr)}</span></span>
               ${
                 isSel
-                  ? `<span style="color:#7dd3fc;font-weight:700;">📍 Click map to move</span>`
-                  : `<span>Click to select</span>`
+                  ? `<span style="color:#38bdf8;font-weight:800;">📍 Move on map</span>`
+                  : `<span style="color:#cbd5e1;">Select</span>`
               }
             </div>
           </div>
@@ -2245,23 +2252,23 @@ function renderTargetsSection() {
   const emptyCnt = targetsToRender.filter((t) => t.state === 4 || t.bdaGrade === 4).length;
 
   subLbl.textContent = showAttackBda
-    ? `${neutralizedCnt} neutralized · ${emptyCnt} empty`
-    : `${foundCount}/${targetsToRender.length} located`;
+    ? `💥 ${neutralizedCnt}✓${emptyCnt ? ` · ∅ ${emptyCnt}` : ''}`
+    : `🎯 ${foundCount}/${targetsToRender.length}`;
 
   if (outcomeBanner) {
     if (showAttackBda && phase >= 3) {
       outcomeBanner.style.display = 'flex';
       outcomeBanner.innerHTML = `
         <div>
-          <strong style="color:#f8fafc;">Mission BDA:</strong>
-          <span class="mono" style="color:#6ee7b7;margin-left:4px;">${neutralizedCnt} Neutralized</span>
-          ${damagedCnt > 0 ? `<span class="mono" style="color:#fcd34d;"> · ${damagedCnt} Damaged</span>` : ''}
-          ${emptyCnt > 0 ? `<span class="mono" style="color:#94a3b8;"> · ${emptyCnt} Empty</span>` : ''}
+          <strong style="color:#ffffff;">💥 BDA:</strong>
+          <span class="mono" style="color:#6ee7b7;margin-left:4px;">${neutralizedCnt} ✓</span>
+          ${damagedCnt > 0 ? `<span class="mono" style="color:#fde047;"> · ⚠️ ${damagedCnt}</span>` : ''}
+          ${emptyCnt > 0 ? `<span class="mono" style="color:#cbd5e1;"> · ∅ ${emptyCnt}</span>` : ''}
         </div>
         ${
           phase >= 4
-            ? `<button type="button" class="sm-chip-btn sm-chip-reset" data-reset-mission="1">↺ New Mission</button>`
-            : `<span class="mono" style="font-size:0.61rem;color:#7dd3fc;">Overflight…</span>`
+            ? `<button type="button" class="sm-chip-btn sm-chip-reset" data-reset-mission="1">↺ New</button>`
+            : `<span class="mono" style="font-size:0.74rem;color:#7dd3fc;">🔬 Scan…</span>`
         }
       `;
     } else {
@@ -2278,61 +2285,64 @@ function renderTargetsSection() {
       const effGrade = isEmpty ? 4 : t.bdaGrade || 0;
       const bdaMeta = BDA_GRADES[effGrade] || BDA_GRADES[0];
 
-      // Top status pill on the Locked Target Card
-      let topBadgeText = '🔒 Locked · En Route';
+      // Compact Icon Status Pill on the Locked Target Card
+      let topBadgeText = '🔒 En Route';
       let topBadgeCls = 'sm-pill-slate';
       if (showAttackBda && phase >= 2) {
         if (isEmpty) {
-          topBadgeText = 'Empty Zone';
+          topBadgeText = '∅ Empty';
           topBadgeCls = 'sm-pill-slate';
+        } else if (effGrade === 3) {
+          topBadgeText = '💥 100% ✓';
+          topBadgeCls = 'sm-pill-solid-emerald';
         } else if (effGrade > 0) {
-          topBadgeText = bdaMeta.label;
+          topBadgeText = `💥 ${t.bdaDamagePct}%`;
           topBadgeCls = bdaMeta.badgeCls;
         } else if (phase === 2) {
-          topBadgeText = '⚡ Engaging';
-          topBadgeCls = 'sm-pill-amber';
+          topBadgeText = '⚡ Strike';
+          topBadgeCls = 'sm-pill-solid-amber';
         } else {
-          topBadgeText = '🔬 BDA Scan…';
+          topBadgeText = '🔬 BDA…';
           topBadgeCls = 'sm-pill-cyan';
         }
       } else if (isFound) {
-        topBadgeText = '🎯 Target Located';
-        topBadgeCls = 'sm-pill-emerald';
+        topBadgeText = '🎯 Locked ✓';
+        topBadgeCls = 'sm-pill-solid-emerald';
       } else if (isEmpty) {
-        topBadgeText = 'Zone Empty';
+        topBadgeText = '∅ Empty';
         topBadgeCls = 'sm-pill-slate';
       } else if (t.searchedPct > 0) {
-        topBadgeText = '🔍 Searching…';
+        topBadgeText = '🔍 Sweep';
         topBadgeCls = 'sm-pill-cyan';
       }
 
-      // Bar 1: Search Progress Bar (always shown in Recon & Attack)
-      const searchPctDisplay = isFound ? Math.max(t.searchedPct, 100) : clamp(t.searchedPct, 0, 100);
+      // Bar 1: Search Progress Bar
+      const searchPctDisplay = isFound ? 100 : clamp(t.searchedPct, 0, 100);
       const searchRightText = isFound
-        ? `Found (${t.cellCount || poly.cells.length} parts)`
+        ? `✓ ${t.cellCount || poly.cells.length} parts`
         : isEmpty
-        ? '100% · No Target'
-        : `${t.searchedPct}% searched`;
+        ? '∅ Empty'
+        : `${t.searchedPct}%`;
 
-      // Bar 2: Battle Damage Assessment (BDA) Bar (added directly below Search Bar in Attack mode!)
+      // Bar 2: Battle Damage Assessment (BDA) Bar
       let bdaBarHtml = '';
       if (showAttackBda) {
         const hitParts = countBitsU8(t.engagedCellMask);
         const totParts = t.cellCount || poly.cells.length;
-        const bdaWidth = isEmpty ? 100 : effGrade === 0 ? (phase >= 3 ? 25 : 8) : clamp(t.bdaDamagePct, 0, 100);
+        const bdaWidth = isEmpty ? 100 : effGrade === 0 ? (phase >= 3 ? 28 : 10) : clamp(t.bdaDamagePct, 0, 100);
         const bdaRightText = isEmpty
-          ? 'No Strike (Zone Empty)'
+          ? '—'
           : phase < 2
-          ? 'Awaiting Recon lock'
+          ? '⏳'
           : effGrade === 0
-          ? 'Assessing damage…'
-          : `${t.bdaDamagePct}% damage (${hitParts}/${totParts} parts hit)`;
+          ? '🔬…'
+          : `${t.bdaDamagePct}% (${hitParts}/${totParts})`;
 
         bdaBarHtml = `
           <div class="sm-tbar-block">
             <div class="sm-tbar-row mono">
-              <span>💥 Damage (BDA)</span>
-              <strong style="color:${bdaMeta.color};">${esc(bdaRightText)}</strong>
+              <span>💥 BDA</span>
+              <strong style="color:${effGrade === 3 ? '#6ee7b7' : '#ffffff'};">${esc(bdaRightText)}</strong>
             </div>
             <div class="sm-prog-track">
               <div class="sm-prog-fill ${bdaMeta.fillCls}" style="width:${bdaWidth}%;"></div>
@@ -2353,28 +2363,28 @@ function renderTargetsSection() {
           : isFound
           ? '#38bdf8'
           : isEmpty
-          ? '#94a3b8'
-          : '#fcd34d';
+          ? '#cbd5e1'
+          : '#fde047';
 
       return `
         <div class="sm-tcard locked ${cardStateCls}">
           <div class="sm-tcard-head">
             <div class="sm-tcard-id">
-              <span class="sm-ticon-badge">${renderTargetSvgIcon(t.targetType, iconStroke, 16)}</span>
-              <span class="sm-tcard-title">🔒 T${t.idx + 1}: ${esc(tName)}</span>
+              <span class="sm-ticon-badge">${renderTargetSvgIcon(t.targetType, iconStroke, 18)}</span>
+              <span class="sm-tcard-title">T${t.idx + 1} · ${esc(tName)}</span>
             </div>
-            <span class="sm-pill ${topBadgeCls} mono">${esc(topBadgeText)}</span>
+            <span class="sm-pill ${topBadgeCls}">${esc(topBadgeText)}</span>
           </div>
 
           <div class="sm-tcard-meta mono">
-            <span>Zone ±${t.errorRadius}m</span>
-            <span>Recon: <strong>${t.reconQuota}</strong> · Attack: <strong>${t.engageQuota}</strong></span>
+            <span>🎯 ±${t.errorRadius}m</span>
+            <span><span style="color:#7dd3fc;">👁 ${t.reconQuota}</span> · <span style="color:#fda4af;">🚀 ${t.engageQuota}</span></span>
           </div>
 
           <div class="sm-tbar-block">
             <div class="sm-tbar-row mono">
-              <span>🔍 Search Progress</span>
-              <strong style="color:${isFound ? '#6ee7b7' : '#e2e8f0'};">${esc(searchRightText)}</strong>
+              <span>🔍 Search</span>
+              <strong style="color:${isFound ? '#6ee7b7' : '#ffffff'};">${esc(searchRightText)}</strong>
             </div>
             <div class="sm-prog-track">
               <div class="sm-prog-fill ${isFound ? 'found' : ''}" style="width:${searchPctDisplay}%;"></div>
@@ -2386,6 +2396,22 @@ function renderTargetsSection() {
       `;
     })
     .join('');
+}
+
+function formatAmmoPipsText(ammoLeft, maxAmmo, classCode) {
+  if (maxAmmo <= 0) {
+    if (Number(classCode) === 2) return '📡 Relay';
+    if (Number(classCode) === 3) return '🎭 Decoy';
+    return '👁 Sensor';
+  }
+  if (Number(classCode) === 4) {
+    return ammoLeft > 0 ? '▲ 1/1' : '△ 0/1';
+  }
+  let pips = '';
+  for (let i = 0; i < maxAmmo; i++) {
+    pips += i < ammoLeft ? '●' : '○';
+  }
+  return `${pips} ${ammoLeft}/${maxAmmo}`;
 }
 
 function renderDronesSection() {
@@ -2401,7 +2427,7 @@ function renderDronesSection() {
   const noticeEl = document.getElementById('commsRangeNotice');
 
   if (isPlanEditable) {
-    subEl.textContent = 'At Home Base · Direct Link';
+    subEl.textContent = '🏠 Base · 📶✓';
     if (noticeEl) noticeEl.style.display = 'none';
     const prePlan = computePreLaunchSearchPlan();
 
@@ -2413,13 +2439,13 @@ function renderDronesSection() {
         const assignLbl =
           pd && pd.assignedTarget < cfgState.targets.length
             ? `→ T${pd.assignedTarget + 1}`
-            : '→ Radio Relay';
+            : '→ 📡';
 
         return `
           <div class="sm-dcard">
             <div class="sm-dcard-row">
-              <strong class="mono" style="min-width:26px;">D${idx + 1}</strong>
-              <select data-d-field="classCode" data-d-idx="${idx}" style="max-width:130px;">
+              <strong class="mono" style="min-width:28px;font-size:0.84rem;color:#ffffff;">D${idx + 1}</strong>
+              <select data-d-field="classCode" data-d-idx="${idx}" style="max-width:132px;">
                 <option value="1" ${d.classCode === 1 ? 'selected' : ''}>⬡ Validator</option>
                 <option value="2" ${d.classCode === 2 ? 'selected' : ''}>📡 Repeater</option>
                 <option value="3" ${d.classCode === 3 ? 'selected' : ''}>🎭 Decoy</option>
@@ -2427,12 +2453,12 @@ function renderDronesSection() {
               </select>
               ${
                 isVal
-                  ? `<select data-d-field="capability" data-d-idx="${idx}" style="max-width:132px;">
-                      <option value="3" ${d.capability === 3 ? 'selected' : ''}>Recon + Attack</option>
-                      <option value="1" ${d.capability === 1 ? 'selected' : ''}>Recon Only</option>
-                      <option value="2" ${d.capability === 2 ? 'selected' : ''}>Attack Only</option>
+                  ? `<select data-d-field="capability" data-d-idx="${idx}" style="max-width:134px;">
+                      <option value="3" ${d.capability === 3 ? 'selected' : ''}>👁+🚀 Both</option>
+                      <option value="1" ${d.capability === 1 ? 'selected' : ''}>👁 Recon</option>
+                      <option value="2" ${d.capability === 2 ? 'selected' : ''}>🚀 Attack</option>
                      </select>`
-                  : `<span class="sm-pill sm-pill-slate mono" style="white-space:nowrap;">Non-Validator</span>`
+                  : `<span class="sm-pill sm-pill-slate" style="white-space:nowrap;">Support</span>`
               }
               ${
                 cfgState.drones.length > 1
@@ -2443,17 +2469,17 @@ function renderDronesSection() {
             <div class="sm-dmetrics mono">
               <div class="sm-dmetric-box">
                 <div class="sm-dmetric-top">
-                  <span>🔋 Battery / Range</span>
+                  <span>🔋 Range</span>
                   <span style="color:#6ee7b7;">${esc(assignLbl)}</span>
                 </div>
-                <div class="sm-dmetric-val">100% · ${FULL_BATTERY_RANGE_KM.toFixed(1)} km</div>
+                <div class="sm-dmetric-val">100% · ${FULL_BATTERY_RANGE_KM.toFixed(1)}km</div>
               </div>
               <div class="sm-dmetric-box">
                 <div class="sm-dmetric-top">
                   <span>🚀 Payload</span>
-                  <span>Ready</span>
+                  <span style="color:#6ee7b7;">📶✓</span>
                 </div>
-                <div class="sm-dmetric-val">${maxAmmo > 0 ? `${maxAmmo}/${maxAmmo} Ammo` : 'Sensor / Relay'}</div>
+                <div class="sm-dmetric-val">${esc(formatAmmoPipsText(maxAmmo, maxAmmo, d.classCode))}</div>
               </div>
             </div>
           </div>
@@ -2483,65 +2509,69 @@ function renderDronesSection() {
   const survivingCnt = liveDrones.filter((d) => d.connected && d.status !== 7).length;
 
   if (phase === 0) {
-    subEl.textContent = 'Standby at Base';
+    subEl.textContent = '🏠 Base';
     if (noticeEl) noticeEl.style.display = 'none';
   } else if (rtbState.completed) {
-    subEl.textContent = `${landedCnt}/${survivingCnt} Landed · REAL ✓`;
+    subEl.textContent = `🏠 ${landedCnt}/${survivingCnt} · 📶✓`;
     if (noticeEl) {
       noticeEl.style.display = 'block';
       noticeEl.className = 'sm-comms-notice synced';
       noticeEl.innerHTML =
-        '🏠 <strong>Returned to Home Base:</strong> Direct telemetry restored — EXPECTED estimates have been updated to <strong>REAL</strong> remaining battery, range &amp; ammo.';
+        '🏠 <strong>At Base (📶✓ Real):</strong> Direct radio link restored — battery, range &amp; remaining ammo verified.';
     }
   } else if (rtbState.active) {
     const inRangeSurv = models.filter((x) => x.d.connected && x.d.status !== 7 && x.m.isReal).length;
-    subEl.textContent = `RTB ${inRangeSurv}/${survivingCnt} Synced`;
+    subEl.textContent = `↩ ${inRangeSurv}/${survivingCnt} 📶✓`;
     if (noticeEl) {
       noticeEl.style.display = 'block';
       noticeEl.className = 'sm-comms-notice';
       noticeEl.innerHTML =
-        '↩ <strong>Returning to Home Base:</strong> As each drone crosses back inside <strong>Base Radio Range</strong>, its EXPECTED estimates update to REAL readings.';
+        '↩ <strong>Returning to Base:</strong> Crossing inside Base Radio switches <strong>~📡 EST</strong> → <strong>📶✓ REAL</strong>.';
     }
   } else if (outOfRangeCnt > 0) {
-    subEl.textContent = `${outOfRangeCnt} Out of Base Range`;
+    subEl.textContent = `~📡 ${outOfRangeCnt} EST`;
     if (noticeEl) {
       noticeEl.style.display = 'block';
       noticeEl.className = 'sm-comms-notice';
       noticeEl.innerHTML =
-        '📡 <strong>Beyond Home Base Radio Range:</strong> Drones are coordinating on their own forward subnet. Showing <strong>EXPECTED</strong> battery/range &amp; ammo until they return.';
+        '~📡 <strong>Beyond Base Radio:</strong> Coordinating on forward subnet — showing <strong>Expected (~)</strong> battery &amp; ammo.';
     }
   } else {
-    subEl.textContent = 'Direct Base Link';
+    subEl.textContent = '📶✓ Direct';
     if (noticeEl) noticeEl.style.display = 'none';
   }
 
   document.getElementById('unifiedDronesMount').innerHTML = models
     .map(({ d, m }) => {
-      const roleStr = getFriendlyDroneRole(d.classCode, d.capability);
+      const roleIcon =
+        Number(d.classCode) === 1
+          ? d.capability === 1
+            ? '⬡👁'
+            : d.capability === 2
+            ? '⬡🚀'
+            : '⬡👁🚀'
+          : Number(d.classCode) === 2
+          ? '📡'
+          : Number(d.classCode) === 3
+          ? '🎭'
+          : '💥';
       const tgtStr =
         d.assignedTarget < MAX_TARGETS
-          ? `→ T${d.assignedTarget + 1}${d.assignedSubcell < 8 ? ` (S${d.assignedSubcell + 1})` : ''}`
-          : '→ Relay';
+          ? `→ T${d.assignedTarget + 1}`
+          : '→ 📡';
 
       let [stLabel, stPillCls] = DRONE_STATUS_PILLS[d.status] || ['Active', 'sm-pill-cyan'];
       if (m.linkMode === 'returning-expected' || m.linkMode === 'returning-real') {
-        stLabel = '↩ Returning';
+        stLabel = '↩ RTB';
         stPillCls = 'sm-pill-cyan';
       } else if (m.linkMode === 'landed-real') {
-        stLabel = '🏠 At Base';
+        stLabel = '🏠 ✓';
         stPillCls = 'sm-pill-emerald';
       }
 
-      let linkTagHtml = '';
-      if (m.linkMode === 'out-of-range' || m.linkMode === 'returning-expected') {
-        linkTagHtml = '<span class="sm-pill sm-pill-amber mono">📡 EXPECTED (No Base Link)</span>';
-      } else if (m.linkMode === 'returning-real' || m.linkMode === 'landed-real') {
-        linkTagHtml = '<span class="sm-pill sm-pill-emerald mono">📶 REAL (Base Synced ✓)</span>';
-      } else if (m.linkMode === 'expended-confirmed') {
-        linkTagHtml = '<span class="sm-pill sm-pill-rose mono">📶 REAL (Log Verified ✓)</span>';
-      } else {
-        linkTagHtml = '<span class="sm-pill sm-pill-cyan mono">📶 Direct Link</span>';
-      }
+      const linkBadgeHtml = !m.isReal
+        ? '<span class="sm-pill sm-pill-solid-amber" title="Out of Base Radio Range — Expected Estimate">~📡 EST</span>'
+        : '<span class="sm-pill sm-pill-solid-emerald" title="Direct Base Radio Link — Real Verified Telemetry">📶✓ REAL</span>';
 
       const cardCls =
         d.status === 7 || !d.connected
@@ -2561,41 +2591,44 @@ function renderDronesSection() {
       const batColor =
         m.batPct === 0 ? '#fb7185' : !m.isReal ? '#fbbf24' : m.batPct >= 45 ? '#34d399' : '#38bdf8';
 
-      const batLabelPrefix = !m.isReal ? 'EXPECTED' : 'REAL';
       const batDeltaHint =
         m.isReal && (m.linkMode === 'returning-real' || m.linkMode === 'landed-real') && m.batDelta !== 0
-          ? ` (${m.batDelta > 0 ? '+' : ''}${m.batDelta}% vs est)`
+          ? ` (${m.batDelta > 0 ? '+' : ''}${m.batDelta}%)`
           : '';
 
       const batValText =
         d.status === 7
           ? m.isReal
-            ? '0% · One-Way Used'
-            : '~0% · Est. Used'
+            ? '0% · Used'
+            : '~0% · Used'
           : !m.isReal
-          ? `~${m.batPct}% · ~${m.rangeKm} km`
-          : `${m.batPct}% · ${m.rangeKm} km${batDeltaHint}`;
+          ? `~${m.batPct}% · ~${m.rangeKm}km`
+          : `${m.batPct}% · ${m.rangeKm}km${batDeltaHint}`;
+
+      const ammoPipsStr = formatAmmoPipsText(m.ammoLeft, m.maxAmmo, d.classCode);
+      const pfx = !m.isReal && m.maxAmmo > 0 ? '~' : '';
 
       return `
         <div class="sm-dcard ${cardCls}">
           <div class="sm-dcard-row">
-            <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-              <strong class="mono">D${d.idx + 1}</strong> · ${esc(roleStr)} <strong class="mono" style="color:#7dd3fc;">${esc(tgtStr)}</strong>
+            <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;">
+              <strong class="mono" style="font-size:0.86rem;color:#ffffff;">D${d.idx + 1}</strong>
+              <span>${roleIcon}</span>
+              <strong class="mono" style="color:#7dd3fc;">${esc(tgtStr)}</strong>
             </span>
-            <span class="sm-pill ${stPillCls} mono">${esc(stLabel)}</span>
-          </div>
-
-          <div class="sm-dcard-row">
-            ${linkTagHtml}
+            <span style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+              <span class="sm-pill ${stPillCls}">${esc(stLabel)}</span>
+              ${linkBadgeHtml}
+            </span>
           </div>
 
           <div class="sm-dmetrics mono">
             <div class="sm-dmetric-box ${boxModeCls}">
               <div class="sm-dmetric-top">
-                <span>🔋 Bat / Range</span>
-                <span style="color:${!m.isReal ? '#fcd34d' : '#6ee7b7'};font-weight:700;">${batLabelPrefix}</span>
+                <span>🔋 Bat · Range</span>
+                <span style="color:${!m.isReal ? '#fde047' : '#6ee7b7'};">${!m.isReal ? '~EST' : '✓REAL'}</span>
               </div>
-              <div class="sm-dmetric-val">${esc(batValText)}</div>
+              <div class="sm-dmetric-val" style="color:${!m.isReal ? '#fef9c3' : '#ffffff'};">${esc(batValText)}</div>
               <div class="sm-mini-bat-track">
                 <div class="sm-mini-bat-fill" style="width:${clamp(m.batPct, 0, 100)}%;background:${batColor};"></div>
               </div>
@@ -2603,10 +2636,10 @@ function renderDronesSection() {
 
             <div class="sm-dmetric-box ${boxModeCls}">
               <div class="sm-dmetric-top">
-                <span>🚀 Ammo Left</span>
-                <span style="color:${!m.isReal ? '#fcd34d' : '#6ee7b7'};font-weight:700;">${m.maxAmmo > 0 ? batLabelPrefix : 'ROLE'}</span>
+                <span>🚀 Payload</span>
+                <span style="color:${!m.isReal ? '#fde047' : '#6ee7b7'};">${m.maxAmmo > 0 ? (!m.isReal ? '~EST' : '✓REAL') : 'ROLE'}</span>
               </div>
-              <div class="sm-dmetric-val">${esc(m.ammoNote)}</div>
+              <div class="sm-dmetric-val" style="color:${!m.isReal ? '#fef9c3' : '#ffffff'};">${esc(pfx + ammoPipsStr)}</div>
             </div>
           </div>
         </div>
@@ -2625,7 +2658,7 @@ function renderEventsSection() {
   const mount = document.getElementById('eventsLogMount');
   if (!mount) return;
   if (!eventFeed.length) {
-    mount.innerHTML = `<div class="sm-event-item" style="color:#94a3b8;">Launch a mission to record live subnet coordination logs.</div>`;
+    mount.innerHTML = `<div class="sm-event-item" style="color:#cbd5e1;">Launch a mission to record live subnet coordination logs.</div>`;
     return;
   }
   mount.innerHTML = eventFeed
@@ -2641,9 +2674,9 @@ function renderAllUI() {
   const hud = document.getElementById('canvasLegendHud');
   if (hud) {
     hud.innerHTML =
-      `<span class="sm-legend-chip">🏠 Home Base Bays (Left)</span>` +
-      `<span class="sm-legend-chip" style="border-color:rgba(245,158,11,0.45);color:#fde68a;">Amber Dashed = EXPECTED (Out of Base Range)</span>` +
-      `<span class="sm-legend-chip" style="border-color:rgba(16,185,129,0.48);color:#a7f3d0;">Green Solid = REAL (Base Radio Synced ✓)</span>`;
+      `<span class="sm-legend-chip">🏠 Base Bays</span>` +
+      `<span class="sm-legend-chip amber">~📡 Expected (Out of Range)</span>` +
+      `<span class="sm-legend-chip emerald">📶✓ Real (Base Radio)</span>`;
   }
 }
 
@@ -2655,19 +2688,19 @@ function updateCanvasSitrepHud(drawDrones, drawTargets, liveActive) {
   const isRtb = phase === 4 && rtbState.active;
   const isLanded = phase === 4 && rtbState.completed;
 
-  let phaseChip = '<span style="color:#7dd3fc;font-weight:800;">PLAN · PRE-FLIGHT</span>';
+  let phaseChip = '<span class="sm-sitrep-badge cyan">🏠 PLAN</span>';
   if (phase === 1) {
-    phaseChip = `<span style="color:#38bdf8;font-weight:800;">RECON #${missionView.header.stepNum}</span>`;
+    phaseChip = `<span class="sm-sitrep-badge cyan">🔍 #${missionView.header.stepNum}</span>`;
   } else if (phase === 2) {
-    phaseChip = '<span style="color:#fbbf24;font-weight:800;">⚡ SYNC ATTACK</span>';
+    phaseChip = '<span class="sm-sitrep-badge amber">⚡ STRIKE</span>';
   } else if (phase === 3) {
-    phaseChip = '<span style="color:#34d399;font-weight:800;">🔬 BDA SCAN</span>';
+    phaseChip = '<span class="sm-sitrep-badge emerald">💥 BDA</span>';
   } else if (isRtb) {
-    phaseChip = '<span style="color:#38bdf8;font-weight:800;">↩ RTB FLIGHT</span>';
+    phaseChip = '<span class="sm-sitrep-badge cyan">↩ RTB</span>';
   } else if (isLanded || phase === 4) {
-    phaseChip = '<span style="color:#6ee7b7;font-weight:800;">🏠 AT BASE ✓</span>';
+    phaseChip = '<span class="sm-sitrep-badge emerald">🏠 ✓</span>';
   } else if (phase === 5) {
-    phaseChip = '<span style="color:#fb7185;font-weight:800;">QUORUM LOST</span>';
+    phaseChip = '<span class="sm-sitrep-badge rose">⚠️ HALT</span>';
   }
 
   const valTotal = drawDrones.filter((d) => d.isValidator).length;
@@ -2680,20 +2713,20 @@ function updateCanvasSitrepHud(drawDrones, drawTargets, liveActive) {
   if (!liveActive) {
     let totMaxAmmo = 0;
     for (const d of drawDrones) totMaxAmmo += getDroneMaxAmmo(d.classCode, d.capability);
-    commsHtml = `<span style="color:#6ee7b7;">📶 ${drawDrones.length}/${drawDrones.length} Parked</span>`;
-    fleetBatHtml = `<span>🔋 <strong>100%</strong> (${FULL_BATTERY_RANGE_KM.toFixed(1)}km)</span>`;
-    fleetAmmoHtml = `<span>🚀 <strong>${totMaxAmmo}/${totMaxAmmo}</strong> Ammo</span>`;
+    commsHtml = `<span style="color:#6ee7b7;" title="All drones parked at Home Base">📶✓ ${drawDrones.length}</span>`;
+    fleetBatHtml = `<span title="Fleet Battery &amp; Range">🔋 100% · ${FULL_BATTERY_RANGE_KM.toFixed(1)}km</span>`;
+    fleetAmmoHtml = `<span title="Total Fleet Ordnance">🚀 ${totMaxAmmo}/${totMaxAmmo}</span>`;
   } else {
     const activeAirframes = drawDrones.filter((d) => d.connected && d.status !== 7);
     const realCount = activeAirframes.filter((d) => d.telemetry?.isReal).length;
     const estCount = activeAirframes.length - realCount;
 
     if (estCount > 0 && realCount === 0) {
-      commsHtml = `<span style="color:#fcd34d;">📡 ${estCount} Out of Range (EST)</span>`;
+      commsHtml = `<span style="color:#fde047;" title="Out of Base Radio Range (Expected)">~📡 ${estCount}</span>`;
     } else if (estCount > 0) {
-      commsHtml = `<span style="color:#7dd3fc;">📡 ${realCount} REAL · <span style="color:#fcd34d;">${estCount} EST</span></span>`;
+      commsHtml = `<span style="color:#6ee7b7;" title="In Base Range">📶✓ ${realCount}</span> · <span style="color:#fde047;" title="Out of Base Range">~📡 ${estCount}</span>`;
     } else {
-      commsHtml = `<span style="color:#6ee7b7;">📶 ${realCount}/${activeAirframes.length} REAL ✓</span>`;
+      commsHtml = `<span style="color:#6ee7b7;" title="Direct Base Radio Synced">📶✓ ${realCount}/${activeAirframes.length}</span>`;
     }
 
     const avgBat = activeAirframes.length
@@ -2712,25 +2745,25 @@ function updateCanvasSitrepHud(drawDrones, drawTargets, liveActive) {
       }
     }
     const prefix = estCount > 0 ? '~' : '';
-    const modeColor = estCount > 0 ? '#fcd34d' : '#6ee7b7';
-    fleetBatHtml = `<span>🔋 Avg <strong style="color:${modeColor};">${prefix}${avgBat}% (${prefix}${pctToRangeKm(avgBat)}km)</strong></span>`;
-    fleetAmmoHtml = `<span>🚀 Ammo <strong style="color:${modeColor};">${prefix}${ammoLeftSum}/${ammoMaxSum}</strong></span>`;
+    const modeColor = estCount > 0 ? '#fde047' : '#a7f3d0';
+    fleetBatHtml = `<span style="color:${modeColor};" title="Fleet Average Battery &amp; Range">🔋 ${prefix}${avgBat}% · ${prefix}${pctToRangeKm(avgBat)}km</span>`;
+    fleetAmmoHtml = `<span style="color:${modeColor};" title="Remaining Fleet Ordnance">🚀 ${prefix}${ammoLeftSum}/${ammoMaxSum}</span>`;
   }
 
-  let tgtHtml = `<span>🎯 <strong>${drawTargets.length}</strong> Targets</span>`;
+  let tgtHtml = `<span title="Planned Targets">🎯 ${drawTargets.length}</span>`;
   if (liveActive) {
     const locCnt = drawTargets.filter((t) => t.state === 3 || t.state === 5 || t.state === 6).length;
     const neutCnt = drawTargets.filter((t) => t.bdaGrade === 3).length;
     const empCnt = drawTargets.filter((t) => t.state === 4 || t.bdaGrade === 4).length;
     tgtHtml =
       phase >= 3
-        ? `<span>🎯 <strong style="color:#6ee7b7;">${neutCnt} Neut</strong>${empCnt ? ` · ${empCnt} Empty` : ''}</span>`
-        : `<span>🎯 <strong style="color:#7dd3fc;">${locCnt}/${drawTargets.length}</strong> Located</span>`;
+        ? `<span style="color:#6ee7b7;" title="Neutralized Targets">💥 ${neutCnt}✓${empCnt ? ` · ∅${empCnt}` : ''}</span>`
+        : `<span style="color:#7dd3fc;" title="Located Targets">🎯 ${locCnt}/${drawTargets.length}</span>`;
   }
 
   const nextHtml =
     `<span class="sm-sitrep-item">${phaseChip}</span>` +
-    `<span class="sm-sitrep-item">⬡ <strong>${valLive}/${valTotal}</strong> Val</span>` +
+    `<span class="sm-sitrep-item" title="Live BFT Validators">⬡ ${valLive}/${valTotal}</span>` +
     `<span class="sm-sitrep-item">${commsHtml}</span>` +
     `<span class="sm-sitrep-item">${tgtHtml}</span>` +
     `<span class="sm-sitrep-item">${fleetBatHtml}</span>` +
@@ -2841,35 +2874,265 @@ function buildTargetSearchArcs(tg, ao, tf, teamSize, reconDroneIds = []) {
   return arcs;
 }
 
+// High-Contrast Opaque Canvas Plate + Pure 2D Vector Icon Helpers (Zero tiny blurry words!)
+function drawCanvasHudPlate(ctx, x, y, w, h, radius, borderColor, dashed = false, lineW = 1.6) {
+  const dpr = canvasDpr;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.82)';
+  ctx.shadowBlur = 9 * dpr;
+  ctx.shadowOffsetY = 2.5 * dpr;
+  ctx.fillStyle = 'rgba(2, 8, 19, 0.96)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = lineW * dpr;
+  if (dashed) ctx.setLineDash([4.5 * dpr, 3 * dpr]);
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCanvasBatteryIcon(ctx, x, centerY, pct, color) {
+  const dpr = canvasDpr;
+  const w = 13.5 * dpr;
+  const h = 8.2 * dpr;
+  const y = centerY - h * 0.5;
+  ctx.save();
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 1.25 * dpr;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 1.8 * dpr);
+  ctx.stroke();
+
+  // Battery positive terminal nub
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(x + w + 0.8 * dpr, centerY - 2 * dpr, 1.8 * dpr, 4 * dpr);
+
+  // Inner charge bar
+  const fillW = Math.max(0, ((w - 3 * dpr) * clamp(pct, 0, 100)) / 100);
+  if (fillW > 0.5) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x + 1.5 * dpr, y + 1.5 * dpr, fillW, h - 3 * dpr);
+  }
+  ctx.restore();
+}
+
+function drawCanvasLinkBadge(ctx, rightX, centerY, isReal) {
+  const dpr = canvasDpr;
+  const w = 31 * dpr;
+  const h = 13.5 * dpr;
+  const x = rightX - w;
+  const y = centerY - h * 0.5;
+
+  ctx.save();
+  ctx.fillStyle = isReal ? '#34d399' : '#fbbf24';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 4 * dpr);
+  ctx.fill();
+
+  ctx.strokeStyle = '#020617';
+  ctx.fillStyle = '#020617';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (isReal) {
+    // 3 crisp ascending signal bars + bold checkmark (`📶✓` in pure dark-on-emerald 14:1 contrast)
+    const bx = x + 5 * dpr;
+    const base = y + h - 3 * dpr;
+    ctx.fillRect(bx, base - 3 * dpr, 2.2 * dpr, 3 * dpr);
+    ctx.fillRect(bx + 3.6 * dpr, base - 5.4 * dpr, 2.2 * dpr, 5.4 * dpr);
+    ctx.fillRect(bx + 7.2 * dpr, base - 7.8 * dpr, 2.2 * dpr, 7.8 * dpr);
+
+    ctx.lineWidth = 1.9 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(x + 17.5 * dpr, centerY + 0.5 * dpr);
+    ctx.lineTo(x + 20.5 * dpr, centerY + 3.4 * dpr);
+    ctx.lineTo(x + 26 * dpr, centerY - 3.2 * dpr);
+    ctx.stroke();
+  } else {
+    // Bold tilde wave `~` + radio arc (`~📡` Expected / Out-of-Range in pure dark-on-amber 13:1 contrast)
+    ctx.lineWidth = 1.85 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(x + 4.8 * dpr, centerY + 0.8 * dpr);
+    ctx.bezierCurveTo(
+      x + 7.2 * dpr,
+      centerY - 3.4 * dpr,
+      x + 9.4 * dpr,
+      centerY + 4.4 * dpr,
+      x + 12.2 * dpr,
+      centerY - 0.6 * dpr
+    );
+    ctx.stroke();
+
+    // Radio dot + dual wave arcs
+    const rx = x + 17.2 * dpr;
+    ctx.beginPath();
+    ctx.arc(rx, centerY + 2 * dpr, 1.5 * dpr, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineWidth = 1.55 * dpr;
+    ctx.beginPath();
+    ctx.arc(rx, centerY + 2 * dpr, 4.4 * dpr, -Math.PI * 0.72, -Math.PI * 0.14);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(rx, centerY + 2 * dpr, 7.5 * dpr, -Math.PI * 0.72, -Math.PI * 0.14);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawCanvasEyeIcon(ctx, cx, cy, color) {
+  const dpr = canvasDpr;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.65 * dpr;
+  ctx.beginPath();
+  ctx.moveTo(cx - 5.6 * dpr, cy);
+  ctx.quadraticCurveTo(cx, cy - 4.4 * dpr, cx + 5.6 * dpr, cy);
+  ctx.quadraticCurveTo(cx, cy + 4.4 * dpr, cx - 5.6 * dpr, cy);
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 1.9 * dpr, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawCanvasMissileIcon(ctx, cx, cy, color) {
+  const dpr = canvasDpr;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx + 5 * dpr, cy - 3.5 * dpr);
+  ctx.lineTo(cx - 1.5 * dpr, cy + 3 * dpr);
+  ctx.lineTo(cx - 4.5 * dpr, cy + 1 * dpr);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.8 * dpr;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - 4.5 * dpr, cy + 4.2 * dpr);
+  ctx.lineTo(cx + 4.2 * dpr, cy - 4.2 * dpr);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCanvasClockIcon(ctx, cx, cy, color) {
+  const dpr = canvasDpr;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.55 * dpr;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 4.6 * dpr, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 2.6 * dpr);
+  ctx.lineTo(cx, cy);
+  ctx.lineTo(cx + 2.2 * dpr, cy + 1.4 * dpr);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCanvasSearchLensIcon(ctx, cx, cy, color) {
+  const dpr = canvasDpr;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.75 * dpr;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx - 1.2 * dpr, cy - 1.2 * dpr, 3.8 * dpr, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx + 1.6 * dpr, cy + 1.6 * dpr);
+  ctx.lineTo(cx + 4.8 * dpr, cy + 4.8 * dpr);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCanvasImpactIcon(ctx, cx, cy, color) {
+  const dpr = canvasDpr;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const ang = (Math.PI / 4) * i;
+    const rad = (i % 2 === 0 ? 5.2 : 2.3) * dpr;
+    const px = cx + Math.cos(ang) * rad;
+    const py = cy + Math.sin(ang) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawAmmoPipsCanvas(ctx, rightX, centerY, ammoLeft, maxAmmo, classCode, capability, isReal) {
   const dpr = canvasDpr;
   if (maxAmmo <= 0) {
-    ctx.save();
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = `700 ${Math.round(6.6 * dpr)}px "JetBrains Mono", monospace`;
-    ctx.textAlign = 'right';
-    const tag = classCode === 2 ? 'RLY' : classCode === 3 ? 'DCY' : 'RCN';
-    ctx.fillText(tag, rightX, centerY + 2.2 * dpr);
-    ctx.restore();
+    // Pure vector Role Icon instead of tiny 'RLY' / 'DCY' / 'RCN' letters!
+    if (classCode === 2) {
+      // Radio Broadcast Waves Icon (Teal)
+      ctx.save();
+      const rx = rightX - 6 * dpr;
+      ctx.fillStyle = '#2dd4bf';
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 1.6 * dpr;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(rx, centerY + 2 * dpr, 1.8 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(rx, centerY + 2 * dpr, 4.5 * dpr, -Math.PI * 0.8, -Math.PI * 0.2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(rx, centerY + 2 * dpr, 7.2 * dpr, -Math.PI * 0.8, -Math.PI * 0.2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (classCode === 3) {
+      // Decoy Diamond Shield Icon (Violet)
+      ctx.save();
+      const cx = rightX - 5.5 * dpr;
+      ctx.strokeStyle = '#d8b4fe';
+      ctx.fillStyle = 'rgba(216, 180, 254, 0.25)';
+      ctx.lineWidth = 1.6 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(cx, centerY - 4.8 * dpr);
+      ctx.lineTo(cx + 4.8 * dpr, centerY);
+      ctx.lineTo(cx, centerY + 4.8 * dpr);
+      ctx.lineTo(cx - 4.8 * dpr, centerY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // Recon Eye Icon (Sky Cyan)
+      drawCanvasEyeIcon(ctx, rightX - 6 * dpr, centerY, '#38bdf8');
+    }
     return;
   }
 
-  const filledColor = !isReal ? '#fbbf24' : classCode === 4 ? '#fb7185' : '#34d399';
-  const emptyStroke = !isReal ? 'rgba(251, 191, 36, 0.48)' : 'rgba(148, 163, 184, 0.55)';
-  const r = 2.5 * dpr;
-  const gap = 6.8 * dpr;
+  const filledColor = !isReal ? '#fde047' : classCode === 4 ? '#fb7185' : '#34d399';
+  const emptyStroke = !isReal ? 'rgba(254, 240, 138, 0.72)' : 'rgba(226, 232, 240, 0.75)';
+  const r = 3.8 * dpr;
+  const gap = 9.6 * dpr;
 
   ctx.save();
   for (let p = 0; p < maxAmmo; p++) {
-    const pipIdxFromLeft = p;
-    const cx = rightX - (maxAmmo - 1 - pipIdxFromLeft) * gap - r;
-    const isFilled = pipIdxFromLeft < ammoLeft;
+    const cx = rightX - (maxAmmo - 1 - p) * gap - r;
+    const isFilled = p < ammoLeft;
     ctx.beginPath();
     if (classCode === 4) {
-      // Warhead delta pip for 1-way Strike Pod
-      ctx.moveTo(cx + r * 1.15, centerY);
-      ctx.lineTo(cx - r * 0.95, centerY - r);
-      ctx.lineTo(cx - r * 0.95, centerY + r);
+      // Bold Warhead Delta for 1-way Strike Pod
+      ctx.moveTo(cx + r * 1.25, centerY);
+      ctx.lineTo(cx - r * 1.05, centerY - r * 1.05);
+      ctx.lineTo(cx - r * 1.05, centerY + r * 1.05);
       ctx.closePath();
     } else {
       ctx.arc(cx, centerY, r, 0, Math.PI * 2);
@@ -2877,9 +3140,12 @@ function drawAmmoPipsCanvas(ctx, rightX, centerY, ammoLeft, maxAmmo, classCode, 
     if (isFilled) {
       ctx.fillStyle = filledColor;
       ctx.fill();
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 1.1 * dpr;
+      ctx.stroke();
     } else {
       ctx.strokeStyle = emptyStroke;
-      ctx.lineWidth = 1.1 * dpr;
+      ctx.lineWidth = 1.55 * dpr;
       ctx.stroke();
     }
   }
@@ -2890,12 +3156,12 @@ function drawLeftHomeBaseAndCommsRange(ctx, ao, tf, nowMs, drawDrones, liveActiv
   const dpr = canvasDpr;
   const layout = getHomeBaseLayout(ao, drawDrones.length);
   const [bx, by] = tf.toPx(layout.baseX, layout.baseY);
-  const padW = Math.max(46 * dpr, layout.padW * tf.scaleX);
-  const padH = Math.max(82 * dpr, layout.padH * tf.scaleY);
+  const padW = Math.max(82 * dpr, layout.padW * tf.scaleX);
+  const padH = Math.max(96 * dpr, layout.padH * tf.scaleY);
   const x0 = bx - padW * 0.5;
   const y0 = by - padH * 0.5;
 
-  // 1. Direct Home Base Radio Range Arc (`BASE_COMMS_RANGE`) + Theater Comms Zone Watermarks
+  // 1. Direct Home Base Radio Range Arc (`BASE_COMMS_RANGE`) + High-Contrast Comms Zone Badges
   const rangeRx = BASE_COMMS_RANGE * tf.scaleX;
   const rangeRy = BASE_COMMS_RANGE * tf.scaleY;
   const [, ay0] = tf.toPx(ao.xMin, ao.yMin);
@@ -2904,47 +3170,58 @@ function drawLeftHomeBaseAndCommsRange(ctx, ao, tf, nowMs, drawDrones, liveActiv
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(bx, by, rangeRx, rangeRy, 0, -Math.PI * 0.47, Math.PI * 0.47);
-  ctx.strokeStyle = 'rgba(16, 185, 129, 0.36)';
-  ctx.lineWidth = 1.5 * dpr;
-  ctx.setLineDash([6 * dpr, 5 * dpr]);
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+  ctx.lineWidth = 2.0 * dpr;
+  ctx.setLineDash([7 * dpr, 5 * dpr]);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  ctx.fillStyle = 'rgba(52, 211, 183, 0.68)';
-  ctx.font = `700 ${Math.round(7.6 * dpr)}px "JetBrains Mono", monospace`;
+  // Crisp Radio Boundary Pill on the green dashed arc
+  const limX = bx + rangeRx;
+  const limY = by - 14 * dpr;
+  ctx.font = `800 ${Math.round(10.5 * dpr)}px "Inter", system-ui, sans-serif`;
+  const limText = '📶 RADIO LIMIT';
+  const limW = ctx.measureText(limText).width + 16 * dpr;
+  drawCanvasHudPlate(ctx, limX - limW * 0.5, limY - 10 * dpr, limW, 20 * dpr, 6 * dpr, '#34d399', false, 1.5);
+  ctx.fillStyle = '#a7f3d0';
   ctx.textAlign = 'center';
-  ctx.fillText('BASE RADIO LIMIT', bx + rangeRx - 12 * dpr, by - 8 * dpr);
+  ctx.fillText(limText, limX, limY + 3.6 * dpr);
 
-  // Subtle floor zone labels so commanders immediately see Direct Link vs Autonomous Subnet zones
-  ctx.fillStyle = 'rgba(52, 211, 153, 0.34)';
-  ctx.font = `700 ${Math.round(7.5 * dpr)}px "JetBrains Mono", monospace`;
-  ctx.fillText('DIRECT BASE RADIO (REAL TELEMETRY)', bx + rangeRx * 0.46, ay1 - 10 * dpr);
+  // Two High-Contrast Zone Pills straddling the Base Radio boundary (short & icon-led!)
+  const zoneY = ay1 - 32 * dpr;
+  const leftZoneX = clamp(bx + rangeRx * 0.58, x0 + padW + 78 * dpr, limX - 82 * dpr);
+  if (limX - (x0 + padW) > 130 * dpr) {
+    const lzText = '📶✓ BASE LINK (REAL)';
+    const lzW = ctx.measureText(lzText).width + 18 * dpr;
+    drawCanvasHudPlate(ctx, leftZoneX - lzW * 0.5, zoneY, lzW, 21 * dpr, 999, '#34d399', false, 1.4);
+    ctx.fillStyle = '#a7f3d0';
+    ctx.fillText(lzText, leftZoneX, zoneY + 14.2 * dpr);
+  }
 
-  const forwardMidX = (bx + rangeRx + ax1) * 0.5;
-  if (ax1 - (bx + rangeRx) > 180 * dpr) {
-    ctx.fillStyle = 'rgba(245, 158, 11, 0.34)';
-    ctx.fillText(
-      'BEYOND BASE RANGE · AUTONOMOUS SUBNET (EXPECTED TELEMETRY)',
-      forwardMidX,
-      ay1 - 10 * dpr
-    );
+  const forwardMidX = (limX + ax1) * 0.5;
+  if (ax1 - limX > 200 * dpr) {
+    const rzText = '~📡 MESH ONLY (EST.)';
+    const rzW = ctx.measureText(rzText).width + 18 * dpr;
+    drawCanvasHudPlate(ctx, forwardMidX - rzW * 0.5, zoneY, rzW, 21 * dpr, 999, '#fbbf24', true, 1.4);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(rzText, forwardMidX, zoneY + 14.2 * dpr);
   }
   ctx.restore();
 
   // 2. Dynamic Multi-Bay Home Base Airfield Apron
   ctx.save();
   const pulse = (nowMs % 2600) / 2600;
-  ctx.strokeStyle = `rgba(16, 185, 129, ${(1 - pulse) * 0.28})`;
-  ctx.lineWidth = 1.2 * dpr;
+  ctx.strokeStyle = `rgba(52, 211, 153, ${(1 - pulse) * 0.32})`;
+  ctx.lineWidth = 1.4 * dpr;
   ctx.beginPath();
-  ctx.arc(bx, by, (24 + pulse * 48) * dpr, 0, Math.PI * 2);
+  ctx.arc(bx, by, (26 + pulse * 52) * dpr, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(6, 24, 38, 0.78)';
-  ctx.strokeStyle = 'rgba(52, 211, 153, 0.62)';
-  ctx.lineWidth = 1.6 * dpr;
+  ctx.fillStyle = 'rgba(3, 12, 23, 0.9)';
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.78)';
+  ctx.lineWidth = 2.0 * dpr;
   ctx.beginPath();
-  ctx.roundRect(x0, y0, padW, padH, 8 * dpr);
+  ctx.roundRect(x0, y0, padW, padH, 10 * dpr);
   ctx.fill();
   ctx.stroke();
 
@@ -2953,8 +3230,8 @@ function drawLeftHomeBaseAndCommsRange(ctx, ao, tf, nowMs, drawDrones, liveActiv
     const bay = layout.bays[i];
     const d = drawDrones[i];
     const [bcx, bcy] = tf.toPx(bay.cx, bay.cy);
-    const bw = Math.max(42 * dpr, bay.bayW * tf.scaleX);
-    const bh = Math.max(20 * dpr, bay.bayH * tf.scaleY);
+    const bw = Math.max(76 * dpr, bay.bayW * tf.scaleX);
+    const bh = Math.max(32 * dpr, bay.bayH * tf.scaleY);
     const bx0 = bcx - bw * 0.5;
     const by0 = bcy - bh * 0.5;
 
@@ -2964,61 +3241,61 @@ function drawLeftHomeBaseAndCommsRange(ctx, ao, tf, nowMs, drawDrones, liveActiv
       !liveActive && i === lastRosterHighlightIdx && nowMs - lastRosterChangeMs < 1500;
 
     ctx.fillStyle = isParkedHere
-      ? 'rgba(16, 185, 129, 0.11)'
+      ? 'rgba(2, 10, 20, 0.94)'
       : isExpendedPod && rtbState.subnetLedgerSynced
-      ? 'rgba(251, 113, 133, 0.08)'
-      : 'rgba(15, 23, 42, 0.55)';
+      ? 'rgba(42, 10, 22, 0.85)'
+      : 'rgba(5, 14, 27, 0.82)';
     ctx.strokeStyle = isRecentEdit
       ? '#38bdf8'
       : isParkedHere
-      ? 'rgba(52, 211, 153, 0.48)'
+      ? 'rgba(52, 211, 153, 0.72)'
       : isExpendedPod && rtbState.subnetLedgerSynced
-      ? 'rgba(251, 113, 133, 0.36)'
-      : 'rgba(148, 163, 184, 0.2)';
-    ctx.lineWidth = (isRecentEdit ? 2.0 : 1.1) * dpr;
-    if (!isParkedHere) ctx.setLineDash([3 * dpr, 3 * dpr]);
+      ? 'rgba(251, 113, 133, 0.65)'
+      : 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = (isRecentEdit ? 2.5 : 1.4) * dpr;
+    if (!isParkedHere) ctx.setLineDash([4 * dpr, 3 * dpr]);
     ctx.beginPath();
-    ctx.roundRect(bx0, by0, bw, bh, 5 * dpr);
+    ctx.roundRect(bx0, by0, bw, bh, 6 * dpr);
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
 
     if (isRecentEdit) {
       const hFrac = (nowMs - lastRosterChangeMs) / 1500;
-      ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - hFrac) * 0.9})`;
-      ctx.lineWidth = 2.2 * dpr;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - hFrac) * 0.95})`;
+      ctx.lineWidth = 2.6 * dpr;
       ctx.beginPath();
       ctx.roundRect(
-        bx0 - hFrac * 6 * dpr,
-        by0 - hFrac * 6 * dpr,
-        bw + hFrac * 12 * dpr,
-        bh + hFrac * 12 * dpr,
-        6 * dpr
+        bx0 - hFrac * 7 * dpr,
+        by0 - hFrac * 7 * dpr,
+        bw + hFrac * 14 * dpr,
+        bh + hFrac * 14 * dpr,
+        7 * dpr
       );
       ctx.stroke();
     }
 
     if (d && isParkedHere && patternOverlay.droneHud) {
-      // Crisp non-overlapping right-half bay readout (`D# -> T#`, `Bat/Range` & `Ammo Pips`)
+      // High-contrast, large-font bay readout (`→T#` + graphical payload icons on Row 1; Battery icon + `%` on Row 2)
       const m = d.telemetry;
-      const textLeft = bx0 + bw * 0.37;
-      const textRight = bx0 + bw - 4.5 * dpr;
-      const assignCode =
-        liveActive && d.rtb?.landed
-          ? 'HOME✓'
-          : d.assignedTarget < MAX_TARGETS
-          ? `→T${d.assignedTarget + 1}`
-          : 'RELAY';
+      const textLeft = bx0 + bw * 0.34;
+      const textRight = bx0 + bw - 6 * dpr;
+      const landedDone = liveActive && d.rtb?.landed;
+      const assignCode = landedDone
+        ? '✓'
+        : d.assignedTarget < MAX_TARGETS
+        ? `→T${d.assignedTarget + 1}`
+        : '📡';
 
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = `700 ${Math.round(7.0 * dpr)}px "JetBrains Mono", monospace`;
+      ctx.fillStyle = landedDone ? '#34d399' : '#ffffff';
+      ctx.font = `800 ${Math.round(11.0 * dpr)}px "Inter", system-ui, sans-serif`;
       ctx.textAlign = 'left';
-      ctx.fillText(assignCode, textLeft, bcy - 2.2 * dpr);
+      ctx.fillText(assignCode, textLeft, bcy - 2.6 * dpr);
 
       drawAmmoPipsCanvas(
         ctx,
         textRight,
-        bcy - 4.2 * dpr,
+        bcy - 6.2 * dpr,
         m.ammoLeft,
         m.maxAmmo,
         d.classCode,
@@ -3026,21 +3303,23 @@ function drawLeftHomeBaseAndCommsRange(ctx, ao, tf, nowMs, drawDrones, liveActiv
         true
       );
 
-      ctx.fillStyle = '#6ee7b7';
-      ctx.font = `700 ${Math.round(6.6 * dpr)}px "JetBrains Mono", monospace`;
+      const batCol = m.batPct >= 45 ? '#34d399' : '#fbbf24';
+      drawCanvasBatteryIcon(ctx, textLeft, bcy + 7.6 * dpr, m.batPct, batCol);
+      ctx.fillStyle = '#ecfdf5';
+      ctx.font = `800 ${Math.round(10.4 * dpr)}px "Inter", system-ui, sans-serif`;
       ctx.textAlign = 'left';
-      ctx.fillText(`${m.batPct}%·${m.rangeKm}k`, textLeft, bcy + 6.8 * dpr);
+      ctx.fillText(`${m.batPct}%`, textLeft + 18 * dpr, bcy + 11.2 * dpr);
     } else if (d && !isParkedHere) {
       ctx.fillStyle =
         isExpendedPod && rtbState.subnetLedgerSynced
-          ? 'rgba(253, 164, 175, 0.78)'
-          : 'rgba(148, 163, 184, 0.45)';
-      ctx.font = `700 ${Math.round(6.8 * dpr)}px "JetBrains Mono", monospace`;
+          ? '#fda4af'
+          : '#cbd5e1';
+      ctx.font = `800 ${Math.round(10.6 * dpr)}px "Inter", system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillText(
-        isExpendedPod && rtbState.subnetLedgerSynced ? `D${i + 1} USED` : `BAY D${i + 1}`,
+        isExpendedPod && rtbState.subnetLedgerSynced ? `✕ D${i + 1}` : `D${i + 1}`,
         bcx,
-        bcy + 2.4 * dpr
+        bcy + 3.8 * dpr
       );
     }
   }
@@ -3048,156 +3327,182 @@ function drawLeftHomeBaseAndCommsRange(ctx, ao, tf, nowMs, drawDrones, liveActiv
   // Departure / Return Chevrons outside apron
   const rtbReturning = rtbState.active;
   for (let c = 0; c < 3; c++) {
-    const cx = x0 + padW + (8 + c * 9) * dpr;
-    const alpha = 0.25 + 0.35 * Math.sin(nowMs * 0.005 - c * 0.9);
+    const cx = x0 + padW + (9 + c * 10) * dpr;
+    const alpha = 0.32 + 0.38 * Math.sin(nowMs * 0.005 - c * 0.9);
     drawArrowChevron(
       ctx,
       cx,
       by,
       rtbReturning ? Math.PI : 0,
-      4.4 * dpr,
+      5.4 * dpr,
       rtbReturning ? '#38bdf8' : '#34d399',
-      Math.max(0.18, alpha)
+      Math.max(0.24, alpha)
     );
   }
 
-  // Dynamic Home Base Header & Fleet Composition Plate
+  // High-Contrast Home Base Header Pill (Icons + Bold Numbers instead of wordy sentences!)
   const valCnt = drawDrones.filter((d) => d.isValidator).length;
   const podCnt = drawDrones.filter((d) => d.classCode === 4).length;
   const supCnt = drawDrones.length - valCnt - podCnt;
   const landedCnt = liveActive ? drawDrones.filter((d) => d.rtb?.landed).length : drawDrones.length;
 
-  const baseTitle = !liveActive
-    ? `HOME BASE · ${drawDrones.length} DRONE${drawDrones.length === 1 ? '' : 'S'} READY`
+  const baseBadge = !liveActive
+    ? `🏠 BASE · ${drawDrones.length}`
     : rtbState.completed
-    ? `HOME BASE · ${landedCnt} LANDED${podCnt ? ` · ${drawDrones.length - landedCnt} USED` : ''}`
+    ? `🏠 ${landedCnt} ✓${podCnt ? ` · ✕${drawDrones.length - landedCnt}` : ''}`
     : rtbState.active
-    ? `HOME BASE · ${landedCnt}/${drawDrones.length} LANDING`
-    : `HOME BASE · ${drawDrones.length} DEPLOYED`;
+    ? `🏠 ${landedCnt}/${drawDrones.length} ↩`
+    : `🏠 0/${drawDrones.length}`;
 
-  const compParts = [];
-  if (valCnt) compParts.push(`${valCnt} Val`);
-  if (supCnt) compParts.push(`${supCnt} Sup`);
-  if (podCnt) compParts.push(`${podCnt} Pod`);
+  const roleSummary = [
+    valCnt ? `⬡${valCnt}` : '',
+    supCnt ? `📡${supCnt}` : '',
+    podCnt ? `💥${podCnt}` : '',
+  ]
+    .filter(Boolean)
+    .join('  ');
 
-  const titleY = Math.max(ay0 + 44 * dpr, y0 - 15 * dpr);
-  ctx.fillStyle = '#6ee7b7';
-  ctx.font = `800 ${Math.round(8.2 * dpr)}px "JetBrains Mono", monospace`;
+  const fullHdr = roleSummary ? `${baseBadge}   ${roleSummary}` : baseBadge;
+  ctx.font = `800 ${Math.round(11.6 * dpr)}px "Inter", system-ui, sans-serif`;
+  const hdrW = ctx.measureText(fullHdr).width + 20 * dpr;
+  const hdrH = 23 * dpr;
+  const hdrY = Math.max(ay0 + 44 * dpr, y0 - hdrH - 7 * dpr);
+  drawCanvasHudPlate(ctx, bx - hdrW * 0.5, hdrY, hdrW, hdrH, 7 * dpr, '#34d399', false, 1.7);
+  ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
-  ctx.fillText(baseTitle, bx, titleY);
-
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.82)';
-  ctx.font = `600 ${Math.round(6.8 * dpr)}px "JetBrains Mono", monospace`;
-  ctx.fillText(compParts.join(' · '), bx, titleY + 9.5 * dpr);
+  ctx.fillText(fullHdr, bx, hdrY + 15.6 * dpr);
   ctx.restore();
 }
 
 function drawOnMapTargetBars(ctx, tg, cx, bottomY, liveActive, phase, est, reconQuota, engageQuota) {
   const dpr = canvasDpr;
   if (!liveActive) {
-    // Compact Plan badge under target circle showing radius, Recon #, Attack # & search ETA
-    const txt = `±${tg.errorRadius}m · R:${reconQuota} A:${engageQuota} · ~${est.avgSec}s`;
+    // High-Contrast Icon-Only Plan Pill: [Eye] Recon#   [Missile] Attack#   [Clock] ~Xs
+    const isSel = tg.idx === selectedCfgTargetIdx;
+    const rTxt = String(reconQuota);
+    const aTxt = String(engageQuota);
+    const tTxt = `${Math.round(Number(est.avgSec) || 2)}s`;
+
+    const plateW = 136 * dpr;
+    const plateH = 23 * dpr;
+    const x0 = cx - plateW * 0.5;
+    drawCanvasHudPlate(
+      ctx,
+      x0,
+      bottomY,
+      plateW,
+      plateH,
+      7 * dpr,
+      isSel ? '#38bdf8' : 'rgba(203, 213, 225, 0.55)',
+      false,
+      isSel ? 2.0 : 1.4
+    );
+
     ctx.save();
-    ctx.font = `700 ${Math.round(7.3 * dpr)}px "JetBrains Mono", monospace`;
-    const tw = ctx.measureText(txt).width + 12 * dpr;
-    const th = 13.5 * dpr;
-    ctx.fillStyle = 'rgba(4, 14, 26, 0.86)';
-    ctx.strokeStyle =
-      tg.idx === selectedCfgTargetIdx ? '#38bdf8' : 'rgba(148, 163, 184, 0.3)';
-    ctx.lineWidth = 1.1 * dpr;
-    ctx.beginPath();
-    ctx.roundRect(cx - tw * 0.5, bottomY, tw, th, 4 * dpr);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = tg.idx === selectedCfgTargetIdx ? '#7dd3fc' : '#cbd5e1';
-    ctx.textAlign = 'center';
-    ctx.fillText(txt, cx, bottomY + 9.4 * dpr);
+    ctx.font = `800 ${Math.round(11.4 * dpr)}px "Inter", system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    const cyMid = bottomY + plateH * 0.5;
+
+    // 1. Recon Eye + Count
+    drawCanvasEyeIcon(ctx, x0 + 13 * dpr, cyMid, '#38bdf8');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(rTxt, x0 + 22 * dpr, cyMid + 4 * dpr);
+
+    // 2. Attack Missile + Count
+    drawCanvasMissileIcon(ctx, x0 + 52 * dpr, cyMid, '#fb7185');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(aTxt, x0 + 60 * dpr, cyMid + 4 * dpr);
+
+    // 3. Search ETA Clock + Seconds
+    drawCanvasClockIcon(ctx, x0 + 91 * dpr, cyMid, '#fde047');
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(tTxt, x0 + 99 * dpr, cyMid + 4 * dpr);
     ctx.restore();
     return;
   }
 
-  // Live On-Map Target Progress Card: Search Bar (Recon) + Stacked BDA Bar (Attack/BDA/RTB)
+  // Live High-Contrast Target Progress Plate: Icon + Thicker Progress Bar + Bold % / ✓ (Zero 'SRCH'/'BDA' text!)
   const isFound = tg.state === 3 || tg.state === 5 || tg.state === 6;
   const isEmpty = tg.state === 4 || tg.bdaGrade === 4;
   const showBda = phase >= 2;
-  const cardW = 112 * dpr;
-  const cardH = (showBda ? 31 : 17.5) * dpr;
+  const cardW = 148 * dpr;
+  const cardH = (showBda ? 42 : 24) * dpr;
   const x0 = cx - cardW * 0.5;
   const y0 = bottomY;
 
   const effGrade = isEmpty ? 4 : tg.bdaGrade || 0;
-  const bdaMeta = BDA_GRADES[effGrade] || BDA_GRADES[0];
+  const borderCol =
+    showBda && effGrade === 3
+      ? '#34d399'
+      : isFound
+      ? '#38bdf8'
+      : 'rgba(203, 213, 225, 0.52)';
+
+  drawCanvasHudPlate(ctx, x0, y0, cardW, cardH, 7 * dpr, borderCol, false, 1.7);
 
   ctx.save();
-  ctx.fillStyle = 'rgba(4, 13, 25, 0.9)';
-  ctx.strokeStyle =
-    showBda && effGrade === 3
-      ? 'rgba(16, 185, 129, 0.65)'
-      : isFound
-      ? 'rgba(56, 189, 248, 0.55)'
-      : 'rgba(148, 163, 184, 0.32)';
-  ctx.lineWidth = 1.15 * dpr;
-  ctx.beginPath();
-  ctx.roundRect(x0, y0, cardW, cardH, 4.5 * dpr);
-  ctx.fill();
-  ctx.stroke();
+  ctx.font = `800 ${Math.round(11.0 * dpr)}px "Inter", system-ui, sans-serif`;
 
-  // Bar 1: Search Progress
+  // Row 1: Search Lens Icon + Thick Progress Bar + Bold Status (`65%`, `✓`, `∅`)
+  const row1Y = y0 + 12 * dpr;
   const sPct = isFound ? 100 : clamp(tg.searchedPct, 0, 100);
-  const sLabel = isFound ? 'LOCATED ✓' : isEmpty ? 'EMPTY' : `${sPct}%`;
-  ctx.font = `700 ${Math.round(6.5 * dpr)}px "JetBrains Mono", monospace`;
-  ctx.fillStyle = '#94a3b8';
-  ctx.textAlign = 'left';
-  ctx.fillText('SRCH', x0 + 5 * dpr, y0 + 8.2 * dpr);
-  ctx.fillStyle = isFound ? '#6ee7b7' : '#e2e8f0';
-  ctx.textAlign = 'right';
-  ctx.fillText(sLabel, x0 + cardW - 5 * dpr, y0 + 8.2 * dpr);
+  drawCanvasSearchLensIcon(ctx, x0 + 11.5 * dpr, row1Y, isFound ? '#34d399' : '#38bdf8');
 
-  const barX = x0 + 5 * dpr;
-  const barW = cardW - 10 * dpr;
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+  const barX = x0 + 22 * dpr;
+  const barW = 82 * dpr;
+  const barH = 7.6 * dpr;
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
   ctx.beginPath();
-  ctx.roundRect(barX, y0 + 10.6 * dpr, barW, 3.6 * dpr, 2 * dpr);
+  ctx.roundRect(barX, row1Y - barH * 0.5, barW, barH, 4 * dpr);
   ctx.fill();
   if (sPct > 0) {
-    ctx.fillStyle = isFound ? '#10b981' : isEmpty ? '#64748b' : '#38bdf8';
+    ctx.fillStyle = isFound ? '#34d399' : isEmpty ? '#94a3b8' : '#38bdf8';
     ctx.beginPath();
-    ctx.roundRect(barX, y0 + 10.6 * dpr, (barW * sPct) / 100, 3.6 * dpr, 2 * dpr);
+    ctx.roundRect(barX, row1Y - barH * 0.5, (barW * sPct) / 100, barH, 4 * dpr);
     ctx.fill();
   }
 
-  // Bar 2: BDA Progress (Added directly beneath Search Bar in Attack mode!)
-  if (showBda) {
-    const bPct = isEmpty ? 100 : effGrade === 0 ? (phase >= 3 ? 28 : 10) : clamp(tg.bdaDamagePct, 0, 100);
-    const bLabel = isEmpty
-      ? 'NO STRIKE'
-      : effGrade === 0
-      ? 'SCAN…'
-      : `${tg.bdaDamagePct}% ${effGrade === 3 ? 'NEUT' : 'DMG'}`;
-    ctx.fillStyle = '#94a3b8';
-    ctx.textAlign = 'left';
-    ctx.fillText('BDA', x0 + 5 * dpr, y0 + 21.8 * dpr);
-    ctx.fillStyle = bdaMeta.color;
-    ctx.textAlign = 'right';
-    ctx.fillText(bLabel, x0 + cardW - 5 * dpr, y0 + 21.8 * dpr);
+  const sRight = isFound ? '100%✓' : isEmpty ? '∅' : `${sPct}%`;
+  ctx.fillStyle = isFound ? '#6ee7b7' : '#ffffff';
+  ctx.textAlign = 'right';
+  ctx.fillText(sRight, x0 + cardW - 7 * dpr, row1Y + 3.8 * dpr);
 
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+  // Row 2: Impact Burst Icon + Thick BDA Damage Bar + Bold `%` (Added in Attack/BDA/RTB!)
+  if (showBda) {
+    const row2Y = y0 + 30 * dpr;
+    const bPct = isEmpty ? 100 : effGrade === 0 ? (phase >= 3 ? 30 : 12) : clamp(tg.bdaDamagePct, 0, 100);
+    const bCol =
+      effGrade === 3
+        ? '#34d399'
+        : effGrade === 4
+        ? '#94a3b8'
+        : effGrade === 1 || effGrade === 2
+        ? '#fbbf24'
+        : '#38bdf8';
+
+    drawCanvasImpactIcon(ctx, x0 + 11.5 * dpr, row2Y, bCol);
+
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
     ctx.beginPath();
-    ctx.roundRect(barX, y0 + 24.2 * dpr, barW, 3.6 * dpr, 2 * dpr);
+    ctx.roundRect(barX, row2Y - barH * 0.5, barW, barH, 4 * dpr);
     ctx.fill();
     if (bPct > 0) {
-      ctx.fillStyle =
-        effGrade === 3
-          ? '#10b981'
-          : effGrade === 4
-          ? '#64748b'
-          : effGrade === 1 || effGrade === 2
-          ? '#f59e0b'
-          : '#38bdf8';
+      ctx.fillStyle = bCol;
       ctx.beginPath();
-      ctx.roundRect(barX, y0 + 24.2 * dpr, (barW * bPct) / 100, 3.6 * dpr, 2 * dpr);
+      ctx.roundRect(barX, row2Y - barH * 0.5, (barW * bPct) / 100, barH, 4 * dpr);
       ctx.fill();
     }
+
+    const bRight = isEmpty
+      ? '—'
+      : effGrade === 0
+      ? '…'
+      : effGrade === 3
+      ? `${tg.bdaDamagePct}%✓`
+      : `${tg.bdaDamagePct}%`;
+    ctx.fillStyle = effGrade === 3 ? '#6ee7b7' : effGrade >= 1 && effGrade <= 2 ? '#fef08a' : '#ffffff';
+    ctx.textAlign = 'right';
+    ctx.fillText(bRight, x0 + cardW - 7 * dpr, row2Y + 3.8 * dpr);
   }
   ctx.restore();
 }
@@ -3205,30 +3510,30 @@ function drawOnMapTargetBars(ctx, tg, cx, bottomY, liveActive, phase, est, recon
 function drawInFlightDroneHudTags(ctx, drawDrones, canvasW, canvasH) {
   if (!patternOverlay.droneHud) return;
   const dpr = canvasDpr;
-  const tagW = 88 * dpr;
-  const tagH = 24 * dpr;
-  const minX = 8 * dpr;
-  const maxX = canvasW - tagW - 8 * dpr;
-  const minY = 40 * dpr;
-  const maxY = canvasH - tagH - 26 * dpr;
+  const tagW = 132 * dpr;
+  const tagH = 38 * dpr;
+  const minX = 10 * dpr;
+  const maxX = canvasW - tagW - 10 * dpr;
+  const minY = 50 * dpr;
+  const maxY = canvasH - tagH - 36 * dpr;
 
   // Collect airborne active drones (parked/landed drones already display their readout inside their Home Base bay!)
   const items = [];
   for (const d of drawDrones) {
     if (!d.connected || d.status === 7 || d.rtb?.landed) continue;
     const sideY = d.idx % 2 === 0 ? -1 : 1;
-    const initX = clamp(d.px - tagW * 0.5 + ((d.idx % 3) - 1) * 14 * dpr, minX, maxX);
+    const initX = clamp(d.px - tagW * 0.5 + ((d.idx % 3) - 1) * 20 * dpr, minX, maxX);
     const initY = clamp(
-      sideY < 0 ? d.py - tagH - 13 * dpr : d.py + 13 * dpr,
+      sideY < 0 ? d.py - tagH - 16 * dpr : d.py + 16 * dpr,
       minY,
       maxY
     );
     items.push({ d, x: initX, y: initY });
   }
 
-  // Lightweight 6-pass 2D repulsion solver so clustered drone HUD plates never cover each other
-  const padGap = 4 * dpr;
-  for (let iter = 0; iter < 6; iter++) {
+  // 10-pass 2D repulsion solver so larger high-contrast drone HUD cards never cover each other
+  const padGap = 6 * dpr;
+  for (let iter = 0; iter < 10; iter++) {
     for (let i = 0; i < items.length; i++) {
       for (let j = i + 1; j < items.length; j++) {
         const a = items[i];
@@ -3238,12 +3543,12 @@ function drawInFlightDroneHudTags(ctx, drawDrones, canvasW, canvasH) {
         if (overlapX > 0 && overlapY > 0) {
           if (overlapY <= overlapX * 1.15) {
             const sign = a.y <= b.y ? -1 : 1;
-            const push = overlapY * 0.52;
+            const push = overlapY * 0.54;
             a.y = clamp(a.y + sign * push, minY, maxY);
             b.y = clamp(b.y - sign * push, minY, maxY);
           } else {
             const sign = a.x <= b.x ? -1 : 1;
-            const push = overlapX * 0.52;
+            const push = overlapX * 0.54;
             a.x = clamp(a.x + sign * push, minX, maxX);
             b.x = clamp(b.x - sign * push, minX, maxX);
           }
@@ -3258,79 +3563,68 @@ function drawInFlightDroneHudTags(ctx, drawDrones, canvasW, canvasH) {
     if (!m) continue;
     const isReal = m.isReal;
 
-    // Leader tether from drone center to nearest point on HUD tag
+    // Crisp Leader Tether from drone center to nearest point on HUD tag
     const nearX = Math.max(x, Math.min(x + tagW, d.px));
     const nearY = Math.max(y, Math.min(y + tagH, d.py));
     ctx.save();
-    ctx.strokeStyle = isReal ? 'rgba(52, 211, 153, 0.55)' : 'rgba(245, 158, 11, 0.5)';
-    ctx.lineWidth = 1.05 * dpr;
-    if (!isReal) ctx.setLineDash([2.5 * dpr, 2.5 * dpr]);
+    ctx.strokeStyle = isReal ? 'rgba(52, 211, 153, 0.78)' : 'rgba(251, 191, 36, 0.75)';
+    ctx.lineWidth = 1.45 * dpr;
+    if (!isReal) ctx.setLineDash([3.5 * dpr, 3 * dpr]);
     ctx.beginPath();
     ctx.moveTo(d.px, d.py);
     ctx.lineTo(nearX, nearY);
     ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.restore();
 
-    // Micro-HUD Tag Background & Comms-State Border (Dashed Amber = EXPECTED, Solid Green = REAL)
-    ctx.fillStyle = 'rgba(4, 12, 23, 0.9)';
-    ctx.strokeStyle = isReal ? 'rgba(52, 211, 153, 0.85)' : 'rgba(245, 158, 11, 0.82)';
-    ctx.lineWidth = 1.2 * dpr;
-    if (!isReal) ctx.setLineDash([3.5 * dpr, 2.5 * dpr]);
-    ctx.beginPath();
-    ctx.roundRect(x, y, tagW, tagH, 4.5 * dpr);
-    ctx.fill();
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // Opaque High-Contrast Tag Background + Comms-State Border (Dashed Amber = EXPECTED, Solid Emerald = REAL)
+    drawCanvasHudPlate(
+      ctx,
+      x,
+      y,
+      tagW,
+      tagH,
+      7 * dpr,
+      isReal ? '#34d399' : '#fbbf24',
+      !isReal,
+      1.9
+    );
 
-    // Row 1: Callsign/Objective (`D1->T1` / `D1<-BASE`) + `EST` vs `REAL✓`
-    const subSuffix = d.assignedSubcell < 8 && !d.rtb ? `:S${d.assignedSubcell + 1}` : '';
+    ctx.save();
+    // Row 1: Bold White Callsign + Objective (`D1 → T1` / `D1 ↩ 🏠`) + High-Contrast Filled Link Icon Pill
     const leftTitle = d.rtb?.surviving
-      ? `D${d.idx + 1}↩BASE`
+      ? `D${d.idx + 1} ↩ 🏠`
       : d.assignedTarget < MAX_TARGETS
-      ? `D${d.idx + 1}→T${d.assignedTarget + 1}${subSuffix}`
-      : `D${d.idx + 1}·RLY`;
-    const modeBadge = isReal ? 'REAL✓' : 'EST';
+      ? `D${d.idx + 1} → T${d.assignedTarget + 1}`
+      : `D${d.idx + 1} · 📡`;
 
-    ctx.font = `800 ${Math.round(6.8 * dpr)}px "JetBrains Mono", monospace`;
-    ctx.fillStyle = '#f8fafc';
+    ctx.font = `800 ${Math.round(11.4 * dpr)}px "Inter", system-ui, sans-serif`;
+    ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'left';
-    ctx.fillText(leftTitle, x + 4.5 * dpr, y + 8.6 * dpr);
+    ctx.fillText(leftTitle, x + 7 * dpr, y + 14.8 * dpr);
 
-    ctx.fillStyle = isReal ? '#34d399' : '#fbbf24';
-    ctx.textAlign = 'right';
-    ctx.fillText(modeBadge, x + tagW - 4.5 * dpr, y + 8.6 * dpr);
+    drawCanvasLinkBadge(ctx, x + tagW - 6.5 * dpr, y + 11 * dpr, isReal);
 
-    // Row 2: Battery % + Flight Range km + Graphical Ammo Pips
+    // Row 2: Vector Battery Icon + Large Bold `% · km` + Graphical Payload Pips / Role Icon
+    const batCol = isReal ? (m.batPct >= 45 ? '#34d399' : '#38bdf8') : '#fbbf24';
+    drawCanvasBatteryIcon(ctx, x + 7 * dpr, y + 27.6 * dpr, m.batPct, batCol);
+
     const pfx = isReal ? '' : '~';
-    const batTxt = `${pfx}${m.batPct}% ${pfx}${m.rangeKm}k`;
-    ctx.font = `700 ${Math.round(6.6 * dpr)}px "JetBrains Mono", monospace`;
-    ctx.fillStyle = isReal ? '#a7f3d0' : '#fde68a';
+    const batTxt = `${pfx}${m.batPct}% · ${m.rangeKm}k`;
+    ctx.font = `800 ${Math.round(10.8 * dpr)}px "Inter", system-ui, sans-serif`;
+    ctx.fillStyle = isReal ? '#ffffff' : '#fef08a';
     ctx.textAlign = 'left';
-    ctx.fillText(batTxt, x + 4.5 * dpr, y + 17.6 * dpr);
+    ctx.fillText(batTxt, x + 25 * dpr, y + 31.4 * dpr);
 
     drawAmmoPipsCanvas(
       ctx,
-      x + tagW - 4.5 * dpr,
-      y + 15.4 * dpr,
+      x + tagW - 7 * dpr,
+      y + 27.6 * dpr,
       m.ammoLeft,
       m.maxAmmo,
       d.classCode,
       d.capability,
       isReal
     );
-
-    // Mini Battery Bar along bottom edge of tag
-    const bBarW = tagW - 8 * dpr;
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-    ctx.fillRect(x + 4 * dpr, y + tagH - 3.2 * dpr, bBarW, 2 * dpr);
-    ctx.fillStyle = isReal ? '#10b981' : '#f59e0b';
-    ctx.fillRect(
-      x + 4 * dpr,
-      y + tagH - 3.2 * dpr,
-      (bBarW * clamp(m.batPct, 0, 100)) / 100,
-      2 * dpr
-    );
-
     ctx.restore();
   }
 }
@@ -3652,47 +3946,50 @@ function renderCanvasLoop(nowMs) {
           }
         }
 
-        if (tg.state === 6 && tg.bdaGrade > 0) {
-          const bdaColor = BDA_GRADES[tg.bdaGrade]?.color || '#10b981';
-          const bdaLbl = `${BDA_GRADES[tg.bdaGrade]?.label || 'BDA'} · ${tg.bdaDamagePct}%`;
-          ctx.fillStyle = bdaColor;
-          ctx.font = `700 ${Math.round(8.8 * dpr)}px "JetBrains Mono", monospace`;
-          ctx.textAlign = 'center';
-          ctx.fillText(bdaLbl, ix, iy + 36 * dpr);
-        }
       } else {
-        const ghostColor = tg.state === 4 ? '#94a3b8' : '#fcd34d';
+        const ghostColor = tg.state === 4 ? '#cbd5e1' : '#fde047';
         const ghostBg =
           !liveActive && tg.idx === selectedCfgTargetIdx
-            ? 'rgba(14, 116, 144, 0.65)'
-            : 'rgba(30, 27, 18, 0.8)';
+            ? 'rgba(14, 116, 144, 0.85)'
+            : 'rgba(2, 8, 19, 0.92)';
         drawTargetTacticalIcon(
           ctx,
           tg.targetType,
           cx,
           cy,
-          10.5 * dpr,
+          12.0 * dpr,
           ghostColor,
           ghostBg,
           tg.state !== 4
         );
       }
 
-      const tTitle = TARGET_SHORT_CODES[tg.targetType] || 'TARGET';
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = `800 ${Math.round(9.2 * dpr)}px "JetBrains Mono", monospace`;
+      // High-Contrast Opaque Target Title Pill above Target Zone
+      const tTitle = `T${tg.idx + 1} · ${TARGET_SHORT_CODES[tg.targetType] || 'TARGET'}`;
+      ctx.save();
+      ctx.font = `800 ${Math.round(11.4 * dpr)}px "Inter", system-ui, sans-serif`;
+      const tPillW = ctx.measureText(tTitle).width + 18 * dpr;
+      const tPillH = 21 * dpr;
+      const tPillY = cy - Math.max(ryPx, 20 * dpr) - tPillH - 5 * dpr;
+      const tBorder =
+        tg.bdaGrade === 3
+          ? '#34d399'
+          : !liveActive && tg.idx === selectedCfgTargetIdx
+          ? '#38bdf8'
+          : isIdentified
+          ? '#38bdf8'
+          : '#fbbf24';
+      drawCanvasHudPlate(ctx, cx - tPillW * 0.5, tPillY, tPillW, tPillH, 6 * dpr, tBorder, false, 1.6);
+      ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
-      ctx.fillText(
-        `T${tg.idx + 1} ${tTitle}`,
-        cx,
-        cy - Math.max(ryPx, 16 * dpr) - 6 * dpr
-      );
+      ctx.fillText(tTitle, cx, tPillY + 14.6 * dpr);
+      ctx.restore();
 
       drawOnMapTargetBars(
         ctx,
         tg,
         cx,
-        cy + Math.max(ryPx, 18 * dpr) + 5 * dpr,
+        cy + Math.max(ryPx, 20 * dpr) + 6 * dpr,
         liveActive,
         liveActive ? missionView.header.phase : 0,
         est,
@@ -3811,19 +4108,22 @@ function renderCanvasLoop(nowMs) {
     for (const d of drawDrones) {
       if (d.status === 7) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(251, 113, 133, 0.7)';
-        ctx.lineWidth = 1.6 * dpr;
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 2.2 * dpr;
         ctx.beginPath();
-        ctx.moveTo(d.px - 4.5 * dpr, d.py - 4.5 * dpr);
-        ctx.lineTo(d.px + 4.5 * dpr, d.py + 4.5 * dpr);
-        ctx.moveTo(d.px + 4.5 * dpr, d.py - 4.5 * dpr);
-        ctx.lineTo(d.px - 4.5 * dpr, d.py + 4.5 * dpr);
+        ctx.moveTo(d.px - 6 * dpr, d.py - 6 * dpr);
+        ctx.lineTo(d.px + 6 * dpr, d.py + 6 * dpr);
+        ctx.moveTo(d.px + 6 * dpr, d.py - 6 * dpr);
+        ctx.lineTo(d.px - 6 * dpr, d.py + 6 * dpr);
         ctx.stroke();
         if (patternOverlay.droneHud) {
-          ctx.fillStyle = 'rgba(253, 164, 175, 0.85)';
-          ctx.font = `700 ${Math.round(6.6 * dpr)}px "JetBrains Mono", monospace`;
+          const usedTxt = `✕ D${d.idx + 1}`;
+          ctx.font = `800 ${Math.round(10.0 * dpr)}px "Inter", system-ui, sans-serif`;
+          const uw = ctx.measureText(usedTxt).width + 12 * dpr;
+          drawCanvasHudPlate(ctx, d.px - uw * 0.5, d.py + 8 * dpr, uw, 18 * dpr, 5 * dpr, '#fb7185', false, 1.3);
+          ctx.fillStyle = '#ffe4e6';
           ctx.textAlign = 'center';
-          ctx.fillText(`D${d.idx + 1}·USED`, d.px, d.py + 11 * dpr);
+          ctx.fillText(usedTxt, d.px, d.py + 20.6 * dpr);
         }
         ctx.restore();
         continue;
@@ -3835,15 +4135,15 @@ function renderCanvasLoop(nowMs) {
       if (liveActive && d.classCode === 2 && !d.rtb?.landed) {
         const rPulse = ((nowMs + d.idx * 400) % 2200) / 2200;
         ctx.save();
-        ctx.strokeStyle = `rgba(45, 212, 191, ${(1 - rPulse) * 0.42})`;
-        ctx.lineWidth = 1.2 * dpr;
+        ctx.strokeStyle = `rgba(45, 212, 191, ${(1 - rPulse) * 0.45})`;
+        ctx.lineWidth = 1.4 * dpr;
         ctx.beginPath();
-        ctx.arc(d.px, d.py, (14 + rPulse * 38) * dpr, 0, Math.PI * 2);
+        ctx.arc(d.px, d.py, (16 + rPulse * 40) * dpr, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(45, 212, 191, 0.24)';
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.28)';
         ctx.setLineDash([3 * dpr, 4 * dpr]);
         ctx.beginPath();
-        ctx.arc(d.px, d.py, 42 * dpr, 0, Math.PI * 2);
+        ctx.arc(d.px, d.py, 46 * dpr, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -3856,7 +4156,7 @@ function renderCanvasLoop(nowMs) {
         ctx.save();
         ctx.strokeStyle = pal.stroke;
         ctx.globalAlpha = 0.45;
-        ctx.lineWidth = 1.2 * dpr;
+        ctx.lineWidth = 1.3 * dpr;
         ctx.beginPath();
         ctx.ellipse(d.px, d.py, sRx, sRy, 0, 0, Math.PI * 2);
         ctx.stroke();
@@ -3874,60 +4174,63 @@ function renderCanvasLoop(nowMs) {
       // Outer Telemetry Ring on Airborne Drones: Dashed Amber = EXPECTED (No Base Link), Solid Green = REAL
       if (liveActive && !d.rtb?.landed && d.telemetry) {
         ctx.save();
-        ctx.strokeStyle = d.telemetry.isReal
-          ? 'rgba(52, 211, 153, 0.78)'
-          : 'rgba(245, 158, 11, 0.72)';
-        ctx.lineWidth = 1.3 * dpr;
-        if (!d.telemetry.isReal) ctx.setLineDash([2.5 * dpr, 2.5 * dpr]);
+        ctx.strokeStyle = d.telemetry.isReal ? '#34d399' : '#fbbf24';
+        ctx.lineWidth = 1.7 * dpr;
+        if (!d.telemetry.isReal) ctx.setLineDash([3 * dpr, 2.5 * dpr]);
         ctx.beginPath();
-        ctx.arc(d.px, d.py, 10.2 * dpr, 0, Math.PI * 2);
+        ctx.arc(d.px, d.py, 13.8 * dpr, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
+      // Bright high-luminance fills paired with deep #020617 callsign ink (>10:1 WCAG AAA contrast!)
       let fill = '#38bdf8';
       if (d.isValidator) {
-        fill = d.capability === 1 ? '#38bdf8' : d.capability === 2 ? '#f59e0b' : '#10b981';
+        fill = d.capability === 1 ? '#38bdf8' : d.capability === 2 ? '#fbbf24' : '#34d399';
       } else if (d.classCode === 2) {
         fill = '#2dd4bf';
       } else if (d.classCode === 3) {
-        fill = '#c084fc';
+        fill = '#d8b4fe';
       } else if (d.classCode === 4) {
-        fill = '#fb7185';
+        fill = '#fda4af';
       }
 
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+      ctx.shadowBlur = 5 * dpr;
       ctx.fillStyle = fill;
       ctx.beginPath();
       if (d.isValidator) {
         for (let k = 0; k < 6; k++) {
           const ang = (Math.PI / 3) * k - Math.PI / 6;
-          const vx = d.px + Math.cos(ang) * 7.2 * dpr;
-          const vy = d.py + Math.sin(ang) * 7.2 * dpr;
+          const vx = d.px + Math.cos(ang) * 10.4 * dpr;
+          const vy = d.py + Math.sin(ang) * 10.4 * dpr;
           if (k === 0) ctx.moveTo(vx, vy);
           else ctx.lineTo(vx, vy);
         }
         ctx.closePath();
       } else if (d.classCode === 4) {
         const dir = isRtbPhase ? -1 : 1;
-        ctx.moveTo(d.px + 7.6 * dpr * dir, d.py);
-        ctx.lineTo(d.px - 6.2 * dpr * dir, d.py - 5.8 * dpr);
-        ctx.lineTo(d.px - 6.2 * dpr * dir, d.py + 5.8 * dpr);
+        ctx.moveTo(d.px + 11.4 * dpr * dir, d.py);
+        ctx.lineTo(d.px - 8.8 * dpr * dir, d.py - 8.4 * dpr);
+        ctx.lineTo(d.px - 8.8 * dpr * dir, d.py + 8.4 * dpr);
         ctx.closePath();
       } else {
-        ctx.arc(d.px, d.py, 6.6 * dpr, 0, Math.PI * 2);
+        ctx.arc(d.px, d.py, 9.6 * dpr, 0, Math.PI * 2);
       }
       ctx.fill();
+      ctx.restore();
 
       const syncedRing = d.rtb && d.rtb.inBaseRange;
       const barrierHold = liveActive && !isRtbPhase && (d.status === 4 || d.status === 5);
-      ctx.strokeStyle = syncedRing ? '#6ee7b7' : barrierHold ? '#fde047' : '#0f172a';
-      ctx.lineWidth = (syncedRing || barrierHold ? 2.1 : 1.3) * dpr;
+      ctx.strokeStyle = syncedRing ? '#ffffff' : barrierHold ? '#fde047' : '#020617';
+      ctx.lineWidth = (syncedRing || barrierHold ? 2.4 : 1.8) * dpr;
       ctx.stroke();
 
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = `700 ${Math.round(7.4 * dpr)}px "JetBrains Mono", monospace`;
+      ctx.fillStyle = '#020617';
+      ctx.font = `900 ${Math.round(9.4 * dpr)}px "Inter", system-ui, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(`D${d.idx + 1}`, d.px, d.py + 2.6 * dpr);
+      ctx.fillText(`D${d.idx + 1}`, d.px, d.py + 3.3 * dpr);
     }
 
     // Draw Deconflicted On-Drone Battery/Range & Ammo HUD Plates for Airborne Drones
