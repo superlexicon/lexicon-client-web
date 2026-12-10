@@ -171,16 +171,13 @@ function getValidatorRpcList(primaryRpc) {
     return [
       { name: 'Validator node1', url: 'wss://node1.superlexicon.com/rpc', pubkeyPrefix: 'c8692b6e' },
       { name: 'Validator node2', url: 'wss://node2.superlexicon.com/rpc', pubkeyPrefix: '75c9f6e5' },
-      { name: 'Validator node3', url: 'wss://node3.superlexicon.com/rpc', pubkeyPrefix: '33b12ce4' },
-      { name: 'Validator node4', url: 'wss://node4.superlexicon.com/rpc', pubkeyPrefix: 'fbfc4fee' },
     ];
   }
   const subnetPrefix = String(primaryRpc).includes('192.168.1.') ? '192.168.1' : '192.168.50';
   const list = [
-    { name: 'Validator node1 (.91)', url: `ws://${subnetPrefix}.91:8545`, pubkeyPrefix: 'c8692b6e' },
-    { name: 'Validator node2 (.92)', url: `ws://${subnetPrefix}.92:8555`, pubkeyPrefix: '75c9f6e5' },
-    { name: 'Validator node3 (.93)', url: `ws://${subnetPrefix}.93:8545`, pubkeyPrefix: '33b12ce4' },
-    { name: 'Validator node4 (.94)', url: `ws://${subnetPrefix}.94:8545`, pubkeyPrefix: 'fbfc4fee' },
+    { name: 'Validator node1 (.4)', url: `ws://${subnetPrefix}.4:8545`, pubkeyPrefix: 'a592d174' },
+    { name: 'Validator node2 (.91)', url: `ws://${subnetPrefix}.91:8545`, pubkeyPrefix: 'c8692b6e' },
+    { name: 'Validator node3 (.92)', url: `ws://${subnetPrefix}.92:8555`, pubkeyPrefix: '75c9f6e5' },
   ];
   if (primaryRpc && !list.some((x) => x.url === primaryRpc)) {
     list.unshift({ name: 'Local Node', url: primaryRpc, pubkeyPrefix: null });
