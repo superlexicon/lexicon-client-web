@@ -32,10 +32,10 @@ export const unifiedHdr = mountSlxUnifiedHeader({
   subtitle:
     spec.subtitle ||
     'Halt-Free WASM Subroutines • LR2021 RF & Encrypted TCP/IP Subnets • Self-Sovereign Identity',
-  rpcUrlFn: () => rpcUrl,
+  rpcUrlFn: () => getSlidesRpcUrl(),
   mobileElements: mobileTocBtn ? [mobileTocBtn] : [],
   onWalletSwitch: async () => {
-    await slidesWallet.resolveVerifiedIdentity(rpcUrl).catch(() => null);
+    await slidesWallet.resolveVerifiedIdentity(getSlidesRpcUrl()).catch(() => null);
     unifiedHdr?.refresh?.();
   },
 });

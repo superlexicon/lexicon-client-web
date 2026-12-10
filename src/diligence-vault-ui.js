@@ -16,6 +16,7 @@
 import {
   DiligenceVaultClient,
   DILIGENCE_STATUS,
+  SlxSubnetManager,
   slxOnAnyNewHead,
   shortHex,
   checkNicknameAvailabilityOnChain,
@@ -60,8 +61,20 @@ function getBundle() {
   }
 }
 
+function resolveVaultRpcUrl(bundle) {
+  const cur = getSlidesRpcUrl();
+  if (bundle?.vaultContracts?.subnet1 && isSubnet2RpcUrl(cur)) {
+    const s1 = SlxSubnetManager?.listSubnets?.()?.find((s) => s.key === 'subnet1')?.rpcUrl;
+    return s1 || 'wss://node1.superlexicon.com/rpc';
+  }
+  return cur;
+}
+
 function pickVaultAddrForRpc(bundle, rpcUrl) {
   const contracts = bundle?.vaultContracts || {};
+  if (isSubnet2RpcUrl(rpcUrl) && !contracts.subnet1) {
+    return String(contracts.subnet2 || '').toLowerCase();
+  }
   if (isSubnet2RpcUrl(rpcUrl)) {
     return String(contracts.subnet2 || '').toLowerCase();
   }
@@ -195,6 +208,7 @@ function initDiligenceVaultUi() {
     });
     const overlay = document.getElementById('sidebarLockOverlay');
     if (overlay) overlay.classList.remove('hidden');
+    document.getElementById('diligenceSidebarContainer')?.classList.add('cursor-pointer');
     vaultUnlocked = false;
     unlockedForIdentity = '';
     if (typeof window.goToSlide === 'function') {
@@ -280,6 +294,7 @@ function initDiligenceVaultUi() {
 
     const overlay = document.getElementById('sidebarLockOverlay');
     if (overlay) overlay.classList.add('hidden');
+    document.getElementById('diligenceSidebarContainer')?.classList.remove('cursor-pointer');
     vaultUnlocked = true;
     if (typeof window.updateSlideView === 'function') {
       window.updateSlideView();
@@ -291,17 +306,29 @@ function initDiligenceVaultUi() {
     }
   }
 
+  function getVaultRpcUrl() {
+    return resolveVaultRpcUrl(bundle);
+  }
+
+  function getVaultIdentityRecord() {
+    return (
+      slidesWallet.getIdentityRecord?.(slidesWallet.keypair?.address, {
+        rpcUrl: getVaultRpcUrl(),
+      }) || null
+    );
+  }
+
   function getClient() {
-    const rpcUrl = getSlidesRpcUrl();
+    const rpcUrl = getVaultRpcUrl();
     const vaultAddr = pickVaultAddrForRpc(bundle, rpcUrl);
     return new DiligenceVaultClient({
-      rpcUrlFn: () => getSlidesRpcUrl(),
+      rpcUrlFn: () => getVaultRpcUrl(),
       vaultAddr,
     });
   }
 
   function renderSidebarStatusPill() {
-    const idRec = slidesWallet.getIdentityRecord?.();
+    const idRec = getVaultIdentityRecord();
     const handleLabel = idRec?.nickname
       ? `@${idRec.nickname}`
       : idRec?.identityAddr
@@ -478,20 +505,85 @@ function initDiligenceVaultUi() {
     if (consentChk) draft.reqConsent = Boolean(consentChk.checked);
   }
 
+  function computeNickUiState() {
+    const trimmedNick = String(draft.newNick || '').trim();
+    const nickMatchesChk = Boolean(
+      trimmedNick &&
+        nickAvailability &&
+        nickAvailability.normalized === trimmedNick.replace(/\s+/g, ' ').toLowerCase()
+    );
+    const isPendingTakeover = Boolean(nickMatchesChk && nickAvailability.isPendingTakeover);
+    const isBlockedNick = Boolean(
+      nickMatchesChk && !nickAvailability.available && !nickAvailability.isPendingTakeover
+    );
+
+    let statusClass = 'font-mono text-[10.5px] text-slate-400';
+    let statusInnerHtml = 'Global unique @handle registered on-chain via IdentityRegistry.';
+    if (nickMatchesChk) {
+      if (nickAvailability.available) {
+        statusClass = 'font-mono text-[10.5px] text-emerald-300';
+        statusInnerHtml = `&#10003; "@${esc(
+          nickAvailability.normalized
+        )}" is available &mdash; click Deploy below`;
+      } else if (isPendingTakeover) {
+        statusClass = 'font-mono text-[10.5px] text-amber-300';
+        statusInnerHtml = `&#128273; "@${esc(
+          nickAvailability.normalized
+        )}" is pre-deployed (${esc(shortHex(nickAvailability.ownerAddr))}) &mdash; enter takeover key below`;
+      } else {
+        statusClass = 'font-mono text-[10.5px] text-rose-300';
+        statusInnerHtml = `&#10005; ${esc(nickAvailability.reason)}`;
+      }
+    }
+    return {
+      trimmedNick,
+      nickMatchesChk,
+      isPendingTakeover,
+      isBlockedNick,
+      statusClass,
+      statusInnerHtml,
+    };
+  }
+
+  function applyNickUiInPlace() {
+    const modal = document.getElementById('vaultUnlockModal');
+    if (!modal || !modalOpen) return false;
+    const statusLine = modal.querySelector('#dvNickStatusLine');
+    if (!statusLine) return false;
+    const hadTakeoverBox = Boolean(modal.querySelector('#dvTakeoverCodeInput'));
+    const st = computeNickUiState();
+    if (hadTakeoverBox !== st.isPendingTakeover) {
+      return false; // Structural toggle needed — let renderModal() rebuild & restore cursor
+    }
+    statusLine.className = st.statusClass;
+    statusLine.innerHTML = st.statusInnerHtml;
+    const pkBtn = modal.querySelector('#dvCreatePasskeyIdBtn');
+    const brBtn = modal.querySelector('#dvCreateBrowserIdBtn');
+    const disableBtns = Boolean(busyLabel || st.isBlockedNick);
+    if (pkBtn) pkBtn.disabled = disableBtns;
+    if (brBtn) brBtn.disabled = disableBtns;
+    return true;
+  }
+
   function scheduleNicknameCheck(rawNick) {
     if (nickCheckTimer) clearTimeout(nickCheckTimer);
     const trimmed = String(rawNick || '').trim();
     if (!trimmed) {
       nickAvailability = null;
+      if (modalOpen && !applyNickUiInPlace()) {
+        renderModal();
+      }
       return;
     }
     const seq = ++nickCheckSeq;
     nickCheckTimer = setTimeout(async () => {
       try {
-        const res = await checkNicknameAvailabilityOnChain(getSlidesRpcUrl(), trimmed);
+        const res = await checkNicknameAvailabilityOnChain(getVaultRpcUrl(), trimmed);
         if (seq !== nickCheckSeq || busyLabel) return;
         nickAvailability = res;
-        if (modalOpen) renderModal();
+        if (modalOpen && !applyNickUiInPlace()) {
+          renderModal();
+        }
       } catch (_) {}
     }, 220);
   }
@@ -530,7 +622,7 @@ function initDiligenceVaultUi() {
     ) {
       return '';
     }
-    const idRec = slidesWallet.getIdentityRecord?.();
+    const idRec = getVaultIdentityRecord();
     const hasId = Boolean(idRec?.identityAddr);
     const isCharterOfficerAwaitingSeal = Boolean(
       hasId && latestState.isViewerAdmin && !latestState.unwrappedSlidesCek32
@@ -613,33 +705,8 @@ function initDiligenceVaultUi() {
   function renderNoIdentityBodyHtml() {
     const webauthn = getWebAuthnEnvironmentSupport();
     const canPasskey = Boolean(webauthn?.supported);
-    const trimmedNick = String(draft.newNick || '').trim();
-    const nickMatchesChk =
-      trimmedNick &&
-      nickAvailability &&
-      nickAvailability.normalized === trimmedNick.replace(/\s+/g, ' ').toLowerCase();
-    const isPendingTakeover = Boolean(nickMatchesChk && nickAvailability.isPendingTakeover);
-    const isBlockedNick = Boolean(
-      nickMatchesChk && !nickAvailability.available && !nickAvailability.isPendingTakeover
-    );
-
-    let nickHintHtml =
-      '<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-slate-400">Global unique @handle registered on-chain via IdentityRegistry.</div>';
-    if (nickMatchesChk) {
-      if (nickAvailability.available) {
-        nickHintHtml = `<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-emerald-300">&#10003; "@${esc(
-          nickAvailability.normalized
-        )}" is available &mdash; click Deploy below</div>`;
-      } else if (isPendingTakeover) {
-        nickHintHtml = `<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-amber-300">&#128273; "@${esc(
-          nickAvailability.normalized
-        )}" is pre-deployed (${esc(shortHex(nickAvailability.ownerAddr))}) &mdash; enter takeover key below</div>`;
-      } else {
-        nickHintHtml = `<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-rose-300">&#10005; ${esc(
-          nickAvailability.reason
-        )}</div>`;
-      }
-    }
+    const { isPendingTakeover, isBlockedNick, statusClass, statusInnerHtml } = computeNickUiState();
+    const nickHintHtml = `<div id="dvNickStatusLine" class="${statusClass}">${statusInnerHtml}</div>`;
 
     return `
       <div class="space-y-3">
@@ -815,6 +882,8 @@ function initDiligenceVaultUi() {
   }
 
   function renderViewerBodyHtml(idRec) {
+    const webauthn = getWebAuthnEnvironmentSupport();
+    const canPasskey = Boolean(webauthn?.supported);
     const status = latestState?.viewerStatus ?? DILIGENCE_STATUS.NONE;
     const isGrantedActive = Boolean(latestState?.unwrappedSlidesCek32);
     if (!draft.reqName && (idRec.fullName || idRec.nickname)) {
@@ -827,10 +896,17 @@ function initDiligenceVaultUi() {
           <span class="text-emerald-400 font-bold">&#129703; @${esc(idRec.nickname || 'viewer')}</span>
           <span class="text-slate-500 ml-1.5">${esc(shortHex(idRec.identityAddr))}</span>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2.5 flex-wrap">
           ${statusBadgeHtml(status, latestState?.viewerExpiresAtUnix)}
-          <button type="button" id="dvSwitchIdentityBtn" class="font-mono text-[10.5px] text-sky-300 hover:text-white underline cursor-pointer">
-            Switch Passkey
+          ${
+            canPasskey
+              ? `<button type="button" id="dvSwitchIdentityBtn" class="font-mono text-[10.5px] text-sky-300 hover:text-white underline cursor-pointer">
+                  Switch Passkey
+                </button>`
+              : ''
+          }
+          <button type="button" id="dvNewIdentitySessionBtn" class="font-mono text-[10.5px] text-slate-400 hover:text-white underline cursor-pointer" title="Switch to a fresh browser session to deploy or recover another Identity">
+            New / Other
           </button>
         </div>
       </div>
@@ -1225,16 +1301,56 @@ function initDiligenceVaultUi() {
     }
   }
 
+  function focusPrimaryModalInput() {
+    if (typeof window === 'undefined' || !modalOpen || busyLabel) return;
+    const isFinePointer = !window.matchMedia || window.matchMedia('(pointer: fine)').matches;
+    if (!isFinePointer) return;
+    const modal = document.getElementById('vaultUnlockModal');
+    if (!modal) return;
+    const step1Nick = modal.querySelector('#dvNewNickInput');
+    if (step1Nick) {
+      step1Nick.focus();
+      return;
+    }
+    const step2Name = modal.querySelector('#dvReqNameInput');
+    const step2Firm = modal.querySelector('#dvReqFirmInput');
+    if (step2Name && !step2Name.value.trim()) {
+      step2Name.focus();
+    } else if (step2Firm && !step2Firm.value.trim()) {
+      step2Firm.focus();
+    }
+  }
+
   function renderModal() {
     const modal = document.getElementById('vaultUnlockModal');
     if (!modal) return;
+
+    // Preserve active input focus & cursor range across full innerHTML re-renders
+    let prevFocus = null;
+    const activeEl = document.activeElement;
+    if (
+      activeEl &&
+      modal.contains(activeEl) &&
+      activeEl.id &&
+      /^(INPUT|TEXTAREA)$/.test(activeEl.tagName || '')
+    ) {
+      let selStart = null;
+      let selEnd = null;
+      try {
+        selStart = activeEl.selectionStart;
+        selEnd = activeEl.selectionEnd;
+      } catch (_) {}
+      prevFocus = { id: activeEl.id, selStart, selEnd };
+    }
+
     captureDraftInputs(modal);
 
-    const idRec = slidesWallet.getIdentityRecord?.();
+    const vaultRpc = getVaultRpcUrl();
+    const idRec = getVaultIdentityRecord();
     const isAdmin = Boolean(latestState?.isViewerAdmin && latestState?.unwrappedSlidesCek32);
     const vaultShort = latestState?.vaultAddr
       ? shortHex(latestState.vaultAddr)
-      : shortHex(pickVaultAddrForRpc(bundle, getSlidesRpcUrl()));
+      : shortHex(pickVaultAddrForRpc(bundle, vaultRpc));
 
     const cardMaxW = isAdmin ? 'max-w-2xl' : 'max-w-lg';
     const heading = isAdmin
@@ -1287,7 +1403,7 @@ function initDiligenceVaultUi() {
       runAction('Scanning Passkey & verifying Identity on-chain…', async () => {
         try {
           await slidesWallet.signInWithPasskey({
-            rpcUrl: getSlidesRpcUrl(),
+            rpcUrl: getVaultRpcUrl(),
             onStatus: (msg) => {
               busyLabel = msg;
               renderModal();
@@ -1300,7 +1416,7 @@ function initDiligenceVaultUi() {
             /NotAllowedError|not allowed|timed out|cancelled|canceled|userHandle|no passkey/i.test(rawMsg)
           ) {
             throw new Error(
-              'No existing SuperLexicon Passkey was verified on this device. First time here? Enter a handle in Box 1 above and click "Deploy New Passkey Identity" instead (or use Video-Selfie Recovery).'
+              'No existing SuperLexicon Passkey was verified on this device. First time here? Enter a handle in Box 1 above and click Deploy instead (or use Video-Selfie Recovery).'
             );
           }
           throw err;
@@ -1313,17 +1429,51 @@ function initDiligenceVaultUi() {
 
     modal.querySelector('#dvSwitchIdentityBtn')?.addEventListener('click', () =>
       runAction('Scanning Passkey to switch Identity…', async () => {
-        await slidesWallet.signInWithPasskey({
-          rpcUrl: getSlidesRpcUrl(),
-          onStatus: (msg) => {
-            busyLabel = msg;
-            renderModal();
-          },
-        });
+        try {
+          await slidesWallet.signInWithPasskey({
+            rpcUrl: getVaultRpcUrl(),
+            onStatus: (msg) => {
+              busyLabel = msg;
+              renderModal();
+            },
+          });
+        } catch (err) {
+          const rawMsg = String(err?.message || err || '');
+          if (
+            err?.name === 'NotAllowedError' ||
+            /NotAllowedError|not allowed|timed out|cancelled|canceled|userHandle|no passkey/i.test(rawMsg)
+          ) {
+            throw new Error(
+              'Passkey scan cancelled or no other Passkey stored on this device. To deploy or recover a different Identity without a Passkey, click "New / Other".'
+            );
+          }
+          throw err;
+        }
         unifiedHdr?.refresh?.();
         await syncVaultState({ forceAdminList: true });
       })
     );
+
+    modal.querySelector('#dvNewIdentitySessionBtn')?.addEventListener('click', () => {
+      const curRec = getVaultIdentityRecord();
+      if (
+        curRec?.identityAddr &&
+        !curRec.passkeyCustody &&
+        typeof window.confirm === 'function' &&
+        !window.confirm(
+          `Switch away from browser Identity "@${curRec.nickname || shortHex(curRec.identityAddr)}" to deploy or sign in to a different Identity?`
+        )
+      ) {
+        return;
+      }
+      draft.newNick = '';
+      draft.reqName = '';
+      nickAvailability = null;
+      slidesWallet.generateNewKeypair?.();
+      unifiedHdr?.refresh?.();
+      renderModal();
+      setTimeout(() => focusPrimaryModalInput(), 30);
+    });
 
     modal.querySelector('#dvVideoSelfieRecoverBtn')?.addEventListener('click', () => {
       window.closeVaultModal();
@@ -1342,7 +1492,7 @@ function initDiligenceVaultUi() {
         if (!draft.reqName) draft.reqName = nick;
         try {
           await slidesWallet.deploySeedlessPasskeyIdentity(nick, {
-            rpcUrl: getSlidesRpcUrl(),
+            rpcUrl: getVaultRpcUrl(),
             attachmentMode: platformBiometricReady === false || preferBrowserIdFallback ? 'auto' : 'platform',
             onStatus: (msg) => {
               busyLabel = msg;
@@ -1365,6 +1515,7 @@ function initDiligenceVaultUi() {
         unifiedHdr?.refresh?.();
         await syncVaultState();
         setBanner('ok', 'Passkey Identity deployed! Complete Step 2 below to request slide access.');
+        setTimeout(() => focusPrimaryModalInput(), 40);
       });
     });
 
@@ -1379,7 +1530,7 @@ function initDiligenceVaultUi() {
         draft.newNick = nick;
         if (!draft.reqName) draft.reqName = nick;
         await slidesWallet.deployUnifiedIdentityWithNickname(nick, {
-          rpcUrl: getSlidesRpcUrl(),
+          rpcUrl: getVaultRpcUrl(),
           onStatus: (msg) => {
             busyLabel = msg;
             renderModal();
@@ -1388,6 +1539,7 @@ function initDiligenceVaultUi() {
         unifiedHdr?.refresh?.();
         await syncVaultState();
         setBanner('ok', 'Browser Identity deployed! Complete Step 2 below to request slide access.');
+        setTimeout(() => focusPrimaryModalInput(), 40);
       });
     });
 
@@ -1471,7 +1623,39 @@ function initDiligenceVaultUi() {
         draft.newNick = ev.target.value;
         scheduleNicknameCheck(draft.newNick);
       });
+      newNickEl.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter') return;
+        ev.preventDefault();
+        if (busyLabel) return;
+        const takeoverEl = modal.querySelector('#dvTakeoverCodeInput');
+        if (takeoverEl) {
+          if (takeoverEl.value.trim()) {
+            modal.querySelector('#dvClaimTakeoverInlineBtn')?.click();
+          } else {
+            takeoverEl.focus();
+          }
+          return;
+        }
+        const primaryCreateBtn = modal.querySelector(
+          '#dvCreatePasskeyIdBtn:not([disabled]), #dvCreateBrowserIdBtn:not([disabled])'
+        );
+        primaryCreateBtn?.click();
+      });
     }
+
+    modal.querySelector('#dvTakeoverCodeInput')?.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        modal.querySelector('#dvClaimTakeoverInlineBtn')?.click();
+      }
+    });
+
+    modal.querySelector('#dvBootstrapCodeInput')?.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        modal.querySelector('#dvClaimBootstrapBtn')?.click();
+      }
+    });
 
     const executeFounderTakeoverAndBind = async (targetHandle, rawCode) => {
       const code = String(rawCode || '').trim();
@@ -1479,9 +1663,9 @@ function initDiligenceVaultUi() {
       const webauthn = getWebAuthnEnvironmentSupport();
       const canPasskey = Boolean(webauthn?.supported);
 
-      if (!slidesWallet.getIdentityRecord?.()?.identityAddr) {
+      if (!getVaultIdentityRecord()?.identityAddr) {
         await slidesWallet.claimPreDeployedNaturalIdentity(targetHandle || 'mano', code, {
-          rpcUrl: getSlidesRpcUrl(),
+          rpcUrl: getVaultRpcUrl(),
           usePasskey: canPasskey,
           onStatus: (msg) => {
             busyLabel = msg;
@@ -1591,6 +1775,18 @@ function initDiligenceVaultUi() {
         setBanner('ok', `Pre-granted E2EE access to ${shortHex(viewerAddr)}.`);
       });
     });
+
+    if (prevFocus && !busyLabel) {
+      const nextEl = modal.querySelector(`#${CSS.escape(prevFocus.id)}`);
+      if (nextEl && !nextEl.disabled) {
+        nextEl.focus();
+        if (prevFocus.selStart !== null && prevFocus.selEnd !== null) {
+          try {
+            nextEl.setSelectionRange(prevFocus.selStart, prevFocus.selEnd);
+          } catch (_) {}
+        }
+      }
+    }
   }
 
   window.isVaultUnlocked = function () {
@@ -1611,6 +1807,7 @@ function initDiligenceVaultUi() {
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     renderModal();
+    setTimeout(() => focusPrimaryModalInput(), 40);
     syncVaultState({ forceAdminList: Boolean(latestState?.isViewerAdmin) });
   };
 
@@ -1651,9 +1848,30 @@ function initDiligenceVaultUi() {
     }
   })();
 
+  // Ensure clicking anywhere on the locked diligence sidebar (including the amber lock badge or section gaps) opens the Vault modal
+  document.getElementById('diligenceSidebarContainer')?.addEventListener('click', (ev) => {
+    if (vaultUnlocked) return;
+    if (ev.target && typeof ev.target.closest === 'function' && ev.target.closest('button[data-toc]')) {
+      return; // Specific slide button already triggers goToSlide(idx) -> openVaultModal(idx)
+    }
+    window.openVaultModal(getMainSlideBase());
+  });
+
+  // Support Escape key to close the Vault modal when not mid-transaction
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && modalOpen && !busyLabel) {
+      window.closeVaultModal();
+    }
+  });
+
   captureLockedDomSnapshot();
   renderSidebarStatusPill();
-  syncVaultState();
+  slidesWallet
+    .resolveVerifiedIdentity?.(getVaultRpcUrl())
+    .catch(() => null)
+    .finally(() => {
+      syncVaultState();
+    });
 
   // Re-sync whenever active wallet/Identity changes
   slidesWallet.onChange(() => {
