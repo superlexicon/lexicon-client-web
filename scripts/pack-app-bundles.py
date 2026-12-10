@@ -713,7 +713,7 @@ def main() -> None:
                 "compressedLen": len(gz_bytes),
                 "chunkCount": chunks,
                 "bundleUrl": f"/app-bundles/{slug}.html.gz",
-                "route": f"/{slug}.html",
+                "route": f"/app/{slug}",
                 "wasmCodeHash": wasm_hash.lower(),
                 "defaultHfsAddr": default_hfs.lower(),
                 "assets": manifest_assets,

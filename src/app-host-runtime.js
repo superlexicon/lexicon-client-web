@@ -236,7 +236,12 @@ export function resolveFastCachedAppMeta(slug) {
   return merged;
 }
 
-export async function revalidateMountedAppInBackground(slug, mountedUiHash, storeClient) {
+export async function revalidateMountedAppInBackground(
+  slug,
+  mountedUiHash,
+  storeClient,
+  onUpdateAvailable = null
+) {
   try {
     const latest = await resolveEffectiveAppMeta(slug, storeClient);
     if (!latest?.uiHash) return;
@@ -255,17 +260,10 @@ export async function revalidateMountedAppInBackground(slug, mountedUiHash, stor
       return;
     }
 
-    // Pre-warm the verified UI bundle in IndexedDB/cache when an uninstalled app advances on-chain;
-    // installed apps surface their 1-click update directly in the Unified Header hamburger menu.
-    if (!sdk.SlxPersonalAppContainer.isInstalled(slug) && storeClient) {
-      storeClient
-        .fetchVerifiedBundleHtml({
-          uiHash: latest.uiHash,
-          fallbackBundleUrl: latest.bundleUrl || '',
-          slug: latest.slug,
-          title: latest.title,
-        })
-        .catch(() => {});
+    if (pendingInstUpd && typeof onUpdateAvailable === 'function') {
+      try {
+        onUpdateAvailable(pendingInstUpd);
+      } catch (_) {}
     }
   } catch (_) {}
 }

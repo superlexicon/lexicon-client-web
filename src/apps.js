@@ -21,6 +21,7 @@ import {
   AppStoreClient,
   SlxUiBundleCache,
   SlxPersonalAppContainer,
+  normalizeDynamicAppRoute,
   cacheCatalogManifestLocal,
   compressAppUiBundle,
   inspectUploadedUiArchive,
@@ -413,18 +414,24 @@ function renderSingleAppCardHtml(a) {
   const isCached = SlxUiBundleCache.isCachedSync(installedRec?.uiHash || a.uiHash);
   const isInstalling = state.installingSlugs.has(a.slug);
 
-  const primaryRunBtn =
-    isHostCore && a.route
-      ? `<a href="${a.route}" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;">▶ Open${isCached ? ' ⚡' : ''}</a>`
+  const appRoute = normalizeDynamicAppRoute(a.route || '', a.slug, isHostCore);
+  let primaryRunBtn;
+  let installBtn;
+  if (!isInstalled) {
+    primaryRunBtn = isInstalling
+      ? `<button type="button" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;" disabled>⏳ Retrieving from Node…</button>`
+      : `<button type="button" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;" data-install-slug="${a.slug}" title="Retrieve compressed UI archive from validator node (0x0101) &amp; store in browser IndexedDB cache">⬇ Install from Node (${gzKb})</button>`;
+    installBtn = '';
+  } else {
+    primaryRunBtn = isHostCore
+      ? `<a href="${appRoute}" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;">▶ Open${isCached ? ' ⚡' : ''}</a>`
       : `<button type="button" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;" data-sandbox-slug="${a.slug}">▶ Open${isCached ? ' ⚡' : ''}</button>`;
-
-  const installBtn = isInstalling
-    ? `<button type="button" class="as-btn" disabled>⏳ Updating…</button>`
-    : pendingUpd
-    ? `<button type="button" class="as-btn as-btn-amber" data-update-slug="${a.slug}" title="Installed v${installedRec.version} → Update to v${pendingUpd.version} (${formatUpdateScopeTag(pendingUpd)})">🔄 Update → v${pendingUpd.version}</button>`
-    : isInstalled
-    ? `<button type="button" class="as-btn" style="border-color:rgba(52,211,153,0.7);background:rgba(16,185,129,0.16);color:#6ee7b7;" data-uninstall-slug="${a.slug}" title="Installed v${installedRec.version} in My Apps &amp; cached locally (click to uninstall)">✓ Installed</button>`
-    : `<button type="button" class="as-btn" data-install-slug="${a.slug}" title="Install into Personal App Container &amp; cache HTML locally for instant future loads">⬇ Install</button>`;
+    installBtn = isInstalling
+      ? `<button type="button" class="as-btn" disabled>⏳ Updating…</button>`
+      : pendingUpd
+      ? `<button type="button" class="as-btn as-btn-amber" data-update-slug="${a.slug}" title="Installed v${installedRec.version} → Update to v${pendingUpd.version} (${formatUpdateScopeTag(pendingUpd)})">🔄 Update → v${pendingUpd.version}</button>`
+      : `<button type="button" class="as-btn" style="border-color:rgba(52,211,153,0.7);background:rgba(16,185,129,0.16);color:#6ee7b7;" data-uninstall-slug="${a.slug}" title="Installed v${installedRec.version} in My Apps &amp; cached locally (click to uninstall)">✓ Installed v${installedRec.version}</button>`;
+  }
 
   return `
     <article class="as-card" style="${pendingUpd ? 'border-color:rgba(251,191,36,0.72);' : isInstalled ? 'border-color:rgba(52,211,153,0.52);' : ''}">
@@ -668,10 +675,9 @@ function renderInstalledView() {
       const upd = app.availableUpdate || null;
       const isUpdating = state.installingSlugs.has(app.slug);
       const gzKb = app.compressedLen ? (app.compressedLen / 1024).toFixed(1) + ' KiB gz' : 'CAS';
-      const openBtn =
-        isHostCore && app.route
-          ? `<a href="${app.route}" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;">▶ Open Instant ⚡</a>`
-          : `<button type="button" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;" data-inst-sandbox="${app.slug}">▶ Open Instant ⚡</button>`;
+      const openBtn = isHostCore
+        ? `<a href="${normalizeDynamicAppRoute(app.route || '', app.slug, true)}" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;">▶ Open Instant ⚡</a>`
+        : `<button type="button" class="as-btn as-btn-emerald" style="flex:1;justify-content:center;" data-inst-sandbox="${app.slug}">▶ Open Instant ⚡</button>`;
 
       const updBannerHtml = upd
         ? `<div class="mono" style="padding:8px 10px;border-radius:9px;border:1px solid rgba(251,191,36,0.65);background:rgba(245,158,11,0.14);font-size:0.68rem;color:#fef3c7;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1626,12 +1632,12 @@ if (params.get('create') === '1') {
 } else if (params.get('run')) {
   const runSlug = String(params.get('run') || '').trim().toLowerCase();
   const RETIRED_RUN_REDIRECTS = {
-    social: '/telephony.html',
-    'mesh-repeater-wall': '/telephony.html',
-    rewards: '/crowdfunding.html',
-    'rf-micro-poll': '/ballot.html',
-    'hfs-bounty-splits': '/charter.html',
-    betting: '/super-oracle.html',
+    social: '/app/telephony',
+    'mesh-repeater-wall': '/app/telephony',
+    rewards: '/app/crowdfunding',
+    'rf-micro-poll': '/app/ballot',
+    'hfs-bounty-splits': '/app/charter',
+    betting: '/app/super-oracle',
   };
   if (RETIRED_RUN_REDIRECTS[runSlug]) {
     window.location.replace(RETIRED_RUN_REDIRECTS[runSlug]);

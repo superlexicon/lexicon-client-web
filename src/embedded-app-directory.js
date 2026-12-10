@@ -18,6 +18,7 @@ import {
   AppStoreClient,
   SlxUiBundleCache,
   SlxPersonalAppContainer,
+  normalizeDynamicAppRoute,
   loadLocalPublishedApps,
   cacheCatalogManifestLocal,
   getCachedCatalogManifestLocal,
@@ -802,10 +803,11 @@ export function mountEmbeddedAppDirectory(
   };
 
   const getAppHref = (a) =>
-    a.route ||
-    (a.execMode === APP_EXEC_MODE.VERIFIED_HOST || a.isSystemCore
-      ? `/${a.slug}.html`
-      : `/apps.html?run=${encodeURIComponent(a.slug)}`);
+    normalizeDynamicAppRoute(
+      a.route || '',
+      a.slug,
+      a.execMode === APP_EXEC_MODE.VERIFIED_HOST || Boolean(a.isSystemCore)
+    );
 
   const renderAppRow = (a) => {
     const cat = APP_CATEGORIES[a.category] || APP_CATEGORIES[6];
@@ -865,7 +867,9 @@ export function mountEmbeddedAppDirectory(
           ${
             pendingUpd
               ? `<button type="button" class="slx-pill-update" data-ed-update="${esc(a.slug)}" ${isInstalling ? 'disabled' : ''} title="Verify &amp; upgrade from v${esc(instRec.version || '1.0.0')} to v${esc(pendingUpd.version || 'next')} (${esc(updScopes)})">${isInstalling ? 'UPDATING…' : 'UPDATE'}</button>`
-              : `<a href="${esc(href)}" class="slx-pill-open">OPEN</a>`
+              : isInstalled
+                ? `<a href="${esc(href)}" class="slx-pill-open">OPEN</a>`
+                : `<button type="button" class="slx-pill-get" data-ed-install="${esc(a.slug)}" ${isInstalling ? 'disabled' : ''} title="Retrieve compressed UI archive from validator node (0x0101) &amp; install in local browser cache">${isInstalling ? 'INSTALLING…' : 'GET'}</button>`
           }
           <div class="slx-app-subactions">
             ${
@@ -875,10 +879,10 @@ export function mountEmbeddedAppDirectory(
             }
             ${
               isInstalling && !pendingUpd
-                ? `<span style="color:var(--st-subtle);">Saving…</span>`
+                ? `<span style="color:var(--st-subtle);">Caching from node…</span>`
                 : isInstalled
-                ? `<button type="button" class="slx-subact-btn installed" data-ed-uninstall="${esc(a.slug)}" title="Pinned v${esc(instRec.version || '1.0.0')} in Personal Container (click to remove)">✓ v${esc(instRec.version || '1.0.0')}</button>`
-                : `<button type="button" class="slx-subact-btn" data-ed-install="${esc(a.slug)}" title="Download &amp; pin verified on-chain UI bundle locally">＋ Get</button>`
+                ? `<button type="button" class="slx-subact-btn installed" data-ed-uninstall="${esc(a.slug)}" title="Pinned v${esc(instRec.version || '1.0.0')} in Personal Container (click to uninstall)">✓ v${esc(instRec.version || '1.0.0')}</button>`
+                : `<span style="color:var(--st-subtle);">Not installed</span>`
             }
             ${
               hasDoc
@@ -893,7 +897,7 @@ export function mountEmbeddedAppDirectory(
 
   const renderHeroSpotlights = () => `
     <div class="slx-store-heroes">
-      <a href="/telephony.html" class="slx-hero-card slx-hero-lexicall">
+      <a href="/app/telephony" class="slx-hero-card slx-hero-lexicall">
         <div>
           <div class="slx-hero-eyebrow">Featured Release • Social &amp; E2EE Comms</div>
           <div class="slx-hero-title">LexiComm — Social, E2EE Groups &amp; Calls</div>
@@ -904,11 +908,11 @@ export function mountEmbeddedAppDirectory(
             <span class="slx-dock-sq" style="${getSquircleStyle('telephony')}">🌐</span>
             <span style="font-size:11.5px;font-weight:600;color:rgba(255,255,255,0.88);">messaging + webrtc_signal • E2EE</span>
           </div>
-          <span class="slx-hero-pill">OPEN</span>
+          <span class="slx-hero-pill">${SlxPersonalAppContainer.isInstalled('telephony') ? 'OPEN' : 'GET'}</span>
         </div>
       </a>
 
-      <a href="/accounting.html" class="slx-hero-card slx-hero-ifrs">
+      <a href="/app/accounting" class="slx-hero-card slx-hero-ifrs">
         <div>
           <div class="slx-hero-eyebrow">Essential Suite • Enterprise ZK</div>
           <div class="slx-hero-title">Confidential IFRS &amp; Zero-MEV DEX</div>
