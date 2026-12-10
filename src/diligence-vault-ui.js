@@ -21,7 +21,10 @@ import {
   checkNicknameAvailabilityOnChain,
   isSubnet2RpcUrl,
 } from '@superlexicon/sdk';
-import { getWebAuthnEnvironmentSupport } from '@superlexicon/sdk/passkey';
+import {
+  getWebAuthnEnvironmentSupport,
+  detectPlatformBiometricSupport,
+} from '@superlexicon/sdk/passkey';
 import { slidesWallet, getSlidesRpcUrl, unifiedHdr } from './client-header.js';
 
 function esc(s) {
@@ -108,6 +111,25 @@ function initDiligenceVaultUi() {
   let statusBanner = null; // { tone: 'info'|'ok'|'err', text: string }
   let busyLabel = '';
   let showUpdatePendingForm = false;
+  let platformBiometricReady = null; // null = probing, true = TouchID/FaceID/Hello ready, false = no platform biometric
+  let preferBrowserIdFallback = false;
+
+  detectPlatformBiometricSupport()
+    .then((ready) => {
+      platformBiometricReady = Boolean(ready);
+      if (modalOpen && !busyLabel) {
+        const modalEl = document.getElementById('vaultUnlockModal');
+        const focusedTag = modalEl?.contains(document.activeElement)
+          ? document.activeElement?.tagName || ''
+          : '';
+        if (!/^(INPUT|TEXTAREA|SELECT)$/.test(focusedTag)) {
+          renderModal();
+        }
+      }
+    })
+    .catch(() => {
+      platformBiometricReady = false;
+    });
 
   let latestState = null;
   let adminRequests = [];
@@ -376,6 +398,9 @@ function initDiligenceVaultUi() {
 
   async function syncVaultState({ forceAdminList = false } = {}) {
     if (syncInFlight) return syncInFlight;
+    const prevKey = `${unlockedForIdentity}|${vaultUnlocked}|${latestState?.viewerStatus ?? -1}|${
+      latestState?.isViewerAdmin ? 1 : 0
+    }|${adminTotalCount}|${adminRequests.filter((r) => r.status === DILIGENCE_STATUS.PENDING).length}`;
     syncInFlight = (async () => {
       try {
         const client = getClient();
@@ -422,7 +447,19 @@ function initDiligenceVaultUi() {
         console.warn('[DiligenceVault] sync error:', err?.message || err);
       } finally {
         renderSidebarStatusPill();
-        if (modalOpen) renderModal();
+        if (modalOpen) {
+          const nextKey = `${unlockedForIdentity}|${vaultUnlocked}|${latestState?.viewerStatus ?? -1}|${
+            latestState?.isViewerAdmin ? 1 : 0
+          }|${adminTotalCount}|${adminRequests.filter((r) => r.status === DILIGENCE_STATUS.PENDING).length}`;
+          const modalEl = document.getElementById('vaultUnlockModal');
+          const userTypingInModal =
+            !busyLabel &&
+            modalEl?.contains(document.activeElement) &&
+            /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+          if (!userTypingInModal || nextKey !== prevKey) {
+            renderModal();
+          }
+        }
       }
     })().finally(() => {
       syncInFlight = null;
@@ -691,32 +728,58 @@ function initDiligenceVaultUi() {
                 </div>
               `
               : `
-                <div class="flex flex-wrap gap-2 pt-0.5">
-                  ${
-                    canPasskey
-                      ? `<button
-                          type="button"
-                          id="dvCreatePasskeyIdBtn"
-                          ${busyLabel || isBlockedNick ? 'disabled' : ''}
-                          class="flex-1 min-w-[190px] py-2.5 px-3 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50 shadow"
-                        >
-                          &#10024; Deploy New Passkey Identity
-                        </button>`
-                      : ''
-                  }
-                  <button
-                    type="button"
-                    id="dvCreateBrowserIdBtn"
-                    ${busyLabel || isBlockedNick ? 'disabled' : ''}
-                    class="${
-                      canPasskey
-                        ? 'px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200'
-                        : 'w-full py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold'
-                    } font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
-                    title="Stores Identity &amp; E2EE keys in this browser's local storage without biometrics"
-                  >
-                    &#9889; Browser-Only Identity
-                  </button>
+                <div class="space-y-2 pt-0.5">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    ${
+                      canPasskey && platformBiometricReady !== false && !preferBrowserIdFallback
+                        ? `
+                          <button
+                            type="button"
+                            id="dvCreatePasskeyIdBtn"
+                            ${busyLabel || isBlockedNick ? 'disabled' : ''}
+                            class="py-2.5 px-3 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50 shadow"
+                          >
+                            &#128070; Fingerprint / FaceID Passkey
+                          </button>
+                          <button
+                            type="button"
+                            id="dvCreateBrowserIdBtn"
+                            ${busyLabel || isBlockedNick ? 'disabled' : ''}
+                            class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-sky-400/45 text-sky-100 font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                            title="Instant 1-click setup in this browser — no fingerprint or device passkey setup required"
+                          >
+                            &#9889; 1-Click Browser Identity
+                          </button>
+                        `
+                        : `
+                          <button
+                            type="button"
+                            id="dvCreateBrowserIdBtn"
+                            ${busyLabel || isBlockedNick ? 'disabled' : ''}
+                            class="py-2.5 px-3 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50 shadow"
+                            title="Recommended when this laptop has no fingerprint/FaceID sensor configured"
+                          >
+                            &#9889; 1-Click Browser Identity (No Passkey)
+                          </button>
+                          ${
+                            canPasskey
+                              ? `<button
+                                  type="button"
+                                  id="dvCreatePasskeyIdBtn"
+                                  ${busyLabel || isBlockedNick ? 'disabled' : ''}
+                                  class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                                >
+                                  &#128241; Phone QR / Hardware Passkey
+                                </button>`
+                              : ''
+                          }
+                        `
+                    }
+                  </div>
+                  <div class="px-2.5 py-2 rounded-lg bg-slate-950/75 border border-slate-800/90 text-[11px] text-slate-300 leading-snug space-y-1">
+                    <div><strong class="text-sky-200">&#128070; Have TouchID / FaceID / Fingerprint set up?</strong> Use <strong>Passkey</strong> and touch your sensor.</div>
+                    <div><strong class="text-emerald-300">&#128187; No biometrics set up on this laptop?</strong> Use <strong>&#9889; 1-Click Browser Identity</strong> &mdash; skips OS passkey setup completely (you can add a Passkey or Video-Selfie anytime later).</div>
+                  </div>
                 </div>
               `
           }
@@ -1265,20 +1328,35 @@ function initDiligenceVaultUi() {
     modal.querySelector('#dvCreatePasskeyIdBtn')?.addEventListener('click', () => {
       const nick = String(modal.querySelector('#dvNewNickInput')?.value || draft.newNick || '').trim();
       if (!nick) {
-        setBanner('err', 'Step 1: Enter a unique handle (1–24 chars) in Box 1 first, then click "Deploy New Passkey Identity".');
+        setBanner('err', 'Step 1: Enter a unique handle (1–24 chars) in Box 1 first, then click Passkey or 1-Click Browser Identity.');
         setTimeout(() => document.getElementById('dvNewNickInput')?.focus(), 0);
         return;
       }
       runAction('Creating 1-block Passkey Identity…', async () => {
         draft.newNick = nick;
         if (!draft.reqName) draft.reqName = nick;
-        await slidesWallet.deploySeedlessPasskeyIdentity(nick, {
-          rpcUrl: getSlidesRpcUrl(),
-          onStatus: (msg) => {
-            busyLabel = msg;
-            renderModal();
-          },
-        });
+        try {
+          await slidesWallet.deploySeedlessPasskeyIdentity(nick, {
+            rpcUrl: getSlidesRpcUrl(),
+            attachmentMode: platformBiometricReady === false || preferBrowserIdFallback ? 'auto' : 'platform',
+            onStatus: (msg) => {
+              busyLabel = msg;
+              renderModal();
+            },
+          });
+        } catch (err) {
+          const rawMsg = String(err?.message || err || '');
+          if (
+            err?.name === 'NotAllowedError' ||
+            /NotAllowedError|not allowed|timed out|cancelled|canceled/i.test(rawMsg)
+          ) {
+            preferBrowserIdFallback = true;
+            throw new Error(
+              'No biometrics configured on this laptop (or Passkey prompt was cancelled)? Just click "⚡ 1-Click Browser Identity (No Passkey)" below — it deploys your Identity immediately with zero device passkey setup!'
+            );
+          }
+          throw err;
+        }
         unifiedHdr?.refresh?.();
         await syncVaultState();
         setBanner('ok', 'Passkey Identity deployed! Complete Step 2 below to request slide access.');
@@ -1288,7 +1366,7 @@ function initDiligenceVaultUi() {
     modal.querySelector('#dvCreateBrowserIdBtn')?.addEventListener('click', () => {
       const nick = String(modal.querySelector('#dvNewNickInput')?.value || draft.newNick || '').trim();
       if (!nick) {
-        setBanner('err', 'Step 1: Enter a unique handle (1–24 chars) in Box 1 first, then click "Browser-Only Identity".');
+        setBanner('err', 'Step 1: Enter a unique handle (1–24 chars) in Box 1 first, then click "1-Click Browser Identity".');
         setTimeout(() => document.getElementById('dvNewNickInput')?.focus(), 0);
         return;
       }
@@ -1314,12 +1392,24 @@ function initDiligenceVaultUi() {
         const name = String(draft.reqName || '').trim();
         const firm = String(draft.reqFirm || '').trim();
         if (!name || !firm) throw new Error('Full Name and Firm / Organization are required.');
-        await getClient().submitAccessRequest(slidesWallet, {
-          name,
-          firm,
-          email: draft.reqEmail,
-          note: draft.reqNote,
-        });
+        const submitOnce = () =>
+          getClient().submitAccessRequest(slidesWallet, {
+            name,
+            firm,
+            email: draft.reqEmail,
+            note: draft.reqNote,
+          });
+        try {
+          await submitOnce();
+        } catch (err) {
+          const msg = String(err?.message || err || '');
+          if (/WebSocket|timeout|closed|unreachable/i.test(msg)) {
+            await new Promise((r) => setTimeout(r, 350));
+            await submitOnce();
+          } else {
+            throw err;
+          }
+        }
         showUpdatePendingForm = false;
         await syncVaultState();
         setBanner('ok', 'Encrypted access request recorded on-chain. Slides will unlock automatically once approved.');
@@ -1555,13 +1645,14 @@ function initDiligenceVaultUi() {
   });
 
   // Live block head watcher: auto-unlocks pending viewers & updates Admin badge as blocks arrive
+  // (Never poll while a new visitor is still filling out Step 1 or Step 2!)
   slxOnAnyNewHead(() => {
     const now = Date.now();
     const shouldPoll =
-      modalOpen ||
       latestState?.viewerStatus === DILIGENCE_STATUS.PENDING ||
-      latestState?.isViewerAdmin;
-    const minIntervalMs = modalOpen || latestState?.viewerStatus === DILIGENCE_STATUS.PENDING ? 2500 : 12000;
+      Boolean(latestState?.isViewerAdmin);
+    const minIntervalMs =
+      modalOpen || latestState?.viewerStatus === DILIGENCE_STATUS.PENDING ? 2500 : 12000;
     if (shouldPoll && now - lastHeadSyncAt >= minIntervalMs) {
       lastHeadSyncAt = now;
       syncVaultState();
