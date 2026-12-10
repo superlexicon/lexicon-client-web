@@ -248,17 +248,17 @@ const PRESETS = {
       { type: 8, x: 2040, y: 980, radius: 180, reconQuota: 1, engageQuota: 3, hint: 0 },
     ],
     drones: [
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 2 },
-      { classCode: 1, capability: 2 },
-      { classCode: 2, capability: 0 },
-      { classCode: 4, capability: 0 },
-      { classCode: 4, capability: 0 },
-      { classCode: 4, capability: 0 },
-      { classCode: 4, capability: 0 },
+      { classCode: 1, capability: 3, subnet: 1 },
+      { classCode: 1, capability: 2, subnet: 1 },
+      { classCode: 4, capability: 0, subnet: 1 },
+      { classCode: 1, capability: 3, subnet: 2 },
+      { classCode: 4, capability: 0, subnet: 2 },
+      { classCode: 1, capability: 3, subnet: 3 },
+      { classCode: 1, capability: 2, subnet: 3 },
+      { classCode: 4, capability: 0, subnet: 3 },
+      { classCode: 1, capability: 3, subnet: 4 },
+      { classCode: 4, capability: 0, subnet: 4 },
+      { classCode: 2, capability: 0, subnet: 0 },
     ],
   },
   search: {
@@ -273,19 +273,19 @@ const PRESETS = {
       { type: 5, x: 1740, y: 1180, radius: 150, reconQuota: 1, engageQuota: 2, hint: 1 },
     ],
     drones: [
-      { classCode: 1, capability: 1 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 1 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 2 },
-      { classCode: 2, capability: 0 },
-      { classCode: 4, capability: 0 },
-      { classCode: 4, capability: 0 },
-      { classCode: 4, capability: 0 },
-      { classCode: 4, capability: 0 },
+      { classCode: 1, capability: 1, subnet: 1 },
+      { classCode: 1, capability: 3, subnet: 1 },
+      { classCode: 4, capability: 0, subnet: 1 },
+      { classCode: 1, capability: 1, subnet: 2 },
+      { classCode: 1, capability: 3, subnet: 2 },
+      { classCode: 4, capability: 0, subnet: 2 },
+      { classCode: 1, capability: 3, subnet: 3 },
+      { classCode: 1, capability: 3, subnet: 3 },
+      { classCode: 4, capability: 0, subnet: 3 },
+      { classCode: 1, capability: 3, subnet: 4 },
+      { classCode: 4, capability: 0, subnet: 4 },
+      { classCode: 1, capability: 3, subnet: 5 },
+      { classCode: 2, capability: 0, subnet: 0 },
     ],
   },
   missing: {
@@ -301,19 +301,19 @@ const PRESETS = {
       { type: 5, x: 1730, y: 820, radius: 150, reconQuota: 1, engageQuota: 2, hint: 1 },
     ],
     drones: [
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 1 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 1 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 3 },
-      { classCode: 1, capability: 2 },
-      { classCode: 2, capability: 0 },
-      { classCode: 4, capability: 0 },
-      { classCode: 4, capability: 0 },
-      { classCode: 4, capability: 0 },
-      { classCode: 4, capability: 0 },
+      { classCode: 1, capability: 3, subnet: 1 },
+      { classCode: 4, capability: 0, subnet: 1 },
+      { classCode: 1, capability: 1, subnet: 2 },
+      { classCode: 1, capability: 3, subnet: 2 },
+      { classCode: 4, capability: 0, subnet: 2 },
+      { classCode: 1, capability: 1, subnet: 3 },
+      { classCode: 1, capability: 3, subnet: 3 },
+      { classCode: 1, capability: 3, subnet: 4 },
+      { classCode: 1, capability: 3, subnet: 4 },
+      { classCode: 4, capability: 0, subnet: 4 },
+      { classCode: 1, capability: 3, subnet: 5 },
+      { classCode: 1, capability: 3, subnet: 6 },
+      { classCode: 2, capability: 0, subnet: 0 },
     ],
   },
 };
@@ -350,6 +350,17 @@ let rtbState = {
   subnetLedgerSynced: false,
   byDrone: {}, // idx -> { fromX, fromY, toX, toY, curX, curY, progress, inBaseRange, landed, frozenExpectedBat, frozenExpectedAmmo }
 };
+
+const SUBNET_PALETTE = [
+  { stroke: '#38bdf8', fill: 'rgba(56, 189, 248, 0.055)', label: '#7dd3fc' }, // Subnet 1 (T1)
+  { stroke: '#c084fc', fill: 'rgba(192, 132, 252, 0.055)', label: '#e9d5ff' }, // Subnet 2 (T2)
+  { stroke: '#fbbf24', fill: 'rgba(251, 191, 36, 0.055)', label: '#fde047' }, // Subnet 3 (T3)
+  { stroke: '#2dd4bf', fill: 'rgba(45, 212, 191, 0.055)', label: '#99f6e4' }, // Subnet 4 (T4)
+  { stroke: '#f472b6', fill: 'rgba(244, 114, 182, 0.055)', label: '#fbcfe8' }, // Subnet 5 (T5)
+  { stroke: '#a3e635', fill: 'rgba(163, 230, 53, 0.055)', label: '#d9f99d' }, // Subnet 6 (T6)
+  { stroke: '#fb923c', fill: 'rgba(251, 146, 60, 0.055)', label: '#fed7aa' }, // Subnet 7 (T7)
+  { stroke: '#818cf8', fill: 'rgba(129, 140, 248, 0.055)', label: '#c7d2fe' }, // Subnet 8 (T8)
+];
 
 const RECON_ARC_PALETTE = [
   {
@@ -929,6 +940,21 @@ function computePreLaunchSearchPlan() {
   const reconDroneIdsByTarget = targets.map(() => []);
   const engageDroneIdsByTarget = targets.map(() => []);
 
+  // Pass 1: Reserve quotas for drones with an explicit Subnet assignment (`1..=targets.length`)
+  for (const cd of drones) {
+    const cls = clamp(cd.classCode, 1, 4);
+    const isVal = cls === 1;
+    const cap = isVal ? clamp(cd.capability, 1, 3) : 0;
+    const subPref = clamp(cd.subnet || 0, 0, targets.length);
+    if (subPref >= 1 && subPref <= targets.length && cls !== 2) {
+      const ti = subPref - 1;
+      const canRec = (isVal && (cap === 1 || cap === 3)) || cls === 3;
+      const canEng = (isVal && (cap === 2 || cap === 3)) || cls === 4;
+      if (canRec && remRecon[ti] > 0) remRecon[ti]--;
+      if (canEng && remEngage[ti] > 0) remEngage[ti]--;
+    }
+  }
+
   let repeaterIdx = 0;
   const plannedDrones = drones.map((cd, i) => {
     const cls = clamp(cd.classCode, 1, 4);
@@ -936,9 +962,11 @@ function computePreLaunchSearchPlan() {
     const cap = isValidator ? clamp(cd.capability, 1, 3) : 0;
     const canRec = (isValidator && (cap === 1 || cap === 3)) || cls === 3;
     const canEng = (isValidator && (cap === 2 || cap === 3)) || cls === 4;
+    const subPref = clamp(cd.subnet || 0, 0, targets.length);
+    const hasExplicitSubnet = subPref >= 1 && subPref <= targets.length;
     const [bayStartX, bayStartY] = getBaseLandingCoords(ao, i, drones.length);
 
-    if (cls === 2) {
+    if (cls === 2 && !hasExplicitSubnet) {
       const spanX = ao.xMax - ao.xMin;
       const rx = clamp(ao.xMin + Math.floor((spanX * 38) / 100), ao.xMin + 60, ao.xMax - 60);
       const ryOff =
@@ -968,32 +996,60 @@ function computePreLaunchSearchPlan() {
       };
     }
 
-    let chosenT = orderedTargets[0] ?? 0;
-    let matched = false;
-    if (canRec) {
-      for (const ti of orderedTargets) {
-        if (remRecon[ti] > 0) {
-          chosenT = ti;
-          matched = true;
-          break;
-        }
-      }
-    }
-    if (!matched && canEng) {
-      for (const ti of orderedTargets) {
-        if (remEngage[ti] > 0) {
-          chosenT = ti;
-          matched = true;
-          break;
-        }
-      }
-    }
-    if (!matched && orderedTargets.length > 0) {
-      chosenT = orderedTargets[i % orderedTargets.length];
+    if (cls === 2 && hasExplicitSubnet) {
+      const chosenT = subPref - 1;
+      const slot = groupCounts[chosenT]++;
+      const rx = clamp(targets[chosenT].x - targets[chosenT].radius - 84, ao.xMin + 60, ao.xMax - 60);
+      const ry = clamp(targets[chosenT].y, ao.yMin + 60, ao.yMax - 60);
+      return {
+        idx: i,
+        classCode: cls,
+        isValidator: false,
+        capability: 0,
+        canRec: false,
+        canEng: false,
+        assignedTarget: chosenT,
+        slotInGroup: slot,
+        reconRank: 0,
+        reconTeamSize: 1,
+        startX: bayStartX,
+        startY: bayStartY,
+        goalX: rx,
+        goalY: ry,
+        isStandoff: false,
+      };
     }
 
-    if (canRec && remRecon[chosenT] > 0) remRecon[chosenT]--;
-    if (canEng && remEngage[chosenT] > 0) remEngage[chosenT]--;
+    let chosenT = orderedTargets[0] ?? 0;
+    if (hasExplicitSubnet) {
+      chosenT = subPref - 1;
+    } else {
+      let matched = false;
+      if (canRec) {
+        for (const ti of orderedTargets) {
+          if (remRecon[ti] > 0) {
+            chosenT = ti;
+            matched = true;
+            break;
+          }
+        }
+      }
+      if (!matched && canEng) {
+        for (const ti of orderedTargets) {
+          if (remEngage[ti] > 0) {
+            chosenT = ti;
+            matched = true;
+            break;
+          }
+        }
+      }
+      if (!matched && orderedTargets.length > 0) {
+        chosenT = orderedTargets[i % orderedTargets.length];
+      }
+
+      if (canRec && remRecon[chosenT] > 0) remRecon[chosenT]--;
+      if (canEng && remEngage[chosenT] > 0) remEngage[chosenT]--;
+    }
 
     const slot = groupCounts[chosenT]++;
     let reconRank = 0;
@@ -1370,8 +1426,10 @@ function packConfigBlob() {
   const dBytes = new Uint8Array(drones.length * 2);
   drones.forEach((d, i) => {
     const cls = clamp(d.classCode, 1, 4);
+    const cap = cls === 1 ? clamp(d.capability, 1, 3) : 0;
+    const sub = clamp(d.subnet || 0, 0, targets.length);
     dBytes[i * 2] = cls;
-    dBytes[i * 2 + 1] = cls === 1 ? clamp(d.capability, 1, 3) : 0;
+    dBytes[i * 2 + 1] = ((sub & 0x0f) << 4) | (cap & 0x0f);
   });
 
   const tBytes = new Uint8Array(targets.length * 10);
@@ -2162,12 +2220,14 @@ function renderTargetsSection() {
           ? assignedAttacks.map((i) => `D${i + 1}`).join(',')
           : 'Auto';
 
+        const subPal = SUBNET_PALETTE[idx % SUBNET_PALETTE.length];
+
         return `
-          <div class="sm-tcard ${isSel ? 'selected' : ''}" data-cfg-tcard="${idx}">
+          <div class="sm-tcard ${isSel ? 'selected' : ''}" data-cfg-tcard="${idx}" style="border-left:3.5px solid ${subPal.stroke};">
             <div class="sm-tcard-head">
               <div class="sm-tcard-id">
-                <span class="sm-ticon-badge">${renderTargetSvgIcon(t.type, '#fde047', 18)}</span>
-                <strong class="mono" style="font-size:0.86rem;color:#ffffff;">T${idx + 1}</strong>
+                <span class="sm-ticon-badge" style="border-color:${subPal.stroke};">${renderTargetSvgIcon(t.type, subPal.label, 18)}</span>
+                <strong class="mono" style="font-size:0.84rem;color:#ffffff;">T${idx + 1}<span style="color:${subPal.label};font-size:0.74rem;margin-left:3px;">·S${idx + 1}</span></strong>
                 <select data-t-field="type" data-t-idx="${idx}" style="max-width:158px;">
                   ${Object.entries(TARGET_TYPES)
                     .map(
@@ -2379,12 +2439,14 @@ function renderTargetsSection() {
           ? '#cbd5e1'
           : '#fde047';
 
+      const subPal = SUBNET_PALETTE[t.idx % SUBNET_PALETTE.length];
+
       return `
-        <div class="sm-tcard locked ${cardStateCls}">
+        <div class="sm-tcard locked ${cardStateCls}" style="border-left:3.5px solid ${subPal.stroke};">
           <div class="sm-tcard-head">
             <div class="sm-tcard-id">
-              <span class="sm-ticon-badge">${renderTargetSvgIcon(t.targetType, iconStroke, 18)}</span>
-              <span class="sm-tcard-title">T${t.idx + 1} · ${esc(tName)}</span>
+              <span class="sm-ticon-badge" style="border-color:${subPal.stroke};">${renderTargetSvgIcon(t.targetType, iconStroke, 18)}</span>
+              <span class="sm-tcard-title">T${t.idx + 1}<span style="color:${subPal.label};">·S${t.idx + 1}</span> · ${esc(tName)}</span>
             </div>
             <span class="sm-pill ${topBadgeCls}">${esc(topBadgeText)}</span>
           </div>
@@ -2447,15 +2509,36 @@ function renderDronesSection() {
     document.getElementById('unifiedDronesMount').innerHTML = cfgState.drones
       .map((d, idx) => {
         const isVal = Number(d.classCode) === 1;
+        const isRep = Number(d.classCode) === 2;
         const maxAmmo = getDroneMaxAmmo(d.classCode, d.capability);
         const pd = prePlan.plannedDrones[idx];
+        const curSubPref = clamp(d.subnet || 0, 0, cfgState.targets.length);
+        const resolvedT = pd && pd.assignedTarget < cfgState.targets.length ? pd.assignedTarget : -1;
+        const subPal = resolvedT >= 0 ? SUBNET_PALETTE[resolvedT % SUBNET_PALETTE.length] : null;
+        const accentCol = subPal ? subPal.stroke : '#2dd4bf';
         const assignLbl =
-          pd && pd.assignedTarget < cfgState.targets.length
-            ? `→ T${pd.assignedTarget + 1}`
-            : '→ 📡';
+          resolvedT >= 0
+            ? `S${resolvedT + 1} → T${resolvedT + 1}`
+            : '📡 Relay';
+
+        const subnetOptionsHtml = isRep
+          ? `<option value="0" ${curSubPref === 0 ? 'selected' : ''}>📡 Bridge Relay (All Subnets)</option>` +
+            cfgState.targets
+              .map(
+                (t, tIdx) =>
+                  `<option value="${tIdx + 1}" ${curSubPref === tIdx + 1 ? 'selected' : ''}>Subnet ${tIdx + 1} → T${tIdx + 1} (${esc(TARGET_SHORT_CODES[t.type] || 'TGT')})</option>`
+              )
+              .join('')
+          : `<option value="0" ${curSubPref === 0 ? 'selected' : ''}>⚡ Auto${resolvedT >= 0 ? ` (Subnet ${resolvedT + 1} → T${resolvedT + 1})` : ''}</option>` +
+            cfgState.targets
+              .map(
+                (t, tIdx) =>
+                  `<option value="${tIdx + 1}" ${curSubPref === tIdx + 1 ? 'selected' : ''}>Subnet ${tIdx + 1} → T${tIdx + 1} (${esc(TARGET_SHORT_CODES[t.type] || 'TGT')})</option>`
+              )
+              .join('');
 
         return `
-          <div class="sm-dcard">
+          <div class="sm-dcard" style="border-left:3.5px solid ${accentCol};">
             <div class="sm-dcard-row">
               <strong class="mono" style="min-width:28px;font-size:0.84rem;color:#ffffff;">D${idx + 1}</strong>
               <select data-d-field="classCode" data-d-idx="${idx}" style="max-width:132px;">
@@ -2479,11 +2562,18 @@ function renderDronesSection() {
                   : ''
               }
             </div>
+            <div class="sm-dcard-subnet-row">
+              <span class="sm-subnet-dot" style="background:${accentCol};color:${accentCol};"></span>
+              <span class="sm-mini-lbl" style="white-space:nowrap;">Subnet</span>
+              <select data-d-field="subnet" data-d-idx="${idx}" title="Assign drone to a specific Target Subnet">
+                ${subnetOptionsHtml}
+              </select>
+            </div>
             <div class="sm-dmetrics mono">
               <div class="sm-dmetric-box">
                 <div class="sm-dmetric-top">
                   <span>🔋 Range</span>
-                  <span style="color:#6ee7b7;">${esc(assignLbl)}</span>
+                  <span style="color:${subPal ? subPal.label : '#6ee7b7'};">${esc(assignLbl)}</span>
                 </div>
                 <div class="sm-dmetric-val">100% · ${FULL_BATTERY_RANGE_KM.toFixed(1)}km</div>
               </div>
@@ -2568,10 +2658,13 @@ function renderDronesSection() {
           : Number(d.classCode) === 3
           ? '🎭'
           : '💥';
-      const tgtStr =
-        d.assignedTarget < MAX_TARGETS
-          ? `→ T${d.assignedTarget + 1}`
-          : '→ 📡';
+      const hasTgtSubnet = d.assignedTarget < MAX_TARGETS;
+      const subPal = hasTgtSubnet
+        ? SUBNET_PALETTE[d.assignedTarget % SUBNET_PALETTE.length]
+        : null;
+      const tgtStr = hasTgtSubnet
+        ? `S${d.assignedTarget + 1} → T${d.assignedTarget + 1}`
+        : '📡 Relay';
 
       let [stLabel, stPillCls] = DRONE_STATUS_PILLS[d.status] || ['Active', 'sm-pill-cyan'];
       if (m.linkMode === 'returning-expected' || m.linkMode === 'returning-real') {
@@ -2622,12 +2715,12 @@ function renderDronesSection() {
       const pfx = !m.isReal && m.maxAmmo > 0 ? '~' : '';
 
       return `
-        <div class="sm-dcard ${cardCls}">
+        <div class="sm-dcard ${cardCls}" style="border-left:3.5px solid ${subPal ? subPal.stroke : '#2dd4bf'};">
           <div class="sm-dcard-row">
             <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;">
               <strong class="mono" style="font-size:0.86rem;color:#ffffff;">D${d.idx + 1}</strong>
               <span>${roleIcon}</span>
-              <strong class="mono" style="color:#7dd3fc;">${esc(tgtStr)}</strong>
+              <strong class="mono" style="color:${subPal ? subPal.label : '#7dd3fc'};">${esc(tgtStr)}</strong>
             </span>
             <span style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
               <span class="sm-pill ${stPillCls}">${esc(stLabel)}</span>
@@ -2687,8 +2780,9 @@ function renderAllUI() {
   const hud = document.getElementById('canvasLegendHud');
   if (hud) {
     hud.innerHTML =
+      `<span class="sm-legend-chip">◌ Dotted = Target Subnet</span>` +
       `<span class="sm-legend-chip emerald">⬡ Border = Battery</span>` +
-      `<span class="sm-legend-chip">📶 Bars = In Radio Range</span>` +
+      `<span class="sm-legend-chip">📶 Bars = In Range</span>` +
       `<span class="sm-legend-chip rose">🔴 Red Dot = Out of Range</span>`;
   }
 }
@@ -2963,6 +3057,181 @@ function drawLeftHomeBaseAndCommsRange(ctx, ao, tf, nowMs, drawDrones, liveActiv
   ctx.textAlign = 'center';
   ctx.fillText(baseBadge, bx, hdrY + 14.4 * dpr);
   ctx.restore();
+}
+
+/**
+ * Exact Minimum Enclosing Circle (`O(n^3)` for `n <= 16` drones) so each Target Subnet's dotted
+ * circle snugly and symmetrically wraps every drone assigned to that target.
+ */
+function computeMinimumEnclosingCircle(pts) {
+  const n = pts.length;
+  if (n === 0) return { cx: 0, cy: 0, r: 0 };
+  if (n === 1) return { cx: pts[0].x, cy: pts[0].y, r: 0 };
+
+  const containsAll = (cx, cy, r) => {
+    const tol = r + 0.75;
+    for (let m = 0; m < n; m++) {
+      if (Math.hypot(pts[m].x - cx, pts[m].y - cy) > tol) return false;
+    }
+    return true;
+  };
+
+  let best = null;
+
+  // 1. All 2-point diameter candidate circles
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const cx = (pts[i].x + pts[j].x) * 0.5;
+      const cy = (pts[i].y + pts[j].y) * 0.5;
+      const r = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) * 0.5;
+      if ((!best || r < best.r) && containsAll(cx, cy, r)) {
+        best = { cx, cy, r };
+      }
+    }
+  }
+
+  // 2. All 3-point circumcircle candidates
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      for (let k = j + 1; k < n; k++) {
+        const ax = pts[i].x;
+        const ay = pts[i].y;
+        const bx = pts[j].x;
+        const by = pts[j].y;
+        const cx0 = pts[k].x;
+        const cy0 = pts[k].y;
+        const d = 2 * (ax * (by - cy0) + bx * (cy0 - ay) + cx0 * (ay - by));
+        if (Math.abs(d) < 1e-4) continue;
+        const a2 = ax * ax + ay * ay;
+        const b2 = bx * bx + by * by;
+        const c2 = cx0 * cx0 + cy0 * cy0;
+        const ux = (a2 * (by - cy0) + b2 * (cy0 - ay) + c2 * (ay - by)) / d;
+        const uy = (a2 * (cx0 - bx) + b2 * (ax - cx0) + c2 * (bx - ax)) / d;
+        const r = Math.hypot(ax - ux, ay - uy);
+        if ((!best || r < best.r) && containsAll(ux, uy, r)) {
+          best = { cx: ux, cy: uy, r };
+        }
+      }
+    }
+  }
+
+  if (best) return best;
+
+  // Fallback centroid circle
+  let sx = 0;
+  let sy = 0;
+  for (const p of pts) {
+    sx += p.x;
+    sy += p.y;
+  }
+  const cx = sx / n;
+  const cy = sy / n;
+  let r = 0;
+  for (const p of pts) r = Math.max(r, Math.hypot(p.x - cx, p.y - cy));
+  return { cx, cy, r };
+}
+
+/**
+ * Draws a distinct Subnet Dotted Circle around each set of drones assigned to a specific target (`T1..TK`).
+ * At Home Base (Plan / Landed), if a user assigned non-adjacent bays far apart (`> 130px` with other subnets
+ * parked in between), clusters them cleanly so circles don't swallow unrelated Home Base bays, while in flight
+ * one unified dotted circle wraps the entire drone subnet for each target!
+ */
+function drawTargetSubnetCircles(ctx, drawDrones, targetCount, liveActive, nowMs) {
+  const dpr = canvasDpr;
+  const groups = new Map();
+  for (const d of drawDrones) {
+    if (!d.connected || d.status === 7) continue;
+    if (d.assignedTarget >= targetCount) continue;
+    const arr = groups.get(d.assignedTarget) || [];
+    arr.push(d);
+    groups.set(d.assignedTarget, arr);
+  }
+
+  const allAtBase = !liveActive || rtbState.completed;
+  const maxHomeClusterLinkPx = 105 * dpr;
+
+  for (const [tIdx, members] of groups.entries()) {
+    const pal = SUBNET_PALETTE[tIdx % SUBNET_PALETTE.length];
+
+    // In live flight, wrap the entire target drone set in one unified Subnet Dotted Circle;
+    // when parked at Home Base, split only if non-adjacent bays are >105px apart so unrelated bays aren't covered.
+    let subClusters = [members];
+    if (allAtBase && members.length > 1) {
+      const visited = new Array(members.length).fill(false);
+      subClusters = [];
+      for (let i = 0; i < members.length; i++) {
+        if (visited[i]) continue;
+        const comp = [];
+        const queue = [i];
+        visited[i] = true;
+        while (queue.length) {
+          const cur = queue.shift();
+          comp.push(members[cur]);
+          for (let j = 0; j < members.length; j++) {
+            if (visited[j]) continue;
+            if (
+              Math.hypot(members[cur].px - members[j].px, members[cur].py - members[j].py) <=
+              maxHomeClusterLinkPx
+            ) {
+              visited[j] = true;
+              queue.push(j);
+            }
+          }
+        }
+        subClusters.push(comp);
+      }
+    }
+
+    for (let cIdx = 0; cIdx < subClusters.length; cIdx++) {
+      const cluster = subClusters[cIdx];
+      const pts = cluster.map((d) => ({ x: d.px, y: d.py }));
+      const mec = computeMinimumEnclosingCircle(pts);
+      const padR = (cluster.length === 1 ? 23.5 : 23.0) * dpr;
+      const radius = mec.r + padR;
+
+      ctx.save();
+      ctx.fillStyle = pal.fill;
+      ctx.beginPath();
+      ctx.arc(mec.cx, mec.cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = pal.stroke;
+      ctx.globalAlpha = 0.88;
+      ctx.lineWidth = 2.1 * dpr;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([2.2 * dpr, 5.8 * dpr]);
+      if (liveActive && !rtbState.completed) {
+        ctx.lineDashOffset = -((nowMs * 0.018) % 16) * dpr;
+      }
+      ctx.beginPath();
+      ctx.arc(mec.cx, mec.cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Compact Subnet ID Pill (`S1`, `S2`, ...) perched cleanly on the top rim of the dotted circle
+      const badgeTxt = `S${tIdx + 1}`;
+      ctx.globalAlpha = 1;
+      ctx.font = `800 ${Math.round(9.4 * dpr)}px "Inter", system-ui, sans-serif`;
+      const bw = ctx.measureText(badgeTxt).width + 10 * dpr;
+      const bh = 15 * dpr;
+      const bx = mec.cx - bw * 0.5;
+      const by = mec.cy - radius - bh * 0.5;
+      ctx.fillStyle = 'rgba(2, 8, 19, 0.94)';
+      ctx.strokeStyle = pal.stroke;
+      ctx.lineWidth = 1.4 * dpr;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = pal.label;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeTxt, mec.cx, by + bh * 0.52);
+      ctx.restore();
+    }
+  }
 }
 
 /**
@@ -3516,22 +3785,8 @@ function renderCanvasLoop(nowMs) {
       }
     }
 
-    // Autonomous Forward Subnet Mesh among surviving Validators
-    const liveVals = drawDrones.filter((d) => d.isValidator && d.connected && d.status !== 7);
-    if (liveVals.length >= 2) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.28)';
-      ctx.lineWidth = 1.4 * dpr;
-      ctx.setLineDash([4 * dpr, 4 * dpr]);
-      ctx.beginPath();
-      liveVals.forEach((v, idx) => {
-        if (idx === 0) ctx.moveTo(v.px, v.py);
-        else ctx.lineTo(v.px, v.py);
-      });
-      if (liveVals.length >= 3) ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
-    }
+    // Draw Subnet Dotted Circles around each set of drones assigned to a specific target (`S1..SK -> T1..TK`)
+    drawTargetSubnetCircles(ctx, drawDrones, drawTargets.length, liveActive, nowMs);
 
     if (nowMs - pulseCommandMs < 2400) {
       const pFrac = (nowMs - pulseCommandMs) / 2400;
@@ -3697,7 +3952,8 @@ function bindEvents() {
     if (cfgState.drones.length >= MAX_DRONES) return;
     dismissActiveMissionView();
     activeStageView = 'plan';
-    cfgState.drones.push({ classCode: 1, capability: 3 });
+    const defaultSubnet = clamp(selectedCfgTargetIdx + 1, 1, cfgState.targets.length);
+    cfgState.drones.push({ classCode: 1, capability: 3, subnet: defaultSubnet });
     lastRosterHighlightIdx = cfgState.drones.length - 1;
     lastRosterChangeMs = performance.now();
     renderAllUI();
@@ -3715,10 +3971,33 @@ function bindEvents() {
       if (!tgt) return;
       if (field === 'radius') {
         tgt.radius = clamp(tgt.radius + dir * 30, 90, 360);
-      } else if (field === 'reconQuota') {
-        tgt.reconQuota = clamp(tgt.reconQuota + dir, 1, 8);
-      } else if (field === 'engageQuota') {
-        tgt.engageQuota = clamp(tgt.engageQuota + dir, 1, 8);
+      } else if (field === 'reconQuota' || field === 'engageQuota') {
+        const isRecField = field === 'reconQuota';
+        tgt[field] = clamp(tgt[field] + dir, 1, 8);
+        if (dir === 1) {
+          const planSnap = computePreLaunchSearchPlan();
+          const curAssigned = isRecField
+            ? planSnap.reconDroneIdsByTarget[idx] || []
+            : planSnap.engageDroneIdsByTarget[idx] || [];
+          if (curAssigned.length < tgt[field]) {
+            // Pull one compatible drone from a subnet that currently has >=2 drones so steppers work smoothly even when presets pin subnets
+            const countsByT = new Map();
+            for (const pd of planSnap.plannedDrones) {
+              if (pd.assignedTarget < cfgState.targets.length) {
+                countsByT.set(pd.assignedTarget, (countsByT.get(pd.assignedTarget) || 0) + 1);
+              }
+            }
+            for (let di = cfgState.drones.length - 1; di >= 0; di--) {
+              const pd = planSnap.plannedDrones[di];
+              if (!pd || pd.assignedTarget === idx || pd.classCode === 2) continue;
+              if ((countsByT.get(pd.assignedTarget) || 0) <= 1) continue;
+              if ((isRecField && pd.canRec) || (!isRecField && pd.canEng)) {
+                cfgState.drones[di].subnet = idx + 1;
+                break;
+              }
+            }
+          }
+        }
       }
       selectedCfgTargetIdx = idx;
       dismissActiveMissionView();
@@ -3732,7 +4011,15 @@ function bindEvents() {
       ev.stopPropagation();
       const idx = Number(delBtn.getAttribute('data-del-target'));
       if (cfgState.targets.length > 1) {
+        const deletedSub = idx + 1;
         cfgState.targets.splice(idx, 1);
+        for (const dr of cfgState.drones) {
+          if ((dr.subnet || 0) === deletedSub) {
+            dr.subnet = 0;
+          } else if ((dr.subnet || 0) > deletedSub) {
+            dr.subnet -= 1;
+          }
+        }
         selectedCfgTargetIdx = Math.min(selectedCfgTargetIdx, cfgState.targets.length - 1);
         dismissActiveMissionView();
         renderAllUI();
@@ -3786,6 +4073,7 @@ function bindEvents() {
     d[field] = Number(inp.value);
     if (field === 'classCode') {
       d.capability = d.classCode === 1 ? 3 : 0;
+      if (d.classCode === 2) d.subnet = 0;
     }
     lastRosterHighlightIdx = idx;
     lastRosterChangeMs = performance.now();
@@ -3872,7 +4160,7 @@ async function boot() {
   const fallbackAddr =
     (mountedDefault && mountedDefault !== ZERO_ADDR ? mountedDefault : '') ||
     manifest?.swarmMesh?.contractAddr ||
-    '0x6bde15303a0bb92638d86d248b5bb331f6138638';
+    '0xa62835d1a6bf5f521c4e2746e1f51c923b8f3483';
 
   if (fallbackAddr) {
     await selectSwarmInstance(fallbackAddr);

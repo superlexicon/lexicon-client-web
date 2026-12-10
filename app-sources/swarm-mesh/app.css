@@ -1059,6 +1059,39 @@ body {
   gap: 6px;
 }
 
+.sm-dcard-subnet-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(2, 8, 19, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 7px;
+  padding: 3px 7px;
+}
+
+.sm-dcard-subnet-row select {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #f8fafc;
+  flex: 1;
+}
+
+.sm-dcard-subnet-row select option {
+  background: #040d1a;
+  color: #f8fafc;
+}
+
+.sm-subnet-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 6px currentColor;
+}
+
 .sm-dmetrics {
   display: grid;
   grid-template-columns: 1.2fr 0.95fr;
