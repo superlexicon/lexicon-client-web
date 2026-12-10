@@ -29,6 +29,7 @@ import {
   revalidateMountedAppInBackground,
   mountVerifiedHostAppBundle,
 } from './app-host-runtime.js';
+import { mountLegalConsent } from '@superlexicon/sdk/ui/legal-consent';
 
 const RESERVED_SHELL_SLUGS = new Set(['index', 'apps', 'explorer', 'app']);
 
@@ -237,6 +238,7 @@ function renderNodeInstallGate({ slug, appMeta, storeClient }) {
   `;
 
   const installBtn = document.getElementById('slxInstallFromNodeBtn');
+  mountLegalConsent();
   const statusEl = document.getElementById('slxInstallStatusLine');
   installBtn?.addEventListener('click', async () => {
     installBtn.disabled = true;

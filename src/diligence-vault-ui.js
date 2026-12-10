@@ -300,67 +300,65 @@ function initDiligenceVaultUi() {
   }
 
   function renderSidebarStatusPill() {
-    const container = document.getElementById('diligenceSidebarContainer');
-    if (!container || !container.parentElement) return;
-    let bar = document.getElementById('diligenceVaultSidebarBar');
-    if (!bar) {
-      bar = document.createElement('div');
-      bar.id = 'diligenceVaultSidebarBar';
-      bar.className = 'pt-2';
-      container.parentElement.insertBefore(bar, container);
-    }
-
     const idRec = slidesWallet.getIdentityRecord?.();
-    const handleLabel = idRec?.nickname ? `@${idRec.nickname}` : idRec?.identityAddr ? shortHex(idRec.identityAddr) : '';
+    const handleLabel = idRec?.nickname
+      ? `@${idRec.nickname}`
+      : idRec?.identityAddr
+      ? shortHex(idRec.identityAddr)
+      : '';
     const pendingCount = adminRequests.filter((r) => r.status === DILIGENCE_STATUS.PENDING).length;
 
+    // 1. Sync Admin / Data Room controls into the unified Hamburger Menu (never inside Contents!)
     if (latestState?.isViewerAdmin) {
-      bar.innerHTML = `
-        <button
-          type="button"
-          id="slxOpenAdminVaultBtn"
-          class="w-full px-3 py-2 rounded-xl bg-emerald-950/70 hover:bg-emerald-900/75 border border-emerald-400/60 text-left transition flex items-center justify-between gap-2 cursor-pointer shadow"
-        >
-          <span class="font-mono text-[11px] font-extrabold text-emerald-300 truncate">
-            &#128737;&#65039; Data Room Admin &bull; Manage Grants
-          </span>
-          ${
-            pendingCount > 0
-              ? `<span class="shrink-0 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-mono text-[10px] font-extrabold">${pendingCount} Pending</span>`
-              : `<span class="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold">${adminTotalCount} Req</span>`
-          }
-        </button>
-      `;
-      bar.querySelector('#slxOpenAdminVaultBtn')?.addEventListener('click', () => {
-        adminOpenedExplicitly = true;
-        window.openVaultModal();
-      });
-      return;
+      unifiedHdr?.setAdminMenuItems?.([
+        {
+          id: 'diligence-vault-admin',
+          isAdmin: true,
+          icon: '🛡️',
+          label: 'E2EE Data Room Approvals',
+          sublabel: 'Approve, Extend & Revoke Slide Access',
+          badgeText: pendingCount > 0 ? `${pendingCount} Pending` : `${adminTotalCount} Req`,
+          badgeTone: pendingCount > 0 ? 'amber' : 'emerald',
+          pendingCount,
+          onClick: () => {
+            adminOpenedExplicitly = true;
+            window.openVaultModal();
+          },
+        },
+      ]);
+    } else if (vaultUnlocked) {
+      unifiedHdr?.setAdminMenuItems?.([
+        {
+          id: 'diligence-vault-viewer',
+          isAdmin: false,
+          icon: '🔓',
+          label: `Data Room Unlocked ${handleLabel}`.trim(),
+          sublabel: `E2EE Grant • ${formatExpiryLabel(latestState?.viewerExpiresAtUnix)}`,
+          badgeText: 'Active',
+          badgeTone: 'emerald',
+          pendingCount: 0,
+          onClick: () => {
+            adminOpenedExplicitly = true;
+            window.openVaultModal();
+          },
+        },
+      ]);
+    } else {
+      unifiedHdr?.setAdminMenuItems?.([]);
     }
 
-    if (vaultUnlocked) {
-      bar.innerHTML = `
-        <button
-          type="button"
-          id="slxOpenViewerStatusBtn"
-          class="w-full px-3 py-1.5 rounded-xl bg-emerald-950/55 hover:bg-emerald-900/60 border border-emerald-400/45 text-left transition flex items-center justify-between gap-2 cursor-pointer"
-        >
-          <span class="font-mono text-[10.5px] font-bold text-emerald-300 truncate">
-            &#128275; E2EE Unlocked ${esc(handleLabel)}
-          </span>
-          <span class="shrink-0 font-mono text-[9.5px] text-emerald-200/80">${esc(
-            formatExpiryLabel(latestState?.viewerExpiresAtUnix)
-          )}</span>
-        </button>
-      `;
-      bar.querySelector('#slxOpenViewerStatusBtn')?.addEventListener('click', () => {
-        adminOpenedExplicitly = true;
-        window.openVaultModal();
-      });
-      return;
-    }
-
-    if (latestState?.viewerStatus === DILIGENCE_STATUS.PENDING) {
+    // 2. Keep #contentsSidebar strictly for slide Contents (only show a quiet status chip if a visitor's request is pending)
+    const existingBar = document.getElementById('diligenceVaultSidebarBar');
+    if (!latestState?.isViewerAdmin && !vaultUnlocked && latestState?.viewerStatus === DILIGENCE_STATUS.PENDING) {
+      const container = document.getElementById('diligenceSidebarContainer');
+      if (!container || !container.parentElement) return;
+      let bar = existingBar;
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'diligenceVaultSidebarBar';
+        bar.className = 'pt-2';
+        container.parentElement.insertBefore(bar, container);
+      }
       bar.innerHTML = `
         <button
           type="button"
@@ -379,21 +377,9 @@ function initDiligenceVaultUi() {
       return;
     }
 
-    bar.innerHTML = `
-      <button
-        type="button"
-        id="slxOpenRequestVaultBtn"
-        class="w-full px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-amber-400/55 text-left transition flex items-center justify-between gap-2 cursor-pointer"
-      >
-        <span class="font-mono text-[10.5px] font-bold text-amber-300 truncate">
-          &#128272; E2EE Data Room &bull; Request Access
-        </span>
-        <span class="shrink-0 font-mono text-[10px] text-sky-300">&rarr;</span>
-      </button>
-    `;
-    bar.querySelector('#slxOpenRequestVaultBtn')?.addEventListener('click', () => {
-      window.openVaultModal(getMainSlideBase());
-    });
+    if (existingBar) {
+      existingBar.remove();
+    }
   }
 
   async function syncVaultState({ forceAdminList = false } = {}) {
