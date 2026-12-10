@@ -145,6 +145,7 @@ function initDiligenceVaultUi() {
     reqFirm: '',
     reqEmail: '',
     reqNote: '',
+    reqConsent: false,
     directGrantAddr: '',
     directGrantDays: '30',
     charterOfficerAddr: '',
@@ -473,6 +474,8 @@ function initDiligenceVaultUi() {
     }
     const bootDet = root.querySelector('#dvBootstrapDetails');
     if (bootDet) draft.bootstrapOpen = bootDet.open;
+    const consentChk = root.querySelector('#dvReqConsentChk');
+    if (consentChk) draft.reqConsent = Boolean(consentChk.checked);
   }
 
   function scheduleNicknameCheck(rawNick) {
@@ -962,6 +965,22 @@ function initDiligenceVaultUi() {
             />
           </div>
         </div>
+        <label class="flex items-start gap-2.5 px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-700/80 text-[11px] text-slate-300 leading-snug cursor-pointer">
+          <input
+            id="dvReqConsentChk"
+            type="checkbox"
+            required
+            ${draft.reqConsent ? 'checked' : ''}
+            ${busyLabel ? 'disabled' : ''}
+            class="mt-0.5 rounded border-slate-600 accent-emerald-400 cursor-pointer"
+          />
+          <span>
+            I consent to <strong class="text-white">Superlexicon Pte. Ltd.</strong> processing my submitted contact details solely to verify eligibility and manage Data Room access in accordance with the
+            <button type="button" data-dv-legal-tab="privacy" class="underline text-sky-300 hover:text-sky-200 cursor-pointer bg-transparent border-0 p-0 font-semibold">Privacy Policy</button>
+            and
+            <button type="button" data-dv-legal-tab="terms" class="underline text-sky-300 hover:text-sky-200 cursor-pointer bg-transparent border-0 p-0 font-semibold">Terms &amp; Conditions</button>.
+          </span>
+        </label>
         <div class="flex items-center gap-2 pt-1">
           <button
             type="submit"
@@ -1372,12 +1391,25 @@ function initDiligenceVaultUi() {
       });
     });
 
+    modal.querySelectorAll('[data-dv-legal-tab]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const tab = btn.getAttribute('data-dv-legal-tab') || 'privacy';
+        window.openSlxLegalModal?.(tab);
+      });
+    });
+
     modal.querySelector('#dvRequestAccessForm')?.addEventListener('submit', (ev) => {
       ev.preventDefault();
       runAction('Encrypting request with ML-KEM-1024 + X25519 & submitting on-chain…', async () => {
         const name = String(draft.reqName || '').trim();
         const firm = String(draft.reqFirm || '').trim();
         if (!name || !firm) throw new Error('Full Name and Firm / Organization are required.');
+        const consentEl = modal.querySelector('#dvReqConsentChk');
+        if (consentEl && !consentEl.checked) {
+          throw new Error('Please acknowledge the Privacy Policy and Terms & Conditions to submit your request.');
+        }
         const submitOnce = () =>
           getClient().submitAccessRequest(slidesWallet, {
             name,
