@@ -356,6 +356,7 @@ let missionView = null;
 let eventFeed = [];
 let txBusy = false;
 let launchingMission = false;
+let launchMinExpectedMissionId = 0;
 let missionTxFailed = false;
 let autoRunning = false;
 let autoLoopToken = 0;
@@ -375,6 +376,15 @@ let rtbState = {
   lastUiTickMs: 0,
   subnetLedgerSynced: false,
   byDrone: {}, // idx -> { fromX, fromY, toX, toY, curX, curY, progress, inBaseRange, landed, frozenExpectedBat, frozenExpectedAmmo }
+};
+
+// Per-Target Search Duration State (First Drone Entering Target Area -> All Target Units/Parts Found)
+let targetSearchTiming = {
+  missionId: 0,
+  lastStepNum: 0,
+  lastStepTsMs: 0,
+  lastUiTickMs: 0,
+  byTarget: {}, // tIdx -> { enteredStep, enteredAtMs, enteredWallMs, foundStep, foundElapsedMs, exhaustedElapsedMs, announced }
 };
 
 const SUBNET_PALETTE = [
@@ -623,6 +633,316 @@ function resetRtbState() {
     subnetLedgerSynced: false,
     byDrone: {},
   };
+}
+
+function resetTargetSearchTiming() {
+  targetSearchTiming = {
+    missionId: 0,
+    lastStepNum: 0,
+    lastStepTsMs: 0,
+    lastUiTickMs: 0,
+    byTarget: {},
+  };
+}
+
+function getSearchTimingStorageKey(missionId) {
+  return `slx_sm_search_t_${(contractAddr || '').toLowerCase()}_${Number(missionId) || 0}`;
+}
+
+function saveTargetSearchTiming() {
+  if (!targetSearchTiming.missionId) return;
+  try {
+    const serialized = {};
+    for (const [k, v] of Object.entries(targetSearchTiming.byTarget)) {
+      serialized[k] = {
+        enteredStep: v.enteredStep || 0,
+        enteredWallMs: v.enteredWallMs || 0,
+        foundStep: v.foundStep || 0,
+        foundElapsedMs: v.foundElapsedMs ?? null,
+        exhaustedElapsedMs: v.exhaustedElapsedMs ?? null,
+        announced: Boolean(v.announced),
+      };
+    }
+    sessionStorage.setItem(
+      getSearchTimingStorageKey(targetSearchTiming.missionId),
+      JSON.stringify({ missionId: targetSearchTiming.missionId, byTarget: serialized })
+    );
+  } catch (_) {}
+}
+
+function loadTargetSearchTiming(missionId, nowPerfMs) {
+  try {
+    const raw = sessionStorage.getItem(getSearchTimingStorageKey(missionId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.missionId !== missionId || typeof parsed.byTarget !== 'object') {
+      return null;
+    }
+    const wallNow = Date.now();
+    const byTarget = {};
+    for (const [k, v] of Object.entries(parsed.byTarget)) {
+      const enteredWallMs = Number(v.enteredWallMs) || 0;
+      const enteredAtMs =
+        enteredWallMs > 0 ? Math.max(1, nowPerfMs - Math.max(0, wallNow - enteredWallMs)) : 0;
+      byTarget[k] = {
+        enteredStep: Number(v.enteredStep) || 0,
+        enteredAtMs,
+        enteredWallMs,
+        foundStep: Number(v.foundStep) || 0,
+        foundElapsedMs: v.foundElapsedMs != null ? Number(v.foundElapsedMs) : null,
+        exhaustedElapsedMs: v.exhaustedElapsedMs != null ? Number(v.exhaustedElapsedMs) : null,
+        announced: Boolean(v.announced),
+      };
+    }
+    return byTarget;
+  } catch (_) {
+    return null;
+  }
+}
+
+function computeSegmentCircleEntry(px0, py0, px1, py1, cx, cy, radius) {
+  const dx0 = px0 - cx;
+  const dy0 = py0 - cy;
+  const d0 = Math.hypot(dx0, dy0);
+  const d1 = Math.hypot(px1 - cx, py1 - cy);
+  if (d0 <= radius) {
+    return { entered: true, frac: 0 };
+  }
+  const vx = px1 - px0;
+  const vy = py1 - py0;
+  const a = vx * vx + vy * vy;
+  if (a < 1e-6) {
+    return { entered: d1 <= radius, frac: 0 };
+  }
+  const b = 2 * (dx0 * vx + dy0 * vy);
+  const c = dx0 * dx0 + dy0 * dy0 - radius * radius;
+  const disc = b * b - 4 * a * c;
+  if (disc >= 0) {
+    const sqrtDisc = Math.sqrt(disc);
+    const f1 = (-b - sqrtDisc) / (2 * a);
+    if (f1 >= 0 && f1 <= 1) {
+      return { entered: true, frac: clamp(Math.round(f1 * 100), 6, 88) / 100 };
+    }
+  }
+  if (d1 <= radius) {
+    const fLin = (d0 - radius) / Math.max(1, d0 - d1);
+    return { entered: true, frac: clamp(Math.round(fLin * 100), 6, 88) / 100 };
+  }
+  return { entered: false, frac: 1 };
+}
+
+function formatSearchDurationSec(ms) {
+  const sec = Math.max(0.1, Number(ms || 0) / 1000);
+  return `${sec.toFixed(1)}s`;
+}
+
+function updateTargetSearchTiming(parsed, hadPrevMission) {
+  const h = parsed?.header;
+  if (!h || h.phase === 0 || !h.missionId) {
+    resetTargetSearchTiming();
+    return;
+  }
+  const nowMs = performance.now();
+  const wallNow = Date.now();
+
+  if (targetSearchTiming.missionId !== h.missionId) {
+    const restored = loadTargetSearchTiming(h.missionId, nowMs);
+    targetSearchTiming = {
+      missionId: h.missionId,
+      lastStepNum: h.stepNum,
+      lastStepTsMs: nowMs,
+      lastUiTickMs: nowMs,
+      byTarget: restored || {},
+    };
+  }
+
+  let perStepDurMs = Math.round(STEP_WALL_SEC * 1000);
+  if (h.stepNum > targetSearchTiming.lastStepNum && targetSearchTiming.lastStepTsMs > 0) {
+    const rawDt = nowMs - targetSearchTiming.lastStepTsMs;
+    const stepDelta = Math.max(1, h.stepNum - targetSearchTiming.lastStepNum);
+    perStepDurMs = clamp(Math.round(rawDt / stepDelta), 900, 4200);
+  }
+  if (h.stepNum !== targetSearchTiming.lastStepNum) {
+    targetSearchTiming.lastStepNum = h.stepNum;
+    targetSearchTiming.lastStepTsMs = nowMs;
+  }
+
+  const ao = { xMin: h.aoXMin, yMin: h.aoYMin, xMax: h.aoXMax, yMax: h.aoYMax };
+  let dirty = false;
+
+  for (const t of parsed.targets) {
+    let rec = targetSearchTiming.byTarget[t.idx];
+    if (!rec) {
+      rec = {
+        enteredStep: 0,
+        enteredAtMs: 0,
+        enteredWallMs: 0,
+        foundStep: 0,
+        foundElapsedMs: null,
+        exhaustedElapsedMs: null,
+        announced: false,
+      };
+      targetSearchTiming.byTarget[t.idx] = rec;
+    }
+
+    const isFound = t.state === 3 || t.state === 5 || t.state === 6;
+    const isEmpty = t.state === 4 || t.bdaGrade === 4;
+    const assignedDrones = parsed.drones.filter((d) => d.assignedTarget === t.idx && d.connected);
+
+    let anyEntered = false;
+    let minEntryFrac = 1;
+    let minCurDist = Infinity;
+
+    for (const d of assignedDrones) {
+      const [bayX, bayY] = getBaseLandingCoords(ao, d.idx, h.droneCount || parsed.drones.length);
+      const px0 = h.phase === 1 && h.stepNum <= 1 ? bayX : d.prevX;
+      const py0 = h.phase === 1 && h.stepNum <= 1 ? bayY : d.prevY;
+      const px1 = h.phase === 1 && h.stepNum === 0 ? bayX : d.x;
+      const py1 = h.phase === 1 && h.stepNum === 0 ? bayY : d.y;
+      const curD = Math.hypot(px1 - t.lkX, py1 - t.lkY);
+      if (curD < minCurDist) minCurDist = curD;
+
+      if (h.stepNum >= 1) {
+        const hit = computeSegmentCircleEntry(px0, py0, px1, py1, t.lkX, t.lkY, t.errorRadius);
+        if (hit.entered) {
+          anyEntered = true;
+          if (hit.frac < minEntryFrac) minEntryFrac = hit.frac;
+        }
+      }
+    }
+
+    // If sensor contact occurred just outside the perimeter (120m sensor catching an outer-rim subcell), treat effective entry radius as `minCurDist + 28`
+    if (!anyEntered && h.stepNum >= 1 && (isFound || isEmpty) && Number.isFinite(minCurDist)) {
+      const effR = Math.max(t.errorRadius, Math.round(minCurDist + 28));
+      for (const d of assignedDrones) {
+        const [bayX, bayY] = getBaseLandingCoords(ao, d.idx, h.droneCount || parsed.drones.length);
+        const px0 = h.phase === 1 && h.stepNum <= 1 ? bayX : d.prevX;
+        const py0 = h.phase === 1 && h.stepNum <= 1 ? bayY : d.prevY;
+        const px1 = d.x;
+        const py1 = d.y;
+        const hit = computeSegmentCircleEntry(px0, py0, px1, py1, t.lkX, t.lkY, effR);
+        if (hit.entered) {
+          anyEntered = true;
+          if (hit.frac < minEntryFrac) minEntryFrac = hit.frac;
+        }
+      }
+      if (!anyEntered) {
+        anyEntered = true;
+        minEntryFrac = 0.45;
+      }
+    }
+
+    const coldHistoricalLoad = !hadPrevMission && !autoRunning && !rec.enteredAtMs;
+    if (coldHistoricalLoad) {
+      const est = estimateSubareaAcquisitionTime(t.errorRadius, Math.max(1, t.reconQuota));
+      if (isFound && rec.foundElapsedMs == null) {
+        const frac = clamp(Math.max(24, t.searchedPct || 35), 22, 100) / 100;
+        rec.foundElapsedMs = Math.max(800, Math.round(est.maxSteps * frac * STEP_WALL_SEC * 1000));
+        rec.announced = true;
+        dirty = true;
+      } else if (isEmpty && rec.exhaustedElapsedMs == null) {
+        rec.exhaustedElapsedMs = Math.max(1600, Math.round(est.maxSteps * STEP_WALL_SEC * 1000));
+        rec.announced = true;
+        dirty = true;
+      } else if (anyEntered && !rec.enteredAtMs) {
+        const frac = clamp(Math.max(12, t.searchedPct || 18), 10, 90) / 100;
+        const backMs = Math.max(500, Math.round(est.maxSteps * frac * STEP_WALL_SEC * 1000));
+        rec.enteredStep = Math.max(1, h.stepNum);
+        rec.enteredAtMs = nowMs - backMs;
+        rec.enteredWallMs = wallNow - backMs;
+        dirty = true;
+      }
+      continue;
+    }
+
+    if (anyEntered && !rec.enteredAtMs) {
+      const effFrac = minEntryFrac <= 1 ? minEntryFrac : 0.45;
+      const insideStepMs = Math.max(450, Math.round((1 - effFrac) * perStepDurMs));
+      rec.enteredStep = Math.max(1, h.stepNum);
+      rec.enteredAtMs = nowMs - insideStepMs;
+      rec.enteredWallMs = wallNow - insideStepMs;
+      dirty = true;
+    }
+
+    if (isFound && rec.foundElapsedMs == null) {
+      const baseEnter = rec.enteredAtMs > 0 ? rec.enteredAtMs : nowMs - Math.round(perStepDurMs * 0.55);
+      rec.foundStep = h.stepNum;
+      rec.foundElapsedMs = Math.max(400, Math.round(nowMs - baseEnter));
+      if (!rec.announced) {
+        const poly = TARGET_POLYOMINOES[t.targetType] || TARGET_POLYOMINOES[1];
+        const partsCnt = t.cellCount || poly.cells.length;
+        pushEventItem(
+          `🎯 Target T${t.idx + 1} identified — all ${partsCnt} target parts found in ${formatSearchDurationSec(rec.foundElapsedMs)}`,
+          'normal'
+        );
+        rec.announced = true;
+      }
+      dirty = true;
+    } else if (isEmpty && rec.exhaustedElapsedMs == null) {
+      const baseEnter = rec.enteredAtMs > 0 ? rec.enteredAtMs : nowMs - perStepDurMs;
+      rec.foundStep = h.stepNum;
+      rec.exhaustedElapsedMs = Math.max(800, Math.round(nowMs - baseEnter));
+      rec.announced = true;
+      dirty = true;
+    }
+  }
+
+  if (dirty) {
+    saveTargetSearchTiming();
+  }
+}
+
+function getTargetSearchRightHtml(t, poly, nowMs = performance.now()) {
+  const isFound = t.state === 3 || t.state === 5 || t.state === 6;
+  const isEmpty = t.state === 4 || t.bdaGrade === 4;
+  const rec =
+    missionView && targetSearchTiming.missionId === missionView.header.missionId
+      ? targetSearchTiming.byTarget[t.idx]
+      : null;
+
+  if (isFound) {
+    const partsCnt = t.cellCount || poly.cells.length;
+    const durHtml =
+      rec && rec.foundElapsedMs != null
+        ? ` <span style="color:#7dd3fc;">· ⏱ ${esc(formatSearchDurationSec(rec.foundElapsedMs))}</span>`
+        : '';
+    return `✓ ${partsCnt} parts${durHtml}`;
+  }
+
+  if (isEmpty) {
+    const durHtml =
+      rec && rec.exhaustedElapsedMs != null
+        ? ` <span style="color:#cbd5e1;">· ⏱ ${esc(formatSearchDurationSec(rec.exhaustedElapsedMs))}</span>`
+        : '';
+    return `∅ Empty${durHtml}`;
+  }
+
+  if (rec && rec.enteredAtMs > 0) {
+    const liveMs = Math.max(100, nowMs - rec.enteredAtMs);
+    return `${t.searchedPct}% <span style="color:#fde047;">· ⏱ ${esc(formatSearchDurationSec(liveMs))}</span>`;
+  }
+
+  return `${t.searchedPct}%`;
+}
+
+function tickLiveTargetSearchTimers(nowMs) {
+  if (!missionView || missionView.header.phase !== 1 || launchingMission) return;
+  if (targetSearchTiming.missionId !== missionView.header.missionId) return;
+  if (nowMs - targetSearchTiming.lastUiTickMs < 180) return;
+  targetSearchTiming.lastUiTickMs = nowMs;
+
+  for (const t of missionView.targets) {
+    const isFound = t.state === 3 || t.state === 5 || t.state === 6;
+    const isEmpty = t.state === 4 || t.bdaGrade === 4;
+    if (isFound || isEmpty) continue;
+    const rec = targetSearchTiming.byTarget[t.idx];
+    if (!rec || !rec.enteredAtMs) continue;
+    const el = document.querySelector(`[data-t-search-right="${t.idx}"]`);
+    if (el) {
+      const poly = TARGET_POLYOMINOES[t.targetType] || TARGET_POLYOMINOES[1];
+      el.innerHTML = getTargetSearchRightHtml(t, poly, nowMs);
+    }
+  }
 }
 
 function resetDroneTrails() {
@@ -1683,6 +2003,7 @@ function dismissActiveMissionView() {
   }
   missionView = null;
   resetRtbState();
+  resetTargetSearchTiming();
 }
 
 function isMissionUnderway() {
@@ -1724,11 +2045,21 @@ async function refreshOnChainState(triggerAnim = false) {
     ]);
     const parsed = decodeMissionViewHex(rawHex);
     if (parsed) {
+      // While a new launch tx is mining, never allow background polls to resurrect an older/completed mission!
+      if (
+        launchingMission &&
+        (parsed.header.phase >= 4 ||
+          (launchMinExpectedMissionId > 0 && parsed.header.missionId < launchMinExpectedMissionId))
+      ) {
+        return;
+      }
+
       const dismissedId = getDismissedMissionId(myId);
       if (parsed.header.missionId > 0 && parsed.header.missionId === dismissedId) {
         if (missionView !== null) {
           missionView = null;
           resetRtbState();
+          resetTargetSearchTiming();
           resetDroneTrails();
           renderAllUI();
         }
@@ -1745,6 +2076,7 @@ async function refreshOnChainState(triggerAnim = false) {
         missionView?.header?.stepNum !== parsed.header.stepNum || prevPhase !== nextPhase;
       missionView = parsed;
       recordMissionDroneTrail(parsed);
+      updateTargetSearchTiming(parsed, hadPrevMission);
 
       if (prevPhase !== nextPhase) {
         if (nextPhase === 1) {
@@ -1983,17 +2315,23 @@ async function runAutonomousLoop() {
 
 async function launchSwarmMission() {
   if (isMissionUnderway() || txBusy) return;
+  const prevId = Math.max(
+    missionView?.header?.missionId || 0,
+    getDismissedMissionId(lastResolvedMyId)
+  );
   launchingMission = true;
+  launchMinExpectedMissionId = prevId > 0 ? prevId + 1 : 0;
   missionTxFailed = false;
   autoRunning = false;
   autoLoopToken++;
-  resetRtbState();
-  setDismissedMissionId(0, lastResolvedMyId);
   syncInputsIntoCfg();
   const blob = packConfigBlob();
+  // Keep previous mission dismissed until `parsed.header.missionId` advances on-chain so background watchers never show stale completed state!
+  dismissActiveMissionView();
   eventFeed = [];
   resetDroneTrails();
-  renderStatusBarsOnly();
+  activeStageView = 'recon';
+  renderAllUI();
 
   try {
     const res = await sendMissionTx(
@@ -2010,10 +2348,13 @@ async function launchSwarmMission() {
     if (res) {
       setBattleStageView('recon');
       runAutonomousLoop();
+    } else {
+      activeStageView = 'plan';
     }
   } finally {
     launchingMission = false;
-    renderStatusBarsOnly();
+    launchMinExpectedMissionId = 0;
+    renderAllUI();
   }
 }
 
@@ -2098,7 +2439,9 @@ function renderStatusBarsOnly() {
   const isLanded = phase === 4 && rtbState.completed;
 
   let headline = '1. Plan Mission';
-  if (phase === 1) {
+  if (launchingMission && phase === 0) {
+    headline = '1. Launching Drone Swarm…';
+  } else if (phase === 1) {
     headline = '2. Recon Search in Progress';
   } else if (phase === 2) {
     headline = '3. Targets Locked — Attacking';
@@ -2120,7 +2463,11 @@ function renderStatusBarsOnly() {
   let reconState = 'pending';
   let attackState = 'pending';
 
-  if (phase === 1) {
+  if (launchingMission && phase === 0) {
+    fillPct = 32;
+    planState = 'done';
+    reconState = 'active';
+  } else if (phase === 1) {
     fillPct = 50;
     planState = 'done';
     reconState = 'active';
@@ -2196,7 +2543,11 @@ function renderStatusBarsOnly() {
   }
 
   const barrierEl = document.getElementById('barrierStatusMount');
-  if (phase === 0) {
+  if (launchingMission && phase === 0) {
+    barrierEl.innerHTML =
+      `<span class="sm-pill sm-pill-cyan mono">🚀 Launching ${cfgState.drones.length} Drones…</span>` +
+      `<span class="sm-muted">Confirming mission plan &amp; target subnets on-chain…</span>`;
+  } else if (phase === 0) {
     barrierEl.innerHTML =
       `<span class="sm-pill sm-pill-emerald mono">🏠 ${cfgState.drones.length} Drones Ready</span>` +
       `<span class="sm-muted">Select any target card &amp; click the map to move it, or click Launch Swarm</span>`;
@@ -2226,8 +2577,9 @@ function renderStatusBarsOnly() {
 
 function renderTargetsSection() {
   const phase = missionView?.header?.phase || 0;
-  const isPlanEditable = phase === 0 && activeStageView === 'plan';
-  const showAttackBda = activeStageView === 'attack' || (phase >= 2 && activeStageView !== 'recon');
+  const isPlanEditable = phase === 0 && !launchingMission && activeStageView === 'plan';
+  const showAttackBda =
+    !launchingMission && (activeStageView === 'attack' || (phase >= 2 && activeStageView !== 'recon'));
 
   const planWrap = document.getElementById('smPlanControlsWrap');
   if (planWrap) planWrap.style.display = isPlanEditable ? 'flex' : 'none';
@@ -2428,13 +2780,9 @@ function renderTargetsSection() {
         topBadgeCls = 'sm-pill-cyan';
       }
 
-      // Bar 1: Search Progress Bar
+      // Bar 1: Search Progress Bar (includes elapsed search duration from first drone entering target area -> all parts found)
       const searchPctDisplay = isFound ? 100 : clamp(t.searchedPct, 0, 100);
-      const searchRightText = isFound
-        ? `✓ ${t.cellCount || poly.cells.length} parts`
-        : isEmpty
-        ? '∅ Empty'
-        : `${t.searchedPct}%`;
+      const searchRightHtml = getTargetSearchRightHtml(t, poly);
 
       // Bar 2: Battle Damage Assessment (BDA) Bar
       let bdaBarHtml = '';
@@ -2498,7 +2846,7 @@ function renderTargetsSection() {
           <div class="sm-tbar-block">
             <div class="sm-tbar-row mono">
               <span>🔍 Search</span>
-              <strong style="color:${isFound ? '#6ee7b7' : '#ffffff'};">${esc(searchRightText)}</strong>
+              <strong data-t-search-right="${t.idx}" style="color:${isFound ? '#6ee7b7' : '#ffffff'};">${searchRightHtml}</strong>
             </div>
             <div class="sm-prog-track">
               <div class="sm-prog-fill ${isFound ? 'found' : ''}" style="width:${searchPctDisplay}%;"></div>
@@ -2530,7 +2878,7 @@ function formatAmmoPipsText(ammoLeft, maxAmmo, classCode) {
 
 function renderDronesSection() {
   const phase = missionView?.header?.phase || 0;
-  const isPlanEditable = phase === 0 && activeStageView === 'plan';
+  const isPlanEditable = phase === 0 && !launchingMission && activeStageView === 'plan';
   const btnAddDrone = document.getElementById('btnAddDrone');
   if (btnAddDrone) btnAddDrone.style.display = isPlanEditable ? '' : 'none';
 
@@ -3358,6 +3706,7 @@ function drawDroneHexagon(ctx, d) {
 
 function renderCanvasLoop(nowMs) {
   advanceRtbSimulationFrame(nowMs);
+  tickLiveTargetSearchTimers(nowMs);
 
   const canvas = document.getElementById('swarmCanvas');
   if (canvas) {
