@@ -556,6 +556,34 @@ function initDiligenceVaultUi() {
     `;
   }
 
+  function renderStepProgressHtml(activeStep) {
+    const s1Active = activeStep === 1;
+    return `
+      <div class="grid grid-cols-2 gap-2 p-1.5 rounded-xl bg-slate-950/90 border border-slate-800 font-mono text-[10.5px]">
+        <div class="px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 ${
+          s1Active
+            ? 'bg-sky-500/20 border border-sky-400/70 text-sky-200 font-extrabold shadow-sm'
+            : 'bg-emerald-500/15 border border-emerald-400/50 text-emerald-300 font-bold'
+        }">
+          <span class="shrink-0 w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] ${
+            s1Active ? 'bg-sky-400 text-slate-950 font-extrabold' : 'bg-emerald-400 text-slate-950 font-extrabold'
+          }">${s1Active ? '1' : '&#10003;'}</span>
+          <span class="truncate">${s1Active ? 'Deploy or Recover Identity' : 'Identity Active'}</span>
+        </div>
+        <div class="px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 ${
+          !s1Active
+            ? 'bg-emerald-500/20 border border-emerald-400/70 text-emerald-200 font-extrabold shadow-sm'
+            : 'bg-slate-900/70 border border-slate-800 text-slate-500 font-semibold'
+        }">
+          <span class="shrink-0 w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] ${
+            !s1Active ? 'bg-emerald-400 text-slate-950 font-extrabold' : 'bg-slate-800 text-slate-400'
+          }">2</span>
+          <span class="truncate">Request Slide Unlock</span>
+        </div>
+      </div>
+    `;
+  }
+
   function renderNoIdentityBodyHtml() {
     const webauthn = getWebAuthnEnvironmentSupport();
     const canPasskey = Boolean(webauthn?.supported);
@@ -570,12 +598,12 @@ function initDiligenceVaultUi() {
     );
 
     let nickHintHtml =
-      '<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-slate-500">Global unique handle enforced on-chain by IdentityRegistry.</div>';
+      '<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-slate-400">Global unique @handle registered on-chain via IdentityRegistry.</div>';
     if (nickMatchesChk) {
       if (nickAvailability.available) {
         nickHintHtml = `<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-emerald-300">&#10003; "@${esc(
           nickAvailability.normalized
-        )}" is available</div>`;
+        )}" is available &mdash; click Deploy below</div>`;
       } else if (isPendingTakeover) {
         nickHintHtml = `<div id="dvNickStatusLine" class="font-mono text-[10.5px] text-amber-300">&#128273; "@${esc(
           nickAvailability.normalized
@@ -588,50 +616,46 @@ function initDiligenceVaultUi() {
     }
 
     return `
-      <div class="space-y-3.5">
+      <div class="space-y-3">
+        ${renderStepProgressHtml(1)}
+
         <p class="text-xs text-slate-300 leading-relaxed">
-          Business, Technical &amp; Defense Due Diligence (<strong class="text-white">B1&ndash;B6, T1&ndash;T5, M1&ndash;M4</strong>) is protected by per-viewer <strong class="text-emerald-300">ML-KEM-1024 + X25519</strong> encryption governed by <strong class="text-sky-200">Superlexicon Pte. Ltd.</strong> Sign in or create a unique Identity to request access.
+          Due Diligence slides (<strong class="text-white">B1&ndash;B6, T1&ndash;T6 &amp; M1&ndash;M4</strong>) use per-viewer <strong class="text-emerald-300">ML-KEM-1024 + X25519</strong> encryption governed by <strong class="text-sky-200">Superlexicon Pte. Ltd.</strong> You must first <strong class="text-white">deploy a new Identity</strong> (or recover an existing one) so the Data Room can seal a personal decryption key to you.
         </p>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button
-            type="button"
-            id="dvPasskeySignInBtn"
-            ${busyLabel || !canPasskey ? 'disabled' : ''}
-            class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50"
-          >
-            &#128272; Sign In with Passkey
-          </button>
-          <button
-            type="button"
-            id="dvVideoSelfieRecoverBtn"
-            ${busyLabel ? 'disabled' : ''}
-            class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-sky-400/50 text-sky-200 font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
-          >
-            &#127909; Video-Selfie Recovery
-          </button>
-        </div>
+        <!-- OPTION 1 (PRIMARY): FIRST-TIME VISITOR — DEPLOY A NEW IDENTITY -->
+        <div class="p-3.5 rounded-xl bg-sky-950/30 border-2 border-sky-400/65 shadow-lg space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-md bg-sky-400 text-slate-950 font-mono text-[10px] font-extrabold uppercase tracking-wider">
+              New Visitor &bull; Start Here
+            </span>
+            <span class="font-mono text-[10px] text-sky-200/85">~5 sec &bull; No wallet extension</span>
+          </div>
+          <div>
+            <div class="font-mono text-xs font-extrabold text-white">
+              1. Deploy a New On-Chain Identity
+            </div>
+            <p class="mt-0.5 text-[11px] text-slate-300 leading-snug">
+              Pick a unique public handle to mint your Identity &amp; Post-Quantum decryption keys in 1 block.
+            </p>
+          </div>
 
-        <div class="flex items-center gap-2 text-[10px] font-mono text-slate-500 uppercase tracking-wider">
-          <span class="flex-1 h-px bg-slate-800"></span>
-          <span>New Viewer or Pre-Deployed Handle</span>
-          <span class="flex-1 h-px bg-slate-800"></span>
-        </div>
+          <div class="space-y-1.5">
+            <label for="dvNewNickInput" class="block font-mono text-[10.5px] font-bold text-sky-200 uppercase">
+              Choose Unique Handle / Nickname (1&ndash;24 chars)
+            </label>
+            <input
+              id="dvNewNickInput"
+              type="text"
+              maxlength="24"
+              value="${esc(draft.newNick)}"
+              placeholder="e.g. Alex Partner"
+              ${busyLabel ? 'disabled' : ''}
+              class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-sky-400/45 focus:border-sky-300 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
+            />
+            ${nickHintHtml}
+          </div>
 
-        <div class="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
-          <label class="block font-mono text-[10.5px] font-bold text-slate-300 uppercase">
-            Unique Public Nickname (1&ndash;24 chars)
-          </label>
-          <input
-            id="dvNewNickInput"
-            type="text"
-            maxlength="24"
-            value="${esc(draft.newNick)}"
-            placeholder="e.g. Alex Partner"
-            ${busyLabel ? 'disabled' : ''}
-            class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500"
-          />
-          ${nickHintHtml}
           ${
             isPendingTakeover
               ? `
@@ -667,16 +691,16 @@ function initDiligenceVaultUi() {
                 </div>
               `
               : `
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap gap-2 pt-0.5">
                   ${
                     canPasskey
                       ? `<button
                           type="button"
                           id="dvCreatePasskeyIdBtn"
                           ${busyLabel || isBlockedNick ? 'disabled' : ''}
-                          class="flex-1 min-w-[180px] py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50"
+                          class="flex-1 min-w-[190px] py-2.5 px-3 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50 shadow"
                         >
-                          &#10024; Create Passkey Identity ($0 Gas)
+                          &#10024; Deploy New Passkey Identity
                         </button>`
                       : ''
                   }
@@ -686,15 +710,51 @@ function initDiligenceVaultUi() {
                     ${busyLabel || isBlockedNick ? 'disabled' : ''}
                     class="${
                       canPasskey
-                        ? 'px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200'
-                        : 'w-full py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950'
+                        ? 'px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200'
+                        : 'w-full py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold'
                     } font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                    title="Stores Identity &amp; E2EE keys in this browser's local storage without biometrics"
                   >
-                    &#9889; Instant Browser Identity
+                    &#9889; Browser-Only Identity
                   </button>
                 </div>
               `
           }
+        </div>
+
+        <!-- OPTION 2 (SECONDARY): RETURNING USER — EXISTING IDENTITY ONLY -->
+        <div class="p-3.5 rounded-xl bg-slate-950/85 border border-slate-700/90 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-md bg-slate-800 border border-amber-400/45 text-amber-300 font-mono text-[10px] font-bold uppercase tracking-wider">
+              Existing Identity Owners Only
+            </span>
+          </div>
+          <div>
+            <div class="font-mono text-xs font-extrabold text-slate-100">
+              2. Already Deployed a SuperLexicon Identity?
+            </div>
+            <p class="mt-0.5 text-[11px] text-slate-400 leading-snug">
+              Use <strong class="text-slate-200">Passkey Sign-In</strong> only if you previously registered a Passkey on SuperLexicon (stored in your OS / hardware key vault). Use <strong class="text-slate-200">Video-Selfie Recovery</strong> to restore your Identity &amp; decryption keys onto a new device or cleared browser.
+            </p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              id="dvPasskeySignInBtn"
+              ${busyLabel || !canPasskey ? 'disabled' : ''}
+              class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
+            >
+              &#128272; Sign In with Existing Passkey
+            </button>
+            <button
+              type="button"
+              id="dvVideoSelfieRecoverBtn"
+              ${busyLabel ? 'disabled' : ''}
+              class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-sky-400/50 text-sky-200 font-mono font-bold text-xs transition cursor-pointer disabled:opacity-50"
+            >
+              &#127909; Recover via Video-Selfie
+            </button>
+          </div>
         </div>
 
         ${renderBootstrapFooterHtml()}
@@ -764,7 +824,7 @@ function initDiligenceVaultUi() {
               </button>
             </div>
             <p class="text-xs text-slate-300 leading-relaxed">
-              Your details are sealed to the Vault Inbox with <span class="font-mono text-amber-200">ML-KEM-1024 + X25519</span>. As soon as the Admin approves your Identity, this browser will automatically unwrap your E2EE grant and unlock all 15 slides.
+              Your details are sealed to the Vault Inbox with <span class="font-mono text-amber-200">ML-KEM-1024 + X25519</span>. As soon as the Admin approves your Identity, this browser will automatically unwrap your E2EE grant and unlock all 16 Due Diligence slides.
             </p>
             <button
               type="button"
@@ -793,10 +853,11 @@ function initDiligenceVaultUi() {
 
     return `
       <form id="dvRequestAccessForm" class="space-y-3">
+        ${renderStepProgressHtml(2)}
         ${identityStrip}
         ${priorNotice}
         <p class="text-xs text-slate-300 leading-relaxed">
-          Request per-viewer E2EE access to <strong class="text-white">B1&ndash;B6, T1&ndash;T5 &amp; M1&ndash;M4</strong>. Your contact metadata is E2EE-encrypted to the Admin Inbox &mdash; never readable in plaintext on-chain.
+          Request per-viewer E2EE access to <strong class="text-white">B1&ndash;B6, T1&ndash;T6 &amp; M1&ndash;M4</strong>. Your contact metadata is E2EE-encrypted to the Admin Inbox &mdash; never readable in plaintext on-chain.
         </p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
@@ -858,7 +919,7 @@ function initDiligenceVaultUi() {
             ${busyLabel ? 'disabled' : ''}
             class="flex-1 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50"
           >
-            &#128232; Submit Encrypted Access Request ($0 Gas)
+            &#128232; Submit Encrypted Access Request
           </button>
           ${
             showUpdatePendingForm
@@ -1130,7 +1191,7 @@ function initDiligenceVaultUi() {
               <span>${esc(heading)}</span>
             </div>
             <div class="mt-0.5 font-mono text-[10.5px] text-slate-400">
-              ML-KEM-1024 + X25519 &bull; HFS ${esc(vaultShort)} &bull; $0.00 Gas
+              ML-KEM-1024 + X25519 &bull; Per-Viewer E2EE &bull; HFS ${esc(vaultShort)}
             </div>
           </div>
           <button
@@ -1156,13 +1217,26 @@ function initDiligenceVaultUi() {
 
     modal.querySelector('#dvPasskeySignInBtn')?.addEventListener('click', () =>
       runAction('Scanning Passkey & verifying Identity on-chain…', async () => {
-        await slidesWallet.signInWithPasskey({
-          rpcUrl: getSlidesRpcUrl(),
-          onStatus: (msg) => {
-            busyLabel = msg;
-            renderModal();
-          },
-        });
+        try {
+          await slidesWallet.signInWithPasskey({
+            rpcUrl: getSlidesRpcUrl(),
+            onStatus: (msg) => {
+              busyLabel = msg;
+              renderModal();
+            },
+          });
+        } catch (err) {
+          const rawMsg = String(err?.message || err || '');
+          if (
+            err?.name === 'NotAllowedError' ||
+            /NotAllowedError|not allowed|timed out|cancelled|canceled|userHandle|no passkey/i.test(rawMsg)
+          ) {
+            throw new Error(
+              'No existing SuperLexicon Passkey was verified on this device. First time here? Enter a handle in Box 1 above and click "Deploy New Passkey Identity" instead (or use Video-Selfie Recovery).'
+            );
+          }
+          throw err;
+        }
         unifiedHdr?.refresh?.();
         await syncVaultState({ forceAdminList: true });
         setBanner('ok', 'Signed in with Passkey Identity.');
@@ -1188,10 +1262,14 @@ function initDiligenceVaultUi() {
       unifiedHdr?.walletUi?.openModal?.('security');
     });
 
-    modal.querySelector('#dvCreatePasskeyIdBtn')?.addEventListener('click', () =>
+    modal.querySelector('#dvCreatePasskeyIdBtn')?.addEventListener('click', () => {
+      const nick = String(modal.querySelector('#dvNewNickInput')?.value || draft.newNick || '').trim();
+      if (!nick) {
+        setBanner('err', 'Step 1: Enter a unique handle (1–24 chars) in Box 1 first, then click "Deploy New Passkey Identity".');
+        setTimeout(() => document.getElementById('dvNewNickInput')?.focus(), 0);
+        return;
+      }
       runAction('Creating 1-block Passkey Identity…', async () => {
-        const nick = String(modal.querySelector('#dvNewNickInput')?.value || draft.newNick || '').trim();
-        if (!nick) throw new Error('Enter your name or handle first (1–24 chars).');
         draft.newNick = nick;
         if (!draft.reqName) draft.reqName = nick;
         await slidesWallet.deploySeedlessPasskeyIdentity(nick, {
@@ -1203,14 +1281,18 @@ function initDiligenceVaultUi() {
         });
         unifiedHdr?.refresh?.();
         await syncVaultState();
-        setBanner('ok', 'Passkey Identity live! Complete your access request below.');
-      })
-    );
+        setBanner('ok', 'Passkey Identity deployed! Complete Step 2 below to request slide access.');
+      });
+    });
 
-    modal.querySelector('#dvCreateBrowserIdBtn')?.addEventListener('click', () =>
+    modal.querySelector('#dvCreateBrowserIdBtn')?.addEventListener('click', () => {
+      const nick = String(modal.querySelector('#dvNewNickInput')?.value || draft.newNick || '').trim();
+      if (!nick) {
+        setBanner('err', 'Step 1: Enter a unique handle (1–24 chars) in Box 1 first, then click "Browser-Only Identity".');
+        setTimeout(() => document.getElementById('dvNewNickInput')?.focus(), 0);
+        return;
+      }
       runAction('Deploying 1-block Browser Identity…', async () => {
-        const nick = String(modal.querySelector('#dvNewNickInput')?.value || draft.newNick || '').trim();
-        if (!nick) throw new Error('Enter your name or handle first (1–24 chars).');
         draft.newNick = nick;
         if (!draft.reqName) draft.reqName = nick;
         await slidesWallet.deployUnifiedIdentityWithNickname(nick, {
@@ -1222,9 +1304,9 @@ function initDiligenceVaultUi() {
         });
         unifiedHdr?.refresh?.();
         await syncVaultState();
-        setBanner('ok', 'Identity created! Complete your access request below.');
-      })
-    );
+        setBanner('ok', 'Browser Identity deployed! Complete Step 2 below to request slide access.');
+      });
+    });
 
     modal.querySelector('#dvRequestAccessForm')?.addEventListener('submit', (ev) => {
       ev.preventDefault();
