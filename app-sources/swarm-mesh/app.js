@@ -45,8 +45,8 @@ const MAX_TARGETS = 8;
 const MAX_DRONES = 16;
 const VIEW_BYTES = 604;
 
-// Direct Home Base Radio Range (world units) & Full-Charge Flight Range (km)
-const BASE_COMMS_RANGE = 680;
+// Direct Home Base Radio Range (world units, reduced 40% from 680 -> 408) & Full-Charge Range (km)
+const BASE_COMMS_RANGE = 408;
 const FULL_BATTERY_RANGE_KM = 12.0;
 const RTB_DURATION_MS = 4400;
 
@@ -493,13 +493,13 @@ function getHomeBaseLayout(ao, totalDrones) {
   const [baseX, baseY] = getHomeBaseCoords(ao, n);
   const cols = n <= 5 ? 1 : 2;
   const rows = Math.max(1, Math.ceil(n / cols));
-  const availSpanY = Math.max(360, ao.yMax - ao.yMin - 140);
-  const rowStep = Math.min(148, Math.floor(availSpanY / Math.max(1, rows)));
-  const colStep = cols === 1 ? 0 : 122;
-  const bayW = 106;
-  const bayH = Math.min(116, Math.max(82, rowStep - 14));
-  const padW = cols === 1 ? bayW + 30 : colStep + bayW + 30;
-  const padH = (rows - 1) * rowStep + bayH + 40;
+  const availSpanY = Math.max(320, ao.yMax - ao.yMin - 160);
+  const rowStep = Math.min(96, Math.floor(availSpanY / Math.max(1, rows)));
+  const colStep = cols === 1 ? 0 : 108;
+  const bayW = 94;
+  const bayH = Math.min(84, Math.max(68, rowStep - 10));
+  const padW = cols === 1 ? bayW + 26 : colStep + bayW + 26;
+  const padH = (rows - 1) * rowStep + bayH + 30;
   const yStart = baseY - Math.floor(((rows - 1) * rowStep) / 2);
 
   const bays = [];
@@ -749,13 +749,15 @@ function computeDroneTelemetryModel(d, parsed = missionView, overrideX = null, o
     }
   }
 
+  const insideRadioLimit =
+    d.status !== 7 && d.connected && (isLandedAtBase || distToBase <= BASE_COMMS_RANGE);
   let signalBars = 0;
-  if (d.status !== 7 && d.connected) {
-    if (isLandedAtBase || (isReal && distToBase <= BASE_COMMS_RANGE * 0.45)) {
+  if (insideRadioLimit) {
+    if (isLandedAtBase || distToBase <= BASE_COMMS_RANGE * 0.5) {
       signalBars = 3;
-    } else if (isReal && distToBase <= BASE_COMMS_RANGE * 0.76) {
+    } else if (distToBase <= BASE_COMMS_RANGE * 0.78) {
       signalBars = 2;
-    } else if (isReal) {
+    } else {
       signalBars = 1;
     }
   }
@@ -2686,8 +2688,8 @@ function renderAllUI() {
   if (hud) {
     hud.innerHTML =
       `<span class="sm-legend-chip emerald">⬡ Border = Battery</span>` +
-      `<span class="sm-legend-chip">📶 Bars = Base Signal</span>` +
-      `<span class="sm-legend-chip amber">✕ Bars = Out of Range</span>`;
+      `<span class="sm-legend-chip">📶 Bars = In Radio Range</span>` +
+      `<span class="sm-legend-chip rose">🔴 Red Dot = Out of Range</span>`;
   }
 }
 
@@ -2868,8 +2870,8 @@ function drawLeftHomeBaseAndCommsRange(ctx, ao, tf, nowMs, drawDrones, liveActiv
     const bay = layout.bays[i];
     const d = drawDrones[i];
     const [bcx, bcy] = tf.toPx(bay.cx, bay.cy);
-    const bw = Math.max(40 * dpr, bay.bayW * tf.scaleX);
-    const bh = Math.max(38 * dpr, bay.bayH * tf.scaleY);
+    const bw = Math.max(34 * dpr, bay.bayW * tf.scaleX);
+    const bh = Math.max(30 * dpr, bay.bayH * tf.scaleY);
     const bx0 = bcx - bw * 0.5;
     const by0 = bcy - bh * 0.5;
 
@@ -2973,7 +2975,7 @@ function drawDroneHexagon(ctx, d) {
   const dpr = canvasDpr;
   const cx = d.px;
   const cy = d.py;
-  const R = 17.5 * dpr;
+  const R = 16.4 * dpr;
   const m = d.telemetry;
   const batPct = clamp(m?.batPct ?? 100, 0, 100);
   const signalBars = m?.signalBars ?? 3;
@@ -3043,37 +3045,40 @@ function drawDroneHexagon(ctx, d) {
   ctx.textBaseline = 'middle';
   ctx.fillText(`D${d.idx + 1}`, cx, cy - 3.6 * dpr);
 
-  // 5. 3-Bar Signal Strength Icon in lower half
-  const barW = 2.5 * dpr;
-  const barGap = 1.6 * dpr;
-  const totalBarsW = barW * 3 + barGap * 2;
-  const startX = cx - totalBarsW * 0.5;
-  const baseY = cy + 10.6 * dpr;
-  const heights = [3.2 * dpr, 5.3 * dpr, 7.5 * dpr];
+  // 5. Signal Strength Icon in lower half (3 ascending bars in range -> crisp red dot out of range)
+  if (signalBars > 0) {
+    const barW = 2.5 * dpr;
+    const barGap = 1.6 * dpr;
+    const totalBarsW = barW * 3 + barGap * 2;
+    const startX = cx - totalBarsW * 0.5;
+    const baseY = cy + 10.6 * dpr;
+    const heights = [3.2 * dpr, 5.3 * dpr, 7.5 * dpr];
 
-  for (let b = 0; b < 3; b++) {
-    const bx = startX + b * (barW + barGap);
-    const bh = heights[b];
-    const isLit = b < signalBars;
-    ctx.fillStyle = isLit
-      ? signalBars === 1
-        ? '#38bdf8'
-        : '#34d399'
-      : 'rgba(148, 163, 184, 0.28)';
+    for (let b = 0; b < 3; b++) {
+      const bx = startX + b * (barW + barGap);
+      const bh = heights[b];
+      const isLit = b < signalBars;
+      ctx.fillStyle = isLit
+        ? signalBars === 1
+          ? '#38bdf8'
+          : '#34d399'
+        : 'rgba(148, 163, 184, 0.28)';
+      ctx.beginPath();
+      ctx.roundRect(bx, baseY - bh, barW, bh, 0.8 * dpr);
+      ctx.fill();
+    }
+  } else {
+    // Crisp Red Dot when drone leaves the Home Base radio limit range
+    const dotY = cy + 6.8 * dpr;
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
     ctx.beginPath();
-    ctx.roundRect(bx, baseY - bh, barW, bh, 0.8 * dpr);
+    ctx.arc(cx, dotY, 5.4 * dpr, 0, Math.PI * 2);
     ctx.fill();
-  }
 
-  if (signalBars === 0) {
-    // Crisp amber slash across unlit bars when drone is out of Home Base radio range
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.6 * dpr;
-    ctx.lineCap = 'round';
+    ctx.fillStyle = '#ef4444';
     ctx.beginPath();
-    ctx.moveTo(startX - 1.2 * dpr, baseY - 0.5 * dpr);
-    ctx.lineTo(startX + totalBarsW + 1.2 * dpr, baseY - 7.2 * dpr);
-    ctx.stroke();
+    ctx.arc(cx, dotY, 3.6 * dpr, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }

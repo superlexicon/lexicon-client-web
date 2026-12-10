@@ -265,6 +265,11 @@ body {
   color: #a7f3d0;
 }
 
+.sm-legend-chip.rose {
+  border-color: #ef4444;
+  color: #fecaca;
+}
+
 .sm-event-banner {
   position: absolute;
   top: 50px;
