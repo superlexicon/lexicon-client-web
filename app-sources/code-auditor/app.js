@@ -164,7 +164,6 @@ const KNOWN_WASM_BY_SLUG = {
   battleship: 'battleship.wasm',
   'cipher-noir': 'cipher_noir.wasm',
   hegemony: 'hegemony.wasm',
-  lottery: 'lottery.wasm',
   'volatile-voles': 'volatile_voles.wasm',
   jones: 'jones_blockchain.wasm',
   'haltfree-ecosystem': 'haltfree_ecosystem.wasm',
@@ -190,7 +189,6 @@ const DISPLAY_TITLES_BY_SLUG = {
   battleship: 'Phantom Fleet',
   'cipher-noir': 'Cipher Noir',
   hegemony: 'Hegemony',
-  lottery: 'Quantum 4D',
   'volatile-voles': 'Volatile Voles',
   jones: 'Jones Life',
   'haltfree-ecosystem': 'EcoSim',
@@ -523,7 +521,7 @@ async function auditAppOrHfs({ slug = '', customAddr = '', uploadedBytes = null,
   const canExternalCall = importNames.has('host_call_contract');
   const canWriteState = importNames.has('host_state_set');
   const checksSenderAuth = importNames.has('get_msg_sender');
-  const usesVrf = importNames.has('host_vrf_verify') || slug === 'lottery' || slug === 'lexi-world-cup';
+  const usesVrf = importNames.has('host_vrf_verify') || slug === 'lexi-world-cup';
   const usesZkOrCommit =
     importNames.has('host_pedersen_commit') ||
     importNames.has('host_bulletproof_verify') ||

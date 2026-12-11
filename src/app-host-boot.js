@@ -304,6 +304,8 @@ async function bootHostStub() {
     'rf-micro-poll': '/app/ballot',
     'hfs-bounty-splits': '/app/charter',
     betting: '/app/super-oracle',
+    lottery: '/apps.html',
+    'quantum-lottery': '/apps.html',
     identity: '/app/persona',
     dataroom: '/app/vault',
     secretvote: '/app/ballot',

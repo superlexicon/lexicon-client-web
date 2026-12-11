@@ -21,7 +21,6 @@ This repository contains **no presentation slides** and **no centralized databas
 | **`/battleship.html`** | **Phantom Fleet** — Real-time 100-player deterministic naval warfare | `battleship.wasm` |
 | **`/cipher-noir.html`** | **Cipher Noir** — Arbiter-free mental poker & zero-knowledge cryptographic deduction | `cipher-noir.wasm` |
 | **`/hegemony.html`** | **Fractured Hegemony** — Simultaneous committed grand strategy & verifiable diplomacy | `hegemony.wasm` |
-| **`/lottery.html`** | **Quantum 4D Jackpot** — Validator-quorum threshold VRF provably fair draw rounds | `lottery.wasm`, `vrf_beacon.wasm` |
 
 Every page also mounts the **Unified SuperLexicon Header** with:
 - **Multi-Subnet Selector** & real-time 4-phase BFT consensus telemetry bar (`P1 TX → P2 VOTE → P3 PROP → P4 FIN`, TPS, mempool, validator count),

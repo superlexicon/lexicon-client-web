@@ -347,11 +347,11 @@
       "summary": "In-browser cryptographic & WebAssembly HFS auditor: verify live Keccak-256 bytecode & 0x0101 UI hashes, inspect host transfer/custody permissions, check VRF game fairness & determinism, and run pre-engagement Q&A.",
       "icon": "\ud83d\udee1\ufe0f",
       "category": 6,
-      "version": "1.0.0",
+      "version": "1.0.1",
       "execMode": 1,
-      "uiHash": "0x5d0a5efe21b86bf9db28e4d61c3d9dd874b07122b774c13cebd0376bf327ee71",
-      "uncompressedLen": 58178,
-      "compressedLen": 16912,
+      "uiHash": "0x7b5ed17b1f4d1529d6a5f95acf67c2e70da864023b01d50f4d7d65d150b13efd",
+      "uncompressedLen": 58104,
+      "compressedLen": 16887,
       "chunkCount": 1,
       "bundleUrl": "/app-bundles/code-auditor.html.gz",
       "route": "/app/code-auditor",
@@ -573,28 +573,6 @@
     },
     {
       "appId": 19,
-      "slug": "lottery",
-      "slugId": "0x9ba8f5e26c79b94eec0b96a2610abe847397cb6f2792f2f6cdb526da0e6c305f",
-      "title": "Quantum 4D Threshold-VRF Jackpot",
-      "summary": "Provably fair PaperUSD (PUSD) 4D sweeps powered by validator-quorum Edwards25519 Chaum-Pedersen DLEQ + Lagrange threshold VRF.",
-      "icon": "\ud83c\udfb0",
-      "category": 7,
-      "version": "2.4.1",
-      "execMode": 1,
-      "uiHash": "0xc962cc7eec4acd52642eb8505700222bd4702b1cd6cb32c5535160e6b495c231",
-      "uncompressedLen": 78590,
-      "compressedLen": 21184,
-      "chunkCount": 1,
-      "bundleUrl": "/app-bundles/lottery.html.gz",
-      "route": "/app/lottery",
-      "wasmCodeHash": "0x957407ccc6f4c080a7e179b5e61e022672196bb31dd32af080a0df163db96271",
-      "defaultHfsAddr": "0x0000000000000000000000000000000000000000",
-      "assets": [],
-      "publisherLabel": "SuperLexicon Core \u00b7 HFS",
-      "isSystemCore": true
-    },
-    {
-      "appId": 20,
       "slug": "volatile-voles",
       "slugId": "0xe83632544c919b18f9362495e876afec33a99fe56b3f52638d551bd6c0772c1e",
       "title": "Volatile Voles \u2014 Chaotic Burrow Sabotage",
@@ -773,7 +751,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 21,
+      "appId": 20,
       "slug": "jones",
       "slugId": "0xd69aa66bf48d4ecbea1b5f342eb2a9ed776131a7512afa04d8c31e6abe64b71f",
       "title": "Jones in the Blockchain \u2014 Cyberpunk Life-Sim",
@@ -856,7 +834,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 22,
+      "appId": 21,
       "slug": "haltfree-ecosystem",
       "slugId": "0xced194776502ff3b9e9d511fa6f38d58ca7e4ee28ce05f5c545ea825b0ceb1c4",
       "title": "Haltfree Ecosystem \u2014 Turn-Based Permaculture Game",
@@ -903,7 +881,7 @@
       "isSystemCore": true
     },
     {
-      "appId": 23,
+      "appId": 22,
       "slug": "swarm-mesh",
       "slugId": "0xf9cdb767dabf70b6b682ddafa631cd281125b82cb1aa78fbaf86449ffd8008c0",
       "title": "SwarmMesh \u2014 Autonomous Drone Swarm Subnet",

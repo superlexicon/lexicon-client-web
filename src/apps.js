@@ -174,7 +174,6 @@ const S5_APP_PRESETS = [
   { slug: 'battleship',         short: 'Phantom Fleet',  cat: 7, glow: 'rgba(56,189,248,0.55)',  grad: 'linear-gradient(145deg, #38bdf8 0%, #0369a1 54%, #0f172a 100%)', pitch: 'Real-time 100-player deterministic naval tactics & radar fog-of-war arena.' },
   { slug: 'cipher-noir',        short: 'Cipher Noir',    cat: 7, glow: 'rgba(192,132,252,0.55)', grad: 'linear-gradient(145deg, #c084fc 0%, #7e22ce 55%, #1e1b4b 100%)', pitch: 'Arbiter-free mental poker & zero-knowledge espionage deduction mystery.' },
   { slug: 'hegemony',           short: 'Hegemony',       cat: 7, glow: 'rgba(244,63,94,0.55)',   grad: 'linear-gradient(145deg, #f43f5e 0%, #be123c 55%, #4c0519 100%)', pitch: 'Simultaneous commit-reveal grand strategy & cross-confederation diplomacy.' },
-  { slug: 'lottery',            short: 'Quantum 4D',     cat: 7, glow: 'rgba(251,146,60,0.55)',  grad: 'linear-gradient(145deg, #fbbf24 0%, #f97316 58%, #c2410c 100%)', pitch: 'Provably fair 4D jackpot sweeps powered by unriggable Threshold-VRF randomness.' },
   { slug: 'volatile-voles',     short: 'Volatile Voles', cat: 7, glow: 'rgba(251,146,60,0.55)',  grad: 'linear-gradient(145deg, #fb923c 0%, #e11d48 55%, #881337 100%)', pitch: '2–5 player chaotic creature-collection & out-of-turn sabotage card game.' },
   { slug: 'jones',              short: 'Jones Life',     cat: 7, glow: 'rgba(250,204,21,0.52)',  grad: 'linear-gradient(145deg, #fde047 0%, #f59e0b 52%, #0284c7 100%)', pitch: '1–4 player cyberpunk career, university & 12-venue town economy life simulator.' },
   { slug: 'haltfree-ecosystem', short: 'EcoSim',         cat: 7, glow: 'rgba(52,211,153,0.55)',  grad: 'linear-gradient(145deg, #34d399 0%, #10b981 52%, #0369a1 100%)', pitch: 'Turn-based permaculture & nature balance simulator running 100% on-chain.' },
@@ -304,12 +303,6 @@ const S5_ANIM_ICONS = {
     '<polygon points="32,12 41,17 41,27 32,32 23,27 23,17" fill="rgba(255,255,255,0.28)" stroke="#ffffff" stroke-width="2.2" class="s5-a-breath"/>' +
     '<polygon points="22,29 31,34 31,44 22,49 13,44 13,34" fill="rgba(254,205,211,0.22)" stroke="#ffffff" stroke-width="2.2"/>' +
     '<polygon points="42,29 51,34 51,44 42,49 33,44 33,34" fill="rgba(253,224,71,0.28)" stroke="#fde047" stroke-width="2.2" class="s5-a-flash"/>',
-  lottery:
-    '<rect x="11" y="20" width="42" height="24" rx="6" fill="rgba(15,23,42,0.38)" stroke="#ffffff" stroke-width="2.4"/>' +
-    '<circle cx="20" cy="32" r="4" fill="#fef08a" class="s5-a-flash"/>' +
-    '<circle cx="32" cy="32" r="4" fill="#ffffff" class="s5-a-breath"/>' +
-    '<circle cx="44" cy="32" r="4" fill="#fef08a" class="s5-a-flash"/>' +
-    '<path d="M27 14 L32 10 L37 14" fill="none" stroke="#fef08a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   'volatile-voles':
     '<g class="s5-a-bob">' +
       '<circle cx="21" cy="21" r="6" fill="rgba(255,255,255,0.28)" stroke="#ffffff" stroke-width="2.2"/>' +
@@ -400,7 +393,6 @@ const WASM_LABELS_BY_SLUG = {
   battleship: 'battleship.wasm',
   'cipher-noir': 'cipher_noir.wasm',
   hegemony: 'hegemony.wasm',
-  lottery: 'lottery.wasm + vrf_beacon.wasm',
   'volatile-voles': 'volatile_voles.wasm',
   rides: 'ride_exchange.wasm + identity.wasm',
   jones: 'jones_blockchain.wasm',
@@ -1956,6 +1948,8 @@ if (params.get('create') === '1') {
     'rf-micro-poll': '/app/ballot',
     'hfs-bounty-splits': '/app/charter',
     betting: '/app/super-oracle',
+    lottery: '/apps.html',
+    'quantum-lottery': '/apps.html',
   };
   if (RETIRED_RUN_REDIRECTS[runSlug]) {
     window.location.replace(RETIRED_RUN_REDIRECTS[runSlug]);
