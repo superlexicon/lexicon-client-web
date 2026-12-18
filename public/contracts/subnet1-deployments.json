@@ -17,6 +17,7 @@
       "0xd8933468ebe37bdf8e7bbf63c17ee7df5bc74c38",
       "0x22ab8716590ca2d692e941bd8e54e50a13f21659"
     ],
+    "aiSeedTag": "PHANTOM_FLEET_AI_V6",
     "battleId": "0x4e4156414c5f5355424e45545f31310000000000000000000000000000000000",
     "contractAddr": "0xcbec59e6e2141e09b73c1479f5bba23e3d58159f"
   },
@@ -76,6 +77,7 @@
         "title": "Singapore Changi Monthly Passenger Throughput >= 6.2M"
       }
     ],
+    "deskSeedPrefix": "SLX_BETTING_DESK_V1",
     "label": "EventCLOB v2.0 — Continuous PUSD Event Exchange",
     "maxMarkets": 64,
     "oracleAddr": "0x0893abef8802d3081ac44889383c8e81ed61ad5b",
@@ -106,6 +108,7 @@
         "slot": 4
       }
     ],
+    "oracleSeedPrefix": "SLX_EVENT_ORACLE_REP_V1",
     "quoteLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
     "quoteSymbol": "PUSD"
   },
@@ -119,6 +122,7 @@
       "0x48bfba521e2c1339f91433ed4975e2cea9f4cae8",
       "0xc56c2e27ee7b24036663d7c713cfbdf4eece93c8"
     ],
+    "aiSeedTag": "SLX_NOIR_OPERATIVE_V1",
     "caseId": "0x4e4f49525f47454e4556415f3030303100000000000000000000000000000000",
     "contractAddr": "0xc407c4b2c1dd497365466786f611f8c1a817e0d7",
     "vrfBeaconAddr": "0x5827825c8aaf0ea439373600965dfe24361d1f81"
@@ -135,12 +139,14 @@
     "corporate_charter": "0x077dc49e518c9e816b13f595dc3d1b5a2ea269e2bb64ed6e6be069e51296c045",
     "crowdfunding": "0x3586a7711e45e1ae1bfc30ce289eadce5d14bee02fad3e7193dacdaf8a1d51cc",
     "dex_clob": "0x8c6048c9d9a62bf39bdd257fffe53972deebd78b38e3cbc2d2c9a7c12dc35195",
+    "diligence_vault": "0x7580352474f15c52e4e9d890c55b252694d2679ab5f59a0abcaf622cc909632c",
     "event_oracle": "0x667f414e79c390208270339080f582bac7d7c8490aa3fa3b1a91abe79851fe7a",
     "haltfree_ecosystem": "0x3a63814104f0fb93b910ba111f5439e426069b3364e36308b57d6f2cb288c235",
     "hegemony": "0x82f373487d5c0b40b7f162b00b9543fccb87f2e963441fa7cdc9a334479c35d3",
     "hfs_registry": "0xdb8f2ddabf944346f66d38c033e3577a8a3465f264b7a511bb175f5b465e5e3b",
+    "hfs_replica": "0x211d02a56bf34f747737a90ae7215d831e2de544ed0db5eedf44aa170dba3e97",
     "identity": "0xac113e129e4e8cc9e0df0f4897e8fc370935c4324faf9fd173aa0e138bb51731",
-    "identity_registry": "0x2d71dbc90aec85f067c44dfd7d0c9ddeec13c7e641fcd1acff056b30c2374ee5",
+    "identity_registry": "0xc9c577a4c860646f500c79405ee18f04368c63b14e9d0dfe8bee6e14749a856c",
     "jones_blockchain": "0xc1f0393abd5e6b2b9982831f16de13b650d072174169bd57e656a2a729b75f34",
     "lexi_world_cup": "0x39f5416123ec95ad03b4a44acab93b721714ebeb5ec215ac00d3b75f205a0a1d",
     "lottery": "0x957407ccc6f4c080a7e179b5e61e022672196bb31dd32af080a0df163db96271",
@@ -150,6 +156,8 @@
     "reward_voucher": "0x3fa9fec691ee2eec572336e41cfaf617e81d36d03b753201019d78e8f39e3c27",
     "rf_sybil_ml": "0x0d8db36dd4f337365766f05ae7ec3faf4022164c560e92b4d415fe264092e257",
     "ride_exchange": "0x4dd416d13839f937181ca4d26e6c3d1a2c0d5990f1a1f98a954e969413bc0ce8",
+    "sandbox_faucet": "0x25e0cf8fc82a5cb4375674fe896ba9c0039d339c4579c943bee0b130eed7c132",
+    "secret_ballot": "0x98e7de9600508b47472eda804bf3701c481100b6c14d1e0c1fdf8647936efed8",
     "share_capital": "0x9ddf1ae477d0e84185e4206051c13d6bc8d398b307612db8f14c336a394ff2b5",
     "social_charter": "0xcdc6ae084789b236e6794b3a6e693241c3ec371772bc3d317f0b8881ab0bbea0",
     "social_events": "0x08a94f8fadf63d630647483252236e9a6ef44335eab0e524f4cee1b4799b065a",
@@ -157,6 +165,7 @@
     "social_relationships": "0x12b6dea464e700d720866bf5d816166dee33b8c474295978f823b9ae7d0849ef",
     "subnet_registry": "0xf7cad05ea27b38c26b995d457bf4174540671f761456947082391c95729f32c8",
     "super_oracle": "0x6fc642c586f371d7ff776fc66ddc68c9174d1d3846d66bd036d8498c2b45d6e1",
+    "swarm_mesh": "0xe2785906e629aa8ec6a5dec13c17273d210a32b5f541bd0a5f9b072dcdf5cc04",
     "treasury_guard_ml": "0x256b58666e965ffa837c08a10ab465869f5a8d1721710179d87703fbab1c008a",
     "volatile_voles": "0xc8c12d7d2849b0722628da8ac56ceca58c657ca4afcbfa72517e2650196ca0fe",
     "vrf_beacon": "0x78aa46578c26a4236bafcd9646f8f62722633534b69f069f6071881bbc2215de",
@@ -164,16 +173,7 @@
     "weather_insurance": "0x03d245d5c4fbfa2b91c50d51939b7ef7d86e601ff1d64fa24b4c42b89b81916f",
     "weather_oracle": "0x70f4a21ea89b95c7a95fd540748655437e96e4ed63ecf8e77bad013439eb2182",
     "webrtc_signal": "0x4cfd7382fd610d26c4b9c636dcff19bd0a6b2f97dde104c326d306458320082f",
-    "world_cup_pusd_pool": "0xdcfc4808120e7a43733c17f3e3f84d9041a0ad0d74a2a677bbb45b7359998234",
-    "identity_legacy_v8": "0xf20a3dc43f45c0a1ec6ae26ef039daf21c1864a95bc80dc24eb9b77997fd4cf4",
-    "identity_registry_v2": "0xc9c577a4c860646f500c79405ee18f04368c63b14e9d0dfe8bee6e14749a856c",
-    "corporate_charter_v4": "0xceb2781ec58af817fcc69500ca0708311d22edad8afcccbdf323836809c9d286",
-    "asset_ledger_v2": "0xe2ae7d3fcba933c0f9bf0742a9af67de3dfed02595cb628eaad3a15ebadf40b2",
-    "diligence_vault": "0x7580352474f15c52e4e9d890c55b252694d2679ab5f59a0abcaf622cc909632c",
-    "diligence_vault_v2": "0x72a77faa844a74c446c8ce71b423382492bc4c95747540218f915942e3b3bbea",
-    "hfs_replica": "0x211d02a56bf34f747737a90ae7215d831e2de544ed0db5eedf44aa170dba3e97",
-    "sandbox_faucet": "0x74c1c92eeb68bbcd335067759bd593ae19a7970efa6896aa75a0f86e7891abe8",
-    "swarm_mesh": "0xe2785906e629aa8ec6a5dec13c17273d210a32b5f541bd0a5f9b072dcdf5cc04"
+    "world_cup_pusd_pool": "0xdcfc4808120e7a43733c17f3e3f84d9041a0ad0d74a2a677bbb45b7359998234"
   },
   "commonsRf": {
     "charter": "0x3863d3070685a2529598ffd52f73f853e739fe82",
@@ -204,7 +204,7 @@
     ],
     "relationships": "0x92b257811c4d1c19619928b079a56771d0ed60e2"
   },
-  "deployedAt": "2026-11-30T15:00:00.000Z",
+  "deployedAt": "2026-12-18T10:11:02.628Z",
   "fleetSocial": {
     "charter": "0xa85293dda556fe3469df584a567adbfa33202759",
     "events": "0x591198d13e04bdc38cf040ef1a0bcd3a541cee03",
@@ -226,11 +226,13 @@
       "0x5a0bfec087805e8644da55dd4ebaf1ec61d0f714",
       "0x07901043334486a0c33f9b6e0a229c52f15f5278"
     ],
+    "aiSeedTag": "SLX_HEGEMONY_SOVEREIGN_V1",
     "contractAddr": "0x01fe1a2d1033420366f93719dad1229bec3353f3",
     "realmId": "0x484547454d4f4e595f574f524c445f3031000000000000000000000000000000"
   },
   "hfsRegistry": "0xb0e0bd39e3c168e9650e0212a5eeac7220b921f4",
   "identityHfsExtension": "0xbb01ef7dcb8a575928fd2d5b4224fb8ff25e93ac",
+  "identityRegistry": "0xc3c478093771b8be813e03cae8c877fa2c063f53",
   "ifrsAccounting": {
     "primaryConfidentialLedger": "0x33e4079ae6a5cd2957af1092169840837bf737fe",
     "primaryLedger": "0x37a7b7d75b531f76c51adcbbf192e77e82041639",
@@ -366,6 +368,7 @@
       }
     ],
     "dexEscrowIdentity": "0xa6a0113cd7addf7c9a1027ce72dd967f4d7ef434",
+    "dexSeedTag": "PHANTOM_FLEET_AI_V6",
     "director2Identity": "0x3948e4cb9895af4d7673bf96ecf4733bf4b3bf98",
     "faucetIdentity": "0x5e2f1f92b39914a16e282256c689be6163576095",
     "fiatDecimals": 4,
@@ -445,8 +448,7 @@
       "0x88c068886ba36456118e3fe54cd52597893e4eec",
       "0x797cbad0a2d5fb8ae4d4d0555e66267bf7ef5c29",
       "0xf6c074bded6bc85853bdab4aae788f4b0aa24a31"
-    ],
-    "sandboxFaucet": "0xf59ef9bb7a1346f8956dcb6e3371264926510e29"
+    ]
   },
   "jonesBlockchain": {
     "contractAddr": "0x6de8979e0221a55d71272a3479ab192a1e3497ad",
@@ -503,6 +505,28 @@
       "shareLedger": "0x2eb34a270783665fc0c458b80fd2d82d63cef4fe"
     }
   },
+  "secretBallot": {
+    "contractAddr": "0xf9b6cf4fe701f0532f43190e1334c0d6a322c4a2",
+    "minValidators": 3,
+    "secondaryHub": "0x585025f52e6cdf6b99dc75ae9d77581160400002",
+    "vrfBeacon": "0x5827825c8aaf0ea439373600965dfe24361d1f81"
+  },
+  "sovereignCharter": "0x2b695d032a684a91eab465f127a4717aa8bcaee5",
+  "sovereignSuperlexicon": {
+    "commonShareLedger": "0xb776f199d1288693b226774ce35d8a8a1cec4d63",
+    "commonShareSupply": 100000,
+    "commonShareSymbol": "SLX-COMMON",
+    "corporateCharter": "0x2b695d032a684a91eab465f127a4717aa8bcaee5",
+    "corporateHandle": "superlexicon",
+    "corporateIdentity": "0x37b1a7633948ca4b869243d7161fbd11d3bc0f9d",
+    "entityName": "Superlexicon Pte. Ltd.",
+    "identityRegistry": "0xc3c478093771b8be813e03cae8c877fa2c063f53",
+    "jurisdiction": "Singapore",
+    "soleDirectorIdentity": "0x7aedec77200eefc80d08bee504c985e82dee7463",
+    "soleDirectorName": "Manogaran Thanabalan",
+    "soleDirectorNickname": "mano"
+  },
+  "uniqueIdentityRegistry": "0xc3c478093771b8be813e03cae8c877fa2c063f53",
   "volatileVoles": {
     "contractAddr": "0x5ae6d13f1523e8427491af8cae57f3ec8799227d",
     "defaultTableId": "0x564f4c45535f425552524f575f30310000000000000000000000000000000000",
@@ -599,8 +623,10 @@
         "slot": 4
       }
     ],
+    "oracleSeedPrefix": "SLX_WEATHER_ORACLE_REP_V1",
     "quoteLedger": "0x3ce9bda3ca620e7c580301ff87197425d4624b7c",
     "quoteSymbol": "PUSD",
+    "syndicateSeedPrefix": "SLX_WEATHER_SYNDICATE_V1",
     "syndicates": [
       {
         "eoa": "0xee111e050d43a904c7d43a9dacec822ebf709bc0",
@@ -630,35 +656,19 @@
     "label": "Subnet 1 LexiCall v2 Hub (Calls, Discord Channels & Live Broadcasts)"
   },
   "wsPort": 8545,
-  "diligenceVault": "0xb3c1109d377ca166c89abf3e83fc06f067445f51",
-  "identityRegistry": "0x366748376c1e6ebd565508f1c5fd0263074ee06d",
-  "uniqueIdentityRegistry": "0x366748376c1e6ebd565508f1c5fd0263074ee06d",
-  "sovereignSuperlexicon": {
-    "legalName": "Superlexicon Pte. Ltd.",
-    "jurisdiction": "Singapore",
-    "corporateCharter": "0xff202873864364a104a14e5d2a93a625c2c2ffae",
-    "corporateIdentity": "0xf07dc44a69d60c3f055e6f484421793158a5b8f9",
-    "corporateHandle": "superlexicon",
-    "shareLedger": "0x05864958971908335cec49dc4352cf94a249b8ce",
-    "shareSymbol": "SLX-COMMON",
-    "authorizedAndIssuedShares": 100000,
-    "founderIdentity": "0x68dda756e6568b743d4001ac91a089640cc34840",
-    "founderHandle": "mano",
-    "founderFullName": "Manogaran Thanabalan",
-    "takeoverVerifier": "0xc1379c0fa80e216a45ca8d69a20c4f8577187337",
-    "identityRegistry": "0x366748376c1e6ebd565508f1c5fd0263074ee06d",
-    "diligenceVault": "0xb3c1109d377ca166c89abf3e83fc06f067445f51"
+  "sandboxFaucet": "0xc938c834b1c8d3ab4dd4838d64a09bfc7da25ffd",
+  "diligenceVault": "0xa3ae95980cbc27dec1275f08b0616c3c83f6b3b2",
+  "hfsReplicaRegistry": "0x3567ae9f6c3c9f65b2937d0fbc1a913ef1d77ace",
+  "swarmMesh": {
+    "contractAddr": "0xf39a0267875980971256ef3235c61012bea1d8fa",
+    "label": "SwarmMesh Coordination Subnet v3.9 (Full-Pattern Sweep & Progressive Units)"
   },
   "cipherVault": {
     "abiVersion": 3,
-    "contractAddr": "0x824eb427e10f30c7f76c38b28bf70b8201fd1a77",
-    "ownerIdentity": "0x7b3f9277eedf8bfeda662b774f9931ea8eb38758",
-    "label": "Subnet 1 Public Showcase CipherVault [SIM-BOT]"
+    "contractAddr": "0xd07a8c8229425a4a805e9c162dd927f1e258d711",
+    "ownerIdentity": "0x561d75635e15e08a43e2be13309b78e23f73646c",
+    "label": "Subnet 1 Public Showcase Dataroom [SIM-BOT]"
   },
-  "hfsReplicaRegistry": "0xe9197384881f229bdebb8a0dee74b4511bfdcd52",
-  "sandboxFaucet": "0xdf712d02c03f48b7757c70080c9a3c57d948c928",
-  "swarmMesh": {
-    "contractAddr": "0x5322471a7e37ac2b8902cfcba84d266b37d811a0",
-    "label": "SwarmMesh Coordination Subnet v3.9 (Full-Pattern Sweep & Progressive Units)"
-  }
+  "oracleRegistry": "0xe3aac13652cc0f8c731da6f6ac9bee42b02effb9",
+  "superOracle": "0x9b8d506cf27d79849f7ec3c78353e9a2f0f2938a"
 }
