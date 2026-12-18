@@ -338,16 +338,23 @@ function initDiligenceVaultUi() {
 
     // 1. Sync Admin / Data Room controls into the unified Hamburger Menu (never inside Contents!)
     if (latestState?.isViewerAdmin) {
+      const needsKeySeal = !latestState?.unwrappedSlidesCek32 && !latestState?.bootClaimed;
       unifiedHdr?.setAdminMenuItems?.([
         {
           id: 'diligence-vault-admin',
           isAdmin: true,
-          icon: '🛡️',
-          label: 'E2EE Data Room Approvals',
-          sublabel: 'Approve, Extend & Revoke Slide Access',
-          badgeText: pendingCount > 0 ? `${pendingCount} Pending` : `${adminTotalCount} Req`,
-          badgeTone: pendingCount > 0 ? 'amber' : 'emerald',
-          pendingCount,
+          icon: needsKeySeal ? '🔑' : '🛡️',
+          label: needsKeySeal ? 'Bind Data Room Admin Keys' : 'E2EE Data Room Approvals',
+          sublabel: needsKeySeal
+            ? 'One-Time Master Key Seal Required to Unlock Slides'
+            : 'Approve, Extend & Revoke Slide Access',
+          badgeText: needsKeySeal
+            ? 'Seal Keys'
+            : pendingCount > 0
+              ? `${pendingCount} Pending`
+              : `${adminTotalCount} Req`,
+          badgeTone: needsKeySeal || pendingCount > 0 ? 'amber' : 'emerald',
+          pendingCount: needsKeySeal ? 1 : pendingCount,
           onClick: () => {
             adminOpenedExplicitly = true;
             window.openVaultModal();
@@ -934,6 +941,42 @@ function initDiligenceVaultUi() {
             </button>
           </div>
           ${renderBootstrapFooterHtml()}
+        </div>
+      `;
+    }
+
+    if (latestState?.isViewerAdmin && !latestState?.unwrappedSlidesCek32 && !latestState?.bootClaimed) {
+      return `
+        <div class="space-y-3.5">
+          ${identityStrip}
+          <div class="p-4 rounded-xl bg-amber-950/45 border border-amber-400/60 space-y-3">
+            <div class="font-mono text-xs font-extrabold text-amber-200">
+              &#128273; One-Time Data Room Key Seal Required for @${esc(idRec.nickname || 'mano')}
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Your Identity is verified on-chain as an active Director/Officer of <strong class="text-white">Superlexicon Pte. Ltd.</strong>, and your <span class="font-mono text-emerald-200">ML-KEM-1024 + X25519</span> public keys are live. Enter your Founder Master Key once below to seal the Data Room decryption keys to your Passkey Identity, permanently wipe the bootstrap slot on-chain, and unlock all 16 Due Diligence slides.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input
+                id="dvBootstrapCodeInput"
+                type="password"
+                autocomplete="off"
+                spellcheck="false"
+                value="${esc(draft.bootstrapCode)}"
+                placeholder="Enter Founder / Master Authorization Key (SLXR-MASTER-…)…"
+                ${busyLabel ? 'disabled' : ''}
+                class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500 disabled:opacity-50"
+              />
+              <button
+                type="button"
+                id="dvClaimBootstrapBtn"
+                ${busyLabel ? 'disabled' : ''}
+                class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-mono font-extrabold text-xs transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                Seal Keys &amp; Unlock Slides
+              </button>
+            </div>
+          </div>
         </div>
       `;
     }
