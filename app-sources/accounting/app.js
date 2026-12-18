@@ -4208,43 +4208,49 @@ el.consolePane?.addEventListener('click', async (ev) => {
       const planStr = document.getElementById('inSubPlan').value || 'SLX-SAAS';
       const blks = Math.max(1, Number(document.getElementById('inSubBlks').value) || 120);
       const amt = Math.max(1, Number(document.getElementById('inSubAmt').value) || 6000);
-      if (state.myFiat < amt && bank.toLowerCase() === session.inst.fiatLedger.toLowerCase()) {
-        await session.requestFiatTopUp(amt + 5000, (m) => showBanner(escapeHtml(m), 'info'));
-      }
+      const topUpCalls =
+        state.myFiat < amt && bank.toLowerCase() === session.inst.fiatLedger.toLowerCase()
+          ? await session.prepareAutoFiatTopUpCalls(amt + 5000, {
+              ledgerAddr: bank,
+              onStatus: (m) => showBanner(escapeHtml(m), 'info'),
+            })
+          : [];
       const bankScale = await session.getLedgerUnitScale(bank);
       const atomicAmt = BigInt(Math.round(Number(amt) * bankScale));
-      showBanner(`Transferring ${fmtNum(amt)} PUSD to Virgin Treasury & booking IFRS 15 Contract Liability…`, 'info');
-      const r1 = await session.sendAsMyIdentity(
-        encodeAbi('transferBankBalance(address,address,uint64)', [
-          ['address', bank],
-          ['address', treas],
-          ['uint64', atomicAmt],
-        ]),
-        `paySubscription(${amt} PUSD)`,
-        'AssetLedger',
-        targets,
-        5_500_000n
-      );
-      ingestReceiptLogsImmediately(r1);
-
       const planHex = keccak256Hex(utf8ToBytes(planStr));
       const padPlan = new Uint8Array(32);
       padPlan.set(utf8ToBytes(planStr).slice(0, 8), 0);
-      const r2 = await session.sendAsMyIdentity(
-        wrapExec(
-          acc,
-          encodeAbi('purchaseSubscription(bytes32,uint64,uint64)', [
-            ['bytes32', bytesToHex(padPlan) || planHex],
-            ['uint64', blks],
-            ['uint64', amt],
-          ])
-        ),
-        'purchaseSubscription()',
-        'AccountingLedger',
-        targets,
-        8_500_000n
+      showBanner(`Atomically transferring ${fmtNum(amt)} PUSD to Virgin Treasury & booking IFRS 15 Contract Liability…`, 'info');
+      const batchRes = await session.sendBatchAsMyIdentity(
+        [
+          ...topUpCalls,
+          {
+            target: bank,
+            data: encodeAbi('transferDirect(address,uint64)', [
+              ['address', treas],
+              ['uint64', atomicAmt],
+            ]),
+            extraTargets: targets,
+            fnLabel: `paySubscription(${amt} PUSD)`,
+          },
+          {
+            target: acc,
+            data: encodeAbi('purchaseSubscription(bytes32,uint64,uint64)', [
+              ['bytes32', bytesToHex(padPlan) || planHex],
+              ['uint64', blks],
+              ['uint64', amt],
+            ]),
+            extraTargets: targets,
+            fnLabel: 'purchaseSubscription()',
+          },
+        ],
+        {
+          extraTargets: targets,
+          gasLimit: 9_200_000n,
+          fnLabel: `payAndPurchaseSubscription(${amt} PUSD)`,
+        }
       );
-      ingestReceiptLogsImmediately(r2);
+      (batchRes.receipts || [batchRes.receipt]).filter(Boolean).forEach(ingestReceiptLogsImmediately);
       showBanner(`✅ Streamed IfrsJournalPosted: +${fmtNum(amt)} PUSD into 2300 Contract Liabilities (recognizing linearly over ${fmtNum(blks)} blocks)!`, 'ok');
     } else if (btn.id === 'btnExecCapex') {
       const vendor = document.getElementById('inOpsPayee').value;
@@ -4494,63 +4500,83 @@ el.schedTable?.addEventListener('click', async (ev) => {
     } else if (btn.dataset.payInv !== undefined) {
       const id = Number(btn.dataset.payInv);
       const amt = Number(btn.dataset.amt);
-      if (state.myFiat < amt && bank.toLowerCase() === session.inst.fiatLedger.toLowerCase()) {
-        await session.requestFiatTopUp(amt + 25000, (m) => showBanner(escapeHtml(m), 'info'));
-      }
+      const topUpCalls =
+        state.myFiat < amt && bank.toLowerCase() === session.inst.fiatLedger.toLowerCase()
+          ? await session.prepareAutoFiatTopUpCalls(amt + 25000, {
+              ledgerAddr: bank,
+              onStatus: (m) => showBanner(escapeHtml(m), 'info'),
+            })
+          : [];
       const invBankScale = await session.getLedgerUnitScale(bank);
       const invAtomicAmt = BigInt(Math.round(Number(amt) * invBankScale));
-      const r1 = await session.sendAsMyIdentity(
-        encodeAbi('transferBankBalance(address,address,uint64)', [
-          ['address', bank],
-          ['address', treas],
-          ['uint64', invAtomicAmt],
-        ]),
-        `payInvoiceBank(#${id})`,
-        'AssetLedger',
-        targets,
-        5_500_000n
+      const batchRes = await session.sendBatchAsMyIdentity(
+        [
+          ...topUpCalls,
+          {
+            target: bank,
+            data: encodeAbi('transferDirect(address,uint64)', [
+              ['address', treas],
+              ['uint64', invAtomicAmt],
+            ]),
+            extraTargets: targets,
+            fnLabel: `payInvoiceBank(#${id})`,
+          },
+          {
+            target: acc,
+            data: encodeAbi('settleCreditInvoice(uint64,uint64)', [
+              ['uint64', id],
+              ['uint64', amt],
+            ]),
+            extraTargets: targets,
+            fnLabel: `settleCreditInvoice(#${id})`,
+          },
+        ],
+        {
+          extraTargets: targets,
+          gasLimit: 9_200_000n,
+          fnLabel: `payAndSettleCreditInvoice(#${id})`,
+        }
       );
-      ingestReceiptLogsImmediately(r1);
-      const r2 = await session.sendAsMyIdentity(
-        wrapExec(
-          acc,
-          encodeAbi('settleCreditInvoice(uint64,uint64)', [
-            ['uint64', id],
-            ['uint64', amt],
-          ])
-        ),
-        `settleCreditInvoice(#${id})`,
-        'AccountingLedger',
-        targets,
-        8_500_000n
-      );
-      ingestReceiptLogsImmediately(r2);
+      (batchRes.receipts || [batchRes.receipt]).filter(Boolean).forEach(ingestReceiptLogsImmediately);
       showBanner(`✅ Collected ${fmtNum(amt)} PUSD on Invoice #${id} into Virgin Treasury!`, 'ok');
     } else if (btn.dataset.fundLoan !== undefined) {
       const id = Number(btn.dataset.fundLoan);
       const amt = Number(btn.dataset.amt);
+      const topUpCalls =
+        state.myFiat < amt && bank.toLowerCase() === session.inst.fiatLedger.toLowerCase()
+          ? await session.prepareAutoFiatTopUpCalls(amt + 25000, {
+              ledgerAddr: bank,
+              onStatus: (m) => showBanner(escapeHtml(m), 'info'),
+            })
+          : [];
       const loanBankScale = await session.getLedgerUnitScale(bank);
       const loanAtomicAmt = BigInt(Math.round(Number(amt) * loanBankScale));
-      const r1 = await session.sendAsMyIdentity(
-        encodeAbi('transferBankBalance(address,address,uint64)', [
-          ['address', bank],
-          ['address', treas],
-          ['uint64', loanAtomicAmt],
-        ]),
-        `fundLoanBank(#${id})`,
-        'AssetLedger',
-        targets,
-        5_500_000n
+      const batchRes = await session.sendBatchAsMyIdentity(
+        [
+          ...topUpCalls,
+          {
+            target: bank,
+            data: encodeAbi('transferDirect(address,uint64)', [
+              ['address', treas],
+              ['uint64', loanAtomicAmt],
+            ]),
+            extraTargets: targets,
+            fnLabel: `fundLoanBank(#${id})`,
+          },
+          {
+            target: acc,
+            data: encodeAbi('fundTermLoan(uint64)', [['uint64', id]]),
+            extraTargets: targets,
+            fnLabel: `fundTermLoan(#${id})`,
+          },
+        ],
+        {
+          extraTargets: targets,
+          gasLimit: 9_200_000n,
+          fnLabel: `payAndFundTermLoan(#${id})`,
+        }
       );
-      ingestReceiptLogsImmediately(r1);
-      const r2 = await session.sendAsMyIdentity(
-        wrapExec(acc, encodeAbi('fundTermLoan(uint64)', [['uint64', id]])),
-        `fundTermLoan(#${id})`,
-        'AccountingLedger',
-        targets,
-        8_500_000n
-      );
-      ingestReceiptLogsImmediately(r2);
+      (batchRes.receipts || [batchRes.receipt]).filter(Boolean).forEach(ingestReceiptLogsImmediately);
       showBanner(`✅ Funded Term Loan #${id} (${fmtNum(amt)} PUSD) at Amortized Cost (IFRS 9)!`, 'ok');
     }
   } catch (e) {
@@ -5520,9 +5546,13 @@ el.myConfidentialMount?.addEventListener('click', async (ev) => {
       const d = rec.decrypted;
       const amt = Number(d.monthlyAmount);
       const myId = await session.ensureMyIdentity((m) => showBanner(escapeHtml(m), 'info'));
-      if (state.myFiat < amt && bank.toLowerCase() === session.inst.fiatLedger.toLowerCase()) {
-        await session.requestFiatTopUp(amt + 25000, (m) => showBanner(escapeHtml(m), 'info'));
-      }
+      const topUpCalls =
+        state.myFiat < amt && bank.toLowerCase() === session.inst.fiatLedger.toLowerCase()
+          ? await session.prepareAutoFiatTopUpCalls(amt + 25000, {
+              ledgerAddr: bank,
+              onStatus: (m) => showBanner(escapeHtml(m), 'info'),
+            })
+          : [];
       const auditPk =
         state.conf.auditPubKeys.get(state.conf.auditEpoch) ||
         state.conf.auditPubKeys.get(rec.auditEpoch);
@@ -5566,14 +5596,23 @@ el.myConfidentialMount?.addEventListener('click', async (ev) => {
           ['address', ZERO_ADDR],
         ]
       );
-      const rcpt = await session.sendAsMyIdentity(
-        wrapExec(bank, mintCd),
-        `mintShieldedNote(${amt} PUSD)`,
-        'AssetLedger(ShieldedPool)',
-        [bank],
-        7_500_000n
+      const batchRes = await session.sendBatchAsMyIdentity(
+        [
+          ...topUpCalls,
+          {
+            target: bank,
+            data: mintCd,
+            extraTargets: [bank],
+            fnLabel: `mintShieldedNote(${amt} PUSD)`,
+          },
+        ],
+        {
+          extraTargets: [bank],
+          gasLimit: 8_800_000n,
+          fnLabel: `mintShieldedNote(${amt} PUSD)`,
+        }
       );
-      ingestReceiptLogsImmediately(rcpt);
+      (batchRes.receipts || [batchRes.receipt]).filter(Boolean).forEach(ingestReceiptLogsImmediately);
       await hydrateConfidentialState();
       renderConfidentialWorkspace(true);
       showBanner(
@@ -5623,32 +5662,33 @@ el.confFeedTable?.addEventListener('click', async (ev) => {
   }
 });
 
-async function ensureCompanyAuditEpochAndConfLink() {
+async function prepareCompanyAuditEpochAndConfLinkCalls() {
   const acc = session.inst.accountingLedger;
   const chr = state.stmt?.corporateCharter || session.inst.corporateCharter;
   const confAddr = state.conf.confLedgerAddr;
   const myId = await session.ensureMyIdentity();
   const myKeys = await session.ensureMyIdentityEncryptionKeys();
+  const setupCalls = [];
 
   const curLinkedHex = await session.ethCall(acc, encodeAbi('confidentialLedger()')).catch(() => '0x');
   if (decodeAddrWordLocal(curLinkedHex) === ZERO_ADDR && confAddr) {
-    await session.sendAsMyIdentity(
-      wrapExec(
-        acc,
-        encodeAbi('setConfidentialLedger(address,address)', [
-          ['address', confAddr],
-          ['address', ZERO_ADDR],
-        ])
-      ),
-      'setConfidentialLedger()',
-      'AccountingLedger',
-      [acc, confAddr, chr],
-      6_000_000n
-    );
+    setupCalls.push({
+      target: acc,
+      data: encodeAbi('setConfidentialLedger(address,address)', [
+        ['address', confAddr],
+        ['address', ZERO_ADDR],
+      ]),
+      extraTargets: [acc, confAddr, chr],
+      fnLabel: 'setConfidentialLedger()',
+    });
   }
 
-  if (state.conf.auditEpoch === 0) {
-    showBanner('Initializing Epoch #1 CompanyAuditKey on CorporateCharter…', 'info');
+  let ep = state.conf.auditEpoch;
+  let auditPk = state.conf.auditPubKeys.get(ep);
+  let auditSk = state.conf.unwrappedAuditSecrets.get(ep);
+
+  if (ep === 0) {
+    showBanner('Bundling Epoch #1 CompanyAuditKey initialization into atomic transaction…', 'info');
     const auditKp = deriveCompanyAuditKeypair(randomBytes(32), chr, 1);
     const wrap = wrapSecretForRecipientSecp(
       auditKp.secretLeBytes32,
@@ -5661,22 +5701,22 @@ async function ensureCompanyAuditEpochAndConfLink() {
       u16BEBytes(wrap.length),
       wrap
     );
-    await session.sendAsMyIdentity(
-      wrapExec(
-        chr,
-        encodeAbi('initOrRotateAuditEpoch(bytes32,bytes,address)', [
-          ['bytes32', auditKp.pub32Hex],
-          ['bytes', wrapsBlob],
-          ['address', ZERO_ADDR],
-        ])
-      ),
-      'initOrRotateAuditEpoch(#1)',
-      'CorporateCharter',
-      [chr, myId],
-      6_500_000n
-    );
-    await hydrateConfidentialState();
+    setupCalls.push({
+      target: chr,
+      data: encodeAbi('initOrRotateAuditEpoch(bytes32,bytes,address)', [
+        ['bytes32', auditKp.pub32Hex],
+        ['bytes', wrapsBlob],
+        ['address', ZERO_ADDR],
+      ]),
+      extraTargets: [chr, myId],
+      fnLabel: 'initOrRotateAuditEpoch(#1)',
+    });
+    ep = 1;
+    auditPk = auditKp.pub32Hex;
+    auditSk = auditKp.secretLeBytes32;
   }
+
+  return { setupCalls, ep, auditPk, auditSk };
 }
 
 el.confComposeMount?.addEventListener('click', async (ev) => {
@@ -5721,10 +5761,7 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
 
   state.busy = true;
   try {
-    await ensureCompanyAuditEpochAndConfLink();
-    const ep = state.conf.auditEpoch;
-    const auditPk = state.conf.auditPubKeys.get(ep);
-    const auditSk = state.conf.unwrappedAuditSecrets.get(ep);
+    const { setupCalls, auditPk, auditSk } = await prepareCompanyAuditEpochAndConfLinkCalls();
     if (!auditPk) throw new Error('Active CompanyAuditKey public key missing on CorporateCharter');
 
     if (btn.id === 'btnPostConfPayroll') {
@@ -5782,14 +5819,24 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
         authObj: ZERO_ADDR,
       });
 
-      const rcpt = await session.sendAsMyIdentity(
-        wrapExec(confAddr, built.calldata),
-        `postConfidentialPayableBatch(${built.slotCount} slots, ${built.totalAmount} PUSD)`,
-        'ConfidentialLedger',
-        [...targets, ...items.map((x) => x.recipientIdentity)],
-        9_500_000n
+      const batchTargets = [...targets, ...items.map((x) => x.recipientIdentity)];
+      const batchRes = await session.sendBatchAsMyIdentity(
+        [
+          ...setupCalls,
+          {
+            target: confAddr,
+            data: built.calldata,
+            extraTargets: batchTargets,
+            fnLabel: `postConfidentialPayableBatch(${built.slotCount} slots, ${built.totalAmount} PUSD)`,
+          },
+        ],
+        {
+          extraTargets: batchTargets,
+          gasLimit: 9_500_000n,
+          fnLabel: `postConfidentialPayableBatch(${built.slotCount} slots)`,
+        }
       );
-      ingestReceiptLogsImmediately(rcpt);
+      (batchRes.receipts || [batchRes.receipt]).filter(Boolean).forEach(ingestReceiptLogsImmediately);
       await hydrateConfidentialState();
       renderAll(true);
       showBanner(
@@ -5851,60 +5898,89 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
         authObj: ZERO_ADDR,
       });
 
-      let authAddr = ZERO_ADDR;
       if (state.conf.directorCount > 1) {
         const chAuth = session.codeHashes?.authorization;
         if (!chAuth) throw new Error('Missing authorization codeHash for multi-director Board Resolution');
-        showBanner('Multi-director Charter detected: deploying & approving Board Authorization…', 'info');
+        showBanner('Multi-director Charter detected: pipelining Board Authorization deployment & signature in 1 block…', 'info');
         const actionHashHex = await session.ethCall(confAddr, prop.actionHashCalldata);
-        const rDep = await session.sendRawSigned({
-          privateKey: session.wallet.keypair.privateKey,
-          to: null,
-          dataHex: chAuth,
-          label: 'deploy(Authorization)',
-          contractLabel: 'Authorization',
-          gasLimit: 4_800_000n,
-        });
-        authAddr = rDep.contractAddress.toLowerCase();
-        await session.sendAsMyIdentity(
-          encodeAbi('initCharterAuth(address,address,address,address,bytes32,bytes32)', [
-            ['address', authAddr],
-            ['address', session.inst.registry],
-            ['address', confAddr],
-            ['address', chr],
-            ['bytes32', GOV_CONSTANTS.POLICY_BOARD_RESOLUTION],
-            ['bytes32', actionHashHex],
-          ]),
-          'initCharterAuth(CONFIDENTIAL_RECEIVABLE)',
-          'Authorization',
-          [...targets, authAddr],
-          7_500_000n
+        const authBatchRes = await session.sendBatchAsMyIdentity(
+          ([createdAuthAddr]) => [
+            ...setupCalls,
+            {
+              target: createdAuthAddr,
+              data: encodeAbi(
+                'initializeFromConstitution(address,address,address,bytes32,bytes32)',
+                [
+                  ['address', session.inst.registry],
+                  ['address', chr],
+                  ['address', confAddr],
+                  ['bytes32', GOV_CONSTANTS.POLICY_BOARD_RESOLUTION],
+                  ['bytes32', actionHashHex],
+                ]
+              ),
+              extraTargets: [...targets, createdAuthAddr],
+              fnLabel: 'initializeFromConstitution(CONFIDENTIAL_RECEIVABLE)',
+            },
+            {
+              target: createdAuthAddr,
+              data: encodeAbi('approveAndFinalize()', []),
+              extraTargets: [...targets, createdAuthAddr],
+              fnLabel: 'approveAndFinalize()',
+            },
+          ],
+          {
+            prependCreateTxs: [{ codeHash: chAuth, fnLabel: 'deploy(Authorization)' }],
+            extraTargets: targets,
+            gasLimit: 9_200_000n,
+            fnLabel: 'proposeAndSignConfidentialReceivableAuth()',
+          }
         );
-        await session.sendAsMyIdentity(
-          encodeAbi('approveAndFinalizeAuth(address)', [['address', authAddr]]),
-          'approveStage(BoardResolution)',
-          'Authorization',
-          [...targets, authAddr],
-          6_500_000n
-        );
+        const authAddr = authBatchRes.createdAddresses?.[0] || ZERO_ADDR;
         const stHex = await session.ethCall(authAddr, encodeAbi('status()')).catch(() => '0x0');
         if (decodeUintWord(stHex) !== 2) {
+          await hydrateConfidentialState();
           showBanner(
-            `⏳ Board Resolution <code>${shortAddr(authAddr)}</code> created & signed (1/${state.conf.directorCount} Directors). Have remaining Director(s) approve in CorporateCharter to finalize!`,
+            `⏳ Board Resolution <code>${shortAddr(authAddr)}</code> created & signed in 1 block (1/${state.conf.directorCount} Directors). Have remaining Director(s) approve in CorporateCharter to finalize!`,
             'info'
           );
           return;
         }
+        const enactRes = await session.sendBatchAsMyIdentity(
+          [
+            {
+              target: confAddr,
+              data: prop.buildCalldata(authAddr),
+              extraTargets: [...targets, authAddr],
+              fnLabel: `proposeConfidentialReceivable(#${nextRecId})`,
+            },
+          ],
+          {
+            extraTargets: [...targets, authAddr],
+            gasLimit: 9_500_000n,
+            fnLabel: `proposeConfidentialReceivable(#${nextRecId})`,
+          }
+        );
+        (enactRes.receipts || [enactRes.receipt]).filter(Boolean).forEach(ingestReceiptLogsImmediately);
+      } else {
+        const batchRes = await session.sendBatchAsMyIdentity(
+          [
+            ...setupCalls,
+            {
+              target: confAddr,
+              data: prop.buildCalldata(ZERO_ADDR),
+              extraTargets: targets,
+              fnLabel: `proposeConfidentialReceivable(#${nextRecId})`,
+            },
+          ],
+          {
+            extraTargets: targets,
+            gasLimit: 9_500_000n,
+            fnLabel: `proposeConfidentialReceivable(#${nextRecId})`,
+          }
+        );
+        (batchRes.receipts || [batchRes.receipt]).filter(Boolean).forEach(ingestReceiptLogsImmediately);
       }
 
-      const rcpt = await session.sendAsMyIdentity(
-        wrapExec(confAddr, prop.buildCalldata(authAddr)),
-        `proposeConfidentialReceivable(#${nextRecId})`,
-        'ConfidentialLedger',
-        [...targets, authAddr],
-        9_500_000n
-      );
-      ingestReceiptLogsImmediately(rcpt);
       await hydrateConfidentialState();
       renderConfidentialWorkspace(true);
       showBanner(
@@ -5986,16 +6062,25 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
         authObj: ZERO_ADDR,
       });
 
-      const rcpt = await session.sendAsMyIdentity(
-        wrapExec(confAddr, built.calldata),
-        isBilling
-          ? `billConfidentialCategoryEpoch(${built.publicTotal} PUSD)`
-          : `flushConfidentialReceivableEpoch(${built.publicTotal} PUSD)`,
-        'ConfidentialLedger',
-        targets,
-        9_500_000n
+      const batchRes = await session.sendBatchAsMyIdentity(
+        [
+          ...setupCalls,
+          {
+            target: confAddr,
+            data: built.calldata,
+            extraTargets: targets,
+            fnLabel: isBilling
+              ? `billConfidentialCategoryEpoch(${built.publicTotal} PUSD)`
+              : `flushConfidentialReceivableEpoch(${built.publicTotal} PUSD)`,
+          },
+        ],
+        {
+          extraTargets: targets,
+          gasLimit: 9_500_000n,
+          fnLabel: isBilling ? 'billConfidentialCategoryEpoch()' : 'flushConfidentialReceivableEpoch()',
+        }
       );
-      ingestReceiptLogsImmediately(rcpt);
+      (batchRes.receipts || [batchRes.receipt]).filter(Boolean).forEach(ingestReceiptLogsImmediately);
       await hydrateConfidentialState();
       renderAll(true);
       showBanner(
@@ -6078,14 +6163,23 @@ el.confComposeMount?.addEventListener('click', async (ev) => {
         ]
       );
       showBanner(`Sweeping ${grp.length} shielded payment note(s) (${fmtNum(totalSweep)} PUSD lump sum) into Virgin Treasury…`, 'info');
-      const rcpt = await session.sendAsMyIdentity(
-        wrapExec(confAddr, sweepCd),
-        `sweepConfidentialCategoryCash(${totalSweep} PUSD)`,
-        'ConfidentialLedger',
-        targets,
-        9_500_000n
+      const batchRes = await session.sendBatchAsMyIdentity(
+        [
+          ...setupCalls,
+          {
+            target: confAddr,
+            data: sweepCd,
+            extraTargets: targets,
+            fnLabel: `sweepConfidentialCategoryCash(${totalSweep} PUSD)`,
+          },
+        ],
+        {
+          extraTargets: targets,
+          gasLimit: 9_500_000n,
+          fnLabel: `sweepConfidentialCategoryCash(${totalSweep} PUSD)`,
+        }
       );
-      ingestReceiptLogsImmediately(rcpt);
+      (batchRes.receipts || [batchRes.receipt]).filter(Boolean).forEach(ingestReceiptLogsImmediately);
       await hydrateConfidentialState();
       renderAll(true);
       showBanner(`✅ Swept +${fmtNum(totalSweep)} PUSD from Shielded Pool into Virgin Treasury (1010 Cash / 1100 Trade AR)!`, 'ok');

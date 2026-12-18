@@ -1342,26 +1342,34 @@ function bindEvents() {
       });
       await refreshAll();
 
+      const calls = [];
       if ((state.snap?.myBalanceCents || 0) < neededCents && document.getElementById('chkAutoTopUp').checked) {
-        showBanner('💧 Auto-claiming +$250.00 PUSD Demo Margin…', 'info');
-        await rxClient.executeViaIdentity(wallet, RideExchangeAbi.claimDemoMargin());
+        calls.push({
+          data: RideExchangeAbi.claimDemoMargin(),
+          fnLabel: 'claimDemoMargin()',
+        });
       }
-
-      showBanner(
-        `⏳ Escrowing ${fmtSgd(neededCents)} PUSD & posting Rider Bid (${fmtKm(tripM)} @ ${fmtSgd(bidPerKmCents)}/km)…`,
-        'info'
-      );
-      const { receipt } = await rxClient.executeViaIdentity(
-        wallet,
-        RideExchangeAbi.postRiderBid({
+      calls.push({
+        data: RideExchangeAbi.postRiderBid({
           fromLat: state.fromCoord.lat,
           fromLon: state.fromCoord.lon,
           toLat: state.toCoord.lat,
           toLon: state.toCoord.lon,
           bidPerKmCents,
           maxPickupM,
-        })
+        }),
+        fnLabel: 'postRiderBid()',
+      });
+
+      showBanner(
+        calls.length > 1
+          ? `⏳ Auto-claiming +$250.00 PUSD Margin & posting Rider Bid (${fmtKm(tripM)} @ ${fmtSgd(bidPerKmCents)}/km) in 1 atomic call…`
+          : `⏳ Escrowing ${fmtSgd(neededCents)} PUSD & posting Rider Bid (${fmtKm(tripM)} @ ${fmtSgd(bidPerKmCents)}/km)…`,
+        'info'
       );
+      const { receipt } = await rxClient.executeBatchViaIdentity(wallet, calls, {
+        fnLabel: calls.length > 1 ? 'claimMarginAndPostRiderBid()' : 'postRiderBid()',
+      });
       const ordBlk = Number(BigInt(receipt.blockNumber));
       state.autoClearAfterBlock = ordBlk;
       await refreshAll();

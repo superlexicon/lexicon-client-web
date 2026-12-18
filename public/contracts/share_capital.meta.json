@@ -1,0 +1,25 @@
+{
+  "artifact": "dist/share_capital.wasm",
+  "code_hash": "0x9ddf1ae477d0e84185e4206051c13d6bc8d398b307612db8f14c336a394ff2b5",
+  "exports": [
+    "memory",
+    "main"
+  ],
+  "hps": "share-capital",
+  "imports": [
+    "env::host_state_set",
+    "env::get_calldata",
+    "env::host_emit_event",
+    "env::host_state_get",
+    "env::get_self_address",
+    "env::host_hash",
+    "env::host_static_call_contract",
+    "env::host_call_contract",
+    "env::get_msg_sender",
+    "env::get_block_number"
+  ],
+  "initial_memory_pages": 48,
+  "max_memory_pages": 64,
+  "optimized_wasm_bytes": 91551,
+  "raw_wasm_bytes": 91582
+}

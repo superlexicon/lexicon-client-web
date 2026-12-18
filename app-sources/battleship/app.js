@@ -1904,24 +1904,37 @@ async function playerCancelRecall(slotIdx) {
 async function deployWasmOnNode() {
   if (app.rpcBusy) return;
   app.rpcBusy = true;
-  el.rpcStatusText.textContent = 'Uploading /contracts/battleship.wasm (23.1 KB) to Subnet 1…';
+  el.rpcStatusText.textContent = 'Deploying /contracts/battleship.wasm to Subnet 1 (1 Block)…';
   try {
     let resp = await fetch('/contracts/battleship.wasm', { cache: 'no-store' });
     if (!resp.ok) resp = await fetch('/public/contracts/battleship.wasm', { cache: 'no-store' });
     const wasm = new Uint8Array(await resp.arrayBuffer());
     const codeHash = keccak256Hex(wasm);
 
-    const storeSent = await sendRpcTxWithNonceQueue(
-      codeHash + bytesToHex(wasm, false),
-      'storeBytecode',
-      9_000_000n,
-      '0x0000000000000000000000000000000000000100'
+    const existingBc = await rpcCall('slx_getBytecode', [codeHash]).catch(() => null);
+    const alreadyStored = Boolean(
+      existingBc &&
+        ((typeof existingBc === 'object' &&
+          existingBc.exists &&
+          Number(existingBc.size) === wasm.length) ||
+          (typeof existingBc === 'string' && existingBc !== '0x' && existingBc.length > 200))
     );
-    await waitForReceipt(storeSent.txHash);
-    releaseInFlightNonce(storeSent.senderAddr, storeSent.nonce);
 
-    const instSent = await sendRpcTxWithNonceQueue(codeHash, 'instantiate', 4_000_000n, null);
-    const rcpt = await waitForReceipt(instSent.txHash);
+    let storeSent = null;
+    if (!alreadyStored) {
+      storeSent = await sendRpcTxWithNonceQueue(
+        codeHash + bytesToHex(wasm, false),
+        'storeBytecode',
+        9_000_000n,
+        '0x0000000000000000000000000000000000000100'
+      );
+    }
+    const instSent = await sendRpcTxWithNonceQueue(codeHash, 'instantiate', 4_500_000n, null);
+    const [, rcpt] = await Promise.all([
+      storeSent ? waitForReceipt(storeSent.txHash) : Promise.resolve(null),
+      waitForReceipt(instSent.txHash),
+    ]);
+    if (storeSent) releaseInFlightNonce(storeSent.senderAddr, storeSent.nonce);
     releaseInFlightNonce(instSent.senderAddr, instSent.nonce);
 
     app.contractAddr = rcpt.contractAddress;
@@ -2004,15 +2017,22 @@ async function createOrJoinOnChainBattle() {
       battleId: app.battleId,
     });
 
-    const existingHex = await rpcCall('eth_call', [
-      { to: app.contractAddr, data: NavalAbi.getBattleState(app.battleId) },
-      'latest',
+    const [existingHex, acctInfo] = await Promise.all([
+      rpcCall('eth_call', [
+        { to: app.contractAddr, data: NavalAbi.getBattleState(app.battleId) },
+        'latest',
+      ]),
+      rpcCall('slx_getAccountInfo', [app.contractAddr]).catch(() => null),
     ]);
     const decodedExisting = decodeBattleStateHex(existingHex);
-    if (!decodedExisting) {
-      const ch = await sendRpcTxWithNonceQueue(NavalAbi.createBattle(app.battleId), 'createBattle', 4_500_000n);
-      await waitForReceipt(ch.txHash);
-      releaseInFlightNonce(ch.senderAddr, ch.nonce);
+    const isAutoCreateV6 =
+      String(acctInfo?.codeHash || '').toLowerCase() ===
+      '0x7aa3de5d4abd77e41e81cf710c11b97477068a836755f07e01b798c9003d4fd8';
+
+    let ch = null;
+    if (!decodedExisting && !isAutoCreateV6) {
+      // Legacy v5 Battleship HFS fallback: pipeline `createBattle` + `joinAndDeploy` in 1 block!
+      ch = await sendRpcTxWithNonceQueue(NavalAbi.createBattle(app.battleId), 'createBattle', 4_500_000n);
     }
 
     const [s0, s1, s2] = app.starterLoadout;
@@ -2037,7 +2057,11 @@ async function createOrJoinOnChainBattle() {
           'joinAndDeployWithIdentity',
           6_500_000n
         );
-    const rcpt = await waitForReceipt(jh.txHash);
+    const [, rcpt] = await Promise.all([
+      ch ? waitForReceipt(ch.txHash) : Promise.resolve(null),
+      waitForReceipt(jh.txHash),
+    ]);
+    if (ch) releaseInFlightNonce(ch.senderAddr, ch.nonce);
     releaseInFlightNonce(jh.senderAddr, jh.nonce);
     if (rcpt && rcpt.status === '0x1') {
       const blk = Number(BigInt(rcpt.blockNumber || '0x0'));
@@ -2432,18 +2456,14 @@ async function handleConnectCaptain(targetIdentityAddr) {
 
   const { team, gx, gy } = getMyTeamAndShipCoords();
 
-  const ok = await runCommsRoundAction('openHandshake', async (idRec, sendIdentityTx) => {
-    await fleetSocial.ensureOnboardedAndActive({
-      sendIdentityTx,
+  const ok = await runCommsRoundAction('openHandshake', async (idRec) => {
+    const onboardingCalls = await fleetSocial.buildOnboardingSubcalls({
       myIdentityAddr: idRec.identityAddr,
       myNickname: idRec.nickname,
       myHandle: idRec.handle,
       myTeam: team,
       gridX: gx,
       gridY: gy,
-    });
-    await fleetSocial.ensurePeerActive({
-      sendIdentityTx,
       peerIdentityAddr: targetLow,
     });
     const secretNonce = deterministicEncounterNonce(
@@ -2457,14 +2477,24 @@ async function handleConnectCaptain(targetIdentityAddr) {
       targetLow,
       secretNonce
     );
-    await sendIdentityTx(
-      idRec.identityAddr,
-      FleetSocialAbi.execViaIdentity(
-        suite.relationships,
-        FleetSocialAbi.openEncounterHandshake(targetLow, 2, commit)
-      ),
-      fleetSocial.suiteTargets([idRec.identityAddr, targetLow]),
-      6_500_000n
+    await slxWallet.executeIdentityBatch(
+      [
+        ...onboardingCalls,
+        {
+          target: suite.relationships,
+          data: FleetSocialAbi.openEncounterHandshake(targetLow, 2, commit),
+          fnLabel: 'openEncounterHandshake()',
+        },
+      ],
+      {
+        rpcUrl: app.rpcUrl,
+        identityAddr: idRec.identityAddr,
+        extraTargets: fleetSocial.suiteTargets([idRec.identityAddr, targetLow]),
+        gasLimit: 8_500_000n,
+        appId: 'battleship',
+        appTitle: 'Phantom Fleet Comms',
+        fnLabel: 'openEncounterHandshake()',
+      }
     );
   });
   if (ok) {
@@ -2489,18 +2519,14 @@ async function handleAcceptCaptain(initiatorIdentityAddr) {
   const initiatorLow = initiatorIdentityAddr.toLowerCase();
   const { team, gx, gy } = getMyTeamAndShipCoords();
 
-  const ok = await runCommsRoundAction('acceptHandshake', async (idRec, sendIdentityTx) => {
-    await fleetSocial.ensureOnboardedAndActive({
-      sendIdentityTx,
+  const ok = await runCommsRoundAction('acceptHandshake', async (idRec) => {
+    const onboardingCalls = await fleetSocial.buildOnboardingSubcalls({
       myIdentityAddr: idRec.identityAddr,
       myNickname: idRec.nickname,
       myHandle: idRec.handle,
       myTeam: team,
       gridX: gx,
       gridY: gy,
-    });
-    await fleetSocial.ensurePeerActive({
-      sendIdentityTx,
       peerIdentityAddr: initiatorLow,
     });
     const secretNonce = deterministicEncounterNonce(
@@ -2508,14 +2534,24 @@ async function handleAcceptCaptain(initiatorIdentityAddr) {
       initiatorLow,
       idRec.identityAddr
     );
-    await sendIdentityTx(
-      idRec.identityAddr,
-      FleetSocialAbi.execViaIdentity(
-        suite.relationships,
-        FleetSocialAbi.acceptEncounterHandshake(initiatorLow, secretNonce)
-      ),
-      fleetSocial.suiteTargets([idRec.identityAddr, initiatorLow]),
-      6_500_000n
+    await slxWallet.executeIdentityBatch(
+      [
+        ...onboardingCalls,
+        {
+          target: suite.relationships,
+          data: FleetSocialAbi.acceptEncounterHandshake(initiatorLow, secretNonce),
+          fnLabel: 'acceptEncounterHandshake()',
+        },
+      ],
+      {
+        rpcUrl: app.rpcUrl,
+        identityAddr: idRec.identityAddr,
+        extraTargets: fleetSocial.suiteTargets([idRec.identityAddr, initiatorLow]),
+        gasLimit: 8_500_000n,
+        appId: 'battleship',
+        appTitle: 'Phantom Fleet Comms',
+        fnLabel: 'acceptEncounterHandshake()',
+      }
     );
   });
   if (ok) {
@@ -2561,9 +2597,8 @@ async function handleSendSocialComposer(textStr) {
 
   if (app.socialTab === 'dm') {
     if (app.dmMode === 'wall') {
-      const ok = await runCommsRoundAction('postFleetWall', async (idRec, sendIdentityTx) => {
-        await fleetSocial.ensureOnboardedAndActive({
-          sendIdentityTx,
+      const ok = await runCommsRoundAction('postFleetWall', async (idRec) => {
+        const onboardingCalls = await fleetSocial.buildOnboardingSubcalls({
           myIdentityAddr: idRec.identityAddr,
           myNickname: idRec.nickname,
           myHandle: idRec.handle,
@@ -2571,38 +2606,57 @@ async function handleSendSocialComposer(textStr) {
           gridX: gx,
           gridY: gy,
         });
-        await sendIdentityTx(
-          idRec.identityAddr,
-          FleetSocialAbi.execViaIdentity(suite.feed, FleetSocialAbi.createPost(0, clean)),
-          fleetSocial.suiteTargets([idRec.identityAddr]),
-          7_000_000n
+        await slxWallet.executeIdentityBatch(
+          [
+            ...onboardingCalls,
+            {
+              target: suite.feed,
+              data: FleetSocialAbi.createPost(0, clean),
+              fnLabel: 'createPost()',
+            },
+          ],
+          {
+            rpcUrl: app.rpcUrl,
+            identityAddr: idRec.identityAddr,
+            extraTargets: fleetSocial.suiteTargets([idRec.identityAddr]),
+            gasLimit: 8_500_000n,
+            appId: 'battleship',
+            appTitle: 'Phantom Fleet Comms',
+            fnLabel: 'postFleetWall()',
+          }
         );
       });
       if (ok && hasDom && el.socialMsgInput) el.socialMsgInput.value = '';
     } else if (app.activeDmPeerId) {
       const peer = app.activeDmPeerId;
-      const ok = await runCommsRoundAction('sendDirectMessage', async (idRec, sendIdentityTx) => {
-        await fleetSocial.ensureOnboardedAndActive({
-          sendIdentityTx,
+      const ok = await runCommsRoundAction('sendDirectMessage', async (idRec) => {
+        const onboardingCalls = await fleetSocial.buildOnboardingSubcalls({
           myIdentityAddr: idRec.identityAddr,
           myNickname: idRec.nickname,
           myHandle: idRec.handle,
           myTeam: team,
           gridX: gx,
           gridY: gy,
-        });
-        await fleetSocial.ensurePeerActive({
-          sendIdentityTx,
           peerIdentityAddr: peer,
         });
-        await sendIdentityTx(
-          idRec.identityAddr,
-          FleetSocialAbi.execViaIdentity(
-            suite.feed,
-            FleetSocialAbi.sendDirectMessage(peer, clean)
-          ),
-          fleetSocial.suiteTargets([idRec.identityAddr, peer]),
-          7_000_000n
+        await slxWallet.executeIdentityBatch(
+          [
+            ...onboardingCalls,
+            {
+              target: suite.feed,
+              data: FleetSocialAbi.sendDirectMessage(peer, clean),
+              fnLabel: 'sendDirectMessage()',
+            },
+          ],
+          {
+            rpcUrl: app.rpcUrl,
+            identityAddr: idRec.identityAddr,
+            extraTargets: fleetSocial.suiteTargets([idRec.identityAddr, peer]),
+            gasLimit: 8_500_000n,
+            appId: 'battleship',
+            appTitle: 'Phantom Fleet Comms',
+            fnLabel: 'sendDirectMessage()',
+          }
         );
       });
       if (ok && hasDom && el.socialMsgInput) el.socialMsgInput.value = '';

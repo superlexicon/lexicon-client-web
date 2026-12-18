@@ -422,22 +422,96 @@ async function sendIdentitySocialTx(wallet, identityAddr, targetHfs, innerHex, e
   }
 }
 
-async function ensureSocialCharterMember(actorInfo) {
+async function sendIdentitySocialBatchTx(
+  wallet,
+  identityAddr,
+  calls,
+  extraTargets = [],
+  label = 'socialBatch'
+) {
+  const uniqExtra = Array.from(
+    new Set(
+      [socialSuite.charter, socialSuite.relationships, messagingAddr, ...extraTargets]
+        .filter(Boolean)
+        .map((x) => x.toLowerCase())
+    )
+  );
+  if (typeof wallet?.executeIdentityBatch === 'function') {
+    return wallet.executeIdentityBatch(calls, {
+      rpcUrl,
+      identityAddr,
+      extraTargets: uniqExtra,
+      gasLimit: 8_500_000n,
+      appId: 'telephony',
+      appTitle: 'LexiComm Social Network',
+      fnLabel: label,
+    });
+  }
+  let lastRes = null;
+  for (const c of calls) {
+    lastRes = await sendIdentitySocialTx(
+      wallet,
+      identityAddr,
+      c.target,
+      c.data,
+      uniqExtra,
+      c.fnLabel || label
+    );
+  }
+  return lastRes;
+}
+
+function buildSocialCharterMemberSubcalls(actorInfo, targetMem = null) {
+  const calls = [];
   const myLow = actorInfo.identityAddr.toLowerCase();
   const existing = (charterState?.members || []).find((m) => m.identityAddr === myLow);
-  if (existing && existing.isActive) return existing;
+  let curPos = getMyCoordinates();
 
-  const cx = localDraftPos?.xM ?? charterState?.centerX ?? 1500;
-  const cy = localDraftPos?.yM ?? charterState?.centerY ?? 1500;
-  const meta = `${actorInfo.nickname}|${actorInfo.handle || '@member'}|${actorInfo.role || 'Member'}|LexiComm`;
-  await sendIdentitySocialTx(
-    actorInfo.wallet,
-    myLow,
-    socialSuite.charter,
-    SlxSocialAbi.registerProfile(cx, cy, meta),
-    [],
-    'registerSocialProfile'
-  );
+  if (!existing || !existing.isActive) {
+    let cx = localDraftPos?.xM ?? charterState?.centerX ?? 1500;
+    let cy = localDraftPos?.yM ?? charterState?.centerY ?? 1500;
+    if (targetMem) {
+      const rfR = charterState?.rfRangeM || 500;
+      if (distMeters(cx, cy, targetMem.xM, targetMem.yM) > rfR - 20) {
+        cx = Math.max(100, targetMem.xM - 35);
+        cy = Math.max(100, targetMem.yM - 35);
+        localDraftPos = { xM: cx, yM: cy };
+      }
+    }
+    const meta = `${actorInfo.nickname}|${actorInfo.handle || '@member'}|${actorInfo.role || 'Member'}|LexiComm`;
+    calls.push({
+      target: socialSuite.charter,
+      data: SlxSocialAbi.registerProfile(cx, cy, meta),
+      fnLabel: 'registerSocialProfile()',
+    });
+    curPos = { xM: cx, yM: cy };
+  } else if (targetMem) {
+    const rfR = charterState?.rfRangeM || 500;
+    if (distMeters(curPos.xM, curPos.yM, targetMem.xM, targetMem.yM) > rfR - 20) {
+      const nx = Math.max(100, targetMem.xM - 35);
+      const ny = Math.max(100, targetMem.yM - 35);
+      localDraftPos = { xM: nx, yM: ny };
+      calls.push({
+        target: socialSuite.charter,
+        data: SlxSocialAbi.pingPresence(nx, ny),
+        fnLabel: 'pingPresence()',
+      });
+    }
+  }
+  return calls;
+}
+
+async function ensureSocialCharterMember(actorInfo) {
+  const calls = buildSocialCharterMemberSubcalls(actorInfo);
+  if (calls.length > 0) {
+    await sendIdentitySocialBatchTx(
+      actorInfo.wallet,
+      actorInfo.identityAddr.toLowerCase(),
+      calls,
+      [],
+      'registerSocialProfile'
+    );
+  }
   return null;
 }
 
@@ -1421,35 +1495,23 @@ async function connectWithPeerTx(targetAddrRaw) {
   if (!targetAddr) return;
   try {
     const actor = await ensureActiveIdentity('LexiComm Social Network');
-    await ensureSocialCharterMember(actor);
-
     const targetMem = (charterState?.members || []).find((m) => m.identityAddr === targetAddr);
-    if (targetMem) {
-      const myPos = getMyCoordinates();
-      const rfR = charterState?.rfRangeM || 500;
-      if (distMeters(myPos.xM, myPos.yM, targetMem.xM, targetMem.yM) > rfR - 20) {
-        const nx = Math.max(100, targetMem.xM - 35);
-        const ny = Math.max(100, targetMem.yM - 35);
-        localDraftPos = { xM: nx, yM: ny };
-        await sendIdentitySocialTx(
-          actor.wallet,
-          actor.identityAddr,
-          socialSuite.charter,
-          SlxSocialAbi.pingPresence(nx, ny),
-          [],
-          'pingPresenceForConnect'
-        );
-      }
-    }
+    const onboardingCalls = buildSocialCharterMemberSubcalls(actor, targetMem);
 
     setStatus(`Sending connection request to ${resolveCachedLabelSync(targetAddr)}…`);
     const nonce = deterministicEncounterNonce(socialSuite.charter, actor.identityAddr, targetAddr);
     const commit = computeEncounterCommit(socialSuite.charter, actor.identityAddr, targetAddr, nonce);
-    await sendIdentitySocialTx(
+    await sendIdentitySocialBatchTx(
       actor.wallet,
       actor.identityAddr,
-      socialSuite.relationships,
-      SlxSocialAbi.openEncounterHandshake(targetAddr, 2, commit),
+      [
+        ...onboardingCalls,
+        {
+          target: socialSuite.relationships,
+          data: SlxSocialAbi.openEncounterHandshake(targetAddr, 2, commit),
+          fnLabel: 'openEncounterHandshake()',
+        },
+      ],
       [targetAddr],
       'openEncounterHandshake'
     );
@@ -1466,13 +1528,19 @@ async function acceptPeerHandshakeTx(initiatorAddrRaw) {
   try {
     setStatus(`Accepting connection with ${resolveCachedLabelSync(initiatorAddr)}…`);
     const actor = await ensureActiveIdentity('LexiComm Social Network');
-    await ensureSocialCharterMember(actor);
+    const onboardingCalls = buildSocialCharterMemberSubcalls(actor);
     const nonce = deterministicEncounterNonce(socialSuite.charter, initiatorAddr, actor.identityAddr);
-    await sendIdentitySocialTx(
+    await sendIdentitySocialBatchTx(
       actor.wallet,
       actor.identityAddr,
-      socialSuite.relationships,
-      SlxSocialAbi.acceptEncounterHandshake(initiatorAddr, nonce),
+      [
+        ...onboardingCalls,
+        {
+          target: socialSuite.relationships,
+          data: SlxSocialAbi.acceptEncounterHandshake(initiatorAddr, nonce),
+          fnLabel: 'acceptEncounterHandshake()',
+        },
+      ],
       [initiatorAddr],
       'acceptEncounterHandshake'
     );
@@ -1902,11 +1970,12 @@ async function handleMessageSend(ev) {
 
     if (activeConv.kind === 'pending_dm') {
       const peerAddr = activeConv.peerAddr.toLowerCase();
-      setStatus(`Starting encrypted chat with ${resolveCachedLabelSync(peerAddr)}…`);
-      const opened = await eciesClient.openOrReuseChannelWithTopic(wallet, myId, {
+      setStatus(`Opening encrypted chat & sending message to ${resolveCachedLabelSync(peerAddr)}…`);
+      const opened = await eciesClient.openOrReuseChannelAndSendFirstMessage(wallet, myId, {
         members: [peerAddr],
         channelLabel: 'Direct Message',
         topicTitle: 'dm',
+        text,
         messagingAddr,
       });
       activeConv = {
@@ -1915,15 +1984,15 @@ async function handleMessageSend(ev) {
         topicId: opened.topicId,
         messagingAddr: opened.messagingAddr,
       };
+    } else {
+      setStatus('Sending encrypted message…');
+      await eciesClient.sendTopicMessage(wallet, myId, {
+        channelId: activeConv.channelId,
+        topicId: activeConv.topicId,
+        text,
+        messagingAddr: activeConv.messagingAddr || messagingAddr,
+      });
     }
-
-    setStatus('Sending encrypted message…');
-    await eciesClient.sendTopicMessage(wallet, myId, {
-      channelId: activeConv.channelId,
-      topicId: activeConv.topicId,
-      text,
-      messagingAddr: activeConv.messagingAddr || messagingAddr,
-    });
     if (inp) inp.value = '';
     setStatus('Message sent.');
     await syncState();
@@ -2299,7 +2368,8 @@ async function startDirectCallTx(rawPeerAddr, mediaKind = RTC_MEDIA_KIND.VIDEO) 
 
   // Automatically open the 1:1 Direct Message with this user so chat + call live together!
   await openPeerDirectMessage(callee);
-  if (joinedChannelId) await leaveGroupCallTx({ silent: true });
+  const prevJoinedChanId = joinedChannelId;
+  if (joinedChannelId) cleanupGroupCall();
 
   preBlessVideoElement('remoteVideo');
   callSetupBusy = true;
@@ -2312,6 +2382,9 @@ async function startDirectCallTx(rawPeerAddr, mediaKind = RTC_MEDIA_KIND.VIDEO) 
 
     const { wallet, identityAddr: myId, nickname } = await ensureActiveIdentity('LexiComm Call');
     if (myId === callee) {
+      if (prevJoinedChanId) {
+        await rtcClient.leaveChannel({ wallet, channelId: prevJoinedChanId, peerIdentity: myId }).catch(() => {});
+      }
       callSetupBusy = false;
       await runLoopbackSelfTest();
       return;
@@ -2371,14 +2444,52 @@ async function startDirectCallTx(rawPeerAddr, mediaKind = RTC_MEDIA_KIND.VIDEO) 
       { recipientPub64: peerPub64 }
     );
 
-    const { callId } = await rtcClient.placeCall({
-      wallet,
-      callerIdentity: myId,
-      calleeIdentity: callee,
-      mediaKind,
-      callerDtlsFp: offerBundle.dtlsFp,
-      offerEnvelopeBytes: sealedOffer.bytes,
-    });
+    let callId = 0;
+    if (prevJoinedChanId && typeof rtcClient.executeHubBatch === 'function') {
+      const { receipt } = await rtcClient.executeHubBatch({
+        wallet,
+        identityAddr: myId,
+        calls: [
+          {
+            data: WebRtcSignalAbi.leaveChannel(prevJoinedChanId, myId),
+            fnLabel: `leaveChannel(#${prevJoinedChanId})`,
+          },
+          {
+            data: WebRtcSignalAbi.placeCall(
+              myId,
+              callee,
+              mediaKind,
+              offerBundle.dtlsFp,
+              sealedOffer.bytes
+            ),
+            fnLabel: 'placeCall()',
+          },
+        ],
+        extraTargets: [callee],
+        fnLabel: 'leaveChannelAndPlaceCall()',
+      });
+      for (const log of receipt?.logs || []) {
+        const t0 = String(log.topics?.[0] || '').toLowerCase();
+        if (t0 === WEBRTC_EVENT_TOPICS.CallRinging && log.topics?.[1]) {
+          callId = Number(decodeUintWord(log.topics[1]));
+          break;
+        }
+      }
+      if (!callId) {
+        const recent = await rtcClient.getRecentCalls(myId);
+        callId = recent[0]?.callId || 0;
+      }
+    } else {
+      const placed = await rtcClient.placeCall({
+        wallet,
+        callerIdentity: myId,
+        calleeIdentity: callee,
+        mediaKind,
+        callerDtlsFp: offerBundle.dtlsFp,
+        offerEnvelopeBytes: sealedOffer.bytes,
+      });
+      callId = placed.callId;
+    }
 
     activeCallId = callId;
     answerApplied = false;
@@ -2801,7 +2912,10 @@ async function startOrJoinGroupCallTx(mediaKind = RTC_MEDIA_KIND.VIDEO) {
     return;
   }
 
-  if (activeCallId || loopbackHandle) await hangupDirectCallTx();
+  const prevDirectCallId = activeCallId;
+  if (activeCallId || loopbackHandle) {
+    cleanupDirectCall();
+  }
 
   const guildAddr = groupChannelIdToGuildAddr(groupCid);
   let targetRtcChan = findGroupRtcChannel(groupCid);
@@ -2811,28 +2925,14 @@ async function startOrJoinGroupCallTx(mediaKind = RTC_MEDIA_KIND.VIDEO) {
     return;
   }
 
+  const prevJoinedChanId = joinedChannelId || 0;
+  if (joinedChannelId) cleanupGroupCall();
+
   try {
-    if (joinedChannelId) await leaveGroupCallTx({ silent: true });
     const { wallet, identityAddr: myId, nickname } = await ensureActiveIdentity('LexiComm Group Call');
 
-    if (!targetRtcChan) {
-      setStatus(`Starting group call in "${groupObj.label || 'Group'}"…`);
-      const { channelId: createdId } = await rtcClient.createChannel({
-        wallet,
-        creatorIdentity: myId,
-        guildAddr,
-        channelKind: RTC_CHANNEL_KIND.VIDEO,
-        name: (groupObj.label || 'group-call').slice(0, 44),
-        topic: `Group Call for ${groupObj.label || 'Group'}`,
-      });
-      await syncState();
-      targetRtcChan =
-        channelsList.find((c) => c.channelId === createdId) || (await rtcClient.getChannelState(createdId));
-    }
-
-    if (!targetRtcChan) throw new Error('Could not initialize group call room.');
-
-    setStatus(`Joining "${groupObj.label || 'Group'}" call…`);
+    // Acquire local audio/video media FIRST so cancelling browser permissions never leaves an orphaned on-chain channel!
+    setStatus(`Preparing audio/video & joining "${groupObj.label || 'Group'}" call…`);
     const media = await acquireConfiguredMediaWithSender(mediaKind);
     channelStream = media.stream;
     chanVideoOn = media.hasRealVideo;
@@ -2843,13 +2943,27 @@ async function startOrJoinGroupCallTx(mediaKind = RTC_MEDIA_KIND.VIDEO) {
       onSpeakingChange: (spk) => updateSpeakingHighlight(myId, spk),
     });
 
-    await rtcClient.joinChannel({
+    if (prevDirectCallId) {
+      await rtcClient.endCall({ wallet, callId: prevDirectCallId, actorIdentity: myId, reasonCode: 1 }).catch(() => {});
+    }
+
+    const joinedRes = await rtcClient.createOrJoinGuildChannel({
       wallet,
-      channelId: targetRtcChan.channelId,
-      peerIdentity: myId,
+      actorIdentity: myId,
+      guildAddr,
+      channelKind: RTC_CHANNEL_KIND.VIDEO,
+      name: (groupObj.label || 'group-call').slice(0, 44),
+      topic: `Group Call for ${groupObj.label || 'Group'}`,
       dtlsFp: ZERO_BYTES32,
       mediaFlags: computeGroupMediaFlags(),
+      leaveChannelId: prevJoinedChanId,
+      existingChannelId: targetRtcChan?.channelId || 0,
     });
+
+    const finalChanId = joinedRes.channelId || targetRtcChan?.channelId || 0;
+    targetRtcChan =
+      (finalChanId ? await rtcClient.getChannelState(finalChanId) : null) || targetRtcChan;
+    if (!targetRtcChan) throw new Error('Could not initialize group call room.');
 
     joinedChannelId = targetRtcChan.channelId;
     joinedGroupChannelId = groupCid;
@@ -3403,21 +3517,59 @@ async function startLiveBroadcastTx() {
   const mediaKind = Number(document.getElementById('selBroadcastMedia')?.value || RTC_MEDIA_KIND.VIDEO);
 
   try {
-    if (activeBroadcastId) await leaveOrEndBroadcastTx({ silent: true });
-    const { wallet, identityAddr: myId, nickname } = await ensureActiveIdentity('LexiComm Live Broadcast');
+    const prevSid = activeBroadcastId;
+    const prevWasHost = prevSid ? getMyBroadcastRole() === RTC_BROADCAST_ROLE.HOST : false;
+    if (prevSid) cleanupBroadcastConnections();
 
+    const { wallet, identityAddr: myId, nickname } = await ensureActiveIdentity('LexiComm Live Broadcast');
     await ensureBroadcastSpeakerMedia(mediaKind);
 
     setStatus(`Starting live broadcast "${title}"…`);
-    const { streamId } = await rtcClient.createBroadcast({
-      wallet,
-      hostIdentity: myId,
-      guildAddr: ZERO_ADDR,
-      mediaKind,
-      fanoutK: 4,
-      hostDtlsFp: ZERO_BYTES32,
-      title,
-    });
+    let streamId = 0;
+    if (prevSid && typeof rtcClient.executeHubBatch === 'function') {
+      const { receipt } = await rtcClient.executeHubBatch({
+        wallet,
+        identityAddr: myId,
+        calls: [
+          {
+            data: prevWasHost
+              ? WebRtcSignalAbi.endBroadcast(prevSid, myId)
+              : WebRtcSignalAbi.leaveBroadcast(prevSid, myId),
+            fnLabel: prevWasHost ? `endBroadcast(#${prevSid})` : `leaveBroadcast(#${prevSid})`,
+          },
+          {
+            data: WebRtcSignalAbi.createBroadcast(
+              myId,
+              ZERO_ADDR,
+              mediaKind,
+              4,
+              ZERO_BYTES32,
+              title
+            ),
+            fnLabel: 'createBroadcast()',
+          },
+        ],
+        fnLabel: 'switchAndCreateBroadcast()',
+      });
+      for (const log of receipt?.logs || []) {
+        const t0 = String(log.topics?.[0] || '').toLowerCase();
+        if (t0 === WEBRTC_EVENT_TOPICS.BroadcastStarted && log.topics?.[1]) {
+          streamId = Number(decodeUintWord(log.topics[1]));
+          break;
+        }
+      }
+    } else {
+      const created = await rtcClient.createBroadcast({
+        wallet,
+        hostIdentity: myId,
+        guildAddr: ZERO_ADDR,
+        mediaKind,
+        fanoutK: 4,
+        hostDtlsFp: ZERO_BYTES32,
+        title,
+      });
+      streamId = created.streamId;
+    }
 
     activeBroadcastId = streamId;
     if (preSelectedFellowSpeakers.size > 0) {
@@ -3447,20 +3599,49 @@ async function joinLiveBroadcastTx(streamId) {
   if (!sid || sid === activeBroadcastId) return;
 
   try {
-    if (activeBroadcastId) await leaveOrEndBroadcastTx({ silent: true });
+    const prevSid = activeBroadcastId;
+    const prevWasHost = prevSid ? getMyBroadcastRole() === RTC_BROADCAST_ROLE.HOST : false;
+    if (prevSid) cleanupBroadcastConnections();
+
     const { wallet, identityAddr: myId } = await ensureActiveIdentity('LexiComm Watch Broadcast');
     const st = await rtcClient.getBroadcastState(sid);
     if (!st || !st.isLive) throw new Error('This broadcast has ended.');
 
     if (st.host !== myId) {
       setStatus(`Joining "${st.title}"…`);
-      await rtcClient.joinBroadcast({
-        wallet,
-        streamId: sid,
-        viewerIdentity: myId,
-        viewerDtlsFp: ZERO_BYTES32,
-      });
+      if (prevSid && typeof rtcClient.executeHubBatch === 'function') {
+        await rtcClient.executeHubBatch({
+          wallet,
+          identityAddr: myId,
+          calls: [
+            {
+              data: prevWasHost
+                ? WebRtcSignalAbi.endBroadcast(prevSid, myId)
+                : WebRtcSignalAbi.leaveBroadcast(prevSid, myId),
+              fnLabel: prevWasHost ? `endBroadcast(#${prevSid})` : `leaveBroadcast(#${prevSid})`,
+            },
+            {
+              data: WebRtcSignalAbi.joinBroadcast(sid, myId, ZERO_BYTES32),
+              fnLabel: `joinBroadcast(#${sid})`,
+            },
+          ],
+          fnLabel: 'switchAndJoinBroadcast()',
+        });
+      } else {
+        await rtcClient.joinBroadcast({
+          wallet,
+          streamId: sid,
+          viewerIdentity: myId,
+          viewerDtlsFp: ZERO_BYTES32,
+        });
+      }
     } else {
+      if (prevSid) {
+        await (prevWasHost
+          ? rtcClient.endBroadcast({ wallet, streamId: prevSid, hostIdentity: myId })
+          : rtcClient.leaveBroadcast({ wallet, streamId: prevSid, peerIdentity: myId })
+        ).catch(() => {});
+      }
       await ensureBroadcastSpeakerMedia(st.mediaKind || RTC_MEDIA_KIND.VIDEO);
     }
 

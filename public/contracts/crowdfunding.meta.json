@@ -1,0 +1,25 @@
+{
+  "artifact": "dist/crowdfunding.wasm",
+  "code_hash": "0x3586a7711e45e1ae1bfc30ce289eadce5d14bee02fad3e7193dacdaf8a1d51cc",
+  "exports": [
+    "memory",
+    "main"
+  ],
+  "hps": "crowdfunding",
+  "imports": [
+    "env::host_state_set",
+    "env::get_calldata",
+    "env::host_emit_event",
+    "env::host_state_get",
+    "env::get_self_address",
+    "env::host_hash",
+    "env::host_static_call_contract",
+    "env::host_call_contract",
+    "env::get_msg_sender",
+    "env::get_block_number"
+  ],
+  "initial_memory_pages": 48,
+  "max_memory_pages": 64,
+  "optimized_wasm_bytes": 58058,
+  "raw_wasm_bytes": 58089
+}

@@ -559,25 +559,40 @@ document.addEventListener('click', async (e) => {
   try {
     const myId = await session.ensureMyIdentity((msg) => showBanner(`⏳ ${escapeHtml(msg)}`, 'info'));
     const curBal = await session.getLedgerBalance(session.inst.fiatLedger, myId);
-    if (curBal < totalCost && el.chkShopAutoTopUp.checked) {
-      const topUpAmt = Math.max(10000, totalCost - curBal + 2500);
-      await session.requestFiatTopUp(topUpAmt, (msg) =>
-        showBanner(`💧 Auto-Top-Up: ${escapeHtml(msg)}`, 'info')
-      );
-    }
+    const topUpCalls =
+      curBal < totalCost && el.chkShopAutoTopUp.checked
+        ? await session.prepareAutoFiatTopUpCalls(Math.max(10000, totalCost - curBal + 2500), {
+            onStatus: (msg) => showBanner(`💧 Auto-Top-Up: ${escapeHtml(msg)}`, 'info'),
+          })
+        : [];
 
     showBanner(
       `🛒 Signing <code>Identity.buyProduct(${escapeHtml(sku.name)}, qty=${qty})</code> (${fmtNum(totalCost)} PUSD)…`,
       'info'
     );
-    await session.sendAsMyIdentity(
-      encodeAbi('buyProduct(address,bytes32,uint64)', [
-        ['address', session.inst.productLedger],
-        ['bytes32', pid],
-        ['uint64', qty],
-      ]),
-      `buyProduct(${qty}x)`,
-      'ProductLedger'
+    await session.sendBatchAsMyIdentity(
+      [
+        ...topUpCalls,
+        {
+          target: session.inst.productLedger,
+          data: encodeAbi('buyProduct(bytes32,uint64)', [
+            ['bytes32', pid],
+            ['uint64', qty],
+          ]),
+          fnLabel: `buyProduct(${qty}x)`,
+        },
+      ],
+      {
+        extraTargets: [
+          session.inst.productLedger,
+          session.inst.fiatLedger,
+          session.inst.accountingLedger,
+          session.inst.merchantRevenueIdentity,
+          session.inst.treasuryIdentity,
+        ].filter(Boolean),
+        gasLimit: 9_000_000n,
+        fnLabel: `buyProduct(${qty}x)`,
+      }
     );
 
     await refreshCommerceState();

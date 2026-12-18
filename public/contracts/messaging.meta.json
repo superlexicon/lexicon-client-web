@@ -1,6 +1,6 @@
 {
   "artifact": "dist/messaging.wasm",
-  "code_hash": "0x21dc0c5501abde670b1822158e7dc94552fd94d21064207ef4297c57fda2d44d",
+  "code_hash": "0xfcb586b3d0fbf031f3361128b9ade570a1c902a5ed0766cef582a7259aec34a5",
   "exports": [
     "memory",
     "main"
@@ -14,13 +14,13 @@
     "env::get_calldata",
     "env::host_emit_event",
     "env::host_state_get",
-    "env::host_hash",
     "env::get_self_address",
+    "env::host_hash",
     "env::get_msg_sender",
     "env::get_block_number"
   ],
   "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 37601,
-  "raw_wasm_bytes": 37669
+  "optimized_wasm_bytes": 38777,
+  "raw_wasm_bytes": 38845
 }

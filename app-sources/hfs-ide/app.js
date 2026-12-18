@@ -2610,32 +2610,64 @@ async function deployWasmInstanceOnly() {
     const myEoa = wallet.keypair.address;
     const myPriv = wallet.keypair.privateKey;
     const codeHash = keccak256Hex(state.wasmBytes);
+    const ZERO_LB = '0x' + '00'.repeat(32);
 
-    logEl.textContent = `[1/2] Uploading ${(state.wasmBytes.length / 1024).toFixed(1)} KiB WASM to BYTECODE_STORE…`;
-    const n1 = BigInt(await hostSdk.slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']));
-    const s1 = hostSdk.signOrderedLexiconTx({
-      privateKey: myPriv,
-      nonce: n1,
-      to: hostSdk.BYTECODE_STORE_ADDRESS,
-      data: codeHash + bytesToHex(state.wasmBytes, false),
-      gasLimit: 9_000_000n,
-    });
-    const h1 = await hostSdk.slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [s1.raw]);
-    await hostSdk.slxWaitForReceipt((m, p) => hostSdk.slxNodeRpc(rpcUrl, m, p), h1);
+    const [n0Hex, existingBc] = await Promise.all([
+      hostSdk.slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']),
+      hostSdk.slxNodeRpc(rpcUrl, 'slx_getBytecode', [codeHash]).catch(() => null),
+    ]);
+    const alreadyStored = Boolean(
+      existingBc &&
+        ((typeof existingBc === 'object' &&
+          existingBc.exists &&
+          Number(existingBc.size) === state.wasmBytes.length) ||
+          (typeof existingBc === 'string' && existingBc !== '0x' && existingBc.length > 200))
+    );
 
-    logEl.textContent = '[2/2] Instantiating fresh HFS subroutine instance on Subnet 1…';
-    const n2 = BigInt(await hostSdk.slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']));
-    const predicted = hostSdk.computeCreateAddress(myEoa, n2).toLowerCase();
+    let curNonce = BigInt(n0Hex);
+    let prevLb = ZERO_LB;
+    const pipeline = [];
+
+    if (!alreadyStored) {
+      logEl.textContent = `Uploading ${(state.wasmBytes.length / 1024).toFixed(1)} KiB WASM to 0x0100 & instantiating HFS in 1 block…`;
+      const s1 = hostSdk.signOrderedLexiconTx({
+        privateKey: myPriv,
+        nonce: curNonce,
+        to: hostSdk.BYTECODE_STORE_ADDRESS,
+        data: codeHash + bytesToHex(state.wasmBytes, false),
+        gasLimit: 9_000_000n,
+        lowerBoundHashHex: prevLb,
+      });
+      pipeline.push(s1);
+      curNonce += 1n;
+      prevLb = s1.txHash;
+    } else {
+      logEl.textContent = 'Bytecode already cached in 0x0100 — instantiating HFS in 1 tx…';
+    }
+
+    const predicted = hostSdk.computeCreateAddress(myEoa, curNonce).toLowerCase();
     const s2 = hostSdk.signOrderedLexiconTx({
       privateKey: myPriv,
-      nonce: n2,
+      nonce: curNonce,
       to: null,
       data: codeHash,
       gasLimit: 4_800_000n,
       extraTargets: [predicted],
+      lowerBoundHashHex: prevLb,
     });
-    const h2 = await hostSdk.slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [s2.raw]);
-    const r2 = await hostSdk.slxWaitForReceipt((m, p) => hostSdk.slxNodeRpc(rpcUrl, m, p), h2);
+    pipeline.push(s2);
+
+    const hashes = [];
+    for (const tx of pipeline) {
+      hashes.push(await hostSdk.slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [tx.raw]));
+    }
+    const rcpts = await Promise.all(
+      hashes.map((h) => hostSdk.slxWaitForReceipt((m, p) => hostSdk.slxNodeRpc(rpcUrl, m, p), h))
+    );
+    const r2 = rcpts[rcpts.length - 1];
+    if (!r2 || r2.status !== '0x1') {
+      throw new Error('HFS instantiation reverted on Subnet 1');
+    }
     const deployedAddr = (r2.contractAddress || predicted).toLowerCase();
 
     state.liveHfsAddr = deployedAddr;

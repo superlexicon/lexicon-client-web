@@ -1522,38 +1522,46 @@ function initCreatePolicyModal() {
           ? '5-Model Ocean Wave & Surge'
           : 'Open-Meteo 5-Agency WMO Grid';
 
-      await wsClient.executeViaIdentity(
+      await wsClient.executeBatchViaIdentity(
         wallet,
-        oracleAddr,
-        WeatherOracleAbi.registerPeril({
-          perilId,
-          title,
-          regionCode,
-          stationSource: `${srcPrefix} (${lat.toFixed(3)}, ${lon.toFixed(3)})`,
-          lat,
-          lon,
-          metricKind,
-          direction,
-          payoutMode,
-          quorumM: 3,
-          attachValX100,
-          exhaustValX100,
-          tradingCutoffBlock: cutoffBlk,
-          coverageEndBlock: endBlk,
-          initialHazardBps: initHazardBps,
-          minReporterBond: 2_000_000,
-          challengeBlocks: 1,
-          maxDeviationX100: 2500,
-          reporters: repAddrs,
-        }),
-        { extraTargets: [oracleAddr, ...repAddrs] }
-      );
-
-      await wsClient.executeViaIdentity(
-        wallet,
-        wsClient.exchangeAddr,
-        WeatherInsuranceAbi.listPolicyMarket(perilId, oracleAddr),
-        { extraTargets: [oracleAddr] }
+        [
+          {
+            target: oracleAddr,
+            data: WeatherOracleAbi.registerPeril({
+              perilId,
+              title,
+              regionCode,
+              stationSource: `${srcPrefix} (${lat.toFixed(3)}, ${lon.toFixed(3)})`,
+              lat,
+              lon,
+              metricKind,
+              direction,
+              payoutMode,
+              quorumM: 3,
+              attachValX100,
+              exhaustValX100,
+              tradingCutoffBlock: cutoffBlk,
+              coverageEndBlock: endBlk,
+              initialHazardBps: initHazardBps,
+              minReporterBond: 2_000_000,
+              challengeBlocks: 1,
+              maxDeviationX100: 2500,
+              reporters: repAddrs,
+            }),
+            extraTargets: [oracleAddr, ...repAddrs],
+            fnLabel: 'registerPeril()',
+          },
+          {
+            target: wsClient.exchangeAddr,
+            data: WeatherInsuranceAbi.listPolicyMarket(perilId, oracleAddr),
+            extraTargets: [oracleAddr],
+            fnLabel: 'listPolicyMarket()',
+          },
+        ],
+        {
+          extraTargets: [oracleAddr, ...repAddrs],
+          fnLabel: 'registerAndListPolicyMarket()',
+        }
       );
 
       state.selectedPerilId = perilId;

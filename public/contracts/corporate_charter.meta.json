@@ -1,0 +1,27 @@
+{
+  "artifact": "dist/corporate_charter.wasm",
+  "code_hash": "0x077dc49e518c9e816b13f595dc3d1b5a2ea269e2bb64ed6e6be069e51296c045",
+  "exports": [
+    "memory",
+    "main"
+  ],
+  "hps": "corporate-charter",
+  "imports": [
+    "env::host_state_set",
+    "env::get_calldata",
+    "env::host_emit_event",
+    "env::host_state_get",
+    "env::get_self_address",
+    "env::host_hash",
+    "env::host_static_call_contract",
+    "env::host_call_contract",
+    "env::host_get_code_hash",
+    "env::get_msg_sender",
+    "env::get_block_number",
+    "env::host_state_exists"
+  ],
+  "initial_memory_pages": 48,
+  "max_memory_pages": 64,
+  "optimized_wasm_bytes": 132636,
+  "raw_wasm_bytes": 132731
+}

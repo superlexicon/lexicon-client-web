@@ -3348,15 +3348,6 @@ function wireEvents() {
         openUnits * (state.exSide === BET_SIDE.BID ? priceBps : LOT_PAYOUT_UNITS - priceBps);
       const curBal = state.exSlice?.portfolio?.walletBalanceUnits || 0;
 
-      if (neededUnits > curBal && neededUnits <= 5_000_000) {
-        showBanner('⏳ Auto-claiming <strong>+500.00 PUSD</strong> on Event Exchange before escrowing order…');
-        await bxClient.executeViaIdentity(
-          wallet,
-          bxClient.exchangeAddr,
-          BettingExchangeAbi.claimDemoBankroll()
-        );
-      }
-
       const keepInPlay = Boolean(document.getElementById('chkLwcKeepInPlay')?.checked);
       let innerHex;
       if (typeof BettingExchangeAbi.placeBidWithFlags === 'function' && keepInPlay) {
@@ -3377,12 +3368,36 @@ function wireEvents() {
             : BettingExchangeAbi.placeAskByReturn(listedMkt.eventId, retBps, units);
       }
 
+      const extraOrderTargets = [listedMkt.oracleAddr, lwcClient.contractAddr].filter(Boolean);
+      const calls = [];
+      if (neededUnits > curBal && neededUnits <= 5_000_000) {
+        calls.push({
+          target: bxClient.exchangeAddr,
+          data: BettingExchangeAbi.claimDemoBankroll(),
+          fnLabel: 'claimDemoBankroll()',
+        });
+      }
+      calls.push({
+        target: bxClient.exchangeAddr,
+        data: innerHex,
+        extraTargets: extraOrderTargets,
+        fnLabel: state.exSide === BET_SIDE.BID ? 'placeBid()' : 'placeAsk()',
+      });
+
       const oddsDisp = formatDecimalOdds(priceBps);
       showBanner(
-        `⏳ Submitting <strong>${state.exSide === BET_SIDE.BID ? 'BACK' : 'LAY'}</strong> (${units}u @ ${oddsDisp}x • ${keepInPlay ? '📌 Keep-In-Play' : '🛡️ Shock-Guard'}) on <strong>${escapeHtml(selectedLeg.fullTitle)}</strong>…`
+        calls.length > 1
+          ? `⏳ Auto-claiming +500.00 PUSD &amp; submitting <strong>${state.exSide === BET_SIDE.BID ? 'BACK' : 'LAY'}</strong> (${units}u @ ${oddsDisp}x) in 1 atomic call…`
+          : `⏳ Submitting <strong>${state.exSide === BET_SIDE.BID ? 'BACK' : 'LAY'}</strong> (${units}u @ ${oddsDisp}x • ${keepInPlay ? '📌 Keep-In-Play' : '🛡️ Shock-Guard'}) on <strong>${escapeHtml(selectedLeg.fullTitle)}</strong>…`
       );
-      await bxClient.executeViaIdentity(wallet, bxClient.exchangeAddr, innerHex, {
-        extraTargets: [listedMkt.oracleAddr, lwcClient.contractAddr].filter(Boolean),
+      await bxClient.executeBatchViaIdentity(wallet, calls, {
+        extraTargets: extraOrderTargets,
+        fnLabel:
+          calls.length > 1
+            ? `claimBankrollAnd${state.exSide === BET_SIDE.BID ? 'PlaceBid' : 'PlaceAsk'}()`
+            : state.exSide === BET_SIDE.BID
+              ? 'placeBid()'
+              : 'placeAsk()',
       });
       window.dispatchEvent(new CustomEvent('slx:pusd-updated', { detail: { source: 'lwc-exchange-order' } }));
       await refreshAll();

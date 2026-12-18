@@ -2515,28 +2515,45 @@ el.dexOrderForm.addEventListener('submit', async (e) => {
       );
     }
 
+    const dexTargets = [
+      session.inst.dexClob,
+      session.inst.fiatLedger,
+      session.inst.shareLedger,
+      session.inst.dexEscrowIdentity,
+      session.inst.registry,
+    ].filter(Boolean);
+
     if (state.side === 'bid') {
       const needed = px * qty;
-      if (curFiat < needed && el.chkAutoTopUp.checked) {
-        const topUpAmt = Math.max(25000, needed - curFiat + 5000);
-        await session.requestFiatTopUp(
-          topUpAmt,
-          (msg) => showBanner(`💧 Auto-Top-Up: ${escapeHtml(msg)}`, 'info'),
-          meta.quoteSymbol
-        );
-      }
+      const topUpCalls =
+        curFiat < needed && el.chkAutoTopUp.checked
+          ? await session.prepareAutoFiatTopUpCalls(Math.max(25000, needed - curFiat + 5000), {
+              symbolLabel: meta.quoteSymbol,
+              onStatus: (msg) => showBanner(`💧 Auto-Top-Up: ${escapeHtml(msg)}`, 'info'),
+            })
+          : [];
       showBanner(
         `⏳ Signing <code>dexPlaceBid(${px} ${escapeHtml(meta.quoteShort)}, ${qty} ${escapeHtml(meta.baseSymbol)})</code> &amp; escrowing ${fmtNum(needed)} ${escapeHtml(meta.quoteShort)}…`,
         'info'
       );
-      const rcpt = await session.sendAsMyIdentity(
-        encodeAbi('dexPlaceBid(address,uint64,uint64)', [
-          ['address', session.inst.dexClob],
-          ['uint64', px],
-          ['uint64', qty],
-        ]),
-        `dexPlaceBid(${qty}@${px})`,
-        `DexClob(${meta.baseSymbol})`
+      const { receipt: rcpt } = await session.sendBatchAsMyIdentity(
+        [
+          ...topUpCalls,
+          {
+            target: session.inst.dexClob,
+            data: encodeAbi('placeBid(uint64,uint64)', [
+              ['uint64', px],
+              ['uint64', qty],
+            ]),
+            extraTargets: dexTargets,
+            fnLabel: `dexPlaceBid(${qty}@${px})`,
+          },
+        ],
+        {
+          extraTargets: dexTargets,
+          gasLimit: 9_000_000n,
+          fnLabel: `dexPlaceBid(${qty}@${px})`,
+        }
       );
       const ordBlk = Number(BigInt(rcpt.blockNumber));
       await refreshDexState({ forceBlotter: true });
@@ -2548,13 +2565,12 @@ el.dexOrderForm.addEventListener('submit', async (e) => {
         'ok'
       );
     } else {
+      let grantCalls = [];
       if (curShare < qty && el.chkAutoTopUp.checked && state.faucetHasBase) {
-        const grantAmt = Math.max(500, qty - curShare + 200);
-        await session.requestShareGrant(
-          grantAmt,
-          (msg) => showBanner(`🪙 Auto-Grant: ${escapeHtml(msg)}`, 'info'),
-          meta.baseSymbol
-        );
+        grantCalls = await session.prepareAutoShareGrantCalls(Math.max(500, qty - curShare + 200), {
+          symbolLabel: meta.baseSymbol,
+          onStatus: (msg) => showBanner(`🪙 Auto-Grant: ${escapeHtml(msg)}`, 'info'),
+        });
       } else if (curShare < qty && !state.faucetHasBase) {
         throw new Error(
           `Insufficient ${meta.baseSymbol} balance (${curShare} < ${qty}). Buy ${meta.baseSymbol} on this CLOB or underwrite via CorporateCharter first.`
@@ -2564,14 +2580,24 @@ el.dexOrderForm.addEventListener('submit', async (e) => {
         `⏳ Signing <code>dexPlaceAsk(${px} ${escapeHtml(meta.quoteShort)}, ${qty} ${escapeHtml(meta.baseSymbol)})</code> &amp; escrowing ${fmtNum(qty)} ${escapeHtml(meta.baseSymbol)}…`,
         'info'
       );
-      const rcpt = await session.sendAsMyIdentity(
-        encodeAbi('dexPlaceAsk(address,uint64,uint64)', [
-          ['address', session.inst.dexClob],
-          ['uint64', px],
-          ['uint64', qty],
-        ]),
-        `dexPlaceAsk(${qty}@${px})`,
-        `DexClob(${meta.baseSymbol})`
+      const { receipt: rcpt } = await session.sendBatchAsMyIdentity(
+        [
+          ...grantCalls,
+          {
+            target: session.inst.dexClob,
+            data: encodeAbi('placeAsk(uint64,uint64)', [
+              ['uint64', px],
+              ['uint64', qty],
+            ]),
+            extraTargets: dexTargets,
+            fnLabel: `dexPlaceAsk(${qty}@${px})`,
+          },
+        ],
+        {
+          extraTargets: dexTargets,
+          gasLimit: 9_000_000n,
+          fnLabel: `dexPlaceAsk(${qty}@${px})`,
+        }
       );
       const ordBlk = Number(BigInt(rcpt.blockNumber));
       await refreshDexState({ forceBlotter: true });

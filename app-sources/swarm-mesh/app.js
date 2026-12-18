@@ -2251,7 +2251,13 @@ async function ensureSwarmHfsAssociatedSerial() {
   return txSerialChain;
 }
 
-async function sendMissionTx(buildCalldataFn, titleText, subText, showOverlay = true) {
+async function sendMissionTx(
+  buildCalldataFn,
+  titleText,
+  subText,
+  showOverlay = true,
+  { associateSwarm = false } = {}
+) {
   if (txBusy || !contractAddr) return null;
   const run = async () => {
     if (!contractAddr) return null;
@@ -2273,56 +2279,90 @@ async function sendMissionTx(buildCalldataFn, titleText, subText, showOverlay = 
         await Promise.allSettled([...wallet._pendingRegistrySeals.values()]);
       }
 
-      const myEoa = wallet.keypair.address;
-      const myPriv = wallet.keypair.privateKey;
       const dataHex = buildCalldataFn(myId);
+      let rcpt = null;
 
-      let txHash = '';
-      let signed = null;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const [chainIdHex, nonceHex] = await Promise.all([
-          slxNodeRpc(rpcUrl, 'eth_chainId', []),
-          slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']),
-        ]);
-        signed = signOrderedLexiconTx({
-          privateKey: myPriv,
-          nonce: BigInt(nonceHex),
-          to: contractAddr,
-          data: dataHex,
-          gasLimit: 8_500_000n,
-          chainId: BigInt(chainIdHex),
-          extraTargets: [contractAddr, myId],
-        });
-        try {
-          txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
-          break;
-        } catch (sendErr) {
-          if (
-            attempt === 0 &&
-            /nonce|replacement|already/i.test(String(sendErr?.message || sendErr))
-          ) {
-            await new Promise((r) => setTimeout(r, 260));
-            continue;
+      if (associateSwarm && !hasRecordedAssoc) {
+        // Fold `launchMission` + `setHfsAssociation` into 1 atomic `Identity.executeBatchAndAssociate` call!
+        const batchRes = await wallet.executeIdentityBatch(
+          [
+            {
+              target: contractAddr,
+              data: dataHex,
+              extraTargets: [contractAddr, myId],
+              fnLabel: titleText,
+            },
+          ],
+          {
+            rpcUrl,
+            identityAddr: myId,
+            extraTargets: [contractAddr, myId],
+            associations: [
+              {
+                hfsAddr: contractAddr,
+                typeName: 'SWARM_MESH',
+                status: 2,
+                label: 'SwarmMesh Coordination Subnet',
+              },
+            ],
+            gasLimit: 8_800_000n,
+            appId: 'swarm-mesh',
+            appTitle: 'SwarmMesh',
+            fnLabel: titleText,
           }
-          throw sendErr;
+        );
+        rcpt = batchRes.receipt;
+        hasRecordedAssoc = true;
+      } else {
+        const myEoa = wallet.keypair.address;
+        const myPriv = wallet.keypair.privateKey;
+        let txHash = '';
+        let signed = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const [chainIdHex, nonceHex] = await Promise.all([
+            slxNodeRpc(rpcUrl, 'eth_chainId', []),
+            slxNodeRpc(rpcUrl, 'eth_getTransactionCount', [myEoa, 'latest']),
+          ]);
+          signed = signOrderedLexiconTx({
+            privateKey: myPriv,
+            nonce: BigInt(nonceHex),
+            to: contractAddr,
+            data: dataHex,
+            gasLimit: 8_500_000n,
+            chainId: BigInt(chainIdHex),
+            extraTargets: [contractAddr, myId],
+          });
+          try {
+            txHash = await slxNodeRpc(rpcUrl, 'eth_sendRawTransaction', [signed.raw]);
+            break;
+          } catch (sendErr) {
+            if (
+              attempt === 0 &&
+              /nonce|replacement|already/i.test(String(sendErr?.message || sendErr))
+            ) {
+              await new Promise((r) => setTimeout(r, 260));
+              continue;
+            }
+            throw sendErr;
+          }
         }
-      }
 
-      wallet.recordExternalRpcTx?.({
-        txHash,
-        rawTx: signed.raw,
-        from: myEoa,
-        to: contractAddr,
-        contractLabel: 'SwarmMesh',
-        fnLabel: titleText,
-        dataHex,
-      });
-      const rcpt = await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, {
-        timeoutMs: 42_000,
-        fallbackPollMs: 200,
-      });
-      if (!rcpt || rcpt.status !== '0x1') {
-        throw new Error('SwarmMesh HFS transaction reverted on Subnet 1');
+        wallet.recordExternalRpcTx?.({
+          txHash,
+          rawTx: signed.raw,
+          from: myEoa,
+          to: contractAddr,
+          contractLabel: 'SwarmMesh',
+          fnLabel: titleText,
+          dataHex,
+        });
+        rcpt = await slxWaitForReceipt((m, p) => slxNodeRpc(rpcUrl, m, p), txHash, {
+          timeoutMs: 42_000,
+          fallbackPollMs: 200,
+        });
+        if (!rcpt || rcpt.status !== '0x1') {
+          throw new Error('SwarmMesh HFS transaction reverted on Subnet 1');
+        }
       }
 
       const sawCommand = decodeReceiptLogs(rcpt);
@@ -2440,7 +2480,8 @@ async function launchSwarmMission() {
         ]),
       `🚀 Launching ${cfgState.drones.length}-Drone Swarm…`,
       `${cfgState.targets.length} Targets · ${FORMATIONS[cfgState.formation] || 'V-Wedge'} Formation`,
-      true
+      true,
+      { associateSwarm: true }
     );
 
     if (res) {

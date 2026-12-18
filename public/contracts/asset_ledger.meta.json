@@ -1,0 +1,31 @@
+{
+  "artifact": "dist/asset_ledger.wasm",
+  "code_hash": "0x289e7d153275e97a9285543932bb61f1fe198bd35e5dde2b2f95e09eac207fb9",
+  "exports": [
+    "memory",
+    "main"
+  ],
+  "hps": "asset-ledger",
+  "imports": [
+    "env::host_state_set",
+    "env::host_state_get",
+    "env::get_calldata",
+    "env::host_emit_event",
+    "env::get_self_address",
+    "env::host_hash",
+    "env::host_static_call_contract",
+    "env::host_call_contract",
+    "env::host_get_code_hash",
+    "env::host_ec_dleq_verify",
+    "env::host_ec_elgamal_lincomb",
+    "env::host_he_add_ciphertexts",
+    "env::host_he_scale_ciphertext",
+    "env::host_he_verify_zero_or_one",
+    "env::get_msg_sender",
+    "env::get_block_number"
+  ],
+  "initial_memory_pages": 48,
+  "max_memory_pages": 64,
+  "optimized_wasm_bytes": 92932,
+  "raw_wasm_bytes": 93027
+}

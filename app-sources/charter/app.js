@@ -24,6 +24,7 @@ import {
   concatBytes,
   randomBytes,
   keccak256Hex,
+  computeCreateAddress,
   signLexiconTx,
   slxWatchChainApp,
   slxSubscribeLogs,
@@ -5860,6 +5861,200 @@ function buildResolutionExecCalldata(r) {
   throw new Error(`Unsupported resolution execKind: ${r.execKind}`);
 }
 
+function buildResolutionTargetCall(r) {
+  const chr = session.inst.corporateCharter;
+  const sc = session.inst.shareCapital;
+  const subj = r.targetAddr || r.execSubjectAddr;
+  if (r.execKind === 'activateCharter') {
+    return {
+      target: chr,
+      data: encodeAbi('activateCharter(address)', [['address', r.authAddr]]),
+      fnLabel: 'activateCharter()',
+    };
+  }
+  if (r.execKind === 'addDirector') {
+    return {
+      target: chr,
+      data: encodeAbi('addDirector(address,address)', [
+        ['address', subj],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'addDirector()',
+    };
+  }
+  if (r.execKind === 'removeDirector') {
+    return {
+      target: chr,
+      data: encodeAbi('removeDirector(address,address)', [
+        ['address', subj],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'removeDirector()',
+    };
+  }
+  if (r.execKind === 'grantRole') {
+    return {
+      target: chr,
+      data: encodeAbi('grantRole(bytes32,address,address)', [
+        ['bytes32', r.roleId],
+        ['address', subj],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'grantRole()',
+    };
+  }
+  if (r.execKind === 'revokeRole') {
+    return {
+      target: chr,
+      data: encodeAbi('revokeRole(bytes32,address,address)', [
+        ['bytes32', r.roleId],
+        ['address', subj],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'revokeRole()',
+    };
+  }
+  if (r.execKind === 'issueSharesAuction' || r.execKind === 'equityFinancing') {
+    const targetLed = r.targetShareLedger || r.targetHps || session.inst.shareLedger;
+    return {
+      target: sc,
+      data: encodeAbi('settleShareIssuance(address,address)', [
+        ['address', targetLed],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'settleShareIssuance()',
+    };
+  }
+  if (r.execKind === 'shareBuyback') {
+    return {
+      target: sc,
+      data: encodeAbi('executeShareBuyback(address,address,uint64,uint64,address)', [
+        ['address', r.shareClassLedger || session.inst.shareLedger],
+        ['address', subj],
+        ['uint64', r.buybackShares],
+        ['uint64', r.buybackPrice],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'executeShareBuyback()',
+    };
+  }
+  if (r.execKind === 'shareSplit') {
+    return {
+      target: sc,
+      data: encodeAbi('executeShareSplit(address,uint64,address)', [
+        ['address', r.shareClassLedger || session.inst.shareLedger],
+        ['uint64', r.splitRatio],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'executeShareSplit()',
+    };
+  }
+  if (r.execKind === 'reverseShareSplit') {
+    return {
+      target: sc,
+      data: encodeAbi('executeReverseShareSplit(address,uint64,address)', [
+        ['address', r.shareClassLedger || session.inst.shareLedger],
+        ['uint64', r.splitRatio],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'executeReverseShareSplit()',
+    };
+  }
+  if (r.execKind === 'createEsopProgram') {
+    return {
+      target: sc,
+      data: encodeAbi('createEsopProgram(address,address,uint64,uint64,uint64,uint64,address)', [
+        ['address', r.optionLedger],
+        ['address', r.underlyingLedger],
+        ['uint64', r.esopClassCode],
+        ['uint64', r.esopConvRate],
+        ['uint64', r.esopAuthShares],
+        ['uint64', r.esopStrikePrice],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'createEsopProgram()',
+    };
+  }
+  if (r.execKind === 'awardEmployeeOptions') {
+    return {
+      target: sc,
+      data: encodeAbi('awardEmployeeOptions(uint64,address,uint64,uint64,bytes,address)', [
+        ['uint64', r.esopProgramId],
+        ['address', subj],
+        ['uint64', r.esopCliffBlock],
+        ['uint64', r.esopCliffTimestamp || 0],
+        ['bytes', hexToBytes(r.esopScheduleHex)],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'awardEmployeeOptions()',
+    };
+  }
+  if (r.execKind === 'issueShares') {
+    return {
+      target: session.inst.shareLedger,
+      data: encodeAbi('issue(address,uint64,address)', [
+        ['address', subj],
+        ['uint64', r.issueAmount],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'issue()',
+    };
+  }
+  if (r.execKind === 'setTreasury') {
+    return {
+      target: chr,
+      data: encodeAbi('setTreasuryAccount(address,address)', [
+        ['address', subj],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'setTreasuryAccount()',
+    };
+  }
+  if (r.execKind === 'authorizeFutures') {
+    return {
+      target: sc,
+      data: encodeAbi('authorizeFuturesUnderwriting(address,uint64,address)', [
+        ['address', r.futuresLedger],
+        ['uint64', r.futuresPct],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'authorizeFuturesUnderwriting()',
+    };
+  }
+  if (r.execKind === 'crowdfundingCampaign') {
+    if (r.viaAccountingActivate && r.accountingLedger) {
+      return {
+        target: r.accountingLedger,
+        data: encodeAbi('activateCrowdfundingCampaign(address,address)', [
+          ['address', r.crowdfundingHps || r.targetHps],
+          ['address', r.authAddr],
+        ]),
+        fnLabel: 'activateCrowdfundingCampaign()',
+      };
+    }
+    return {
+      target: r.crowdfundingHps || r.targetHps,
+      data: encodeAbi('activateCampaign(address)', [['address', r.authAddr]]),
+      fnLabel: 'activateCampaign()',
+    };
+  }
+  if (r.execKind === 'serviceContract') {
+    return {
+      target: r.targetHps,
+      data: encodeAbi('proposeServiceContract(address,bytes32,uint64,uint64,uint64,address)', [
+        ['address', subj],
+        ['bytes32', r.svcTagHex || encodeSvcTagBytes32(r.svcCode || 'DEF-MOD-FLRC-C2')],
+        ['uint64', r.svcMonthly || 180000],
+        ['uint64', r.svcMonths || 12],
+        ['uint64', r.svcMonthBlocks || 35],
+        ['address', r.authAddr],
+      ]),
+      fnLabel: 'proposeServiceContract()',
+    };
+  }
+  throw new Error(`Unsupported resolution execKind: ${r.execKind}`);
+}
+
 async function signMyDirectorConsent() {
   if (state.busy || !session.inst?.corporateCharter) return;
   if (!state.myNeedsDirectorConsent || !activeVerifiedIdentityLow()) {
@@ -5873,25 +6068,29 @@ async function signMyDirectorConsent() {
   try {
     const myId = await session.ensureMyIdentity((m) => startInflightAnim(m));
     const chr = session.inst.corporateCharter;
-    startInflightAnim(`Signing personal Consent to Act as Director (${shortAddr(myId)})…`);
-    await session.sendAsMyIdentity(
-      encodeAbi('execute(address,bytes)', [
-        ['address', chr],
-        ['bytes', hexToBytes(encodeAbi('consentToDirectorship()'))],
-      ]),
-      'consentToDirectorship()',
-      'CorporateCharter',
-      [chr]
+    startInflightAnim(`Signing personal Consent to Act as Director & whitelisting company (${shortAddr(myId)})…`);
+    await session.sendBatchAsMyIdentity(
+      [
+        {
+          target: chr,
+          data: encodeAbi('consentToDirectorship()'),
+          extraTargets: [chr],
+          fnLabel: 'consentToDirectorship()',
+        },
+      ],
+      {
+        extraTargets: [chr],
+        associations: [
+          {
+            hfsAddr: chr,
+            typeName: 'CORPORATE_CHARTER',
+            status: 2,
+            label: companyNameStr(),
+          },
+        ],
+        fnLabel: 'consentToDirectorship()',
+      }
     );
-    await session.wallet
-      .setHfsAssociation({
-        hfsAddr: chr,
-        typeName: 'CORPORATE_CHARTER',
-        status: 2,
-        label: companyNameStr(),
-        rpcUrl: session.rpcUrl,
-      })
-      .catch(() => {});
     finishInflightAnim('✍️ Personal Director Consent Recorded & Company Whitelisted!');
     triggerSparkBurst(['#34d399', '#38bdf8', '#fbbf24']);
     await refreshCharterWorld();
@@ -5956,23 +6155,45 @@ async function signAndEnactResolution(r) {
     const myId = await session.ensureMyIdentity((m) => startInflightAnim(m));
     const chr = session.inst.corporateCharter;
     const allClassLedgers = state.shareClasses.map((c) => c.ledger);
+    const enactTargets = Array.from(
+      new Set(
+        [
+          chr,
+          r.authAddr,
+          r.targetHps,
+          r.targetShareLedger,
+          r.shareClassLedger,
+          r.optionLedger,
+          r.underlyingLedger,
+          r.futuresLedger,
+          r.targetAddr || myId,
+          session.inst.shareCapital,
+          session.inst.shareLedger,
+          session.inst.fiatLedger,
+          session.inst.merchantRevenueIdentity,
+          session.inst.dexEscrowIdentity,
+          ...allClassLedgers,
+          ...(r.issuanceOrders || []).map((o) => o.trader),
+        ].filter((a) => a && a !== ZERO_ADDR)
+      )
+    );
 
-    // If enacting activateCharter and current user is an unconsented Initial Director, record personal consent too!
+    const preCalls = [];
     if (r.execKind === 'activateCharter' && state.myNeedsDirectorConsent) {
-      startInflightAnim('Step 1/2: Signing your personal Consent to Act as Initial Director…');
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', chr],
-          ['bytes', hexToBytes(encodeAbi('consentToDirectorship()'))],
-        ]),
-        'consentToDirectorship()',
-        'CorporateCharter',
-        [chr]
-      );
+      preCalls.push({
+        target: chr,
+        data: encodeAbi('consentToDirectorship()'),
+        extraTargets: [chr],
+        fnLabel: 'consentToDirectorship()',
+      });
     }
+
+    const isEquityStep1 = Boolean(r.isEquityFinancing && (!r.issPhase || r.issPhase === 0 || r.issPhase === 1));
+    let willReachFinalReady = r.status === 2 && !isEquityStep1;
 
     if (r.status === 1) {
       const myExpectedWeight = r.isBoard ? (state.myIsDirector ? 1 : 0) : state.myVotes;
+      const isLastStage = (r.currentStage || 0) + 1 >= (r.totalStages || 1);
       if (!r.mySigned && myExpectedWeight > 0) {
         if (r.isEquityFinancing && (!r.issPhase || r.issPhase === 0)) {
           const shaHex =
@@ -5982,45 +6203,52 @@ async function signAndEnactResolution(r) {
             r.weight + myExpectedWeight >= r.reqWeight
               ? 'signShareholdersAgreementAndFinalize(bytes32)'
               : 'signShareholdersAgreement(bytes32)';
-          startInflightAnim(`Signing Shareholders' Agreement (${shortAddr(r.authAddr)})…`);
-          await session.sendAsMyIdentity(
-            encodeAbi('execute(address,bytes)', [
-              ['address', r.authAddr],
-              ['bytes', hexToBytes(encodeAbi(fnSig, [['bytes32', shaHex]]))],
-            ]),
-            fnSig.split('(')[0],
-            'Authorization',
-            [r.authAddr, chr, r.targetHps, ...allClassLedgers]
-          );
+          preCalls.push({
+            target: r.authAddr,
+            data: encodeAbi(fnSig, [['bytes32', shaHex]]),
+            extraTargets: [r.authAddr, chr, r.targetHps, ...allClassLedgers],
+            fnLabel: fnSig.split('(')[0],
+          });
         } else if (r.weight + myExpectedWeight >= r.reqWeight) {
-          startInflightAnim(`Signing approveAndFinalizeAuth(${shortAddr(r.authAddr)}) with your wallet…`);
-          await session.sendAsMyIdentity(
-            encodeAbi('approveAndFinalizeAuth(address)', [['address', r.authAddr]]),
-            'approveAndFinalizeAuth',
-            'Authorization',
-            [r.authAddr, chr, r.targetHps, ...allClassLedgers]
-          );
+          preCalls.push({
+            target: r.authAddr,
+            data: encodeAbi('approveAndFinalize()'),
+            extraTargets: [r.authAddr, chr, r.targetHps, ...allClassLedgers],
+            fnLabel: 'approveAndFinalize()',
+          });
+          if (isLastStage && !isEquityStep1 && !r.isIssuanceAuction) {
+            willReachFinalReady = true;
+          }
         } else {
-          startInflightAnim(`Recording your vote approveAuth(${shortAddr(r.authAddr)})…`);
-          await session.sendAsMyIdentity(
-            encodeAbi('approveAuth(address)', [['address', r.authAddr]]),
-            'approveAuth',
-            'Authorization',
-            [r.authAddr, chr, r.targetHps, ...allClassLedgers]
-          );
+          preCalls.push({
+            target: r.authAddr,
+            data: encodeAbi('approve()'),
+            extraTargets: [r.authAddr, chr, r.targetHps, ...allClassLedgers],
+            fnLabel: 'approve()',
+          });
         }
       } else if (r.weight >= r.reqWeight && !(r.isEquityFinancing && r.issPhase >= 1)) {
-        startInflightAnim(`Finalizing threshold-approved Authorization ${shortAddr(r.authAddr)}…`);
-        await session.sendAsMyIdentity(
-          encodeAbi('finalizeAuth(address)', [['address', r.authAddr]]),
-          'finalizeAuth',
-          'Authorization',
-          [r.authAddr, chr, r.targetHps, ...allClassLedgers]
-        );
+        preCalls.push({
+          target: r.authAddr,
+          data: encodeAbi('finalize()'),
+          extraTargets: [r.authAddr, chr, r.targetHps, ...allClassLedgers],
+          fnLabel: 'finalize()',
+        });
+        if (isLastStage && !isEquityStep1 && !r.isIssuanceAuction) {
+          willReachFinalReady = true;
+        }
       }
     }
 
-    if (r.isEquityFinancing && r.issPhase >= 1) {
+    if (isEquityStep1) {
+      if (preCalls.length > 0) {
+        startInflightAnim(`Signing Shareholders' Agreement & Step 1 Resolution (${shortAddr(r.authAddr)})…`);
+        await session.sendBatchAsMyIdentity(preCalls, {
+          extraTargets: enactTargets,
+          gasLimit: 8_800_000n,
+          fnLabel: 'signIssuanceStep1()',
+        });
+      }
       state.activeIssuanceAddr = r.authAddr.toLowerCase();
       saveIssuanceAddr(chr, state.activeIssuanceAddr);
       await refreshCharterWorld();
@@ -6047,24 +6275,86 @@ async function signAndEnactResolution(r) {
       return;
     }
 
-    // Re-check ready state before target consumption
-    const readyNow =
-      decodeUintWord(await session.ethCall(r.authAddr, encodeAbi('isReadyToConsume()'))) === 1;
-    if (!readyNow) {
-      finishInflightAnim('✓ Signature recorded! Waiting for remaining co-signers to reach quorum…');
-      await refreshCharterWorld();
-      showBanner(
-        `✍️ Your signature is recorded on-chain! Waiting for remaining co-signers to complete quorum.`,
-        'info'
-      );
-      return;
-    }
-
+    // Check if activateCharter still has OTHER unconsented directors besides us
+    let blockedByOtherDirectors = false;
+    let missingDirs = 0;
     if (r.execKind === 'activateCharter') {
-      const missingDirs = decodeUintWord(
+      missingDirs = decodeUintWord(
         await session.ethCall(chr, encodeAbi('unconsentedDirectorCount()')).catch(() => '0x0')
       );
-      if (missingDirs > 0) {
+      const remainingAfterMe = Math.max(0, missingDirs - (state.myNeedsDirectorConsent ? 1 : 0));
+      if (remainingAfterMe > 0) {
+        blockedByOtherDirectors = true;
+      }
+    }
+
+    if (willReachFinalReady && !blockedByOtherDirectors) {
+      // Single-tx atomic Final Vote + Enactment (+ optional ServiceContract Client Co-Sign)!
+      const atomicCalls = [...preCalls, { ...buildResolutionTargetCall(r), extraTargets: enactTargets }];
+      if (r.execKind === 'serviceContract' && r.targetHps) {
+        const clientLow = (r.targetAddr || '').toLowerCase();
+        if (clientLow === (myId || '').toLowerCase()) {
+          try {
+            const stmtHex = await session.ethCall(r.targetHps, encodeAbi('getFinancialStatements()'));
+            const sb = hexToBytes(stmtHex);
+            if (sb.length >= 640) {
+              const nextSvcId =
+                ((sb[636] << 24) | (sb[637] << 16) | (sb[638] << 8) | sb[639]) >>> 0;
+              atomicCalls.push({
+                target: r.targetHps,
+                data: encodeAbi('coSignServiceContract(uint64)', [['uint64', nextSvcId]]),
+                extraTargets: [r.targetHps, chr, clientLow],
+                fnLabel: `coSignServiceContract(#${nextSvcId})`,
+              });
+            }
+          } catch (_) {}
+        }
+      }
+
+      startInflightAnim(
+        preCalls.length > 0
+          ? `Atomically signing quorum & enacting ${r.execKind} in 1 transaction…`
+          : `Enacting ${r.execKind} & consuming one-time Authorization HFS…`
+      );
+      await session.sendBatchAsMyIdentity(atomicCalls, {
+        extraTargets: enactTargets,
+        associations:
+          r.execKind === 'activateCharter'
+            ? [
+                {
+                  hfsAddr: chr,
+                  typeName: 'CORPORATE_CHARTER',
+                  status: 2,
+                  label: companyNameStr(),
+                },
+              ]
+            : [],
+        gasLimit: 9_400_000n,
+        fnLabel: `signAndEnact(${r.execKind})`,
+      });
+    } else {
+      if (preCalls.length > 0) {
+        startInflightAnim(`Recording signature on Authorization ${shortAddr(r.authAddr)}…`);
+        await session.sendBatchAsMyIdentity(preCalls, {
+          extraTargets: enactTargets,
+          gasLimit: 8_800_000n,
+          fnLabel: `signResolution(${r.execKind})`,
+        });
+      }
+
+      const readyNow =
+        decodeUintWord(await session.ethCall(r.authAddr, encodeAbi('isReadyToConsume()'))) === 1;
+      if (!readyNow) {
+        finishInflightAnim('✓ Signature recorded! Waiting for remaining co-signers to reach quorum…');
+        await refreshCharterWorld();
+        showBanner(
+          `✍️ Your signature is recorded on-chain! Waiting for remaining co-signers to complete quorum.`,
+          'info'
+        );
+        return;
+      }
+
+      if (blockedByOtherDirectors) {
         finishInflightAnim('🗳️ ≥75% Shareholder Quorum Finalized — Awaiting Initial Director Consent!');
         await refreshCharterWorld();
         const names = state.directors
@@ -6079,68 +6369,36 @@ async function signAndEnactResolution(r) {
         );
         return;
       }
+
+      startInflightAnim(`Enacting ${r.execKind} & consuming one-time Authorization HFS…`);
+      const postCalls = [{ ...buildResolutionTargetCall(r), extraTargets: enactTargets }];
+      if (r.execKind === 'serviceContract' && r.targetHps) {
+        const clientLow = (r.targetAddr || '').toLowerCase();
+        if (clientLow === (myId || '').toLowerCase()) {
+          try {
+            const stmtHex = await session.ethCall(r.targetHps, encodeAbi('getFinancialStatements()'));
+            const sb = hexToBytes(stmtHex);
+            if (sb.length >= 640) {
+              const nextSvcId =
+                ((sb[636] << 24) | (sb[637] << 16) | (sb[638] << 8) | sb[639]) >>> 0;
+              postCalls.push({
+                target: r.targetHps,
+                data: encodeAbi('coSignServiceContract(uint64)', [['uint64', nextSvcId]]),
+                extraTargets: [r.targetHps, chr, clientLow],
+                fnLabel: `coSignServiceContract(#${nextSvcId})`,
+              });
+            }
+          } catch (_) {}
+        }
+      }
+      await session.sendBatchAsMyIdentity(postCalls, {
+        extraTargets: enactTargets,
+        gasLimit: 9_200_000n,
+        fnLabel: `enact(${r.execKind})`,
+      });
     }
 
-    startInflightAnim(`Enacting ${r.execKind} & consuming one-time Authorization HFS…`);
-    const enactTargets = Array.from(
-      new Set(
-        [
-          chr,
-          r.authAddr,
-          r.targetHps,
-          r.targetShareLedger,
-          r.shareClassLedger,
-          r.optionLedger,
-          r.underlyingLedger,
-          r.futuresLedger,
-          r.targetAddr || myId,
-          session.inst.shareCapital,
-          session.inst.shareLedger,
-          session.inst.fiatLedger,
-          session.inst.merchantRevenueIdentity,
-          session.inst.dexEscrowIdentity,
-          ...allClassLedgers,
-          ...(r.issuanceOrders || []).map((o) => o.trader),
-        ].filter((a) => a && a !== ZERO_ADDR)
-      )
-    );
-    await session.sendAsMyIdentity(
-      buildResolutionExecCalldata(r),
-      r.execKind,
-      'CorporateCharter',
-      enactTargets
-    );
-
     if (r.execKind === 'serviceContract' && r.targetHps) {
-      // Read assigned service contract ID from AccountingLedger (`counts[6] - 1`) and co-sign if Client is AI pool or You!
-      try {
-        const stmtHex = await session.ethCall(r.targetHps, encodeAbi('getFinancialStatements()'));
-        const sb = hexToBytes(stmtHex);
-        if (sb.length >= 640) {
-          const svcCnt =
-            ((sb[636] << 24) | (sb[637] << 16) | (sb[638] << 8) | sb[639]) >>> 0;
-          if (svcCnt > 0) {
-            const svcId = svcCnt - 1;
-            const clientLow = (r.targetAddr || '').toLowerCase();
-            const cosignInner = encodeAbi('coSignServiceContract(uint64)', [['uint64', svcId]]);
-            const cosignOuter = encodeAbi('execute(address,bytes)', [
-              ['address', r.targetHps],
-              ['bytes', hexToBytes(cosignInner)],
-            ]);
-            if (clientLow === (myId || '').toLowerCase()) {
-              startInflightAnim(`Stage 1B: Co-signing Service Contract #${svcId} with your Client Wallet…`);
-              await session.sendAsMyIdentity(
-                cosignOuter,
-                `coSignServiceContract(#${svcId})`,
-                'AccountingLedger',
-                [r.targetHps, chr, clientLow]
-              );
-            }
-          }
-        }
-      } catch (csErr) {
-        console.warn('Service contract auto-cosign note:', csErr);
-      }
       const totalVal = fmtNum(Number(r.svcMonthly || 0) * Number(r.svcMonths || 0));
       finishInflightAnim(`🛡️ Contract ${r.svcCode} Ratified (+${totalVal} PUSD Backlog)!`);
       triggerSparkBurst(['#22d3ee', '#10b981', '#fbbf24']);
@@ -6195,7 +6453,45 @@ function deriveTickerFromClassName(baseSym, labelStr) {
   return `${baseSym}-${suffix}`.slice(0, 14);
 }
 
-async function ensureShareClassLedger(classKey, convRate, customClassName = '') {
+function buildPreferredLedgerInitData(chr, targetSym) {
+  const packPerm = (act, con, pol) =>
+    concatBytes(hexToBytes(act).slice(0, 32), hexToBytes(con).slice(-20), hexToBytes(pol).slice(0, 32));
+  const prefPerms = concatBytes(
+    packPerm(GOV_CONSTANTS.ACTION_SUPER, chr, GOV_CONSTANTS.POLICY_SUPER_GOVERNANCE),
+    packPerm(GOV_CONSTANTS.ACTION_ISSUE, chr, GOV_CONSTANTS.POLICY_SHARE_ISSUANCE_AUCTION),
+    packPerm(GOV_CONSTANTS.ACTION_CANCEL, chr, GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY),
+    packPerm(GOV_CONSTANTS.ACTION_TRANSFER, chr, GOV_CONSTANTS.POLICY_SHARE_TRANSFER_AUCTION),
+    packPerm(GOV_CONSTANTS.ACTION_APPROVE, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF)
+  );
+  return encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
+    ['address', session.inst.registry],
+    ['string', targetSym],
+    ['uint64', 0],
+    ['bytes', new Uint8Array(0)],
+    ['bytes', prefPerms],
+  ]);
+}
+
+function buildOptionLedgerInitData(chr, optSym) {
+  const packPerm = (act, con, pol) =>
+    concatBytes(hexToBytes(act).slice(0, 32), hexToBytes(con).slice(-20), hexToBytes(pol).slice(0, 32));
+  const optPerms = concatBytes(
+    packPerm(GOV_CONSTANTS.ACTION_SUPER, chr, GOV_CONSTANTS.POLICY_SUPER_GOVERNANCE),
+    packPerm(GOV_CONSTANTS.ACTION_ISSUE, chr, GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY),
+    packPerm(GOV_CONSTANTS.ACTION_CANCEL, chr, GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY),
+    packPerm(GOV_CONSTANTS.ACTION_TRANSFER, chr, GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY),
+    packPerm(GOV_CONSTANTS.ACTION_APPROVE, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF)
+  );
+  return encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
+    ['address', session.inst.registry],
+    ['string', optSym],
+    ['uint64', 0],
+    ['bytes', new Uint8Array(0)],
+    ['bytes', optPerms],
+  ]);
+}
+
+async function resolveOrPlanShareClassLedger(classKey, convRate, customClassName = '') {
   const chr = session.inst.corporateCharter.toLowerCase();
   const baseSym = shareTickerStr().replace(/-EQ$/, '').slice(0, 8);
   if (classKey === 'COMMON') {
@@ -6205,10 +6501,10 @@ async function ensureShareClassLedger(classKey, convRate, customClassName = '') 
       classLabel: 'Common',
       classCode: 0,
       convRate: 1,
+      needsCreate: false,
     };
   }
 
-  // 1. Direct existing ShareClass ledger address (`0x...`) selected from dropdown
   if (/^0x[0-9a-f]{40}$/i.test(classKey)) {
     const found = state.shareClasses.find((c) => c.ledger === classKey.toLowerCase());
     if (found) {
@@ -6218,6 +6514,7 @@ async function ensureShareClassLedger(classKey, convRate, customClassName = '') 
         classLabel: found.classLabel || found.symbol,
         classCode: found.ledger === session.inst.shareLedger.toLowerCase() ? 0 : 3,
         convRate: Math.max(1, Math.round(found.convMult)),
+        needsCreate: false,
       };
     }
   }
@@ -6239,7 +6536,6 @@ async function ensureShareClassLedger(classKey, convRate, customClassName = '') 
   const targetSym = deriveTickerFromClassName(baseSym, classLabel);
   const normKey = `PREF:${classLabel.toUpperCase()}`;
 
-  // 2. Reuse if already registered on CorporateCharter by label or ticker
   const existingOnChain = state.shareClasses.find(
     (c, idx) =>
       idx > 0 &&
@@ -6254,10 +6550,10 @@ async function ensureShareClassLedger(classKey, convRate, customClassName = '') 
       classLabel: existingOnChain.classLabel || classLabel,
       classCode,
       convRate: Math.max(1, Math.round(existingOnChain.convMult)),
+      needsCreate: false,
     };
   }
 
-  // 3. Reuse if already deployed & saved locally for this Charter
   const savedMap = loadSavedPreferredLedgers(chr);
   const savedEntry = savedMap[normKey] || savedMap[classKey];
   if (savedEntry?.ledger) {
@@ -6271,103 +6567,73 @@ async function ensureShareClassLedger(classKey, convRate, customClassName = '') 
         classLabel,
         classCode,
         convRate: Math.max(1, Number(convRate || savedEntry.convRate || 1)),
+        needsCreate: false,
       };
     }
   }
 
-  // 4. Instantiate & initialize a fresh pinned Preferred Share AssetLedger
-  startInflightAnim(`Deploying pinned ${classLabel} (${targetSym}) Preferred Share AssetLedger…`);
-  const prefRcpt = await session.sendRawSigned({
-    privateKey: session.wallet.keypair.privateKey,
-    to: null,
-    dataHex: session.codeHashes.asset_ledger,
-    label: `instantiate(${targetSym})`,
-    contractLabel: `AssetLedger(${classLabel})`,
-    gasLimit: 4_800_000n,
-  });
-  const prefLedger = prefRcpt.contractAddress.toLowerCase();
-
-  const packPerm = (act, con, pol) =>
-    concatBytes(hexToBytes(act).slice(0, 32), hexToBytes(con).slice(-20), hexToBytes(pol).slice(0, 32));
-  const prefPerms = concatBytes(
-    packPerm(GOV_CONSTANTS.ACTION_SUPER, chr, GOV_CONSTANTS.POLICY_SUPER_GOVERNANCE),
-    packPerm(GOV_CONSTANTS.ACTION_ISSUE, chr, GOV_CONSTANTS.POLICY_SHARE_ISSUANCE_AUCTION),
-    packPerm(GOV_CONSTANTS.ACTION_CANCEL, chr, GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY),
-    packPerm(GOV_CONSTANTS.ACTION_TRANSFER, chr, GOV_CONSTANTS.POLICY_SHARE_TRANSFER_AUCTION),
-    packPerm(GOV_CONSTANTS.ACTION_APPROVE, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF)
-  );
-  await session.sendAsMyIdentity(
-    encodeAbi('execute(address,bytes)', [
-      ['address', prefLedger],
-      [
-        'bytes',
-        hexToBytes(
-          encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
-            ['address', session.inst.registry],
-            ['string', targetSym],
-            ['uint64', 0],
-            ['bytes', new Uint8Array(0)],
-            ['bytes', prefPerms],
-          ])
-        ),
-      ],
-    ]),
-    `initialize(${targetSym})`,
-    `AssetLedger(${classLabel})`,
-    [prefLedger, chr]
-  );
-
-  savePreferredLedger(chr, normKey, prefLedger, classLabel, convRate);
   return {
-    ledger: prefLedger,
+    ledger: '',
     symbol: classLabel,
+    targetSym,
+    normKey,
     classLabel,
     classCode,
     convRate: Math.max(1, Number(convRate || 1)),
+    needsCreate: true,
+    initData: buildPreferredLedgerInitData(chr, targetSym),
   };
 }
 
-async function deployPinnedOptionLedger(chr, optSym) {
-  startInflightAnim(`Deploying dedicated ESOP Option AssetLedger (${optSym})…`);
-  const optRcpt = await session.sendRawSigned({
-    privateKey: session.wallet.keypair.privateKey,
-    to: null,
-    dataHex: session.codeHashes.asset_ledger,
-    label: `instantiate(${optSym})`,
-    contractLabel: `AssetLedger(${optSym})`,
-    gasLimit: 4_800_000n,
-  });
-  const optLedger = optRcpt.contractAddress.toLowerCase();
-  const packPerm = (act, con, pol) =>
-    concatBytes(hexToBytes(act).slice(0, 32), hexToBytes(con).slice(-20), hexToBytes(pol).slice(0, 32));
-  const optPerms = concatBytes(
-    packPerm(GOV_CONSTANTS.ACTION_SUPER, chr, GOV_CONSTANTS.POLICY_SUPER_GOVERNANCE),
-    packPerm(GOV_CONSTANTS.ACTION_ISSUE, chr, GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY),
-    packPerm(GOV_CONSTANTS.ACTION_CANCEL, chr, GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY),
-    packPerm(GOV_CONSTANTS.ACTION_TRANSFER, chr, GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY),
-    packPerm(GOV_CONSTANTS.ACTION_APPROVE, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF)
-  );
-  await session.sendAsMyIdentity(
-    encodeAbi('execute(address,bytes)', [
-      ['address', optLedger],
-      [
-        'bytes',
-        hexToBytes(
-          encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
-            ['address', session.inst.registry],
-            ['string', optSym],
-            ['uint64', 0],
-            ['bytes', new Uint8Array(0)],
-            ['bytes', optPerms],
-          ])
-        ),
+async function ensureShareClassLedger(classKey, convRate, customClassName = '') {
+  const chr = session.inst.corporateCharter.toLowerCase();
+  const plan = await resolveOrPlanShareClassLedger(classKey, convRate, customClassName);
+  if (!plan.needsCreate) return plan;
+
+  startInflightAnim(`Deploying & initializing pinned ${plan.classLabel} (${plan.targetSym}) AssetLedger in 1 block…`);
+  const res = await session.sendBatchAsMyIdentity(
+    ([prefLedger]) => [
+      {
+        target: prefLedger,
+        data: plan.initData,
+        extraTargets: [prefLedger, chr],
+        fnLabel: `initialize(${plan.targetSym})`,
+      },
+    ],
+    {
+      prependCreateTxs: [
+        { codeHash: session.codeHashes.asset_ledger, fnLabel: `instantiate(${plan.targetSym})` },
       ],
-    ]),
-    `initialize(${optSym})`,
-    `AssetLedger(${optSym})`,
-    [optLedger, chr]
+      extraTargets: [chr],
+      fnLabel: `deployAndInit(${plan.targetSym})`,
+    }
   );
-  return optLedger;
+  const prefLedger = res.createdAddresses[0].toLowerCase();
+  savePreferredLedger(chr, plan.normKey, prefLedger, plan.classLabel, plan.convRate);
+  return { ...plan, ledger: prefLedger, needsCreate: false };
+}
+
+async function deployPinnedOptionLedger(chr, optSym) {
+  startInflightAnim(`Deploying & initializing dedicated ESOP Option AssetLedger (${optSym}) in 1 block…`);
+  const initData = buildOptionLedgerInitData(chr, optSym);
+  const res = await session.sendBatchAsMyIdentity(
+    ([optLedger]) => [
+      {
+        target: optLedger,
+        data: initData,
+        extraTargets: [optLedger, chr],
+        fnLabel: `initialize(${optSym})`,
+      },
+    ],
+    {
+      prependCreateTxs: [
+        { codeHash: session.codeHashes.asset_ledger, fnLabel: `instantiate(${optSym})` },
+      ],
+      extraTargets: [chr],
+      fnLabel: `deployAndInit(${optSym})`,
+    }
+  );
+  return res.createdAddresses[0].toLowerCase();
 }
 
 async function deployActionResolution({
@@ -6479,12 +6745,13 @@ async function deployActionResolution({
       summary = `Fires ${session.labelForIdentity(targetAddr)} from the Board of Directors & revokes ROLE_DIRECTOR.`;
     } else if (kind === 'issueShares' && state.supportsV4Governance && state.supportsIssuanceAuction) {
       execKind = 'equityFinancing';
-      const clsInfo = await ensureShareClassLedger(assetClassKey, conversionRate, customClassName);
-      targetShareLedger = clsInfo.ledger;
-      targetHps = clsInfo.ledger;
-      eqClassCode = clsInfo.classCode;
-      eqClassLabel = clsInfo.classLabel || clsInfo.symbol;
-      eqConvRate = clsInfo.convRate;
+      const clsPlan = await resolveOrPlanShareClassLedger(assetClassKey, conversionRate, customClassName);
+      deployActionResolution._pendingPrefPlan = clsPlan.needsCreate ? clsPlan : null;
+      targetShareLedger = clsPlan.ledger;
+      targetHps = clsPlan.ledger;
+      eqClassCode = clsPlan.classCode;
+      eqClassLabel = clsPlan.classLabel || clsPlan.symbol;
+      eqConvRate = clsPlan.convRate;
       policyId = GOV_CONSTANTS.POLICY_SHARE_ISSUANCE_AUCTION;
       const derived = computeDerivedEquityFinancingTerms({
         preMoneyCommon: state.totalConvertedCommon || state.totalShares || 100000,
@@ -6596,16 +6863,10 @@ async function deployActionResolution({
         throw new Error('Incorporate a new Company first to use ShareCapital futures underwriting!');
       }
       const futSym = `${shareTickerStr().replace(/-EQ$/, '')}-FUT`.slice(0, 14);
-      startInflightAnim(`Step 1/2: Instantiating pinned ${futSym} Futures AssetLedger…`);
-      const futRcpt = await session.sendRawSigned({
-        privateKey: session.wallet.keypair.privateKey,
-        to: null,
-        dataHex: session.codeHashes.asset_ledger,
-        label: `instantiate(${futSym})`,
-        contractLabel: 'AssetLedger(Futures)',
-        gasLimit: 4_800_000n,
-      });
-      deployedFuturesLedger = futRcpt.contractAddress.toLowerCase();
+      const myEoa = session.wallet.keypair.address;
+      const curNonce = BigInt(await session.rpcCall('eth_getTransactionCount', [myEoa, 'latest']));
+      const predictedFutLedger = computeCreateAddress(myEoa, curNonce).toLowerCase();
+      deployedFuturesLedger = predictedFutLedger;
 
       const packPerm = (act, con, pol) =>
         concatBytes(hexToBytes(act).slice(0, 32), hexToBytes(con).slice(-20), hexToBytes(pol).slice(0, 32));
@@ -6616,32 +6877,22 @@ async function deployActionResolution({
         packPerm(GOV_CONSTANTS.ACTION_TRANSFER, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF),
         packPerm(GOV_CONSTANTS.ACTION_APPROVE, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF)
       );
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', deployedFuturesLedger],
-          [
-            'bytes',
-            hexToBytes(
-              encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
-                ['address', session.inst.registry],
-                ['string', futSym],
-                ['uint64', 0],
-                ['bytes', new Uint8Array(0)],
-                ['bytes', futPerms],
-              ])
-            ),
-          ],
+      deployActionResolution._pendingFutInit = {
+        sym: futSym,
+        initData: encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
+          ['address', session.inst.registry],
+          ['string', futSym],
+          ['uint64', 0],
+          ['bytes', new Uint8Array(0)],
+          ['bytes', futPerms],
         ]),
-        `initialize(${futSym})`,
-        'AssetLedger(Futures)',
-        [deployedFuturesLedger, chr]
-      );
+      };
 
       targetHps = sc;
       actionHashHex = await session.ethCall(
         targetHps,
         encodeAbi('hashAuthorizeFuturesUnderwriting(address,uint64)', [
-          ['address', deployedFuturesLedger],
+          ['address', predictedFutLedger],
           ['uint64', futuresPct],
         ])
       );
@@ -6679,91 +6930,149 @@ async function deployActionResolution({
       summary = `Ratifies multi-month engagement with ${session.labelForIdentity(targetAddr).split('·')[0].trim()} → credits +${fmtNum(totalVal)} PUSD into 1800 Future Contract Receivables upon Client co-signature.`;
     }
 
-    startInflightAnim(`Deploying one-time Authorization HFS for "${title}"…`);
-    const authRcpt = await session.sendRawSigned({
-      privateKey: session.wallet.keypair.privateKey,
-      to: null,
-      dataHex: session.codeHashes.authorization,
-      label: 'instantiate(Authorization)',
-      contractLabel: 'Authorization',
-      gasLimit: 4_800_000n,
-    });
-    const newAuth = authRcpt.contractAddress.toLowerCase();
-
-    if (execKind === 'equityFinancing') {
-      startInflightAnim(`Initializing 5-Step Share Issuance (${eqClassLabel}) — Step 1 Shareholder Resolution on ${shortAddr(newAuth)}…`);
-      const innerInit = encodeAbi(
-        'initializeShareIssuanceRound(address,address,address,uint64,bytes32,uint64,uint64,uint64)',
-        [
-          ['address', session.inst.registry],
-          ['address', chr],
-          ['address', targetShareLedger],
-          ['uint64', eqClassCode],
-          ['bytes32', encodeClassLabelBytes32(eqClassLabel)],
-          ['uint64', eqConvRate],
-          ['uint64', minRaiseAmount],
-          ['uint64', eqMaxOwnBps],
-        ]
-      );
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', newAuth],
-          ['bytes', hexToBytes(innerInit)],
-        ]),
-        'initializeShareIssuanceRound',
-        'Authorization',
-        [newAuth, chr, targetShareLedger, ...state.shareClasses.map((c) => c.ledger)]
-      );
-    } else if (execKind === 'issueSharesAuction') {
-      startInflightAnim(`Starting Stage 0 Bids Countdown on ${shortAddr(newAuth)}…`);
-      const innerInit = encodeAbi('initializeShareIssuance(address,address,address,uint64,uint64)', [
-        ['address', session.inst.registry],
-        ['address', chr],
-        ['address', shareLed],
-        ['uint64', issueAmount],
-        ['uint64', minIssuePrice],
-      ]);
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [
-          ['address', newAuth],
-          ['bytes', hexToBytes(innerInit)],
-        ]),
-        'initializeShareIssuance',
-        'Authorization',
-        [newAuth, chr, shareLed]
-      );
-    } else {
-      if (targetHps.toLowerCase() === chr.toLowerCase() && policyId !== GOV_CONSTANTS.POLICY_BOARD_RESOLUTION) {
-        const selMap = {
-          addDirector: 'addDirector(address,address)',
-          removeDirector: 'removeDirector(address,address)',
-          setTreasury: 'setTreasuryAccount(address,address)',
-        };
-        if (selMap[execKind]) {
-          const cfgPol = await session.ethCall(
-            chr,
-            encodeAbi('getFunctionAuth(address,bytes4)', [
-              ['address', chr],
-              ['bytes4', keccak256Hex(utf8ToBytes(selMap[execKind])).slice(0, 10)],
-            ])
-          );
-          if (cfgPol && !/^0x0+$/.test(cfgPol)) policyId = cfgPol.slice(0, 66);
-        }
+    if (
+      execKind !== 'equityFinancing' &&
+      execKind !== 'issueSharesAuction' &&
+      targetHps.toLowerCase() === chr.toLowerCase() &&
+      policyId !== GOV_CONSTANTS.POLICY_BOARD_RESOLUTION
+    ) {
+      const selMap = {
+        addDirector: 'addDirector(address,address)',
+        removeDirector: 'removeDirector(address,address)',
+        setTreasury: 'setTreasuryAccount(address,address)',
+      };
+      if (selMap[execKind]) {
+        const cfgPol = await session.ethCall(
+          chr,
+          encodeAbi('getFunctionAuth(address,bytes4)', [
+            ['address', chr],
+            ['bytes4', keccak256Hex(utf8ToBytes(selMap[execKind])).slice(0, 10)],
+          ])
+        );
+        if (cfgPol && !/^0x0+$/.test(cfgPol)) policyId = cfgPol.slice(0, 66);
       }
+    }
 
-      startInflightAnim(`Binding Authorization ${shortAddr(newAuth)} to CorporateCharter policy…`);
-      await session.sendAsMyIdentity(
-        encodeAbi('initCharterAuth(address,address,address,address,bytes32,bytes32)', [
-          ['address', newAuth],
-          ['address', session.inst.registry],
-          ['address', chr],
-          ['address', targetHps],
-          ['bytes32', policyId],
-          ['bytes32', actionHashHex],
-        ]),
-        'initCharterAuth',
-        'Authorization',
-        [newAuth, chr, targetHps, ...state.shareClasses.map((c) => c.ledger)]
+    const pendingPrefPlan =
+      execKind === 'equityFinancing' ? deployActionResolution._pendingPrefPlan : null;
+    const pendingFutInit =
+      execKind === 'authorizeFutures' ? deployActionResolution._pendingFutInit : null;
+    deployActionResolution._pendingPrefPlan = null;
+    deployActionResolution._pendingFutInit = null;
+
+    const createSpecs = [];
+    if (pendingPrefPlan) {
+      createSpecs.push({
+        codeHash: session.codeHashes.asset_ledger,
+        fnLabel: `instantiate(${pendingPrefPlan.targetSym})`,
+      });
+    }
+    if (pendingFutInit) {
+      createSpecs.push({
+        codeHash: session.codeHashes.asset_ledger,
+        fnLabel: `instantiate(${pendingFutInit.sym})`,
+      });
+    }
+    createSpecs.push({
+      codeHash: session.codeHashes.authorization,
+      fnLabel: 'instantiate(Authorization)',
+    });
+
+    startInflightAnim(`Deploying & initializing Authorization HFS for "${title}" in 1 block…`);
+    const allClassLedgers = state.shareClasses.map((c) => c.ledger);
+    const propRes = await session.sendBatchAsMyIdentity(
+      (createdAddrs) => {
+        const subcalls = [];
+        let cursor = 0;
+        if (pendingPrefPlan) {
+          const createdPref = createdAddrs[cursor++].toLowerCase();
+          targetShareLedger = createdPref;
+          targetHps = createdPref;
+          subcalls.push({
+            target: createdPref,
+            data: pendingPrefPlan.initData,
+            extraTargets: [createdPref, chr],
+            fnLabel: `initialize(${pendingPrefPlan.targetSym})`,
+          });
+        }
+        if (pendingFutInit) {
+          const createdFut = createdAddrs[cursor++].toLowerCase();
+          deployedFuturesLedger = createdFut;
+          subcalls.push({
+            target: createdFut,
+            data: pendingFutInit.initData,
+            extraTargets: [createdFut, chr],
+            fnLabel: `initialize(${pendingFutInit.sym})`,
+          });
+        }
+        const createdAuth = createdAddrs[cursor].toLowerCase();
+        if (execKind === 'equityFinancing') {
+          subcalls.push({
+            target: createdAuth,
+            data: encodeAbi(
+              'initializeShareIssuanceRound(address,address,address,uint64,bytes32,uint64,uint64,uint64)',
+              [
+                ['address', session.inst.registry],
+                ['address', chr],
+                ['address', targetShareLedger],
+                ['uint64', eqClassCode],
+                ['bytes32', encodeClassLabelBytes32(eqClassLabel)],
+                ['uint64', eqConvRate],
+                ['uint64', minRaiseAmount],
+                ['uint64', eqMaxOwnBps],
+              ]
+            ),
+            extraTargets: [createdAuth, chr, targetShareLedger, ...allClassLedgers],
+            fnLabel: 'initializeShareIssuanceRound()',
+          });
+        } else if (execKind === 'issueSharesAuction') {
+          subcalls.push({
+            target: createdAuth,
+            data: encodeAbi('initializeShareIssuance(address,address,address,uint64,uint64)', [
+              ['address', session.inst.registry],
+              ['address', chr],
+              ['address', shareLed],
+              ['uint64', issueAmount],
+              ['uint64', minIssuePrice],
+            ]),
+            extraTargets: [createdAuth, chr, shareLed],
+            fnLabel: 'initializeShareIssuance()',
+          });
+        } else {
+          subcalls.push({
+            target: createdAuth,
+            data: encodeAbi(
+              'initializeFromConstitution(address,address,address,bytes32,bytes32)',
+              [
+                ['address', session.inst.registry],
+                ['address', chr],
+                ['address', targetHps],
+                ['bytes32', policyId],
+                ['bytes32', actionHashHex],
+              ]
+            ),
+            extraTargets: [createdAuth, chr, targetHps, ...allClassLedgers],
+            fnLabel: 'initializeFromConstitution()',
+          });
+        }
+        return subcalls;
+      },
+      {
+        prependCreateTxs: createSpecs,
+        extraTargets: [chr, shareLed, targetHps, ...allClassLedgers].filter(Boolean),
+        gasLimit: 9_400_000n,
+        fnLabel: `proposeResolution(${execKind})`,
+      }
+    );
+
+    const newAuth = propRes.createdAddresses[propRes.createdAddresses.length - 1].toLowerCase();
+    if (pendingPrefPlan && targetShareLedger) {
+      savePreferredLedger(
+        chr.toLowerCase(),
+        pendingPrefPlan.normKey,
+        targetShareLedger,
+        pendingPrefPlan.classLabel,
+        pendingPrefPlan.convRate
       );
     }
 
@@ -7017,47 +7326,109 @@ el.formCreateEsopProg?.addEventListener('submit', async (e) => {
     const authShares = Math.max(100, Math.floor(Number(el.inpEsopAuthShares?.value) || 15000));
     const strikePrice = Math.max(0, Math.floor(Number(el.inpEsopStrikePrice?.value) ?? 25));
 
-    const undInfo = await ensureShareClassLedger(clsKey, convRate);
+    const undPlan = await resolveOrPlanShareClassLedger(clsKey, convRate);
     const optNum = state.esopPrograms.length + 1;
     const optSym = `${shareTickerStr().replace(/-EQ$/, '').slice(0, 8)}-OPT${optNum}`;
-    const optionLedger = await deployPinnedOptionLedger(chr, optSym);
+    const optInitData = buildOptionLedgerInitData(chr.toLowerCase(), optSym);
+
+    const myEoa = session.wallet.keypair.address;
+    let nextNonce = BigInt(await session.rpcCall('eth_getTransactionCount', [myEoa, 'latest']));
+    const predictedUndLedger = undPlan.needsCreate
+      ? computeCreateAddress(myEoa, nextNonce++).toLowerCase()
+      : undPlan.ledger;
+    const predictedOptLedger = computeCreateAddress(myEoa, nextNonce++).toLowerCase();
 
     const actionHashHex = await session.ethCall(
       sc,
       encodeAbi('hashCreateEsopProgram(address,address,uint64,uint64,uint64,uint64)', [
-        ['address', optionLedger],
-        ['address', undInfo.ledger],
-        ['uint64', undInfo.classCode],
-        ['uint64', undInfo.convRate],
+        ['address', predictedOptLedger],
+        ['address', predictedUndLedger],
+        ['uint64', undPlan.classCode],
+        ['uint64', undPlan.convRate],
         ['uint64', authShares],
         ['uint64', strikePrice],
       ])
     );
 
-    startInflightAnim(`Deploying ≥75% Shareholder Resolution for Master ESOP (${optSym})…`);
-    const authRcpt = await session.sendRawSigned({
-      privateKey: session.wallet.keypair.privateKey,
-      to: null,
-      dataHex: session.codeHashes.authorization,
-      label: `instantiate(Auth:MasterESOP:${optSym})`,
-      contractLabel: 'Authorization',
-      gasLimit: 4_800_000n,
-    });
-    const newAuth = authRcpt.contractAddress.toLowerCase();
-
-    await session.sendAsMyIdentity(
-      encodeAbi('initCharterAuth(address,address,address,address,bytes32,bytes32)', [
-        ['address', newAuth],
-        ['address', session.inst.registry],
-        ['address', chr],
-        ['address', sc],
-        ['bytes32', GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY],
-        ['bytes32', actionHashHex],
-      ]),
-      'initCharterAuth(MasterESOP)',
-      'Authorization',
-      [newAuth, chr, sc, ...state.shareClasses.map((c) => c.ledger)]
+    const createSpecs = [];
+    if (undPlan.needsCreate) {
+      createSpecs.push({
+        codeHash: session.codeHashes.asset_ledger,
+        fnLabel: `instantiate(${undPlan.targetSym})`,
+      });
+    }
+    createSpecs.push(
+      { codeHash: session.codeHashes.asset_ledger, fnLabel: `instantiate(${optSym})` },
+      { codeHash: session.codeHashes.authorization, fnLabel: `instantiate(Auth:MasterESOP:${optSym})` }
     );
+
+    startInflightAnim(`Deploying & initializing Option Ledger (${optSym}) + Master ESOP Resolution in 1 block…`);
+    const allClassLedgers = state.shareClasses.map((c) => c.ledger);
+    const esopRes = await session.sendBatchAsMyIdentity(
+      (createdAddrs) => {
+        const subcalls = [];
+        let cursor = 0;
+        let finalUndLedger = undPlan.ledger;
+        if (undPlan.needsCreate) {
+          finalUndLedger = createdAddrs[cursor++].toLowerCase();
+          subcalls.push({
+            target: finalUndLedger,
+            data: undPlan.initData,
+            extraTargets: [finalUndLedger, chr],
+            fnLabel: `initialize(${undPlan.targetSym})`,
+          });
+        }
+        const finalOptLedger = createdAddrs[cursor++].toLowerCase();
+        const finalAuth = createdAddrs[cursor].toLowerCase();
+        subcalls.push(
+          {
+            target: finalOptLedger,
+            data: optInitData,
+            extraTargets: [finalOptLedger, chr],
+            fnLabel: `initialize(${optSym})`,
+          },
+          {
+            target: finalAuth,
+            data: encodeAbi(
+              'initializeFromConstitution(address,address,address,bytes32,bytes32)',
+              [
+                ['address', session.inst.registry],
+                ['address', chr],
+                ['address', sc],
+                ['bytes32', GOV_CONSTANTS.POLICY_SHAREHOLDER_SUPERMAJORITY],
+                ['bytes32', actionHashHex],
+              ]
+            ),
+            extraTargets: [finalAuth, chr, sc, finalUndLedger, finalOptLedger, ...allClassLedgers],
+            fnLabel: 'initializeFromConstitution(MasterESOP)',
+          }
+        );
+        return subcalls;
+      },
+      {
+        prependCreateTxs: createSpecs,
+        extraTargets: [chr, sc, ...allClassLedgers],
+        gasLimit: 9_400_000n,
+        fnLabel: `proposeMasterEsop(${optSym})`,
+      }
+    );
+
+    let addrIdx = 0;
+    const underlyingLedger = undPlan.needsCreate
+      ? esopRes.createdAddresses[addrIdx++].toLowerCase()
+      : undPlan.ledger;
+    const optionLedger = esopRes.createdAddresses[addrIdx++].toLowerCase();
+    const newAuth = esopRes.createdAddresses[addrIdx].toLowerCase();
+    if (undPlan.needsCreate) {
+      savePreferredLedger(
+        chr.toLowerCase(),
+        undPlan.normKey,
+        underlyingLedger,
+        undPlan.classLabel,
+        undPlan.convRate
+      );
+    }
+    const undInfo = { ...undPlan, ledger: underlyingLedger };
 
     const title = `Master ESOP Programme (${optSym}): ${fmtNum(authShares)} Options → ${undInfo.symbol} @ ${fmtNum(strikePrice)} PUSD`;
     saveResolutionRecord(chr, {
@@ -7148,30 +7519,35 @@ el.formAwardEsopOptions?.addEventListener('submit', async (e) => {
       ])
     );
 
-    startInflightAnim(`Deploying Board Resolution to award ${fmtNum(totalAward)} options…`);
-    const authRcpt = await session.sendRawSigned({
-      privateKey: session.wallet.keypair.privateKey,
-      to: null,
-      dataHex: session.codeHashes.authorization,
-      label: `instantiate(Auth:AwardESOP)`,
-      contractLabel: 'Authorization',
-      gasLimit: 4_800_000n,
-    });
-    const newAuth = authRcpt.contractAddress.toLowerCase();
-
-    await session.sendAsMyIdentity(
-      encodeAbi('initCharterAuth(address,address,address,address,bytes32,bytes32)', [
-        ['address', newAuth],
-        ['address', session.inst.registry],
-        ['address', chr],
-        ['address', sc],
-        ['bytes32', GOV_CONSTANTS.POLICY_BOARD_RESOLUTION],
-        ['bytes32', actionHashHex],
-      ]),
-      'initCharterAuth(AwardESOP)',
-      'Authorization',
-      [newAuth, chr, sc]
+    startInflightAnim(`Deploying & binding Board Resolution to award ${fmtNum(totalAward)} options in 1 block…`);
+    const awardRes = await session.sendBatchAsMyIdentity(
+      ([createdAuth]) => [
+        {
+          target: createdAuth,
+          data: encodeAbi(
+            'initializeFromConstitution(address,address,address,bytes32,bytes32)',
+            [
+              ['address', session.inst.registry],
+              ['address', chr],
+              ['address', sc],
+              ['bytes32', GOV_CONSTANTS.POLICY_BOARD_RESOLUTION],
+              ['bytes32', actionHashHex],
+            ]
+          ),
+          extraTargets: [createdAuth, chr, sc],
+          fnLabel: 'initializeFromConstitution(AwardESOP)',
+        },
+      ],
+      {
+        prependCreateTxs: [
+          { codeHash: session.codeHashes.authorization, fnLabel: 'instantiate(Auth:AwardESOP)' },
+        ],
+        extraTargets: [chr, sc],
+        gasLimit: 8_800_000n,
+        fnLabel: 'proposeAwardEsopOptions()',
+      }
     );
+    const newAuth = awardRes.createdAddresses[0].toLowerCase();
 
     const empName = session.labelForIdentity(employee).split('·')[0].trim();
     const title = `Board Resolution: Award ${fmtNum(totalAward)} ESOP #${programId} Options to ${empName}`;
@@ -7603,10 +7979,12 @@ async function placeIssuanceArenaOrder(isRofr) {
   state.busy = true;
   try {
     await session.ensureMyIdentity((m) => startInflightAnim(m));
-    if (state.myCash < totalCash) {
-      startInflightAnim(`Crediting +${fmtNum(totalCash - state.myCash + 20000)} PUSD so escrow clears…`);
-      await session.requestFiatTopUp(totalCash - state.myCash + 20000);
-    }
+    const topUpCalls =
+      state.myCash < totalCash
+        ? await session.prepareAutoFiatTopUpCalls(totalCash - state.myCash + 20000, {
+            onStatus: (m) => startInflightAnim(m),
+          })
+        : [];
     startInflightAnim(
       isRofr
         ? `Exercising Step 3 Shareholder ROFR (${fmtNum(qty)} sh @ ${fmtNum(px)} PUSD)…`
@@ -7621,16 +7999,25 @@ async function placeIssuanceArenaOrder(isRofr) {
       session.inst.dexEscrowIdentity,
       ...state.shareClasses.map((c) => c.ledger),
     ].filter(Boolean);
-    await session.sendAsMyIdentity(
-      encodeAbi('placeBuyOrderViaShareCapital(address,address,uint64,uint64)', [
-        ['address', session.inst.shareCapital],
-        ['address', rd.authAddr],
-        ['uint64', px],
-        ['uint64', qty],
-      ]),
-      isRofr ? 'Issuance.Step3ROFR' : 'Issuance.Step2Bid',
-      'ShareCapital',
-      targets
+    await session.sendBatchAsMyIdentity(
+      [
+        ...topUpCalls,
+        {
+          target: session.inst.shareCapital,
+          data: encodeAbi('placeBuyOrder(address,uint64,uint64)', [
+            ['address', rd.authAddr],
+            ['uint64', px],
+            ['uint64', qty],
+          ]),
+          extraTargets: targets,
+          fnLabel: isRofr ? 'Issuance.Step3ROFR' : 'Issuance.Step2Bid',
+        },
+      ],
+      {
+        extraTargets: targets,
+        gasLimit: 9_000_000n,
+        fnLabel: isRofr ? 'Issuance.Step3ROFR' : 'Issuance.Step2Bid',
+      }
     );
     finishInflightAnim(isRofr ? '🛡️ Step 3 ROFR Order Escrowed!' : '💵 Step 2 Investor Bid Escrowed!');
     triggerSparkBurst(['#38bdf8', '#10b981']);
@@ -8322,34 +8709,69 @@ document.addEventListener('click', async (e) => {
 // 3-Step Share Transfer Arena Button Handlers
 // ---------------------------------------------------------------------------
 
-async function spawnFreshAuctionAuth() {
+async function spawnFreshAuctionAuth({ withWin1Bid = null } = {}) {
   await session.ensureMyIdentity((m) => startInflightAnim(m));
-  startInflightAnim('Instantiating 3-Step Share Transfer Call-Auction HFS…');
-  const rcpt = await session.sendRawSigned({
-    privateKey: session.wallet.keypair.privateKey,
-    to: null,
-    dataHex: session.codeHashes.authorization,
-    label: 'instantiate(TransferAuction)',
-    contractLabel: 'Authorization',
-    gasLimit: 4_800_000n,
-  });
-  const authAddr = rcpt.contractAddress.toLowerCase();
-
-  startInflightAnim(`Initializing POLICY_SHARE_TRANSFER_AUCTION on ${shortAddr(authAddr)}…`);
-  await session.sendAsMyIdentity(
-    encodeAbi('initTransferAuction(address,address,address,address)', [
-      ['address', authAddr],
-      ['address', session.inst.registry],
-      ['address', session.inst.corporateCharter],
-      ['address', session.inst.shareLedger],
-    ]),
-    'initTransferAuction',
-    'Authorization',
-    [authAddr]
+  let topUpCalls = [];
+  if (withWin1Bid) {
+    const neededCash = withWin1Bid.px * withWin1Bid.qty;
+    if (state.myCash < neededCash) {
+      topUpCalls = await session.prepareAutoFiatTopUpCalls(neededCash - state.myCash + 20000, {
+        onStatus: (m) => startInflightAnim(m),
+      });
+    }
+  }
+  startInflightAnim(
+    withWin1Bid
+      ? `Spawning 3-Step Share Transfer Call-Auction & placing Window 1 Bid in 1 block…`
+      : 'Instantiating & initializing 3-Step Share Transfer Call-Auction HFS in 1 block…'
   );
+  const res = await session.sendBatchAsMyIdentity(
+    ([authAddr]) => {
+      const calls = [
+        ...topUpCalls,
+        {
+          target: authAddr,
+          data: encodeAbi('initializeTransferAuction(address,address,address)', [
+            ['address', session.inst.registry],
+            ['address', session.inst.corporateCharter],
+            ['address', session.inst.shareLedger],
+          ]),
+          extraTargets: [authAddr, session.inst.corporateCharter, session.inst.shareLedger],
+          fnLabel: 'initializeTransferAuction()',
+        },
+      ];
+      if (withWin1Bid) {
+        calls.push({
+          target: session.inst.shareCapital,
+          data: encodeAbi('placeBuyOrder(address,uint64,uint64)', [
+            ['address', authAddr],
+            ['uint64', withWin1Bid.px],
+            ['uint64', withWin1Bid.qty],
+          ]),
+          extraTargets: [session.inst.shareCapital, authAddr, session.inst.fiatLedger, session.inst.dexEscrowIdentity].filter(Boolean),
+          fnLabel: 'Window1.placeBuyOrder',
+        });
+      }
+      return calls;
+    },
+    {
+      prependCreateTxs: [
+        { codeHash: session.codeHashes.authorization, fnLabel: 'instantiate(TransferAuction)' },
+      ],
+      extraTargets: [
+        session.inst.corporateCharter,
+        session.inst.shareLedger,
+        session.inst.shareCapital,
+        session.inst.fiatLedger,
+      ].filter(Boolean),
+      gasLimit: 9_200_000n,
+      fnLabel: withWin1Bid ? 'spawnAuctionAndPlaceWin1Bid()' : 'spawnTransferAuction()',
+    }
+  );
+  const authAddr = res.createdAddresses[0].toLowerCase();
   state.activeAuctionAddr = authAddr;
   saveAuctionAddr(session.inst.corporateCharter, authAddr);
-  finishInflightAnim('✓ Transfer Auction HFS Ready!');
+  finishInflightAnim(withWin1Bid ? '💵 Auction Spawned & Window 1 Bid Escrowed!' : '✓ Transfer Auction HFS Ready!');
   return authAddr;
 }
 
@@ -8411,24 +8833,47 @@ el.btnPlaceWin1Bid?.addEventListener('click', async () => {
   if (state.busy || !session.inst?.shareCapital) return;
   state.busy = true;
   try {
-    if (!state.activeAuctionAddr || state.auctionStatus !== 1 || state.auctionFailedBids) {
-      await spawnFreshAuctionAuth();
-    }
     const qty = Math.max(1, Math.floor(Number(el.inpWin1Qty.value) || 4000));
     const px = Math.max(1, Math.floor(Number(el.inpWin1Price.value) || 105));
-    startInflightAnim(`Placing Window 1 Buyer Bid (${fmtNum(qty)} @ ${px} PUSD) & escrowing cash…`);
-    await session.sendAsMyIdentity(
-      encodeAbi('placeBuyOrderViaShareCapital(address,address,uint64,uint64)', [
-        ['address', session.inst.shareCapital],
-        ['address', state.activeAuctionAddr],
-        ['uint64', px],
-        ['uint64', qty],
-      ]),
-      'Window1.placeBuyOrder',
-      'ShareCapital',
-      [session.inst.shareCapital, state.activeAuctionAddr]
-    );
-    finishInflightAnim('💵 Window 1 Bid Escrowed!');
+    if (!state.activeAuctionAddr || state.auctionStatus !== 1 || state.auctionFailedBids) {
+      await spawnFreshAuctionAuth({ withWin1Bid: { px, qty } });
+    } else {
+      const neededCash = px * qty;
+      const topUpCalls =
+        state.myCash < neededCash
+          ? await session.prepareAutoFiatTopUpCalls(neededCash - state.myCash + 20000, {
+              onStatus: (m) => startInflightAnim(m),
+            })
+          : [];
+      startInflightAnim(`Placing Window 1 Buyer Bid (${fmtNum(qty)} @ ${px} PUSD) & escrowing cash…`);
+      const targets = [
+        session.inst.shareCapital,
+        state.activeAuctionAddr,
+        session.inst.fiatLedger,
+        session.inst.dexEscrowIdentity,
+      ].filter(Boolean);
+      await session.sendBatchAsMyIdentity(
+        [
+          ...topUpCalls,
+          {
+            target: session.inst.shareCapital,
+            data: encodeAbi('placeBuyOrder(address,uint64,uint64)', [
+              ['address', state.activeAuctionAddr],
+              ['uint64', px],
+              ['uint64', qty],
+            ]),
+            extraTargets: targets,
+            fnLabel: 'Window1.placeBuyOrder',
+          },
+        ],
+        {
+          extraTargets: targets,
+          gasLimit: 8_800_000n,
+          fnLabel: 'Window1.placeBuyOrder',
+        }
+      );
+      finishInflightAnim('💵 Window 1 Bid Escrowed!');
+    }
     await refreshCharterWorld();
   } catch (err) {
     finishInflightAnim('⚠ Bid reverted');
@@ -8718,107 +9163,144 @@ async function deployAndAttachFuturesDex() {
         session.inst?.keeperIdentity
     );
 
+    let needDedicatedQuoteLedger = false;
     if (!canAuthorizeCanonicalPusd) {
       const existingQuoteDex = decodeAddrWord(
         await session.ethCall(quoteLedger, encodeAbi('attachedDex()')).catch(() => ZERO_ADDR)
       );
       if (existingQuoteDex !== ZERO_ADDR || (session.inst.shareCapital && session.inst.shareCapital !== ZERO_ADDR)) {
-        startInflightAnim('Deploying dedicated PUSD Settlement Ledger for Futures DEX…');
-        const qRcpt = await session.sendRawSigned({
-          privateKey: session.wallet.keypair.privateKey,
-          to: null,
-          dataHex: session.codeHashes.asset_ledger,
-          label: 'instantiate(FuturesQuoteCash)',
-          gasLimit: 4_800_000n,
-        });
-        quoteLedger = qRcpt.contractAddress.toLowerCase();
-        const u64BE = (v) => {
-          const b = new Uint8Array(8);
-          let x = BigInt(v);
-          for (let i = 7; i >= 0; i--) {
-            b[i] = Number(x & 0xffn);
-            x >>= 8n;
-          }
-          return b;
-        };
-        const packAlloc = (a, amt) => concatBytes(hexToBytes(a).slice(-20), u64BE(amt));
-        const packPerm = (act, con, pol) =>
-          concatBytes(hexToBytes(act).slice(0, 32), hexToBytes(con).slice(-20), hexToBytes(pol).slice(0, 32));
-        const oraclePol = bytesToHex(concatBytes(utf8ToBytes('HPS_ORACLE_V'), hexToBytes(myId).slice(-20)));
-        await session.sendAsMyIdentity(
-          encodeAbi('execute(address,bytes)', [
-            ['address', quoteLedger],
-            [
-              'bytes',
-              hexToBytes(
-                encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
-                  ['address', session.inst.registry],
-                  ['string', 'PUSD'],
-                  ['uint64', 4],
-                  ['bytes', concatBytes(packAlloc(session.inst.faucetIdentity, 500_000_000_000n), packAlloc(myId, 5_000_000_000n))],
-                  [
-                    'bytes',
-                    concatBytes(
-                      packPerm(GOV_CONSTANTS.ACTION_SUPER, myId, oraclePol),
-                      packPerm(GOV_CONSTANTS.ACTION_ISSUE, myId, oraclePol),
-                      packPerm(GOV_CONSTANTS.ACTION_CANCEL, myId, oraclePol),
-                      packPerm(GOV_CONSTANTS.ACTION_TRANSFER, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF),
-                      packPerm(GOV_CONSTANTS.ACTION_APPROVE, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF)
-                    ),
-                  ],
-                ])
-              ),
-            ],
-          ]),
-          'initFuturesQuoteLedger',
-          'AssetLedger',
-          [quoteLedger]
-        );
+        needDedicatedQuoteLedger = true;
       }
     }
 
-    startInflightAnim(`Step 1/3: Instantiating MEV-Proof dex_clob.wasm for ${futSym}…`);
-    const dexRcpt = await session.sendRawSigned({
-      privateKey: session.wallet.keypair.privateKey,
-      to: null,
-      dataHex: session.codeHashes.dex_clob,
-      label: `instantiate(DexClob:${futSym})`,
-      contractLabel: 'DexClob',
-      gasLimit: 4_800_000n,
+    const createSpecs = [];
+    if (needDedicatedQuoteLedger) {
+      createSpecs.push({
+        codeHash: session.codeHashes.asset_ledger,
+        fnLabel: 'instantiate(FuturesQuoteCash)',
+      });
+    }
+    createSpecs.push({
+      codeHash: session.codeHashes.dex_clob,
+      fnLabel: `instantiate(DexClob:${futSym})`,
     });
-    const newDex = dexRcpt.contractAddress.toLowerCase();
 
-    startInflightAnim(`Step 2/3: Initializing DexClob & attaching to ${futSym} + Canonical PUSD…`);
-    await session.sendAsMyIdentity(
-      encodeAbi('execute(address,bytes)', [
-        ['address', newDex],
-        [
-          'bytes',
-          hexToBytes(
-            encodeAbi('initialize(address,address,address,address)', [
+    startInflightAnim(`Deploying & attaching MEV-Proof ${futSym} / PUSD DEX CLOB in 1 block…`);
+    const u64BE = (v) => {
+      const b = new Uint8Array(8);
+      let x = BigInt(v);
+      for (let i = 7; i >= 0; i--) {
+        b[i] = Number(x & 0xffn);
+        x >>= 8n;
+      }
+      return b;
+    };
+    const packAlloc = (a, amt) => concatBytes(hexToBytes(a).slice(-20), u64BE(amt));
+    const packPerm = (act, con, pol) =>
+      concatBytes(hexToBytes(act).slice(0, 32), hexToBytes(con).slice(-20), hexToBytes(pol).slice(0, 32));
+    const oraclePol = bytesToHex(concatBytes(utf8ToBytes('HPS_ORACLE_V'), hexToBytes(myId).slice(-20)));
+
+    let newDex = '';
+    const attachRes = await session.sendBatchAsMyIdentity(
+      (createdAddrs) => {
+        const subcalls = [];
+        let cursor = 0;
+        if (needDedicatedQuoteLedger) {
+          quoteLedger = createdAddrs[cursor++].toLowerCase();
+          subcalls.push({
+            target: quoteLedger,
+            data: encodeAbi('initialize(address,string,uint64,bytes,bytes)', [
+              ['address', session.inst.registry],
+              ['string', 'PUSD'],
+              ['uint64', 4],
+              ['bytes', concatBytes(packAlloc(session.inst.faucetIdentity, 500_000_000_000n), packAlloc(myId, 5_000_000_000n))],
+              [
+                'bytes',
+                concatBytes(
+                  packPerm(GOV_CONSTANTS.ACTION_SUPER, myId, oraclePol),
+                  packPerm(GOV_CONSTANTS.ACTION_ISSUE, myId, oraclePol),
+                  packPerm(GOV_CONSTANTS.ACTION_CANCEL, myId, oraclePol),
+                  packPerm(GOV_CONSTANTS.ACTION_TRANSFER, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF),
+                  packPerm(GOV_CONSTANTS.ACTION_APPROVE, ZERO_ADDR, GOV_CONSTANTS.POLICY_HOLDER_SELF)
+                ),
+              ],
+            ]),
+            extraTargets: [quoteLedger],
+            fnLabel: 'initFuturesQuoteLedger()',
+          });
+        }
+        newDex = createdAddrs[cursor].toLowerCase();
+        subcalls.push(
+          {
+            target: newDex,
+            data: encodeAbi('initialize(address,address,address,address)', [
               ['address', session.inst.registry],
               ['address', state.futuresLedger],
               ['address', quoteLedger],
               ['address', session.inst.dexEscrowIdentity],
-            ])
-          ),
-        ],
-      ]),
-      'DexClob.initialize',
-      'DexClob',
-      [newDex, state.futuresLedger, quoteLedger, session.inst.dexEscrowIdentity]
+            ]),
+            extraTargets: [newDex, state.futuresLedger, quoteLedger, session.inst.dexEscrowIdentity],
+            fnLabel: 'DexClob.initialize()',
+          },
+          {
+            target: state.futuresLedger,
+            data: encodeAbi('setAttachedDex(address,address)', [
+              ['address', newDex],
+              ['address', ZERO_ADDR],
+            ]),
+            extraTargets: [state.futuresLedger, newDex],
+            fnLabel: 'setAttachedDex(Futures)',
+          }
+        );
+        if (!canAuthorizeCanonicalPusd) {
+          subcalls.push({
+            target: quoteLedger,
+            data: encodeAbi('setAttachedDex(address,address)', [
+              ['address', newDex],
+              ['address', ZERO_ADDR],
+            ]),
+            extraTargets: [quoteLedger, newDex],
+            fnLabel: 'setAttachedDex(Cash)',
+          });
+        }
+        if (session.manifest?.hfsRegistry) {
+          const label = `${futSym} / PUSD Futures CLOB`;
+          const meta = {
+            pair: `${futSym} / PUSD`,
+            baseSymbol: futSym,
+            quoteSymbol: 'PUSD',
+            shareLedger: state.futuresLedger,
+            fiatLedger: quoteLedger,
+            dexEscrowIdentity: session.inst.dexEscrowIdentity,
+          };
+          subcalls.push({
+            target: session.manifest.hfsRegistry,
+            data: HfsRegistryAbi.registerInstance('DEX_CLOB', newDex, myId, label, meta),
+            extraTargets: [session.manifest.hfsRegistry, newDex, myId],
+            fnLabel: `registerInstance(DEX_CLOB, ${futSym})`,
+          });
+        }
+        return subcalls;
+      },
+      {
+        prependCreateTxs: createSpecs,
+        associations: (addrs) => {
+          const dAddr = addrs[addrs.length - 1];
+          return dAddr
+            ? [{ hfsAddr: dAddr, typeName: 'DEX_CLOB', status: 2, label: `${futSym} / PUSD Futures CLOB` }]
+            : [];
+        },
+        extraTargets: [
+          state.futuresLedger,
+          quoteLedger,
+          session.inst.dexEscrowIdentity,
+          session.manifest?.hfsRegistry,
+        ].filter(Boolean),
+        gasLimit: 9_400_000n,
+        fnLabel: `deployAndAttachFuturesDex(${futSym})`,
+      }
     );
-
-    await session.sendAsMyIdentity(
-      encodeAbi('setAttachedDex(address,address,address)', [
-        ['address', state.futuresLedger],
-        ['address', newDex],
-        ['address', ZERO_ADDR],
-      ]),
-      'setAttachedDex(Futures)',
-      'AssetLedger(Futures)',
-      [state.futuresLedger, newDex]
-    );
+    newDex = newDex || attachRes.createdAddresses[attachRes.createdAddresses.length - 1].toLowerCase();
 
     if (canAuthorizeCanonicalPusd) {
       await session.sendRawSigned({
@@ -8841,39 +9323,6 @@ async function deployAndAttachFuturesDex() {
         contractLabel: 'AssetLedger(PUSD)',
         extraTargets: [session.inst.keeperIdentity, quoteLedger, newDex, session.inst.registry],
         gasLimit: 4_500_000n,
-      });
-    } else {
-      await session.sendAsMyIdentity(
-        encodeAbi('setAttachedDex(address,address,address)', [
-          ['address', quoteLedger],
-          ['address', newDex],
-          ['address', ZERO_ADDR],
-        ]),
-        'setAttachedDex(Cash)',
-        'AssetLedger(Cash)',
-        [quoteLedger, newDex]
-      );
-    }
-
-    // Register in HfsRegistry so `/dex.html?hfs=<newDex>` loads it seamlessly!
-    if (session.manifest?.hfsRegistry) {
-      startInflightAnim(`Step 3/3: Registering ${futSym} / PUSD market in Global HfsRegistry…`);
-      const label = `${futSym} / PUSD Futures CLOB`;
-      const meta = {
-        pair: `${futSym} / PUSD`,
-        baseSymbol: futSym,
-        quoteSymbol: 'PUSD',
-        shareLedger: state.futuresLedger,
-        fiatLedger: quoteLedger,
-        dexEscrowIdentity: session.inst.dexEscrowIdentity,
-      };
-      await session.sendRawSigned({
-        privateKey: session.wallet.keypair.privateKey,
-        to: session.manifest.hfsRegistry,
-        dataHex: HfsRegistryAbi.registerInstance('DEX_CLOB', newDex, myId, label, meta),
-        label: `registerInstance(DEX_CLOB, ${futSym})`,
-        contractLabel: 'HfsRegistry',
-        extraTargets: [session.manifest.hfsRegistry, newDex, myId],
       });
     }
 
@@ -8900,29 +9349,39 @@ async function quickListFuturesOnDex() {
   const px = Math.max(1, Math.floor(Number($('inpFutAskPrice')?.value || 45)));
   state.busy = true;
   try {
+    const calls = [];
     if (state.myFuturesBal < qty) {
-      startInflightAnim(`Auto-underwriting +${fmtNum(qty)} futures first…`);
-      await session.sendAsMyIdentity(
-        encodeAbi('underwriteFutures(address,uint64)', [
-          ['address', session.inst.shareCapital],
-          ['uint64', qty],
-        ]),
-        `underwriteFutures(+${qty})`,
-        'ShareCapital',
-        [session.inst.shareCapital, state.futuresLedger]
-      );
+      calls.push({
+        target: session.inst.shareCapital,
+        data: encodeAbi('underwriteFutures(uint64)', [['uint64', qty]]),
+        extraTargets: [session.inst.shareCapital, state.futuresLedger],
+        fnLabel: `underwriteFutures(+${qty})`,
+      });
     }
-    startInflightAnim(`Placing SELL Ask (${fmtNum(qty)} FUT @ ${px} PUSD) on attached DEX CLOB…`);
-    await session.sendAsMyIdentity(
-      encodeAbi('dexPlaceAsk(address,uint64,uint64)', [
-        ['address', state.attachedDex],
+    calls.push({
+      target: state.attachedDex,
+      data: encodeAbi('placeAsk(uint64,uint64)', [
         ['uint64', px],
         ['uint64', qty],
       ]),
-      `dexPlaceAsk(${qty}@${px})`,
-      'DexClob',
-      [state.attachedDex, state.futuresLedger, session.inst.dexEscrowIdentity]
+      extraTargets: [state.attachedDex, state.futuresLedger, session.inst.dexEscrowIdentity],
+      fnLabel: `dexPlaceAsk(${qty}@${px})`,
+    });
+    startInflightAnim(
+      calls.length > 1
+        ? `Atomically underwriting +${fmtNum(qty)} FUT & placing SELL Ask (@ ${px} PUSD) on attached DEX CLOB…`
+        : `Placing SELL Ask (${fmtNum(qty)} FUT @ ${px} PUSD) on attached DEX CLOB…`
     );
+    await session.sendBatchAsMyIdentity(calls, {
+      extraTargets: [
+        session.inst.shareCapital,
+        state.attachedDex,
+        state.futuresLedger,
+        session.inst.dexEscrowIdentity,
+      ].filter(Boolean),
+      gasLimit: 8_800_000n,
+      fnLabel: calls.length > 1 ? 'underwriteAndPlaceAsk()' : `dexPlaceAsk(${qty}@${px})`,
+    });
     finishInflightAnim('✓ Futures Listed on Attached DEX!');
     await refreshCharterWorld();
     showBanner(
@@ -9184,43 +9643,67 @@ function renderCharterAuditGovernance(force = false) {
   `;
 }
 
-async function createAndMaybeFinalizeBoardAuth(chrAddr, actionHashHex, label) {
+async function createAndMaybeFinalizeBoardAuth(
+  chrAddr,
+  actionHashHex,
+  label,
+  { buildEnactCall = null, extraTargets = [] } = {}
+) {
   const chAuth = session.codeHashes?.authorization;
   if (!chAuth) throw new Error('Missing authorization.wasm codeHash');
-  const rDep = await session.sendRawSigned({
-    privateKey: session.wallet.keypair.privateKey,
-    to: null,
-    dataHex: chAuth,
-    label: `deploy(Auth:${label})`,
-    contractLabel: 'Authorization',
-    gasLimit: 4_800_000n,
-  });
-  const authAddr = rDep.contractAddress.toLowerCase();
-  await session.sendAsMyIdentity(
-    encodeAbi('initCharterAuth(address,address,address,address,bytes32,bytes32)', [
-      ['address', authAddr],
-      ['address', session.inst.registry],
-      ['address', chrAddr],
-      ['address', chrAddr],
-      ['bytes32', GOV_CONSTANTS.POLICY_BOARD_RESOLUTION],
-      ['bytes32', actionHashHex],
-    ]),
-    `initCharterAuth(${label})`,
-    'Authorization',
-    [chrAddr, authAddr],
-    7_500_000n
+  const consentedDirs = (state.directors || []).filter((d) => d.consented !== false).length;
+  const singleDirectorImmediate = Boolean(state.myIsDirector && consentedDirs <= 1 && buildEnactCall);
+
+  const res = await session.sendBatchAsMyIdentity(
+    ([authAddr]) => {
+      const calls = [
+        {
+          target: authAddr,
+          data: encodeAbi(
+            'initializeFromConstitution(address,address,address,bytes32,bytes32)',
+            [
+              ['address', session.inst.registry],
+              ['address', chrAddr],
+              ['address', chrAddr],
+              ['bytes32', GOV_CONSTANTS.POLICY_BOARD_RESOLUTION],
+              ['bytes32', actionHashHex],
+            ]
+          ),
+          extraTargets: [chrAddr, authAddr, ...extraTargets],
+          fnLabel: `initializeFromConstitution(${label})`,
+        },
+      ];
+      if (state.myIsDirector) {
+        calls.push({
+          target: authAddr,
+          data: encodeAbi('approveAndFinalize()'),
+          extraTargets: [chrAddr, authAddr, ...extraTargets],
+          fnLabel: `approveAndFinalize(${label})`,
+        });
+      }
+      if (singleDirectorImmediate) {
+        calls.push({
+          target: chrAddr,
+          data: buildEnactCall(authAddr),
+          extraTargets: [chrAddr, authAddr, ...extraTargets],
+          fnLabel: `enact(${label})`,
+        });
+      }
+      return calls;
+    },
+    {
+      prependCreateTxs: [{ codeHash: chAuth, fnLabel: `deploy(Auth:${label})` }],
+      extraTargets: [chrAddr, ...extraTargets],
+      gasLimit: 9_200_000n,
+      fnLabel: `boardAuth(${label})`,
+    }
   );
-  if (state.myIsDirector) {
-    await session.sendAsMyIdentity(
-      encodeAbi('approveAndFinalizeAuth(address)', [['address', authAddr]]),
-      `approveStage(${label})`,
-      'Authorization',
-      [chrAddr, authAddr],
-      6_500_000n
-    );
+  const authAddr = res.createdAddresses[0].toLowerCase();
+  if (singleDirectorImmediate) {
+    return { authAddr, finalized: true, enactedInline: true };
   }
   const stHex = await session.ethCall(authAddr, encodeAbi('status()')).catch(() => '0x0');
-  return { authAddr, finalized: decodeUintWord(stHex) === 2 };
+  return { authAddr, finalized: decodeUintWord(stHex) === 2, enactedInline: false };
 }
 
 document.getElementById('chrAuditMount')?.addEventListener('click', async (ev) => {
@@ -9286,24 +9769,30 @@ document.getElementById('chrAuditMount')?.addEventListener('click', async (ev) =
             ['bytes', wrapsBlob],
           ])
         );
-        const { authAddr, finalized } = await createAndMaybeFinalizeBoardAuth(
+        const buildRotateCd = (aAddr) =>
+          encodeAbi('initOrRotateAuditEpoch(bytes32,bytes,address)', [
+            ['bytes32', auditKp.pub32Hex],
+            ['bytes', wrapsBlob],
+            ['address', aAddr],
+          ]);
+        const { authAddr, finalized, enactedInline } = await createAndMaybeFinalizeBoardAuth(
           chr,
           ahHex,
-          `RotateAuditEpoch#${nextEpoch}`
+          `RotateAuditEpoch#${nextEpoch}`,
+          { buildEnactCall: buildRotateCd, extraTargets: officerAddrs }
         );
-        const inner = encodeAbi('initOrRotateAuditEpoch(bytes32,bytes,address)', [
-          ['bytes32', auditKp.pub32Hex],
-          ['bytes', wrapsBlob],
-          ['address', authAddr],
-        ]);
+        const inner = buildRotateCd(authAddr);
         if (finalized) {
-          await session.sendAsMyIdentity(
-            encodeAbi('execute(address,bytes)', [['address', chr], ['bytes', hexToBytes(inner)]]),
-            `initOrRotateAuditEpoch(#${nextEpoch})`,
-            'CorporateCharter',
-            [chr, authAddr, ...officerAddrs],
-            8_000_000n
-          );
+          if (!enactedInline) {
+            await session.sendBatchAsMyIdentity(
+              [{ target: chr, data: inner, fnLabel: `initOrRotateAuditEpoch(#${nextEpoch})` }],
+              {
+                extraTargets: [chr, authAddr, ...officerAddrs],
+                gasLimit: 8_500_000n,
+                fnLabel: `initOrRotateAuditEpoch(#${nextEpoch})`,
+              }
+            );
+          }
           finishInflightAnim(`🔄 Rotated to Epoch #${nextEpoch}!`);
           await refreshCharterWorld();
           showBanner(
@@ -9380,30 +9869,33 @@ document.getElementById('chrAuditMount')?.addEventListener('click', async (ev) =
           ['bytes', env],
         ])
       );
-      const { authAddr, finalized } = await createAndMaybeFinalizeBoardAuth(
-        chr,
-        ahHex,
-        'GrantAuditorSubkey'
-      );
-      const inner = encodeAbi(
-        'grantAuditorCategoryKey(uint64,bytes32,bytes32,address,bytes,address)',
-        [
+      const buildGrantCd = (aAddr) =>
+        encodeAbi('grantAuditorCategoryKey(uint64,bytes32,bytes32,address,bytes,address)', [
           ['uint64', state.auditGov.epoch],
           ['bytes32', catHex],
           ['bytes32', periodHex],
           ['address', auditorAddr],
           ['bytes', env],
-          ['address', authAddr],
-        ]
+          ['address', aAddr],
+        ]);
+      const { authAddr, finalized, enactedInline } = await createAndMaybeFinalizeBoardAuth(
+        chr,
+        ahHex,
+        'GrantAuditorSubkey',
+        { buildEnactCall: buildGrantCd, extraTargets: [auditorAddr] }
       );
+      const inner = buildGrantCd(authAddr);
       if (finalized) {
-        await session.sendAsMyIdentity(
-          encodeAbi('execute(address,bytes)', [['address', chr], ['bytes', hexToBytes(inner)]]),
-          'grantAuditorCategoryKey()',
-          'CorporateCharter',
-          [chr, authAddr, auditorAddr],
-          7_800_000n
-        );
+        if (!enactedInline) {
+          await session.sendBatchAsMyIdentity(
+            [{ target: chr, data: inner, fnLabel: 'grantAuditorCategoryKey()' }],
+            {
+              extraTargets: [chr, authAddr, auditorAddr],
+              gasLimit: 8_200_000n,
+              fnLabel: 'grantAuditorCategoryKey()',
+            }
+          );
+        }
         finishInflightAnim('🔍 Scoped Auditor Subkey Granted!');
         await refreshCharterWorld();
         showBanner(
@@ -9437,23 +9929,29 @@ document.getElementById('chrAuditMount')?.addEventListener('click', async (ev) =
         u64BEBytes(1)
       );
       const ahHex = keccak256Hex(ahBytes);
-      const { authAddr, finalized } = await createAndMaybeFinalizeBoardAuth(
+      const buildRevokeCd = (aAddr) =>
+        encodeAbi('revokeAuditorCategoryKey(uint64,address)', [
+          ['uint64', gid],
+          ['address', aAddr],
+        ]);
+      const { authAddr, finalized, enactedInline } = await createAndMaybeFinalizeBoardAuth(
         chr,
         ahHex,
-        `RevokeAuditorKey#${gid}`
+        `RevokeAuditorKey#${gid}`,
+        { buildEnactCall: buildRevokeCd }
       );
-      const inner = encodeAbi('revokeAuditorCategoryKey(uint64,address)', [
-        ['uint64', gid],
-        ['address', authAddr],
-      ]);
+      const inner = buildRevokeCd(authAddr);
       if (finalized) {
-        await session.sendAsMyIdentity(
-          encodeAbi('execute(address,bytes)', [['address', chr], ['bytes', hexToBytes(inner)]]),
-          `revokeAuditorCategoryKey(#${gid})`,
-          'CorporateCharter',
-          [chr, authAddr],
-          7_200_000n
-        );
+        if (!enactedInline) {
+          await session.sendBatchAsMyIdentity(
+            [{ target: chr, data: inner, fnLabel: `revokeAuditorCategoryKey(#${gid})` }],
+            {
+              extraTargets: [chr, authAddr],
+              gasLimit: 7_800_000n,
+              fnLabel: `revokeAuditorCategoryKey(#${gid})`,
+            }
+          );
+        }
         finishInflightAnim('🚫 Auditor Grant Revoked!');
         await refreshCharterWorld();
         showBanner(`✅ Revoked External Auditor Viewing Key #${gid}!`, 'ok');
@@ -9475,33 +9973,54 @@ document.getElementById('chrAuditMount')?.addEventListener('click', async (ev) =
       const item = list[idx];
       if (!item) return;
       startInflightAnim(`Co-signing & enacting ${item.title}…`);
-      const stBefore = decodeUintWord(
-        await session.ethCall(item.authAddr, encodeAbi('status()')).catch(() => '0x0')
-      );
-      if (stBefore === 1 && state.myIsDirector) {
-        await session.sendAsMyIdentity(
-          encodeAbi('approveAndFinalizeAuth(address)', [['address', item.authAddr]]),
-          'approveAndFinalizeAuth()',
-          'Authorization',
-          item.extraTargets,
-          6_500_000n
+      const [stHex, progHex] = await Promise.all([
+        session.ethCall(item.authAddr, encodeAbi('status()')).catch(() => '0x0'),
+        session.ethCall(item.authAddr, encodeAbi('stageProgress(uint64)', [['uint64', 0]])).catch(() => '0x'),
+      ]);
+      const stBefore = decodeUintWord(stHex);
+      const progBytes = hexToBytes(progHex);
+      const curW = progBytes.length >= 32 ? readU64BE(progBytes, 24) : 0;
+      const reqW = progBytes.length >= 64 ? readU64BE(progBytes, 56) : 999;
+
+      if (stBefore === 2 || (stBefore === 1 && state.myIsDirector && curW + 1 >= reqW)) {
+        const calls = [];
+        if (stBefore === 1 && state.myIsDirector) {
+          calls.push({
+            target: item.authAddr,
+            data: encodeAbi('approveAndFinalize()'),
+            fnLabel: 'approveAndFinalize()',
+          });
+        }
+        calls.push({
+          target: chr,
+          data: item.innerHex,
+          fnLabel: item.title,
+        });
+        await session.sendBatchAsMyIdentity(calls, {
+          extraTargets: item.extraTargets,
+          gasLimit: 8_800_000n,
+          fnLabel: `coSignAndEnact(${item.title})`,
+        });
+      } else {
+        if (stBefore === 1 && state.myIsDirector) {
+          await session.sendBatchAsMyIdentity(
+            [{ target: item.authAddr, data: encodeAbi('approveAndFinalize()'), fnLabel: 'approveAndFinalize()' }],
+            { extraTargets: item.extraTargets, gasLimit: 6_800_000n, fnLabel: 'approveAndFinalize()' }
+          );
+        }
+        const stAfter = decodeUintWord(
+          await session.ethCall(item.authAddr, encodeAbi('status()')).catch(() => '0x0')
+        );
+        if (stAfter !== 2) {
+          finishInflightAnim('⏳ Still awaiting remaining Director(s)');
+          showBanner('⏳ Signed! At least one additional Director signature is still required to reach Board quorum.', 'info');
+          return;
+        }
+        await session.sendBatchAsMyIdentity(
+          [{ target: chr, data: item.innerHex, fnLabel: item.title }],
+          { extraTargets: item.extraTargets, gasLimit: 8_200_000n, fnLabel: item.title }
         );
       }
-      const stAfter = decodeUintWord(
-        await session.ethCall(item.authAddr, encodeAbi('status()')).catch(() => '0x0')
-      );
-      if (stAfter !== 2) {
-        finishInflightAnim('⏳ Still awaiting remaining Director(s)');
-        showBanner('⏳ Signed! At least one additional Director signature is still required to reach Board quorum.', 'info');
-        return;
-      }
-      await session.sendAsMyIdentity(
-        encodeAbi('execute(address,bytes)', [['address', chr], ['bytes', hexToBytes(item.innerHex)]]),
-        item.title,
-        'CorporateCharter',
-        item.extraTargets,
-        8_200_000n
-      );
       list.splice(idx, 1);
       savePendingAuditPayloads(chr, list);
       finishInflightAnim('✓ Enacted!');
@@ -9875,49 +10394,42 @@ $('btnCreateSubgroup')?.addEventListener('click', async () => {
   state.busy = true;
   try {
     await session.ensureMyIdentity((m) => startInflightAnim(m));
+    const subcalls = [];
     if (!state.corpSocial?.overview?.messagingHps || state.corpSocial.overview.messagingHps === ZERO_ADDR) {
       if (msgAddr) {
-        startInflightAnim('Step 1/2: Linking Messaging HFS to CorporateCharter…');
-        await session.sendAsMyIdentity(
-          encodeAbi('execute(address,bytes)', [
-            ['address', chr],
-            [
-              'bytes',
-              hexToBytes(
-                CharterSocialAbi.configureEntityAndSocial({
-                  legalName: state.corpSocial?.overview?.legalName || companyNameStr(),
-                  jurisdiction: state.corpSocial?.overview?.jurisdiction || 'Singapore',
-                  registrationId: state.corpSocial?.overview?.registrationId || '',
-                  hfsRegistry: session.manifest?.hfsRegistry || ZERO_ADDR,
-                  messagingHps: msgAddr,
-                })
-              ),
-            ],
-          ]),
-          'configureEntityAndSocial',
-          'CorporateCharter',
-          [chr, msgAddr]
-        );
+        subcalls.push({
+          target: chr,
+          data: CharterSocialAbi.configureEntityAndSocial({
+            legalName: state.corpSocial?.overview?.legalName || companyNameStr(),
+            jurisdiction: state.corpSocial?.overview?.jurisdiction || 'Singapore',
+            registrationId: state.corpSocial?.overview?.registrationId || '',
+            hfsRegistry: session.manifest?.hfsRegistry || ZERO_ADDR,
+            messagingHps: msgAddr,
+          }),
+          extraTargets: [chr, msgAddr],
+          fnLabel: 'configureEntityAndSocial()',
+        });
       }
     }
     startInflightAnim(`Creating company sub-group "${labelStr}" on-chain…`);
     const initialDirectors = (state.directors || [])
       .map((d) => (typeof d === 'string' ? d : d.addr || ''))
       .filter(Boolean);
-    const cd = CharterSocialAbi.createCompanySubgroup({
-      subgroupSlug: slugStr,
-      label: labelStr,
-      initialMembers: initialDirectors,
+    subcalls.push({
+      target: chr,
+      data: CharterSocialAbi.createCompanySubgroup({
+        subgroupSlug: slugStr,
+        label: labelStr,
+        initialMembers: initialDirectors,
+      }),
+      extraTargets: [chr, ...(msgAddr ? [msgAddr] : []), ...initialDirectors],
+      fnLabel: `createCompanySubgroup(${slugStr})`,
     });
-    await session.sendAsMyIdentity(
-      encodeAbi('execute(address,bytes)', [
-        ['address', chr],
-        ['bytes', hexToBytes(cd)],
-      ]),
-      `createCompanySubgroup(${slugStr})`,
-      'CorporateCharter',
-      [chr, ...(msgAddr ? [msgAddr] : []), ...initialDirectors]
-    );
+    await session.sendBatchAsMyIdentity(subcalls, {
+      extraTargets: [chr, ...(msgAddr ? [msgAddr] : []), ...initialDirectors],
+      gasLimit: 8_800_000n,
+      fnLabel: `createCompanySubgroup(${slugStr})`,
+    });
     finishInflightAnim(`✓ Sub-group "${labelStr}" created!`);
     if ($('inpNewSubgroupSlug')) $('inpNewSubgroupSlug').value = '';
     if ($('inpNewSubgroupLabel')) $('inpNewSubgroupLabel').value = '';
@@ -10008,40 +10520,35 @@ async function sendCompanyGroupChatMessage() {
   state.busy = true;
   try {
     await session.ensureMyIdentity((m) => startInflightAnim(m));
+    const subcalls = [];
     if (!state.corpSocial?.overview?.messagingHps || state.corpSocial.overview.messagingHps === ZERO_ADDR) {
       if (msgAddr) {
-        await session.sendAsMyIdentity(
-          encodeAbi('execute(address,bytes)', [
-            ['address', chr],
-            [
-              'bytes',
-              hexToBytes(
-                CharterSocialAbi.configureEntityAndSocial({
-                  legalName: state.corpSocial?.overview?.legalName || companyNameStr(),
-                  jurisdiction: state.corpSocial?.overview?.jurisdiction || 'Singapore',
-                  registrationId: state.corpSocial?.overview?.registrationId || '',
-                  hfsRegistry: session.manifest?.hfsRegistry || ZERO_ADDR,
-                  messagingHps: msgAddr,
-                })
-              ),
-            ],
-          ]),
-          'configureEntityAndSocial',
-          'CorporateCharter',
-          [chr, msgAddr]
-        );
+        subcalls.push({
+          target: chr,
+          data: CharterSocialAbi.configureEntityAndSocial({
+            legalName: state.corpSocial?.overview?.legalName || companyNameStr(),
+            jurisdiction: state.corpSocial?.overview?.jurisdiction || 'Singapore',
+            registrationId: state.corpSocial?.overview?.registrationId || '',
+            hfsRegistry: session.manifest?.hfsRegistry || ZERO_ADDR,
+            messagingHps: msgAddr,
+          }),
+          extraTargets: [chr, msgAddr],
+          fnLabel: 'configureEntityAndSocial()',
+        });
       }
     }
     startInflightAnim('Posting message to Corporate Social Group…');
-    await session.sendAsMyIdentity(
-      encodeAbi('execute(address,bytes)', [
-        ['address', chr],
-        ['bytes', hexToBytes(CharterSocialAbi.postCompanyGroupMessage(slug, text))],
-      ]),
-      'postCompanyGroupMessage',
-      'CorporateCharter',
-      [chr, ...(msgAddr ? [msgAddr] : [])]
-    );
+    subcalls.push({
+      target: chr,
+      data: CharterSocialAbi.postCompanyGroupMessage(slug, text),
+      extraTargets: [chr, ...(msgAddr ? [msgAddr] : [])],
+      fnLabel: 'postCompanyGroupMessage()',
+    });
+    await session.sendBatchAsMyIdentity(subcalls, {
+      extraTargets: [chr, ...(msgAddr ? [msgAddr] : [])],
+      gasLimit: 8_500_000n,
+      fnLabel: 'postCompanyGroupMessage()',
+    });
     if (input) input.value = '';
     finishInflightAnim('✓ Message delivered to company group!');
     await refreshCompanySocialState();
