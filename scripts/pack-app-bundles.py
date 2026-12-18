@@ -117,7 +117,7 @@ CORE_APPS = [
         "title": "Persona",
         "icon": "🪪",
         "category": 1,
-        "version": "2.0.0",
+        "version": "2.1.0",
         "summary": "Keypair & devices management, master key & video-selfie recovery, HFS contract whitelisting, and generic HFS contract associations with live fiat balances, shareholdings, and transactions.",
         "wasmKey": "identity",
         "wasmFile": "identity.wasm",

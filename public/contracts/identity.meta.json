@@ -1,6 +1,6 @@
 {
   "artifact": "dist/identity.wasm",
-  "code_hash": "0x311945b445952e9a2d0a7fed233d17b400284ce684f30a31f72606e290f2c7d7",
+  "code_hash": "0x12882094c613396307819aa15f659df55280e6524c644bcf415b147c13f05668",
   "exports": [
     "memory",
     "main"
@@ -14,16 +14,16 @@
     "env::get_calldata",
     "env::host_emit_event",
     "env::host_state_get",
+    "env::get_chain_id",
+    "env::get_self_address",
     "env::host_hash",
     "env::host_static_call_contract",
-    "env::get_self_address",
     "env::host_call_contract",
     "env::get_msg_sender",
-    "env::get_block_number",
-    "env::get_chain_id"
+    "env::get_block_number"
   ],
   "initial_memory_pages": 48,
   "max_memory_pages": 64,
-  "optimized_wasm_bytes": 95808,
-  "raw_wasm_bytes": 95808
+  "optimized_wasm_bytes": 99374,
+  "raw_wasm_bytes": 99374
 }
